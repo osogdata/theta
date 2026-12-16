@@ -1,8 +1,10 @@
 import { Image } from "expo-image";
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Avatar, mediaUrl } from "../ui/Avatar";
 import { useTheme } from "../ui/theme";
+import { useImageRetry } from "../ui/useImageRetry";
 import { BRAND_COVER } from "../ui/GradientButton";
 import { Text } from "../ui/Text";
 import { useLocale, useT } from "../i18n";
@@ -20,8 +22,11 @@ const MAX_AVATARS = 5;
 /** Violet Light where there is no cover (the web's `bg-violet-400`). */
 export function EventCover({ uri, height }: { uri: string | null; height: number }) {
   const src = mediaUrl(uri);
-  return src ? (
-    <Image source={{ uri: src }} style={{ width: "100%", height }} contentFit="cover" transition={120} accessibilityIgnoresInvertColors />
+  // A cover that fails twice (useImageRetry) is the brand colour, as one with none.
+  const [failed, setFailed] = useState<string | null>(null);
+  const retry = useImageRetry(src, () => setFailed(src));
+  return src && failed !== src ? (
+    <Image key={retry.key} source={{ uri: src }} style={{ width: "100%", height }} contentFit="cover" transition={120} onError={retry.onError} accessibilityIgnoresInvertColors />
   ) : (
     <View style={{ width: "100%", height, backgroundColor: BRAND_COVER }} />
   );
@@ -112,9 +117,12 @@ export function EventCard({ event: e, onPress, moreDates = false }: { event: Eve
 /** `inline` in a row of text, `stacked` in a column that places it, else in the card's corner. */
 export function PublicBadge({ inline, stacked }: { inline?: boolean; stacked?: boolean }) {
   const tm = useT(m);
+  const t = useTheme();
+  // Høj kontrast: the theme's green ink on its green ground, 7:1 or more, edged in that ink.
+  const hc = t.contrast;
   return (
-    <View style={[styles.public, inline ? { alignSelf: "flex-start" } : stacked ? null : styles.corner]}>
-      <Text maxFontSizeMultiplier={2} style={styles.publicText}>
+    <View style={[styles.public, hc && { backgroundColor: t.greenBg, borderWidth: 1, borderColor: t.green }, inline ? { alignSelf: "flex-start" } : stacked ? null : styles.corner]}>
+      <Text maxFontSizeMultiplier={2} style={[styles.publicText, hc && { color: t.green }]}>
         {tm.publicBadge}
       </Text>
     </View>
@@ -146,7 +154,9 @@ const styles = StyleSheet.create({
   leaf: { position: "absolute", top: 10, left: 10, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4, alignItems: "center", minWidth: 46 },
   leafMonth: { fontSize: 10, fontWeight: "700" },
   leafDay: { fontSize: 18, fontWeight: "700" },
-  public: { backgroundColor: "#2d997d", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
+  // havgroen-400 under gray-950, 7.7:1 (OSO-1698); havgroen-500 was 5.7:1. Edged
+  // in its ink, so a photo under it cannot swallow it: fill or edge is 3:1 on any colour.
+  public: { backgroundColor: "#4ab194", borderWidth: 1, borderColor: "#030712", borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1 },
   corner: { position: "absolute", top: 10, right: 10, alignItems: "flex-end", gap: 4 },
   invite: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
   // Dark on the green, as the web's: white on it was 3.3:1.

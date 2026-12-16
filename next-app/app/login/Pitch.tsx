@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { FEEDBACK_GLYPH, GROUP_GLYPH } from "@/components/HeaderIcons";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/auth";
+import { ThetaMark } from "@/components/ThetaMark";
 
 /**
  * WHAT THETA IS, BESIDE THE LOGIN (Figma "Theta — Opslagskort", Login,
@@ -23,10 +24,10 @@ export function Pitch({ compact = false }: { compact?: boolean }) {
     // A phone's blocks are its screen's own flex items (`contents`), so the
     // screen spreads them: brand at the top, points in the middle, buttons last.
     <div className={compact ? "contents" : "flex w-full max-w-[460px] flex-col gap-6"}>
-      <div data-backdrop-quiet className={compact ? "flex w-full flex-col items-center gap-4 text-center" : "flex flex-col gap-3"}>
+      <div data-backdrop-quiet className={compact ? "flex w-full flex-col items-center gap-[clamp(10.5px,calc(10.5px_+_(100svh_-_700px)_*_0.0458),16px)] text-center" : "flex flex-col gap-3"}>
         {/* The wordmark, not the page's h1: that is the form's "Log ind på Theta" (WCAG 1.3.1). */}
         <p className="flex items-center gap-1">
-          <img src="/favicon.png" alt="" width={24} height={24} className="size-6 dark:invert" />
+          <ThetaMark width={24} height={24} className={compact ? "size-[clamp(21px,calc(21px_+_(100svh_-_700px)_*_0.025),24px)]" : "size-6"} />
           <span className="font-display text-base leading-[22px] tracking-[-0.02em] text-foreground">
             Theta{/* i18n-ignore: the product name */}
           </span>
@@ -40,7 +41,7 @@ export function Pitch({ compact = false }: { compact?: boolean }) {
           <p className="font-display text-base leading-[22px] tracking-[-0.02em] text-foreground">{t.pitchIntro}</p>
         )}
       </div>
-      <ul data-backdrop-quiet className={compact ? "flex w-full max-w-[444px] flex-col gap-8" : "flex flex-col gap-8"}>
+      <ul data-backdrop-quiet className={compact ? "flex w-full max-w-[444px] flex-col gap-[clamp(19.6px,calc(19.6px_+_(100svh_-_700px)_*_0.1033),32px)]" : "flex flex-col gap-8"}>
         <Point icon={<Glyph>{HANDSHAKE_GLYPH}</Glyph>}>{t.pitchOwned}</Point>
         <Point icon={<Glyph>{GROUP_GLYPH}</Glyph>}>{t.pitchFeatures}</Point>
         <Point icon={<Glyph>{FEEDBACK_GLYPH}</Glyph>}>{t.pitchFeedback}</Point>

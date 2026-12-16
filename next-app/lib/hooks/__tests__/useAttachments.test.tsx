@@ -288,6 +288,8 @@ describe("useAttachments and a picture's description (OSO-1339)", () => {
             width: null,
             height: null,
             durationSeconds: null,
+            waveform: null,
+            unplayable: false,
             altText: "Gemt",
           } as never,
         ]),

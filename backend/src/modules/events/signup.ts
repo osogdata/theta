@@ -1,5 +1,5 @@
 import type { FastifyRequest } from "fastify";
-import { eventsRepo, groupsRepo } from "../../data/index.ts";
+import { eventsRepo, groupsRepo, organisationVouchesRepo } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
 import { reportError } from "../../sentry.ts";
 import { answerEvent } from "./rsvp.ts";
@@ -79,7 +79,17 @@ export async function confirmEventSignup(
         named != null &&
         event.signupGroupId === named &&
         ((await eventsRepo.signupState(ctx, event.id))?.groupIds.includes(named) ?? false);
-      const joinGroupId = stillOffered && !facts?.isMember ? named : null;
+      // On an organisation's vouch alone, the group only if the organisation runs it
+      // (drizzle/0217): the sign-up still counts, as an unverified one does.
+      const joinGroupId =
+        stillOffered &&
+        !facts?.isMember &&
+        !(
+          (await organisationVouchesRepo.isVouchedOnly(ctx, intent.userId)) &&
+          !(await organisationVouchesRepo.scopeHas(ctx, intent.userId, named))
+        )
+          ? named
+          : null;
       const answer = { eventId: event.id, userId: intent.userId, joinGroupId };
       // The app-store review account, outside its own groups: an answer to
       // give, not an error to report (src/modules/users/review-account.ts).
@@ -91,6 +101,8 @@ export async function confirmEventSignup(
       // cannot say.
       const own = await eventsRepo.lockEventForRsvp(ctx, event.id, intent.userId);
       if (own?.viewerStatus === "declined" && !facts?.canEdit) return landing("closed");
+      // OSO-1643 (D8): removed by the organizers.
+      if (await eventsRepo.isRemovedFromEvent(ctx, event.id, intent.userId)) return landing("closed");
       if (event.inviteOnly && !facts?.isInvited) {
         if (own?.viewerStatus === "going" || own?.viewerStatus === "interested") {
           return landing(own.viewerStatus);

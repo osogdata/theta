@@ -206,6 +206,37 @@ back arrow, stop and tell the developer before going on: "Theta's back arrow is
 `node scripts/check-back-arrow.mjs` fails on the common ones and runs in CI
 (Frontend and Mobile), so a PR that slips one in goes red with the same message.
 
+## The user guide
+
+`/om/brugervejledning` ("Brugervejledning: Sådan kommer du i gang", OSO-1719)
+walks a newcomer through finding and creating groups, inviting, events,
+group messages, the group chat and verification, step by step, with
+screenshots from the web and the app and the names of the buttons to press.
+It is only right as long as the screens are.
+
+**A PR that changes a screen the guide shows updates the guide in the same
+PR** when a step or picture no longer matches: the step in
+`next-app/lib/i18n/messages/userGuide.ts` and, when the picture no longer
+matches, the screenshot.
+
+- **Which screens:** `next-app/app/om/brugervejledning/sources.json`, per
+  guide. A new screen in a guide goes in that list; a renamed file is renamed
+  there too (its test fails on a path that is gone).
+- **The check:** `CI User guide` (`scripts/check-user-guide.mjs`) goes red
+  when a PR removes, from a messages module, a label the guide names in bold
+  (a renamed button), and leaves a notice on any file in `sources.json` it
+  touches. If the guide still holds, write `user-guide: unaffected` in the PR
+  description. It is not required, so it does not block merging: red means
+  "look at the guide".
+- **The pictures:** web ones are taken by
+  `next-app/scripts/guide-screenshots.mjs` (run it again, or only the ids
+  that changed), the app's from the Android emulator and cropped by
+  `next-app/scripts/guide-app-images.mjs` (the recipe is in
+  `theta-internal/runbooks/guide-app-screenshots.md`). Both use a made-up
+  group with made-up people on a test server, never real members. The ring
+  around what to tap is drawn by the page from the shot's manifest
+  (`shots-web.json`, `shots-app.json`), not into the picture.
+
 ## Accessibility
 
 Members read Theta with screen readers, keyboards and large text. These rules
@@ -274,6 +305,92 @@ and `UPDATED` in `page.tsx` in the same PR, in a commit "Tilgængelighed:
 Opdater status for tabellerne på tilgængelighed-side.". What the PR
 makes complete is `done` there, as the page ships with it (Thea,
 2026-11-27); a criterion with work still open stays `part`.
+
+### Accessibility rules CI enforces
+
+`.github/workflows/ci-a11y.yml` runs on every PR, with no path filter, and
+again when the PR's description is edited. Two checks:
+
+- **`Accessibility AA` blocks merging, for everyone.** Theta promises WCAG 2.1
+  level A and AA, so this job guards all 50 of those criteria.
+  `scripts/a11y/wcag-map.mjs` says how each one is guarded, and the job's
+  summary prints that table with a result per row. The machines check:
+  - the contrast of the colour tokens in all four themes (Lys, Mørk, Høj
+    kontrast light and dark), web (`next-app/app/globals.css`) and Native
+    (`mobile/src/ui/theme.ts`). Text needs 4.5:1 on every ground it can land
+    on; a control's only edge, a state mark and the focus ring need 3:1
+    (1.4.3, 1.4.11);
+  - jsx-a11y lint, as errors (`next-app/eslint.a11y.config.mjs`: the app's own
+    config with every other rule off). It catches a picture without `alt`, a
+    click with no keyboard, a field without a label, a made-up aria attribute,
+    a link that only says "her" … (1.1.1, 1.3.1, 1.3.5, 2.1.1, 2.4.3, 2.4.4,
+    3.1.1, 3.1.2, 3.3.2, 4.1.2);
+  - the scanners in `scripts/a11y/aa-scan.mjs`. They find a focus outline
+    removed with no `focus-visible:` in its place (2.4.7), a one-letter
+    shortcut on the whole page (2.1.4), an action on press instead of release
+    (`onPointerDown`, `onPressIn`: 2.5.2), a page without its own title (2.4.2),
+    a video or sound that starts with sound (1.4.2), blocked pinch-zoom or
+    Native text that does not scale (1.4.4), a Native pressable without a role
+    (4.1.2), a locked orientation (1.3.4), motion sensors (2.5.4), and the skip
+    link and the page's `lang` going missing (2.4.1, 3.1.1);
+  - `contrastTokens.test.ts` and `focusRings.test.ts`;
+  - axe-core on Theta's main parts, rendered as their own tests render them
+    (`next-app/app/__tests__/axe/`: a post with comments and reactions, a
+    comment, a chat with a reply and the composer, the ⋮ menu open, the side
+    menu, a poll, login and sign-up, a switch), with the WCAG 2.0/2.1 A and AA
+    rules. jsdom draws nothing, so contrast, target size and landmarks are
+    left to the other checks. A new main part gets a file there too.
+
+  Only machines judge: there is no checklist for the PR's author to tick.
+  A criterion no machine checks yet stands in the job summary's table as
+  ⚪ "No machine checks this yet" (`open` in `scripts/a11y/wcag-map.mjs`);
+  a new scan or test that guards it replaces that mark.
+
+  **To fix a failure**, read the message: it names the rule, the WCAG
+  criterion, the file and line, why it matters and the fix. For a lint error,
+  the rule's name is in the message; its page in the eslint-plugin-jsx-a11y docs
+  explains it.
+- **`Theta accessibility rules` goes red but does not block.** Theta promises
+  more than AA:
+  - text at 7:1 in every theme, Lys and Mørk included;
+  - every tappable thing outlined in Høj kontrast (edges at 3:1) and in
+    Windows high contrast: an icon-only button drawn by a fill alone needs
+    `BUTTON_EDGE` (`next-app/components/ui/forcedColors.ts`) or a `border`;
+  - a chosen state not shown by fill alone: `CHOSEN_FILL` (`UNCHOSEN_TAB` on
+    a tab row), or a border, underline or tick as well;
+  - photos marked for iPhone's Smart Invert (`mobile/scripts/check-smart-invert.cjs`);
+  - colour tokens (`bg-primary`, `text-muted-foreground` …), not raw palette
+    colours (`bg-violet-600`, `text-red-500`).
+
+  Red means: fix it, or say in the PR why not. Each message names the rule,
+  the file and line, why it matters and the fix — in the log, as an
+  annotation on the line, and in the job's summary.
+
+The pairs measured are listed, each with its reason, in
+`scripts/a11y/tokens.mjs`; a new token that carries text goes in that list.
+
+**Run them before you push**, from the repo root:
+
+```sh
+node scripts/a11y/check.mjs aa
+node scripts/a11y/check.mjs house
+node --test scripts/a11y/*.test.mjs   # the checks' own tests
+(cd next-app && pnpm exec eslint --config eslint.a11y.config.mjs .)
+```
+
+**The ratchets.** What was already there when a rule came is counted per
+file, so that code passes and new code does not: the AA scanners in
+`scripts/a11y/aa-ratchets.json`, jsx-a11y in `next-app/eslint-suppressions.json`,
+and the house rules (raw colours, the two Windows high contrast patterns) in
+`scripts/a11y/ratchets.json`. Every AA count is a gap someone checked by
+hand and found real; a hit checked and found NOT to break the criterion is
+taught to the scanner instead, or listed with its reason in `NOT_A_BREAK`
+(`scripts/a11y/aa-scan.mjs`). A count may only fall: after
+cleaning a file up, run `node scripts/a11y/check.mjs aa --write-ratchets` (or
+`house`, or `pnpm exec eslint --prune-suppressions` in next-app) and commit the
+lower numbers. Raise one only on purpose, with the reason in the commit
+message. Contrast is never ratcheted: a token under the bar is fixed in the
+token.
 
 ## Frontend (`next-app/`)
 
@@ -499,6 +616,8 @@ bill and removes no coverage.
 | **CI Frontend** | `next-app/**`, `packages/api-client/**`, the root lockfile and `pnpm-workspace.yaml` | typecheck, lint, `test:coverage` (coverage-gated, not a bare `test`), ratchets, build — ~5 billed min |
 | **CI Backend** | `backend/**` | typecheck + the full vitest suite against real Postgres — ~6 billed min |
 | **CI Contract** | `backend/**`, `packages/api-client/**`, `scripts/ci/**` | the four contract gates, then `scripts/ci/semgrep-raw-sql.sh` (no built text in `sql.raw()`, `.execute()` or `.unsafe()`; rules in `backend/semgrep/raw-sql.yaml`) — ~1 billed min |
+| **CI Accessibility** | every PR, no path filter | `Accessibility AA` (blocking: every WCAG 2.1 A/AA criterion, by scans, jsx-a11y lint, axe on rendered parts and two source tests) and `Theta accessibility rules` (red, not blocking) — see [Accessibility rules CI enforces](#accessibility-rules-ci-enforces); ~3 billed min |
+| **CI User guide** | `next-app/**`, `mobile/**`, `scripts/check-user-guide*` | red, not required, when a PR renames a label the user guide names and neither updates the guide nor says `user-guide: unaffected`; a notice on screens it shows; see [The user guide](#the-user-guide); ~1 billed min |
 
 Lint gates on **errors only**; warnings print but do not fail.
 
@@ -573,21 +692,23 @@ Rules:
 - Use plain, non-technical Danish
 - Skip internal refactors, build fixes, and developer tooling that users don't see
 - **At least one category, and no empty ones.** An entry with no category is one
-  that vanishes from the tally on `/om` and from the feed's card;
+  that vanishes from the tally on `/om/nyheder/changelog` and from the feed's card;
   `app/om/__tests__/changelog-entries.test.ts` fails on both.
 - A file may carry SEVERAL categories when one issue genuinely produced more
   than one kind of change — a new button plus the bug found while adding it. Most
   don't; one issue is usually one kind, the way a Linear issue carries exactly
   one type label.
 - Multiple lines of the same kind from one issue go in that category's array
-- Do NOT edit `next-app/app/om/page.tsx` — it reads these files automatically
+- Do NOT edit `next-app/app/om/nyheder/changelog/page.tsx` — it reads these files automatically
 
-The counts are read twice: `/om` heads each day with "3 ting tilføjet, 2 ting
-ændret og 4 ting fikset" and groups the lines under headings, and the feed's
-right-hand column shows the last three days as those tallies, each linking to
-that day (`/om#2026-05-04`). Three is `RECENT_DAYS` in `lib/changelog.ts`, and
-`/om` shows the same three days unfolded, with every older day under "Vis ældre
-ændringer".
+The counts are read twice: `/om/nyheder/changelog` ("Alle ændringer", under the
+blog "Nyheder fra Theta" at `/om/nyheder` since OSO-2326) heads each day with "3
+ting tilføjet, 2 ting ændret og 4 ting fikset" and groups the lines under
+headings, and the feed's right-hand column shows the last three days as those
+tallies, each linking to that day (`/om/nyheder/changelog#2026-05-04`). Three is
+`RECENT_DAYS` in `lib/changelog.ts`, and the changelog shows the same three days
+unfolded, with every older day under "Vis ældre ændringer". An old
+`/om/nyheder#2026-05-04` link is forwarded there by the blog.
 
 ### The bold lead
 

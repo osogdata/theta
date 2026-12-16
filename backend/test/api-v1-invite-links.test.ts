@@ -193,6 +193,31 @@ describe("the admin side", () => {
   });
 });
 
+/**
+ * drizzle/0177: whoever the group lets invite may make the open link and copy
+ * it. Deleting it stays with the admins.
+ */
+describe("an inviter who is not an admin", () => {
+  it("makes and copies the link, but cannot delete it", async () => {
+    const g = await createGroup({ privacyLevel: "private_group", slug: uniq("link-alle") });
+    await createMembership(owner.id, g.id, { role: "admin" });
+    await createMembership(member.id, g.id);
+    await admin`UPDATE groups SET who_can_invite = 'members' WHERE id = ${g.id}`;
+
+    const { id, url } = await mintLink(g.slug, "member");
+    expect(url).toContain("/invitationer/");
+    const read = await get(`/api/v1/groups/${g.slug}/invite-link`, "member");
+    expect(read.statusCode).toBe(200);
+    expect(dataOf(read).id).toBe(id);
+    expect((await write("DELETE", `/api/v1/invite-links/${id}`, "member")).statusCode).toBe(404);
+
+    // Back to admins only: the member loses the link with the right.
+    await admin`UPDATE groups SET who_can_invite = 'admins' WHERE id = ${g.id}`;
+    expect((await get(`/api/v1/groups/${g.slug}/invite-link`, "member")).statusCode).toBe(404);
+    expect((await write("POST", `/api/v1/invite-links/${id}/link`, "member")).statusCode).toBe(404);
+  });
+});
+
 describe("the token, and revoking it", () => {
   it("resolves anonymously into a SECRET group, and stops the moment it is revoked", async () => {
     const { id, url } = await mintLink(secretG.slug);

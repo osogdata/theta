@@ -240,7 +240,7 @@ describe("/grupper — Nærmest", () => {
   it("choosing Nærmest writes sort=naermest, never a position", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /Sortér grupper/ }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Nærmest" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Nærmest" }));
     expect(screen.getByTestId("nearest")).toBeTruthy();
     expect(window.location.search).toBe("?sort=naermest");
   });
@@ -287,7 +287,7 @@ describe("/grupper — Anbefalet and Kun offentlige (OSO-1430)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Gitter" }));
 
       fireEvent.click(screen.getByRole("button", { name: /^Sortér grupper/ }));
-      fireEvent.click(screen.getByRole("menuitem", { name: "Nærmest" }));
+      fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Nærmest" }));
       expect(nearest.mock.lastCall![0].publicOnly).toBe(true);
     } finally {
       vi.useRealTimers();
@@ -344,7 +344,7 @@ describe("/grupper — Anbefalet and Kun offentlige (OSO-1430)", () => {
     expect(box).toBeChecked();
 
     fireEvent.click(screen.getByRole("button", { name: /^Sortér grupper/ }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Største" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Største" }));
     expect(screen.queryByRole("link", { name: "Sådan virker Anbefalet" })).toBeNull();
     expect(screen.getByRole("checkbox", { name: "Kun offentlige grupper" })).toBeChecked();
 

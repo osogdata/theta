@@ -8,6 +8,7 @@ import {
   jsonb,
   pgSequence,
   pgTable,
+  primaryKey,
   smallint,
   text,
   uniqueIndex,
@@ -80,21 +81,42 @@ export const conversations = pgTable(
     messageCount: integer().notNull().default(0),
     /**
      * THE GROUP WHOSE OWN CHAT THIS IS (OSO-1016), or NULL for an ordinary DM.
-     * Its seats are the group's active members, kept so by a trigger on
-     * `memberships` (drizzle/0097) — never by the participant routes, which
-     * refuse to add to or leave a group's chat.
+     * Its seats are the members who joined it (opt-in since drizzle/0193:
+     * `POST /conversations/{id}/join` and `/leave`), plus the group's bot; a
+     * trigger on `memberships` (drizzle/0097) takes the seat when a
+     * membership ends. The participant routes never add anyone to it.
      */
     groupId: fk().references(() => groups.id, { onDelete: "cascade" }),
+    /**
+     * A GROUP CONVERSATION, AS A STORED FACT (OSO-1713, drizzle/0179), not a
+     * seat count: true from the start for one made with a name and nobody in
+     * it yet, and from the moment a DM first holds more than two seats (the
+     * trigger `conversation_participants_is_group_trg`, so no writer can
+     * forget). Never unset: a group does not turn into a 1:1 or a note to
+     * yourself when people leave or the name is cleared. About DMs only; a
+     * group's own chat (`group_id`) is a group conversation by being one.
+     */
+    isGroup: boolean().notNull().default(false),
     /**
      * The conversation's data key, WRAPPED by OpenBao transit key `theta-dm`
      * (DM_LOCAL_KEK on stage/dev) — drizzle/0092. Read and written only by
      * src/data/dm-keys.ts. NULL: no key yet, or crypto-shredded.
      */
     dekWrapped: text(),
+    /**
+     * THE NEWEST REACTION HERE, for the inbox line (drizzle/0214): "Mette: ❤️
+     * → Eye of Sauron" while it is newer than the last message. Written by
+     * the reaction route, cleared by its withdrawal (so `updated_at` moves for
+     * the inbox fingerprint); NULL by a cascade otherwise.
+     */
+    lastReactionId: fk().references((): AnyPgColumn => messageReactions.id, { onDelete: "set null" }),
     ...timestamps,
   },
   (t) => [
     index("conversations_last_message_at_idx").on(t.lastMessageAt.desc()),
+    index("conversations_last_reaction_id_idx")
+      .on(t.lastReactionId)
+      .where(sql`${t.lastReactionId} IS NOT NULL`),
     uniqueIndex("conversations_group_id_key")
       .on(t.groupId)
       .where(sql`${t.groupId} IS NOT NULL`),
@@ -138,6 +160,15 @@ export const conversationParticipants = pgTable(
 
     state: conversationState().notNull().default("pending"),
     stateChangedAt: ts(),
+    /**
+     * THIS SEAT HAS BEEN ACCEPTED AT SOME POINT IN THIS SEATING (drizzle/0213).
+     * Set by a trigger whenever `state` becomes `accepted`, never unset by a
+     * decline or a block, cleared when somebody is seated again. It is what
+     * prior contact reads (`usersWithPriorContact`): a 1:1 the person once
+     * said yes to stays contact when they later decline or block, so neither
+     * is ever told to the sender.
+     */
+    everAccepted: boolean().notNull().default(false),
 
     lastReadMessageId: fk().references((): AnyPgColumn => messages.id, {
       onDelete: "set null",
@@ -181,6 +212,12 @@ export const conversationParticipants = pgTable(
 
     /** Kept after leaving so the thread history stays attributable. */
     leftAt: ts(),
+    /**
+     * THIS SEAT WAS ENDED BY SOMEBODY ELSE (OSO-1713, "Fjern fra samtalen"):
+     * `left` like any other, but not theirs to walk back into. The invite
+     * link and `rejoin` refuse it; being added by hand clears it.
+     */
+    removedAt: ts(),
 
     ...timestamps,
   },
@@ -504,6 +541,11 @@ export const dmReports = pgTable(
     handledById: fk().references(() => users.id, { onDelete: "set null" }),
     handledAt: ts(),
     note: text(),
+    /**
+     * When the operator's morning mail covered this illegal-content report
+     * (drizzle/0190). Only a row with a `category` is ever stamped.
+     */
+    operatorAlertedAt: ts(),
     ...timestamps,
   },
   (t) => [
@@ -543,5 +585,56 @@ export const dmReports = pgTable(
       "dm_reports_snapshot_pictures_sealed",
       sql`NOT jsonb_path_exists(${t.messagesSnapshot}, '$[*].pictures[*] ? (!(@ starts with "dm1."))')`,
     ),
+  ],
+);
+
+/**
+ * A GROUP CONVERSATION'S INVITE LINK (OSO-1713): one URL, and its QR code,
+ * that anybody holding may follow into the chat. `group_invite_links`' shape
+ * (drizzle/0027) for a conversation: a token derived from the row id and
+ * hashed here, `revokedAt` rather than a delete, and at most one live link
+ * per conversation.
+ *
+ * THE LINK CARRIES ITS CREATOR'S STANDING. It resolves only while
+ * `createdById` holds an accepted seat and may write to strangers; every
+ * token read goes through `app_conversation_invite_link_resolve`
+ * (drizzle/0179), which is where that is decided.
+ */
+export const conversationInviteLinks = pgTable(
+  "conversation_invite_links",
+  {
+    id: pk(),
+    conversationId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    createdById: fk().references(() => users.id, { onDelete: "set null" }),
+    tokenHash: text().notNull(),
+    revokedAt: ts(),
+    revokedById: fk().references(() => users.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("conversation_invite_links_token_hash_key").on(t.tokenHash),
+    uniqueIndex("conversation_invite_links_one_live_idx")
+      .on(t.conversationId)
+      .where(sql`${t.revokedAt} IS NULL`),
+  ],
+);
+
+/** One person one link seated. Written by `app_join_conversation_through_link` alone. */
+export const conversationInviteLinkJoins = pgTable(
+  "conversation_invite_link_joins",
+  {
+    linkId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => conversationInviteLinks.id, { onDelete: "cascade" }),
+    userId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    ...createdAtOnly,
+  },
+  (t) => [
+    primaryKey({ columns: [t.linkId, t.userId] }),
+    index("conversation_invite_link_joins_user_id_idx").on(t.userId),
   ],
 );

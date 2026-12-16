@@ -20,7 +20,9 @@ const route = vi.hoisted(() => ({ pathname: "/grupper/test-group" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => route.pathname,
   useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
+vi.mock("@/lib/hooks/useInvites", () => ({ usePublicInviteLink: () => ({ data: undefined }) }));
 
 const leaveMutateAsync = vi.fn();
 const joinMutate = vi.fn();
@@ -99,6 +101,7 @@ function makeGroup(overrides: Partial<Group> = {}): Group {
     customEmojisEnabled: false,
     customEmojisWhoCanAdd: "admins_only",
     documentsWhoCanUpload: "moderators_only",
+    whoCanInvite: "admins",
     documentCount: 0,
     customEmojiCount: 0,
     isFavourite: false,
@@ -121,6 +124,7 @@ function makeGroup(overrides: Partial<Group> = {}): Group {
       leave: true,
       withdraw: false,
       uploadDocument: false,
+      invite: false,
       moderate: false,
       administer: false,
       createSubGroup: false,

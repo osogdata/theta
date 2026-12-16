@@ -41,7 +41,7 @@ export function AffiliationChip({
       href={`/grupper/${affiliation.slug}`}
       title={label}
       aria-label={compact ? label : undefined}
-      className={`inline-flex items-center gap-1 rounded-full bg-havgroen-100 dark:bg-havgroen-800/50 ${compact ? "p-1" : "px-1.5 py-0.5"} text-[0.625rem] font-medium leading-none text-havgroen-600 dark:text-havgroen-200 hover:bg-havgroen-200 dark:hover:bg-havgroen-800 transition-colors ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full bg-success-muted ${compact ? "p-1" : "px-1.5 py-0.5"} text-[0.625rem] font-medium leading-none text-success-muted-foreground hover:bg-havgroen-100 dark:hover:bg-havgroen-900 dark:hover:text-havgroen-200 transition-colors ${className}`}
     >
       <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true" className="shrink-0">
         <path d="M20 6 9 17l-5-5" />

@@ -183,6 +183,12 @@ export function conversationTitle(c: Conversation, locale: Locale): string {
     const me = c.participants.find((p) => p.isSelf)?.user;
     return translate(dm, locale).yourselfTitle(me?.name ?? translate(common, locale).unknown);
   }
+  // An unnamed group conversation still filling up (OSO-1713): "Ny gruppesamtale" until it has had two
+  // others in it, here now or gone since. One other person's name alone would read as a 1:1 with them.
+  if (c.isGroup) {
+    const former = (c.formerParticipants ?? []).filter((p) => !p.isSelf).length + (c.deletedParticipantCount ?? 0);
+    if (otherUsers(c).length + former < 2) return translate(dm, locale).newGroupChat;
+  }
   const { users: others, deleted } = titleUsers(c);
   if (deleted) return translate(dm, locale).deletedPerson;
   if (others.length === 0) return translate(dm, locale).onlyYou;
@@ -193,6 +199,17 @@ export function conversationTitle(c: Conversation, locale: Locale): string {
 
 export function otherUsers(c: Pick<Conversation, "participants">): UserSummary[] {
   return c.participants.filter((p) => !p.isSelf).map((p) => p.user);
+}
+
+/**
+ * Whom "Start en gruppe" starts a group with: the 1:1's other person, when the
+ * server says `can.startGroup` and they are not a bot. Ny besked takes no bot,
+ * so with one it would be a 1:1 with whoever was picked: no entry at all.
+ */
+export function startGroupWith(c: Pick<Conversation, "participants" | "can">): UserSummary | undefined {
+  if (!c.can.startGroup) return undefined;
+  const others = otherUsers(c);
+  return others.length === 1 && !others[0]!.isBot ? others[0] : undefined;
 }
 
 /**
@@ -212,6 +229,11 @@ export function systemLine(m: Pick<Message, "actionCode" | "actionText" | "autho
       return t.systemRejoined(name);
     case "removed_user":
       return t.systemRemoved(name);
+    // OSO-1713: the author removed somebody, whose name is the line's text.
+    case "participant_removed":
+      return m.actionText ? t.systemRemovedBy(name, m.actionText) : t.systemUpdated(name);
+    case "joined_via_link":
+      return t.systemJoinedViaLink(name);
     case "invited_user":
       return t.systemAdded(name);
     case "renamed_conversation":

@@ -9,18 +9,19 @@ import m from "@/lib/i18n/messages/cGroup";
 import { GroupInitial } from "@/components/GroupInitial";
 import { cookedToPlainText } from "@/lib/processCooked";
 import { cn } from "@/components/ui/cn";
+import { RetryImg } from "@/components/ui/RetryImg";
 import { NEAREST_WHOLE, PATH_SEPARATOR, spokenPath } from "@/lib/groupAncestry";
 
 /** Exhaustive by TYPE: a fourth privacy level stops this file compiling. */
 const PRIVACY_LABELS: Record<Group["privacyLevel"], { className: string }> = {
   public_group: {
-    className: "bg-havgroen-50 text-havgroen-600",
+    className: "bg-success-muted text-success-muted-foreground high-contrast:shadow-[inset_0_0_0_1px_currentColor]",
   },
   private_group: {
-    className: "bg-amber-50 text-amber-700",
+    className: "bg-warning-muted text-warning-muted-foreground high-contrast:shadow-[inset_0_0_0_1px_currentColor]",
   },
   secret_group: {
-    className: "bg-gray-100 text-muted-foreground dark:bg-gray-800",
+    className: "bg-gray-100 text-muted-foreground dark:bg-gray-800 high-contrast:shadow-[inset_0_0_0_1px_currentColor]",
   },
 };
 
@@ -97,6 +98,7 @@ export function GroupCard({
   const description = group.descriptionHtml ? cookedToPlainText(group.descriptionHtml) : null;
   const Heading = headingLevel === 2 ? "h2" : "h3";
 
+  const initials = <GroupInitial id={group.id} name={group.name} cover className={`w-full ${COVER_ASPECT_CLASS} text-4xl font-bold`} />;
   return (
     <Link
       href={`/grupper/${group.slug}`}
@@ -115,13 +117,14 @@ export function GroupCard({
         bug as the create-group preview, one screen over.
       */}
       {group.coverImageUrl ? (
-        <img
-          src={group.coverImageUrl}
-          alt=""
-          className={`w-full ${COVER_ASPECT_CLASS} object-cover`}
-        />
+        // A cover that fails twice is the initials, as a group with none.
+        // LAZY: `/grupper` keeps every card it has scrolled past, so a long
+        // scroll is thousands of covers. Eager, a re-render asked for all of
+        // them at once and the edge's per-address limit answered most with 429
+        // (2026-12-12: one browser, ~3,000 covers every 2-4 minutes).
+        <RetryImg src={group.coverImageUrl} alt="" loading="lazy" decoding="async" className={`w-full ${COVER_ASPECT_CLASS} object-cover`} fallback={initials} />
       ) : (
-        <GroupInitial id={group.id} name={group.name} cover className={`w-full ${COVER_ASPECT_CLASS} text-4xl font-bold`} />
+        initials
       )}
       <div className="p-3">
         <ParentGroupChip ancestors={group.ancestors} wrap={wrapName} className="py-0.5 mb-1" />

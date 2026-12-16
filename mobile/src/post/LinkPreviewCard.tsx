@@ -98,7 +98,12 @@ export function LinkPreviewCard({ url, t, onOpenPath, style, compact = false }: 
   const post = data.kind === "post" ? data : null;
   // An embedded post keeps its own shape (OSO-760).
   const thumb = compact && !post;
-  const picture = image && <Image source={{ uri: image }} style={[thumb ? styles.thumb : styles.image, { backgroundColor: t.fill }]} contentFit="cover" onError={() => fail(image)} />;
+  // The theme's fill behind it outside the picture Smart Invert keeps (ui/KeepColours).
+  const picture = image && (
+    <View style={[thumb ? styles.thumb : styles.image, { backgroundColor: t.fill }]}>
+      <Image accessibilityIgnoresInvertColors source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" onError={() => fail(image)} />
+    </View>
+  );
   const tm = translate(m, locale);
   // An anonymous post says so, like the feed; a deleted author's is just "Opslag" (OSO-929).
   const who = post?.author?.name ?? (post?.isAnonymous ? tm.anonymous : null);

@@ -88,7 +88,7 @@ export const LEVEL_AAA: WcagRow[] = [
   { crit: "1.2.8", name: "Mediealternativ (forudindspillet)", description: "Hver video findes også i en fuld tekstudgave.", status: "none" },
   { crit: "1.2.9", name: "Rent lydindhold (direkte)", description: "Direkte lyd findes også som tekst.", status: "na" },
   { crit: "1.3.6", name: "Identificering af formål", description: "Hvad ikoner og dele af siden er til, kan læses af maskiner.", status: "part" },
-  { crit: "1.4.6", name: "Kontrast (udvidet)", description: "Tekst står meget tydeligt frem fra baggrunden (7:1).", status: "part" },
+  { crit: "1.4.6", name: "Kontrast (udvidet)", description: "Tekst står meget tydeligt frem fra baggrunden (7:1).", status: "done" },
   { crit: "1.4.7", name: "Lav eller ingen baggrundslyd", description: "Tale i optagelser er tydelig over baggrundslyden.", status: "na" },
   { crit: "1.4.8", name: "Visuel præsentation", description: "Du vælger selv tekstens farver, linjebredde og afstand.", status: "part" },
   { crit: "1.4.9", name: "Billeder af tekst (ingen undtagelser)", description: "Al tekst er rigtig tekst.", status: "done" },

@@ -64,12 +64,11 @@ export default defineMessages({
     loading: "Nalunaarutit aaneqarput",
     loadFailed: "Nalunaarutit aaneqarsinnaanngillat",
     empty: "Nalunaaruteqanngilaq suli",
-    // Unreviewed Greenlandic (2026-11-27, OSO-1339): the web's notifications.showLabel.
     showLabel: "Nalunaarutit takutikkit",
     noUnread: "Nalunaarutinik atuarneqanngitsunik peqanngilaq",
     loadingMore: "Suli aaneqarput…",
     delete: "Nalunaarut peeruk",
-    showLess: "Taamaattunik ikinnerusunik takutinnga",
+    showLess: "Taamaattunik ikinnerusunik takusassinnga",
     categoryEverywhere: (category) => `${category} (sumi tamaani)`,
     turnOffFor: "Makkunani qamikkit",
     thisPost: (excerpt) => (excerpt ? `Allagarsiussaq una: “${excerpt}”` : "Allagarsiussaq una"),
@@ -82,9 +81,4 @@ export default defineMessages({
     today: "Ullumi",
     earlier: "Siusinnerusukkut",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "categoryEverywhere", "noUnread", "nothingToOffer", "optionsLoadFailed", "optionsLoading",
-    "savedSeeAll", "showLabel", "showLess", "theEvent", "theGroup", "thisPost", "turnOffFor",
-  ],
 });

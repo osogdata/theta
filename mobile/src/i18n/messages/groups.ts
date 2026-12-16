@@ -125,7 +125,6 @@ export default defineMessages({
     inviteFailed: "That did not work",
   },
   kl: {
-    // Unreviewed Greenlandic (OSO-1054); the web's exploreGroups (feed.tsx).
     allGroups: "Eqimattat misissukkit",
     reorder: "Tulleriiaarnera allanngortiguk",
     reorderDone: "Naammassiuk",
@@ -152,26 +151,24 @@ export default defineMessages({
     // explainer's line as the web's (next-app cGroup).
     sort: (s) => ({ recommended: "Innersuussat", largest: "Annerpaat", newest: "Nutaanerpaat", nearest: "Qaninnerpaat" })[s],
     publicOnly: "Eqimattat tamanut ammasut kisimik",
-    howRecommendedWorks: "Innersuussat pillugit",
+    howRecommendedWorks: "Inassutit imaattarput",
     filterGroups: "Eqimattat immikkoortikkit",
-    filterGroupsPublic: "Eqimattat immikkoortikkit: tamanut ammasut kisimik",
+    filterGroupsPublic: "Eqimattat immikkoortitikkit: tamanut ammasut kisiisa",
     privacy: (p) => ({ public_group: "Tamanut ammasoq", private_group: "Matoqqasoq", secret_group: "Toqqortaq" })[p],
     map: "Nunap assinga",
-    // Unreviewed Greenlandic (2026-10-26): the web's /grupper words.
     grid: "Allattorsimaffik",
     viewLabel: "Takutitsineq",
     view: "Takutitsineq",
     sortBy: (order) => `Eqimattat tulleriiaakkit: ${order}`,
-    sortByPublic: (order) => `Eqimattat tulleriiaakkit: ${order}, tamanut ammasut kisimik`,
+    sortByPublic: (order) => `Eqimattat tulleriiaakkit: ${order}, tamanut ammasut kisiisa`,
     groupCount: (n, count) => (n === 1 ? `eqimattaq ${count}` : `eqimattat ${count}`),
-    withoutLocation: (count) => `Inissiiffeqanngitsut: ${count}`,
+    withoutLocation: (count) => `Inissiiffissaqanngitsut: ${count}`,
     loading: "Eqimattat aaneqarput",
     loadFailed: "Eqimattat aaneqarsinnaanngillat",
     noneFound: "Eqimattat nassaarineqanngillat",
-    // Unreviewed Greenlandic (the web's, 2026-11-04).
-    nearYou: "Qanittumi",
+    nearYou: "Eqqanni",
     inYourArea: "Sumiiffinni",
-    nearApproximate: "Sumiiffivit qeqqaniit",
+    nearApproximate: "Sumiiffippit qeqqata tungaani",
     nearFailed: "Eqimattat aaneqarsinnaanngillat.",
     nearAreaPrompt: "Eqimattat qaninnerit takuniarlugit profilinni sumiiffimmik toqqaagit",
     nearAreaPick: "Sumiiffimmik toqqaagit",
@@ -181,7 +178,6 @@ export default defineMessages({
     admin: "Aqutsineq",
     manageGroup: (name) => `${name} aquguk`,
     manageGroupWaiting: (name, n) => `Aqutsineq ${name}, ${n} ${n === 1 ? "utaqqivoq" : "utaqqipput"}`,
-    // Unreviewed Greenlandic (OSO-1511): the web side menu's (next-app cSideMenu, OSO-1505).
     invitationTo: (name) => `${name}-mut qaaqqusissut`,
     acceptInvite: "Akueriuk",
     declineInvite: "Itigartiguk",
@@ -189,9 +185,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "acceptInvite", "filterGroups", "filterGroupsPublic", "grid", "groupCount",
-    "howRecommendedWorks", "inYourArea", "invitationTo", "nearApproximate", "nearAreaPick",
-    "nearAreaPrompt", "nearFailed", "nearYou", "publicOnly", "sort", "sortBy", "sortByPublic",
-    "subGroupOf", "withoutLocation",
+    "withoutLocation",
   ],
 });

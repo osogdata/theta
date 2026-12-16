@@ -111,7 +111,14 @@ export function usePushSubscription() {
 
   useEffect(() => {
     async function check() {
-      if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      // `Notification` too: some browsers (in-app WebViews, older iOS) have
+      // PushManager but no Notification, and reading Notification.permission
+      // there throws "Notification is not defined" (THETA-APP-2W, /login).
+      if (
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window) ||
+        !("Notification" in window)
+      ) {
         setState({
           supported: false,
           permission: "unsupported",

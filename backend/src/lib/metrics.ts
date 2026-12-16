@@ -82,8 +82,10 @@ export const jobDuration = new Histogram({
 
 /**
  * Request transactions on the read replica, by outcome: `replica` (served
- * there), or the reason it fell back to the primary — `write` (the GET wrote:
- * 25006/25P02), `conflict` (a hot-standby recovery conflict cancelled it),
+ * there), or the reason it fell back to the primary — `behind` (the instance
+ * had not replayed as far as the client had seen, OSO-1924), `write` (the GET
+ * wrote: 25006/25P02), `conflict` (a hot-standby recovery conflict cancelled
+ * it), `deadlock` (40P01, as with WAL replay during a migration),
  * `unavailable` (no replica to connect to). See src/data/context.ts.
  */
 export const replicaTransactions = new Counter({
@@ -92,6 +94,20 @@ export const replicaTransactions = new Counter({
   labelNames: ["outcome"] as const,
   registers: [registry],
 });
+
+/**
+ * GET/HEAD session lookups the in-process cache answered (`hit`) or sent to
+ * the database (`miss`: not cached, expired, or a last-seen stamp was due).
+ * Requests that never consult it (writes, `GET /me`, cache off) are not
+ * counted. See src/auth/session-cache.ts.
+ */
+export const sessionCacheLookups = new Counter({
+  name: "theta_session_cache_lookups_total",
+  help: "GET/HEAD session lookups answered by the in-process session cache (hit) or by the database (miss).",
+  labelNames: ["outcome"] as const,
+  registers: [registry],
+});
+for (const outcome of ["hit", "miss"]) sessionCacheLookups.inc({ outcome }, 0);
 
 export const slowRequests = new Counter({
   name: "theta_http_slow_requests_total",

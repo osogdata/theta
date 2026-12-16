@@ -477,7 +477,7 @@ export function CropModal({ source, aspect, onCancel, onCrop, square }: {
         onPress={showSquare && !squareStep ? () => goToStep(2) : save}
         disabled={saving}
         busy={saving}
-        iconEnd={showSquare && !squareStep ? <Ionicons name="chevron-forward" size={16} color={theme.primaryText} /> : undefined}
+        iconEnd={showSquare && !squareStep ? <Ionicons name="chevron-forward" size={16} color={theme.onPrimarySolid} /> : undefined}
       />
     </View>
   );

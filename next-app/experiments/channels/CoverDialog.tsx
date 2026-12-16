@@ -11,7 +11,6 @@ import { useUpdateGroup } from "@/lib/hooks/useGroups";
 import { useUpload } from "@/lib/hooks/useUpload";
 import { useT } from "@/lib/i18n/client";
 import m from "@/experiments/channels/messages";
-import { CloseIcon, ICON_BUTTON } from "./GroupAboutDialog";
 
 /**
  * Changing a group's cover from channel mode, where the cover is not drawn:
@@ -47,11 +46,8 @@ export function CoverDialog({ group, onClose }: { group: Group; onClose: () => v
 
   return (
     <Dialog open onClose={onClose} className="max-w-lg">
-      <DialogHeader className="flex items-center justify-between gap-3">
+      <DialogHeader onClose={onClose}>
         <DialogTitle>{t.coverTitle(group.name)}</DialogTitle>
-        <button type="button" onClick={onClose} aria-label={t.close} className={ICON_BUTTON}>
-          <CloseIcon />
-        </button>
       </DialogHeader>
       <DialogBody className="space-y-3">
         <div className={`${COVER_ASPECT_CLASS} overflow-hidden rounded-lg border border-border`}>

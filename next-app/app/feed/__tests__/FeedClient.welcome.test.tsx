@@ -12,6 +12,8 @@ import FeedClient from "../FeedClient";
  * memberships now, and the feed's contents are none of its business.
  */
 
+// The "Nyheder fra Theta" card reads its own endpoint; ThetaNewsFeedCard.test.tsx is its test (OSO-2326).
+vi.mock("@/components/thetaNews/ThetaNewsFeedCard", () => ({ ThetaNewsFeedCard: () => null, useThetaNewsCardSettled: () => true }));
 vi.mock("next/link", () => ({
   __esModule: true,
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode; [k: string]: unknown }) => (
@@ -279,7 +281,7 @@ describe("the feed's welcome card", () => {
     render(<FeedClient recentDays={[]} />);
 
     expect(screen.getByText("Log ind").closest("a")?.getAttribute("href")).toBe(
-      "/login?redirect=%2Ffeed",
+      "/login/log-ind?redirect=%2Ffeed",
     );
     expect(screen.queryByText("Dit feed kunne ikke hentes")).toBeNull();
   });

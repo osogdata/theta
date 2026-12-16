@@ -1,13 +1,19 @@
 import { useMemo } from "react";
 
 import { openComposer } from "../compose/openComposer";
+import { grouplessEventOf } from "../events/discussion";
 import type { OpenPostOptions } from "../post/PostCard";
 import type { CardPost, GroupSummary } from "../post/types";
 import { useShell } from "../shell/Shell";
 
-/** A post's web path, as a card opens it: `?fokus=1` for "Kommentér"/"Svar", `?fokus=rediger` for a comment's Redigér, `#kommentar-N` for a comment. */
-export function postPath(post: { id: number; group: { slug: string } }, o: OpenPostOptions = {}): string {
-  return `/grupper/${encodeURIComponent(post.group.slug)}/opslag/${post.id}${o.focusComposer ? `?fokus=${o.focusComposer === "edit" ? "rediger" : 1}` : ""}${o.commentId ? `#kommentar-${o.commentId}` : ""}`;
+/**
+ * A post's web path, as a card opens it: `?fokus=1` for "Kommentér"/"Svar", `?fokus=rediger` for a comment's Redigér, `#kommentar-N` for a comment.
+ * A groupless event's post (OSO-1643) leaves its hidden host group out: `/opslag/N`;
+ * a "Nyheder fra Theta" post is the blog's, `/om/nyheder/N` (OSO-2326, D1).
+ */
+export function postPath(post: Parameters<typeof grouplessEventOf>[0] & { id: number; group: { slug: string }; thetaNews?: unknown }, o: OpenPostOptions = {}): string {
+  const base = grouplessEventOf(post) !== null ? "/opslag" : post.thetaNews ? "/om/nyheder" : `/grupper/${encodeURIComponent(post.group.slug)}/opslag`;
+  return `${base}/${post.id}${o.focusComposer ? `?fokus=${o.focusComposer === "edit" ? "rediger" : 1}` : ""}${o.commentId ? `#kommentar-${o.commentId}` : ""}`;
 }
 
 /**

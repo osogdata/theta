@@ -108,6 +108,13 @@ export const ViewerMembershipSchema = z
     isInherited: z.literal(true).optional(),
     isFavourite: z.boolean(),
     /**
+     * The member took this group out of their home feed (the bell's "Vis i
+     * mit feed"; `PATCH /groups/{ref}/membership`). The group's own page and
+     * its notifications are unchanged. Optional only for the clients'
+     * fixtures; this server always sends it.
+     */
+    hiddenFromFeed: z.boolean().optional(),
+    /**
      * DRAW THE GROUP'S WELCOME GREETING FOR THIS MEMBER — OSO-347.
      *
      * A whole predicate, shipped as one boolean, for the same reason
@@ -179,6 +186,12 @@ export const GroupCapabilitiesSchema = z
      * every active member could upload.
      */
     uploadDocument: z.boolean(),
+    /**
+     * INVITE SOMEBODY, OR MAKE OR COPY THE OPEN LINK (drizzle/0177). Every
+     * member of a public group; in a private or hidden one, whoever
+     * `whoCanInvite` names. The group page's Inviter button follows this.
+     */
+    invite: z.boolean(),
     moderate: z.boolean(),
     /** Settings, membership roles, invitations. */
     administer: z.boolean(),
@@ -212,6 +225,7 @@ export const PendingCountsSchema = z
   .object({
     /** Applications awaiting approval. */
     requests: z.number().int().nonnegative(),
+    /** Posts and comments with an open report: several reports of one count once, as the queue shows them. */
     flags: z.number().int().nonnegative(),
     spamReports: z.number().int().nonnegative(),
   })
@@ -421,6 +435,12 @@ export const GroupSchema = z
      * route actually applies (D11).
      */
     documentsWhoCanUpload: z.enum(["members", "moderators_only"]),
+    /**
+     * WHO MAY INVITE to a private or hidden group (drizzle/0177); a public
+     * group lets every member, whatever this says. For the settings screen:
+     * whether to draw the Inviter button is `can.invite`.
+     */
+    whoCanInvite: z.enum(["members", "moderators", "admins"]),
     documentCount: z.number().int().nonnegative(),
     customEmojiCount: z.number().int().nonnegative(),
 
@@ -459,6 +479,13 @@ export const GroupSchema = z
      * nullable, so the app builds and fixtures that predate it still match.
      */
     joinRequirement: JoinRequirementSchema.nullable().optional(),
+
+    /**
+     * "DREVET AF" (drizzle/0216): the verified organisations that are an
+     * active admin of the group, by name. Empty for most groups. OPTIONAL on
+     * the wire, as `joinRequirement`, so fixtures that predate it still match.
+     */
+    runBy: z.array(z.object({ id: entityId("user"), name: z.string() })).optional(),
 
     createdAt: timestamp(),
   })
@@ -531,6 +558,7 @@ export const HIDEABLE_TABS = [
 const MODERATION_MODES = ["flag_mode", "approval_mode"] as const;
 const EMOJI_POLICIES = ["members", "admins_only"] as const;
 const DOCUMENT_UPLOAD_POLICIES = ["members", "moderators_only"] as const;
+const INVITE_POLICIES = ["members", "moderators", "admins"] as const;
 
 /**
  * A Danish typed location token, matching the `groups_base_location_format`
@@ -867,6 +895,8 @@ export const UpdateGroupBodySchema = z
     customEmojisEnabled: z.boolean().optional(),
     customEmojisWhoCanAdd: z.enum(EMOJI_POLICIES).optional(),
     documentsWhoCanUpload: z.enum(DOCUMENT_UPLOAD_POLICIES).optional(),
+    /** Who may invite (drizzle/0177). Stored for a public group too; read only once it is private or hidden. */
+    whoCanInvite: z.enum(INVITE_POLICIES).optional(),
     hiddenTabs: z.array(z.enum(HIDEABLE_TABS)).optional(),
     baseLocation: baseLocationField.nullable().optional(),
     point: PointSchema.nullable().optional(),

@@ -7,6 +7,7 @@ import { ComposerLinkPreview } from "./ComposerLinkPreview";
 import { AttachmentTray, AddAttachmentButton } from "./AttachmentTray";
 import { errorText } from "@/lib/errors";
 import { useAttachments } from "@/lib/hooks/useAttachments";
+import { useContentUploadScope } from "@/lib/hooks/useGrouplessEvent";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { useCreateComment } from "@/lib/hooks/useCreateComment";
 import { enterThread } from "@/lib/hooks/useThreadFocus";
@@ -85,9 +86,7 @@ export function CommentComposer({
     write(next);
   };
 
-  const files = useAttachments(
-    groupId ? { type: "group", id: groupId } : { type: "avatar" }
-  );
+  const files = useAttachments(useContentUploadScope(groupId));
 
   /**
    * The link whose preview card the author closed (OSO-568). A comment draws
@@ -158,6 +157,15 @@ export function CommentComposer({
    */
   const createReply = useCreateComment({ rootPostId: postId, postedTo: target });
 
+  /**
+   * Hidden while it is sent, because the placeholder in the thread already
+   * shows the reply — which `useCreateComment` draws only once it knows who is
+   * writing. Without that the box stays, as it was, so the reply never
+   * vanishes from the screen. A send paused offline shows the box again: it
+   * may wait indefinitely, and the writer must be able to cancel or copy it.
+   */
+  const hidden = createReply.isPending && !createReply.isPaused && currentUser != null;
+
   const submit = () => {
     enterThread(postId);
     const raw = mentionRef.current?.getRaw() ?? body;
@@ -167,6 +175,7 @@ export function CommentComposer({
         bodyMarkdown: raw,
         attachments: files.uploadIds,
         trayAttachments: tray,
+        mentionLabels: mentionRef.current?.getMentionLabels(),
         isAnonymous: anonymous,
         ownAnonymousPost: own,
         // Only when it is still the link being sent — see `PostComposer`.
@@ -182,10 +191,10 @@ export function CommentComposer({
          * round trip — text gone, box still there, right next to the
          * optimistic reply that already shows what was typed. That reads as
          * "did this send blank?" for exactly as long as the request takes.
-         * Now the box keeps showing what was written (just disabled, via
-         * `createReply.isPending`) until the server confirms, and clear and
-         * close happen together — so there is never a frame with an open,
-         * empty reply box.
+         * Keeping it open and full instead showed the reply twice, the box
+         * and the placeholder (2026-12-09). So the box is HIDDEN while it is
+         * sent (`hidden`), with everything still in it, and clear
+         * and close happen together once the server confirms.
          *
          * The composer closes only once the reply is really written, same as
          * before: while the request is in flight the placeholder is already
@@ -247,7 +256,7 @@ export function CommentComposer({
   );
 
   return (
-    <div ref={rootRef} className="flex items-start gap-2 pt-2">
+    <div ref={rootRef} className={`${hidden ? "hidden" : "flex"} items-start gap-2 pt-2`}>
       {anonymous ? (
         <AnonymousFace />
       ) : currentUserId != null && currentUser && (
@@ -295,7 +304,7 @@ export function CommentComposer({
               className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
                 !canSubmit
                   ? "text-subtle-foreground cursor-not-allowed"
-                  : "bg-violet-600 hover:bg-violet-700 text-white"
+                  : "bg-primary-solid hover:bg-primary-solid-hover text-primary-solid-foreground"
               }`}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">

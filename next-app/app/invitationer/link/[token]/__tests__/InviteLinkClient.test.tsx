@@ -12,7 +12,7 @@ import { closeVerificationSheet, verificationSheetView } from "@/lib/verificatio
  * AN OPEN INVITATION LINK, RE-FOLLOWED BY SOMEBODY ALREADY IN — OSO-580
  * ============================================================================
  *
- * A user reported being sent to "Bliv medlem af …" every time she logged in.
+ * A user reported being asked to "Bliv medlem" every time she logged in.
  * The chain was working as designed right up to the last link: her way into
  * Theta is the invitation link, arriving signed out is normal (the path is
  * public), the "Log ind" button carries `?redirect=` back here, and login
@@ -28,6 +28,7 @@ const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: nav.push }),
   useParams: () => ({ token: "tok" }),
+  usePathname: () => "/invitationer/link/tok",
 }));
 
 const server = setupServer();
@@ -40,7 +41,7 @@ const meta = { requestId: "req_test" };
 /** The public read on the link: name, slug and description, for anyone holding the token. */
 function linkRoute(groupDescriptionHtml: string | null = null) {
   return http.get("/api/v1/invite-links/token/:token", () =>
-    HttpResponse.json({ data: { groupName: "Cykelklubben", groupSlug: "cykelklubben", groupDescriptionHtml }, meta }),
+    HttpResponse.json({ data: { groupName: "Cykelklubben", groupSlug: "cykelklubben", groupId: 5, groupDescriptionHtml }, meta }),
   );
 }
 
@@ -79,8 +80,8 @@ describe("the open invitation link", () => {
     await waitFor(() =>
       expect(screen.getByText("Du er allerede medlem af Cykelklubben")).toBeTruthy(),
     );
-    // The prompt, and the button that issues the join, are both gone.
-    expect(screen.queryByText("Bliv medlem af Cykelklubben")).toBeNull();
+    // The invitation, and the button that issues the join, are both gone.
+    expect(screen.queryByRole("heading", { name: /Du er blevet inviteret til/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Bliv medlem" })).toBeNull();
     // …and the way in is offered instead.
     expect(screen.getByRole("link", { name: "Gå til gruppen" }).getAttribute("href")).toBe(
@@ -93,9 +94,7 @@ describe("the open invitation link", () => {
 
     renderPage();
 
-    await waitFor(() =>
-      expect(screen.getByText("Bliv medlem af Cykelklubben")).toBeTruthy(),
-    );
+    expect(await screen.findByRole("button", { name: "Bliv medlem" })).toBeTruthy();
     expect(screen.queryByText("Du er allerede medlem af Cykelklubben")).toBeNull();
   });
 
@@ -110,9 +109,7 @@ describe("the open invitation link", () => {
 
     renderPage();
 
-    await waitFor(() =>
-      expect(screen.getByText("Du er inviteret til Cykelklubben")).toBeTruthy(),
-    );
+    expect(await screen.findByRole("heading", { name: /^Du er blevet inviteret til\s*Cykelklubben$/ })).toBeTruthy();
   });
 
   it("shows the group's description under the question, signed in or not (OSO-1233)", async () => {
@@ -123,7 +120,7 @@ describe("the open invitation link", () => {
     server.use(myGroupsRoute([]), meRoute(true));
     cleanup();
     renderPage();
-    await waitFor(() => expect(screen.getByText("Bliv medlem af Cykelklubben")).toBeTruthy());
+    await screen.findByRole("button", { name: "Bliv medlem" });
     expect(screen.getByText("Vi cykler hver søndag.")).toBeTruthy();
   });
 });
@@ -139,7 +136,7 @@ describe("a link into a members-only sub-group", () => {
   const subLink = () =>
     http.get("/api/v1/invite-links/token/:token", () =>
       HttpResponse.json({
-        data: { groupName: "Strikkeklubben", groupSlug: "13", groupDescriptionHtml: null, alsoJoins: [horne, nord], parentRequired: null },
+        data: { groupName: "Strikkeklubben", groupSlug: "13", groupId: 13, groupDescriptionHtml: null, alsoJoins: [horne, nord], parentRequired: null },
         meta,
       }),
     );
@@ -148,15 +145,14 @@ describe("a link into a members-only sub-group", () => {
       HttpResponse.json({ data: { group: { id: 13, slug: "13", name: "Strikkeklubben" }, alsoJoined }, meta }),
     );
 
-  it("tells a signed-out holder which parents they also join, above the signup form", async () => {
+  it("tells a signed-out holder which parents they also join, above the way to an account", async () => {
     server.use(subLink(), meRoute(false));
     renderPage();
-    expect(await screen.findByText("Du bliver også medlem af Horne Land og Nordbyen.")).toBeTruthy();
-    expect(screen.getByLabelText("E-mail")).toBeTruthy();
-    // OSO-1390: how the information is handled, said where the account is made.
-    const policy = screen.getByRole("link", { name: "privatlivspolitik" });
-    expect(policy.getAttribute("href")).toBe("/privatlivspolitik");
-    expect(policy.parentElement!.textContent).toBe("Når du opretter en konto, behandler vi dine oplysninger som beskrevet i vores privatlivspolitik.");
+    const parents = await screen.findByText("Du bliver også medlem af Horne Land og Nordbyen.");
+    const signUp = screen.getByRole("link", { name: "Ny på Theta? Opret konto" });
+    // Said before the reader gets to the button, in reading order.
+    expect(parents.compareDocumentPosition(signUp) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(signUp.getAttribute("href")).toBe("/login/opret-konto?link=tok");
   });
 
   it("names every group joined and waits for the click into the sub-group", async () => {

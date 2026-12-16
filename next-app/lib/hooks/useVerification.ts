@@ -113,6 +113,8 @@ export function useCompleteHeld() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: myVerificationKey });
       void queryClient.invalidateQueries({ queryKey: ["v1", "group"] });
+      // A kept seat in a group conversation is taken too (OSO-1713). `conversationsKey`, spelled out as the key above is.
+      void queryClient.invalidateQueries({ queryKey: ["v1", "conversations"] });
     },
   });
 }
@@ -121,16 +123,21 @@ export function useCompleteHeld() {
  * TAKE BACK SOMETHING KEPT UNTIL VERIFICATION, so being verified later does
  * not join a group or make a community the person no longer wants. A kept
  * join is dropped by leaving, the address a real membership is left by; a
- * kept community has an address of its own. Either way the list re-reads.
+ * kept community has an address of its own, and so has a kept seat in a
+ * group conversation (OSO-1713). Either way the list re-reads.
  */
 export function useWithdrawHeld() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (held: { join: string } | { groupCreation: number }) => {
+    mutationFn: async (held: { join: string } | { groupCreation: number } | { conversationJoin: number }) => {
       unwrapV1<null>(
         "join" in held
           ? await thetaApi.http.DELETE("/groups/{ref}/membership", { params: { path: { ref: held.join } } })
-          : await thetaApi.http.DELETE("/me/held-group-creations/{id}", { params: { path: { id: held.groupCreation } } }),
+          : "conversationJoin" in held
+            ? await thetaApi.http.DELETE("/me/verification/held-conversation-joins/{conversationId}", {
+                params: { path: { conversationId: held.conversationJoin } },
+              })
+            : await thetaApi.http.DELETE("/me/held-group-creations/{id}", { params: { path: { id: held.groupCreation } } }),
       );
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: myVerificationKey }),

@@ -4,17 +4,20 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type ViewPr
 
 import eventMessages from "../../../next-app/lib/i18n/messages/cEvents";
 import faqMessages from "../../../next-app/lib/i18n/messages/eventFaq";
+import groupPickerMessages from "../../../next-app/lib/i18n/messages/cGroupPicker";
 import organizerMessages from "../../../next-app/lib/i18n/messages/eventOrganizers";
 import nativeEvents from "../i18n/messages/events";
-import { useMentionCandidates, serverMessage } from "../comments/hooks";
+import grouplessMessages from "../i18n/messages/groupless";
+import { useMentionCandidates, serverMessage, type MentionSource } from "../comments/hooks";
 import { Avatar } from "../ui/Avatar";
 import { useApi } from "../dm/hooks";
 import { GroupTile } from "../groups/GroupTile";
 import { useTheme, type Theme } from "../ui/theme";
-import { useT } from "../i18n";
+import { useLocale, useT } from "../i18n";
 import { Ionicons } from "../ui/icons";
 import { EDGE } from "../ui/layout";
 import { ButtonRow, ChoiceRow, NavRow, Section, ValueRow } from "../ui/List";
+import { SearchField } from "../ui/SearchField";
 import { Sheet } from "../ui/Sheet";
 import { SheetTitle } from "../ui/SheetRow";
 import { Text, TextInput } from "../ui/Text";
@@ -30,7 +33,7 @@ import { MarkdownField } from "./MarkdownField";
  * form, OSO-1494): with no entries, only a link under the description, which
  * adds the first and puts the caret in its question.
  */
-export function FaqEditor({ items, onChange, groupId, folded = false }: { items: FaqDraft[]; onChange: (update: (items: FaqDraft[]) => FaqDraft[]) => void; groupId?: number; folded?: boolean }) {
+export function FaqEditor({ items, onChange, groupId, folded = false }: { items: FaqDraft[]; onChange: (update: (items: FaqDraft[]) => FaqDraft[]) => void; groupId?: MentionSource; folded?: boolean }) {
   const t = useTheme();
   const tm = useT(faqMessages);
   /** The entry just added, whose question takes the caret. */
@@ -152,8 +155,13 @@ export function AdvancedToggle({ title, intro, open, onToggle, band }: { title: 
  * creator: "Mig", or their name to anybody else). Locked where moving it
  * would be refused: an organizing group the reader does not administer, or
  * on an edit a group the reader is not in.
+ *
+ * BEGIVENHEDSTYPE (OSO-1714), a new event only (`onType`): above it,
+ * Personlig (OSO-1643's groupless event, no Arrangør) or Gruppebegivenhed,
+ * with an ⓘ that unfolds what the difference is. The sheet of groups has a
+ * search field at its top.
  */
-export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, missingText, onGroupChange, onHostChange, onNewGroup }: {
+export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, missingText, onGroupChange, onHostChange, onNewGroup, onType }: {
   form: FormValues;
   myGroups: MyGroup[];
   editEvent?: EventDoc;
@@ -166,12 +174,21 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
   onHostChange: (id: MyGroup["id"] | null) => void;
   /** "Ny gruppe" (OSO-1385): make a group, handing it to `made`. Absent until the reader's groups are read. */
   onNewGroup?: (made: (group: { id: MyGroup["id"] }) => void) => void;
+  /** Personlig (`true`) or Gruppebegivenhed chosen (OSO-1714); absent on an edit, where an event stays what it is. */
+  onType?: (personal: boolean) => void;
 }) {
   const t = useTheme();
   const tm = useT(organizerMessages);
   const te = useT(eventMessages);
   const tn = useT(nativeEvents);
+  const tg = useT(grouplessMessages);
+  const tp = useT(groupPickerMessages);
+  const locale = useLocale();
   const [choosing, setChoosing] = useState(false);
+  const [explained, setExplained] = useState(false);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLocaleLowerCase(locale);
+  const found = myGroups.filter((g) => g.name.toLocaleLowerCase(locale).includes(term));
   const groupId = form.groupIds[0];
   /**
    * The group "Ny gruppe" made: chosen once `myGroups` has it, through the
@@ -208,8 +225,41 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
     </Text>
   ) : undefined;
 
+  const typeField = onType && (
+    <>
+      <View style={styles.typeHead}>
+        <Text accessibilityRole="header" style={[styles.typeTitle, { color: t.muted }]}>
+          {tg.eventType}
+        </Text>
+        <Pressable
+          onPress={() => setExplained(!explained)}
+          accessibilityRole="button"
+          accessibilityLabel={tg.eventTypeInfo}
+          accessibilityState={{ expanded: explained }}
+          // 20 to see, a real 44 box to tap: hitSlop stops at the row's edge.
+          style={({ pressed }) => [styles.info, pressed && { opacity: 0.5 }]}
+        >
+          <Ionicons name="information-circle-outline" size={20} color={t.primary} />
+        </Pressable>
+      </View>
+      <Section footer={explained ? `${tg.personalExplained}\n\n${tg.groupEventExplained}` : undefined}>
+        <ChoiceRow label={tg.personal} selected={form.groupless} onPress={() => {
+            if (form.groupless) return;
+            // A "Ny gruppe" still waiting to be listed must not pull the event back to a group.
+            setPending(null);
+            onType(true);
+          }}
+        />
+        <ChoiceRow label={tg.groupEvent} selected={!form.groupless} onPress={() => !form.groupless || onType(false)} />
+      </Section>
+    </>
+  );
+  // Personlig: no Arrangør; who can find it follows in the form.
+  if (form.groupless) return typeField || null;
+
   return (
     <>
+      {typeField}
       {/* Why there is no "Vises som": the reader is no admin of the group. */}
       <Section title={tm.organizerRequired} titleLabel={tn.requiredField(tm.organizerRequired)} footer={missing ?? (groupName && !locked && !showsAs ? tm.shownAsHelp : undefined)}>
         {myGroups.length === 0 && !foreign ? (
@@ -223,7 +273,10 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
             leading={groupId !== undefined && groupName ? <GroupTile id={groupId} name={groupName} cover={mine?.coverSquareUrl2x ?? mine?.coverImageUrl} size={28} /> : undefined}
             accessibilityHint={name}
             disabled={locked || !!foreign}
-            onPress={() => setChoosing(true)}
+            onPress={() => {
+              setQuery("");
+              setChoosing(true);
+            }}
           />
         )}
       </Section>
@@ -239,8 +292,11 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
       ) : null}
       <Sheet open={choosing} onClose={() => setChoosing(false)} maxHeightRatio={0.8}>
         <SheetTitle>{name}</SheetTitle>
+        {/* Type to narrow the groups (OSO-1714). */}
+        <SearchField value={query} onChangeText={setQuery} placeholder={tg.groupSearch} />
         <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }}>
-          {myGroups.map((g) => (
+          {term !== "" && found.length === 0 && <ValueRow label={tp.noneFound} />}
+          {found.map((g) => (
             <ChoiceRow
               key={g.id}
               label={g.name}
@@ -274,11 +330,16 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
  * REDAKTØRER (OSO-1228), the web's EventEditorsField: added and removed at
  * once, not with Gem, each its own PUT/DELETE; the event re-read shows the
  * list. The search is the @-mention one, in one of the event's groups at a
- * time, a group the manager is an active member of first.
+ * time, a group the manager is an active member of first. A groupless event
+ * (OSO-1643) has no group, and its co-organizers must be going or interested
+ * (a 422 otherwise): found among its people (`mention-candidates`), less
+ * the organizers already there, which leaves exactly those attendees.
  */
 export function EditorsSection({ event, myGroups }: { event: EventDoc; myGroups: MyGroup[] }) {
   const t = useTheme();
   const tm = useT(organizerMessages);
+  const tg = useT(grouplessMessages);
+  const searchLabel = event.groupless ? tg.searchAttendees : tm.searchMembers;
   const api = useApi();
   const qc = useQueryClient();
   const [term, setTerm] = useState("");
@@ -291,7 +352,8 @@ export function EditorsSection({ event, myGroups }: { event: EventDoc; myGroups:
     event.discussionGroupId ??
     event.groups[0]?.id;
   const taken = new Set([event.createdBy?.id, ...event.editors.map((u) => u.id)]);
-  const found = (useMentionCandidates(groupId ?? 0, term.trim() && groupId ? term.trim() : null).data ?? []).filter((u) => !taken.has(u.id)).slice(0, 8);
+  const source: MentionSource | undefined = event.groupless ? { eventId: event.id } : groupId;
+  const found = (useMentionCandidates(source ?? 0, term.trim() && source ? term.trim() : null).data ?? []).filter((u) => !taken.has(u.id)).slice(0, 8);
 
   const setEditor = async (userId: number, editor: boolean) => {
     setBusy(true);
@@ -334,7 +396,7 @@ export function EditorsSection({ event, myGroups }: { event: EventDoc; myGroups:
       <Section>
         <View style={styles.row}>
           <Ionicons name="search" size={18} color={t.muted} />
-          <TextInput value={term} onChangeText={setTerm} placeholder={tm.searchMembers} accessibilityLabel={tm.searchMembers} autoCorrect={false} style={[styles.search, { color: t.text }]} />
+          <TextInput value={term} onChangeText={setTerm} placeholder={searchLabel} accessibilityLabel={searchLabel} autoCorrect={false} style={[styles.search, { color: t.text }]} />
           {busy && <ActivityIndicator color={t.primary} />}
         </View>
         {found.map((u) => (
@@ -369,6 +431,11 @@ const styles = StyleSheet.create({
   bandTitle: { fontSize: 19, fontWeight: "600" },
   bandIntro: { fontSize: 13, fontWeight: "400", lineHeight: 18, marginTop: 2 },
   advanced: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44, paddingHorizontal: EDGE + 4, paddingTop: 20, paddingBottom: 14 },
+  // As a Section's title, with the ⓘ beside it; the words wrap at large text.
+  // 44 high for the ⓘ's box, pulled up into the margin above; none below, where the card would take its taps.
+  typeHead: { flexDirection: "row", alignItems: "center", minHeight: 44, marginHorizontal: EDGE + 16, marginTop: -12 },
+  info: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  typeTitle: { flexShrink: 1, fontSize: 13, fontWeight: "500", textTransform: "uppercase", letterSpacing: 0.4 },
   note: { fontSize: 13, fontWeight: "400", lineHeight: 18, marginHorizontal: 16, marginTop: 6 },
   question: { flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 4, minHeight: 48 },
   // `minWidth: 0`: a text field will not shrink below its own width otherwise, and pushed the × out of the card.

@@ -1,9 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Application from "expo-application";
-import { Image } from "expo-image";
 import * as Updates from "expo-updates";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { isLetterAvatarUrl } from "../../../next-app/lib/avatar";
 import { APK_URL, APP_STORE_URL, PLAY_STORE_URL } from "../../../next-app/lib/getTheApp";
@@ -24,8 +23,6 @@ import { useT } from "../i18n";
 import m from "../i18n/messages/feedPrompts";
 import { CARD_INSET, GUTTER } from "../ui/layout";
 import { Ionicons } from "../ui/icons";
-
-const mitidLogo = require("../../assets/mitid-logo.png");
 
 /**
  * WHAT THE WEB'S FEED ASKS OF A MEMBER, ASKED HERE TOO (OSO-827): "Gør din
@@ -151,38 +148,6 @@ export function useFeedPrompts(focused: boolean, feedEmpty: boolean | undefined)
     profileSettled: !profile.isLoading,
     dismiss,
   };
-}
-
-/**
- * MitID's own button (next-app/components/MitidButton.tsx): #0060e6, white, 4px corners, 48 high.
- * It runs MitID in the system's auth session (src/settings/mitid.ts, OSO-846). `onStart`: just
- * before it does (the verification sheet gets out of the way).
- */
-export function MitidStartButton({ onStart }: { onStart?: () => void }) {
-  const tm = useT(m);
-  const { mitid } = useShell();
-  return (
-    <Pressable
-      onPress={() => {
-        onStart?.();
-        void mitid.start();
-      }}
-      disabled={mitid.busy}
-      style={({ pressed }) => [styles.mitid, { opacity: pressed || mitid.busy ? 0.85 : 1 }]}
-      accessibilityRole="button"
-      accessibilityLabel={tm.mitidA11y}
-      accessibilityState={{ busy: mitid.busy, disabled: mitid.busy }}
-    >
-      {/* Busy: the logo and words stay, unseen, under the spinner, so a wrapped label keeps the button's height. */}
-      <Image source={mitidLogo} style={[styles.mitidLogo, mitid.busy && styles.mitidHidden]} contentFit="contain" tintColor="#ffffff" />
-      <Text style={[styles.mitidLabel, mitid.busy && styles.mitidHidden]}>{tm.mitidButton}</Text>
-      {mitid.busy && (
-        <View style={styles.mitidSpinner}>
-          <ActivityIndicator color="#ffffff" />
-        </View>
-      )}
-    </Pressable>
-  );
 }
 
 export function ProfileNudge({ t, profile, verified, onDismiss }: { t: Theme; profile: UserProfile; verified: boolean; onDismiss: () => void }) {
@@ -315,13 +280,6 @@ const styles = StyleSheet.create({
   small: { fontSize: 12, marginTop: 2 },
   body: { fontSize: 14, marginTop: 2 },
   close: { width: 32, height: 32, alignItems: "center", justifyContent: "center", marginTop: -6, marginRight: -6 },
-  // At least 48 high, not exactly; when the word and the logo do not fit side by side, the word goes under the logo (OSO-1339).
-  mitid: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", alignContent: "center", justifyContent: "center", columnGap: 10, rowGap: 4, minHeight: 48, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 4, backgroundColor: "#0060e6" },
-  // The logo's own proportions (606×159).
-  mitidLogo: { height: 24, width: (24 * 606) / 159 },
-  mitidLabel: { flexShrink: 1, color: "#ffffff", fontSize: 15, fontWeight: "500", textAlign: "center" },
-  mitidHidden: { opacity: 0 },
-  mitidSpinner: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" },
   // The post cards' shape (PostCard's `inset`), so the feed's one-card slot sits in line with them.
   boxes: { gap: 4 },
   card: { paddingVertical: 16, paddingHorizontal: GUTTER, marginHorizontal: CARD_INSET, marginTop: 8, gap: 16, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },

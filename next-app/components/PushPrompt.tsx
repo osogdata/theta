@@ -84,7 +84,7 @@ export function PushPrompt() {
               ref={emailLink}
               href="/indstillinger/notifikationer"
               onClick={handleDismiss}
-              className="flex-1 py-2 text-center text-sm font-medium text-white bg-violet-600 rounded-xl hover:brightness-90 transition"
+              className="flex-1 py-2 text-center text-sm font-medium text-primary-solid-foreground bg-primary-solid rounded-xl hover:bg-primary-solid-hover transition"
             >
               {t.emailSettings}
             </Link>
@@ -92,7 +92,7 @@ export function PushPrompt() {
             <button
               onClick={handleEnable}
               disabled={loading}
-              className="flex-1 py-2 text-sm font-medium text-white bg-violet-600 rounded-xl hover:brightness-90 disabled:opacity-50 transition"
+              className="flex-1 py-2 text-sm font-medium text-primary-solid-foreground bg-primary-solid rounded-xl hover:bg-primary-solid-hover disabled:opacity-50 transition"
             >
               {t.yesPlease}
             </button>

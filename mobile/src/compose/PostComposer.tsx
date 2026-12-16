@@ -9,6 +9,7 @@ import { findFirstUrl, sameLinkTarget } from "../../../next-app/lib/linkDetect";
 import { attachmentDraft, blockMentions, ComposerLinkPreview } from "../comments/ComposerParts";
 import { getDraft, setDraft } from "../comments/drafts";
 import { isGone, serverMessage } from "../comments/hooks";
+import { grouplessEventOf } from "../events/discussion";
 import { keptMentions, mentionLabels, toMarkdown } from "../comments/mentions";
 import { FIXTURES } from "../config";
 import { draftsFromShared, pickFiles, pickPhotos, takePhoto } from "../dm/attachments";
@@ -78,19 +79,22 @@ export function PostComposer({ slug, postId, share }: { slug: string; postId?: n
     retry: (n, e) => !isGone(e) && n < 2,
   });
 
+  // A groupless event's post (OSO-1643) is left for its event, never the host group.
+  const discussionOf = post.data ? grouplessEventOf(post.data) : null;
+  const eventPath = discussionOf !== null ? `/begivenheder/${discussionOf}` : null;
   useLayoutEffect(() => {
     navigation.setOptions({
       title: edit ? tm.editPost : tm.createPost,
       headerLeft: () => (
         <HeaderStart>
-          <Pressable onPress={() => (navigation.canGoBack() ? navigation.goBack() : leaveComposer(slug))} hitSlop={12} accessibilityRole="button" accessibilityLabel={tc.close}>
+          <Pressable onPress={() => (navigation.canGoBack() ? navigation.goBack() : leaveComposer(eventPath ?? slug))} hitSlop={12} accessibilityRole="button" accessibilityLabel={tc.close}>
             {/* The ✕'s stroke starts 128 of 512 into its 26pt box: that room is pulled out of sight. */}
             <Ionicons name="close" size={26} color={t.text} style={pullBearing(6)} />
           </Pressable>
         </HeaderStart>
       ),
     });
-  }, [navigation, edit, t, slug, tm, tc]);
+  }, [navigation, edit, t, slug, tm, tc, eventPath]);
 
   const q = edit ? post : group;
   if (q.isPending) return <LoadingScreen background={t.bg} />;
@@ -140,6 +144,9 @@ function ComposerForm({ slug, group, post, share }: { slug: string; group: Group
   const shell = useShell();
   const edit = !!post;
   const draftKey = `post:${slug}`;
+  // A groupless event's post (OSO-1643): its group is a hidden host nobody may ask about, so
+  // files go up in the event's scope, @ offers its people, and no group emoji or name shows.
+  const eventId = post ? grouplessEventOf(post) : null;
 
   // What the form opens on: the stored post (its mentions as chips again), or this group's draft.
   const [start] = useState((): { body: Rich; title: string } => {
@@ -164,7 +171,7 @@ function ComposerForm({ slug, group, post, share }: { slug: string; group: Group
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);
-  const uploads = useUploads((d, onProgress, signal) => api.uploadToGroup(group.id, d, onProgress, signal), () => (post?.attachments ?? []).map(attachmentDraft));
+  const uploads = useUploads((d, onProgress, signal) => (eventId !== null ? api.uploadToEvent(eventId, d, onProgress, signal) : api.uploadToGroup(group.id, d, onProgress, signal)), () => (post?.attachments ?? []).map(attachmentDraft));
   const [startAttachments] = useState(() => uploads.drafts.map((d) => d.key).join());
   // Shared from another app to this group (OSO-1585): attached, uploading, as a pick.
   // Only the composer that share opened: another for the same group may be up underneath.
@@ -182,9 +189,9 @@ function ComposerForm({ slug, group, post, share }: { slug: string; group: Group
   const inFlight = useRef(false);
 
   const me: UserSummary | null = shell.me
-    ? { id: shell.me.id as UserSummary["id"], name: shell.me.name, avatar: shell.me.avatar ?? NO_AVATAR, isBot: false }
+    ? { id: shell.me.id as UserSummary["id"], name: shell.me.name, avatar: shell.me.avatar ?? NO_AVATAR, isBot: false, nameVerified: !!shell.me.verifiedName }
     : FIXTURES
-      ? { id: 1 as UserSummary["id"], name: "Jakob Ørum", avatar: NO_AVATAR, isBot: false } // i18n-ignore: a fixture person's name
+      ? { id: 1 as UserSummary["id"], name: "Jakob Ørum", avatar: NO_AVATAR, isBot: false, nameVerified: false } // i18n-ignore: a fixture person's name
       : null;
 
   // The server refuses @alle on an anonymous post: while anonymous it is plain text.
@@ -220,7 +227,7 @@ function ComposerForm({ slug, group, post, share }: { slug: string; group: Group
     onChange: change,
     label: edit ? tm.editThePost : tm.writePost,
     placeholder: edit ? tm.writeYourPost : tm.whatToShare,
-    groupId: group.id,
+    groupId: eventId !== null ? { eventId } : group.id,
     allowAll: mentionAll,
     noAll: anonymous,
     size: 17,
@@ -322,8 +329,8 @@ function ComposerForm({ slug, group, post, share }: { slug: string; group: Group
   // Closing waits for the guard to be off (a render), or it would ask. Opened
   // with nothing beneath it (a cold-start link), it goes to the group instead.
   useEffect(() => {
-    if (closing) leaveComposer(slug);
-  }, [closing, slug]);
+    if (closing) leaveComposer(eventId !== null ? `/begivenheder/${eventId}` : slug);
+  }, [closing, slug, eventId]);
 
   /**
    * Every way out — ✕, the iOS swipe-down, Android's back — asks first while
@@ -406,9 +413,11 @@ function ComposerForm({ slug, group, post, share }: { slug: string; group: Group
             <Text style={[styles.authorName, { color: anonymous ? t.anon : t.text }]} numberOfLines={1}>
               {anonymous ? tm.anonymous : (me?.name ?? "")}
             </Text>
-            <Text style={{ color: t.muted, fontSize: 13 }} numberOfLines={1}>
-              {tm.inGroup(group.name)}
-            </Text>
+            {eventId === null && (
+              <Text style={{ color: t.muted, fontSize: 13 }} numberOfLines={1}>
+                {tm.inGroup(group.name)}
+              </Text>
+            )}
           </View>
           {!edit && group.allowAnonymousPosts && (
             <Pressable
@@ -502,7 +511,7 @@ function ComposerForm({ slug, group, post, share }: { slug: string; group: Group
       </StickyComposer>
 
       {/* With a pick or without, the keyboard comes back to the text as the drawer goes (ui/Sheet.tsx). */}
-      <EmojiPickerSheet open={emoji} t={t} groups={[group]} keepsCaret refocus={field.focus} onPick={insertEmoji} onClose={() => setEmoji(false)} />
+      <EmojiPickerSheet open={emoji} t={t} groups={eventId !== null ? [] : [group]} keepsCaret refocus={field.focus} onPick={insertEmoji} onClose={() => setEmoji(false)} />
     </View>
   );
 }
@@ -559,8 +568,8 @@ const styles = StyleSheet.create({
   submit: { marginHorizontal: 12, marginTop: 4, marginBottom: 8 },
 });
 
-/** Back when there is something beneath; opened cold (a link), the group on its own tab instead. */
-function leaveComposer(slug: string) {
+/** Back when there is something beneath; opened cold (a link), the group (or a groupless event, by its path) on its own tab instead. */
+function leaveComposer(slugOrPath: string) {
   if (router.canGoBack()) router.back();
-  else router.replace(hrefFor(`/grupper/${encodeURIComponent(slug)}`) as never);
+  else router.replace(hrefFor(slugOrPath.startsWith("/") ? slugOrPath : `/grupper/${encodeURIComponent(slugOrPath)}`) as never);
 }

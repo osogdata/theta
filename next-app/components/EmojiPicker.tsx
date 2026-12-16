@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCustomEmojis, createCustomEmoji, type OwnEmoji } from "@/lib/api/emojis";
 import { useUpload } from "@/lib/hooks/useUpload";
 import { useDismissable } from "@/lib/hooks/useDismissable";
+import { useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 import { customEmojisKey, invalidateCustomEmojis } from "@/lib/hooks/useGroupPage";
 import { Input } from "./ui/Input";
 import { EmojiGrid, EmojiNameBar, emojiSearchKeys } from "./EmojiGrid";
@@ -17,9 +18,11 @@ import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { PerlerDialog, clearPerlerDraft } from "@/components/perler/PerlerDialog";
 import perler from "@/lib/i18n/messages/cPerler";
 import { OwnEmojiRow } from "@/components/OwnEmojiRow";
+import { pickedImageUrl } from "@/lib/heic";
 
 interface EmojiPickerProps {
-  groupId: number;
+  /** The group whose custom emoji it offers; none for a groupless event's discussion (OSO-1643). */
+  groupId?: number;
   /** Called with the exact text to insert at the caret — `:shortcode:` for a
    * custom emoji, the literal unicode character for a standard one. */
   onSelect: (text: string) => void;
@@ -47,11 +50,13 @@ export function EmojiPicker({ groupId, onSelect, canAdd }: EmojiPickerProps) {
   const ref = useDismissable<HTMLDivElement>(popover && !beadsOpen, close);
   const queryClient = useQueryClient();
   const panelRef = useRef<HTMLDivElement>(null);
+  const hiddenGroup = useHiddenGroup();
 
   const { data } = useQuery({
     queryKey: customEmojisKey(groupId),
-    queryFn: () => getCustomEmojis(groupId),
-    enabled: open,
+    queryFn: () => getCustomEmojis(groupId!),
+    // Not in a groupless event's discussion (OSO-1643) or under a Nyt post (OSO-2326): a hidden group has no emoji.
+    enabled: open && groupId != null && !hiddenGroup,
   });
 
   const emojis = data?.items ?? [];
@@ -121,7 +126,7 @@ export function EmojiPicker({ groupId, onSelect, canAdd }: EmojiPickerProps) {
               <button
                 type="button"
                 onClick={() => setAdding(true)}
-                className="w-full flex items-center justify-center gap-1.5 text-xs text-primary hover:text-violet-700 dark:hover:text-violet-300 font-medium py-0.5"
+                className="w-full flex items-center justify-center gap-1.5 text-xs text-primary hover:text-primary-muted-foreground hover:underline font-medium py-0.5"
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
@@ -133,7 +138,7 @@ export function EmojiPicker({ groupId, onSelect, canAdd }: EmojiPickerProps) {
         </>
       )}
 
-      {adding && (
+      {adding && groupId != null && (
         <UploadForm
           groupId={groupId}
           onDone={() => {
@@ -228,7 +233,9 @@ function UploadForm({
     const seq = ++pickSeq.current;
     setFromEmojiId(null);
     setUploadId(null);
-    setPreview(URL.createObjectURL(file));
+    void pickedImageUrl(file).then((url) => {
+      if (seq === pickSeq.current) setPreview(url);
+    });
     setError(null);
     if (!name) setName(slugifyEmojiName(file.name));
     try {
@@ -323,7 +330,7 @@ function UploadForm({
           type="button"
           onClick={handleSubmit}
           disabled={!source || !name.trim() || submitting}
-          className={`flex-1 text-xs font-medium py-1.5 rounded-lg bg-violet-600 ${BUTTON_EDGE} text-white hover:bg-violet-700 disabled:bg-muted disabled:text-subtle-foreground disabled:opacity-60 disabled:cursor-not-allowed transition-colors`}
+          className={`flex-1 text-xs font-medium py-1.5 rounded-lg bg-primary-solid ${BUTTON_EDGE} text-primary-solid-foreground hover:bg-primary-solid-hover disabled:bg-muted disabled:text-subtle-foreground disabled:opacity-60 disabled:cursor-not-allowed transition-colors`}
         >
           {submitting ? t.creatingDots : tc.add}
         </button>

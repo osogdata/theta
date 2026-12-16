@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen, fireEvent } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent } from "@testing-library/react";
 import type {
   GroupNotificationOverride,
   NotificationPreferences,
@@ -29,6 +29,11 @@ vi.mock("@/lib/hooks/useNotificationPreferences", () => ({
   }),
   useSetGroupOverride: () => ({ mutate: setMutate, isPending: false }),
   useDeleteGroupOverride: () => ({ mutate: deleteMutate, isPending: false }),
+}));
+
+const feedMutate = vi.fn();
+vi.mock("@/lib/hooks/useMembers", () => ({
+  useSetHiddenFromFeed: () => ({ mutate: feedMutate, isError: false }),
 }));
 
 function prefs(overrides: GroupNotificationOverride[] = []): NotificationPreferences {
@@ -131,6 +136,7 @@ class FakeIntersectionObserver {
 beforeEach(() => {
   setMutate.mockReset();
   deleteMutate.mockReset();
+  feedMutate.mockReset();
   document = prefs();
   FakeIntersectionObserver.instances = [];
   vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
@@ -276,6 +282,43 @@ describe("the group header's notification bell", () => {
     fireEvent.click(screen.getByRole("button", { name: BELL }));
     fireEvent.click(screen.getByRole("button", { name: "Nulstil" }));
     expect(deleteMutate).toHaveBeenCalledWith({ ref: "nabohaven", groupId: 42 });
+  });
+
+  it("asks whether the group is in the home feed, and writes the membership, not the row", () => {
+    render(<GroupNotificationBell groupId={42} groupSlug="nabohaven" hiddenFromFeed={false} />);
+    fireEvent.click(screen.getByRole("button", { name: BELL }));
+    const feed = screen.getByRole("switch", { name: "Ja, vis opslag fra gruppen i mit feed" });
+    expect(feed.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(feed);
+    expect(feedMutate).toHaveBeenCalledWith(true, expect.anything());
+    expect(setMutate).not.toHaveBeenCalled();
+    // The new position at once, while the save is on its way.
+    expect(feed.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("asks the feed question first, before the notification switches", () => {
+    render(<GroupNotificationBell groupId={42} groupSlug="nabohaven" hiddenFromFeed={false} />);
+    fireEvent.click(screen.getByRole("button", { name: BELL }));
+    // First in the panel: the panel is capped to the room below the bell, and
+    // on a laptop its bottom is below the fold.
+    const [first, ...rest] = screen.getAllByRole("switch");
+    expect(rest.length).toBeGreaterThan(0);
+    expect(first).toBe(
+      screen.getByRole("switch", { name: "Ja, vis opslag fra gruppen i mit feed" }),
+    );
+  });
+
+  it("shows a hidden group's switch off, and no feed question where none was given", () => {
+    render(<GroupNotificationBell groupId={42} groupSlug="nabohaven" hiddenFromFeed />);
+    fireEvent.click(screen.getByRole("button", { name: BELL }));
+    expect(screen.getByRole("switch", { name: "Ja, vis opslag fra gruppen i mit feed" }).getAttribute("aria-checked")).toBe("false");
+    act(() => fireEvent.click(screen.getByRole("button", { name: BELL })));
+    cleanup();
+
+    renderBell();
+    fireEvent.click(screen.getByRole("button", { name: BELL }));
+    expect(screen.queryByRole("switch", { name: "Ja, vis opslag fra gruppen i mit feed" })).toBe(null);
   });
 
   it("offers no reset for a group with nothing saved", () => {

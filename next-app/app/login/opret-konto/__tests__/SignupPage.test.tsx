@@ -49,6 +49,7 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledRequest: "bypass" }));
 afterEach(() => {
   server.resetHandlers();
+  sessionStorage.clear();
   currentMe = null;
   logout.mockClear();
 });
@@ -85,6 +86,19 @@ async function fillIn() {
 }
 
 describe("sign-up", () => {
+  it("keeps the names typed when the page is left for the terms and come back to, never the password (OSO-1923)", async () => {
+    const first = renderPage();
+    await fillIn();
+    fireEvent.change(screen.getByLabelText("Adgangskode (mindst 10 tegn)"), { target: { value: "hemmelig-kode" } });
+    first.unmount();
+    renderPage();
+    await waitFor(() => expect(screen.getByLabelText("Fornavn(e)")).toHaveValue("Ada"));
+    expect(screen.getByLabelText("Efternavn(e)")).toHaveValue("Lovelace");
+    expect(screen.getByLabelText("Adgangskode (mindst 10 tegn)")).toHaveValue("");
+    expect(JSON.stringify(sessionStorage)).not.toContain("hemmelig");
+    expect(localStorage.length).toBe(0);
+  });
+
   it("names every field by a visible label, the password's rule included", async () => {
     renderPage();
     expect(await screen.findByLabelText("Fornavn(e)")).toHaveAttribute("autocomplete", "given-name");
@@ -99,7 +113,8 @@ describe("sign-up", () => {
     // OSO-1390: how the information is handled, said where the account is made.
     const policy = screen.getByRole("link", { name: "privatlivspolitik" });
     expect(policy.getAttribute("href")).toBe("/privatlivspolitik");
-    expect(policy.parentElement!.textContent).toBe("Når du opretter en konto, behandler vi dine oplysninger som beskrevet i vores privatlivspolitik.");
+    expect(policy.parentElement!.textContent).toBe("Når du opretter en konto, accepterer du vores vilkår for brug, og vi behandler dine oplysninger som beskrevet i vores privatlivspolitik.");
+    expect(screen.getByRole("link", { name: "vilkår for brug" })).toHaveAttribute("href", "/vilkaar-for-brug");
   });
 
   it("says a too-short password under the password field", async () => {
@@ -198,36 +213,28 @@ describe("signing up through an invitation while signed in", () => {
 });
 
 /**
- * OSO-1577: once verification has a date, the MitID step after signing up says
- * what it is for and is plainly skippable. With no date it is the old line.
+ * OSO-2228: a signup through a copied invitation link signs nobody in until the
+ * mail at the address is answered, so the page says so and offers nothing that
+ * needs a session (MitID, the feed).
  */
-describe("sign-up, the MitID step after it", () => {
-  const registered = () =>
-    http.post("/api/v1/registrations", () => HttpResponse.json({ data: { user: { id: 9, name: "Ada" }, session: null, requiresActivation: true }, meta }, { status: 201 }));
-  const metaWith = (verification: { requiredFrom: string | null; enforced: boolean }) =>
-    http.get("/api/v1/meta", () => HttpResponse.json({ data: { verification }, meta }));
-
-  async function signUp() {
+describe("sign-up that waits for its mail", () => {
+  it("offers neither MitID nor the feed while the mail is still to be answered", async () => {
+    server.use(
+      http.post("/api/v1/registrations", () =>
+        HttpResponse.json({ data: { user: { id: 9, name: "Ada" }, session: null, requiresActivation: true }, meta }, { status: 201 }),
+      ),
+      http.get("/api/v1/meta", () => HttpResponse.json({ data: { verification: { requiredFrom: "2027-01-15", enforced: false } }, meta })),
+    );
     renderPage();
     await fillIn();
     const password = screen.getByLabelText("Adgangskode (mindst 10 tegn)");
     fireEvent.change(password, { target: { value: "en lang adgangskode" } });
     fireEvent.submit(password.closest("form")!);
     await screen.findByText("Tjek din mail");
-  }
-
-  it("names the date and offers to look around first", async () => {
-    server.use(registered(), metaWith({ requiredFrom: "2027-01-15", enforced: false }));
-    await signUp();
-    expect(await screen.findByText("Bekræft, at du er dig")).toBeInTheDocument();
-    expect(screen.getByText(/Fra den 15\. januar 2027 skal du være verificeret/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Kig dig omkring først" })).toHaveAttribute("href", "/feed");
-  });
-
-  it("is the voluntary line while there is no date", async () => {
-    server.use(registered(), metaWith({ requiredFrom: null, enforced: false }));
-    await signUp();
+    expect(screen.getByText(/Klik på linket for at aktivere din konto/)).toBeInTheDocument();
     expect(screen.queryByText("Bekræft, at du er dig")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Verificér/ })).toBeNull();
     expect(screen.queryByRole("link", { name: "Kig dig omkring først" })).toBeNull();
   });
 });
+

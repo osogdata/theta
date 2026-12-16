@@ -6,6 +6,11 @@ import {
   notificationWakeupsReady,
   waitingNotificationLongPolls,
 } from "../src/http/notification-wakeups.ts";
+import {
+  armLoadSignals,
+  disarmLoadSignals,
+  pollResponseTimes,
+} from "../src/lib/load-signals.ts";
 import { NOTIFICATION_TYPES } from "../src/modules/notifications/types.ts";
 import { buildServer } from "../src/server.ts";
 import { admin, closeFactories, createUser, type SeededUser } from "./factories.ts";
@@ -13,7 +18,7 @@ import { signIn } from "./groups-factories.ts";
 
 /**
  * THE BELL'S LONG-POLL (THETA_NOTIFICATIONS_LONG_POLL), end to end against a
- * real database: drizzle/0174's trigger, the LISTEN in
+ * real database: drizzle/0226's trigger, the LISTEN in
  * src/http/notification-wakeups.ts and the route.
  *
  * Notifications are inserted through the ADMIN connection, a different
@@ -76,7 +81,7 @@ async function listenUp(user: SeededUser): Promise<void> {
   await vi.waitFor(() => expect(notificationWakeupsReady()).toBe(true), { timeout: 5_000 });
 }
 
-describe("the trigger (drizzle/0174)", () => {
+describe("the trigger (drizzle/0226)", () => {
   async function heard(write: () => Promise<unknown>): Promise<string[]> {
     const payloads: string[] = [];
     const { unlisten } = await admin.listen(CHANNEL, (p) => payloads.push(p));
@@ -198,6 +203,26 @@ describe("flag ON", () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(1_750);
     expect(body.data).toBeNull();
     expect(body.meta).toMatchObject({ unchanged: true, state, pollAfterMs: 1 });
+  });
+
+  it("leaves the parked wait out of the adaptive floor's poll times", async () => {
+    const recorded: number[] = [];
+    const record = vi
+      .spyOn(pollResponseTimes, "record")
+      .mockImplementation((ms) => void recorded.push(ms));
+    armLoadSignals();
+    try {
+      const state = await stateOf(ada);
+      recorded.length = 0;
+      const { body } = await bell(ada, q(state, 1));
+      expect(body.meta).toMatchObject({ unchanged: true, pollAfterMs: 1 });
+      expect(recorded).toHaveLength(1);
+      // Held about a second; the poll's own work is a fraction of that.
+      expect(recorded[0]).toBeLessThan(500);
+    } finally {
+      disarmLoadSignals();
+      record.mockRestore();
+    }
   });
 
   it("raises the 'ask again now' to the operator's floor", async () => {

@@ -1,6 +1,6 @@
 import { Counter, Gauge } from "@prometheus-io/client";
 import type { FastifyReply } from "fastify";
-import { appSql } from "../db/client.ts";
+import { listenOnPrimary } from "../db/listen.ts";
 import { registry } from "../lib/metrics.ts";
 
 /**
@@ -8,14 +8,15 @@ import { registry } from "../lib/metrics.ts";
  *
  * `GET /notifications?ifChanged=…&wait=N` that is unchanged parks here until
  * a notification for that member is written, the wait runs out, the client
- * hangs up or the server shuts down. The signal is drizzle/0174's trigger:
+ * hangs up or the server shuts down. The signal is drizzle/0226's trigger:
  * `pg_notify('theta_notifications', <user id>)` on every bell-relevant write,
  * from the web pods and the worker alike.
  *
- * ONE LISTEN PER PROCESS, ON THE PRIMARY. `appSql` is DATABASE_URL, the
- * read-write service; a replica never delivers NOTIFY. postgres.js keeps the
- * LISTEN on a dedicated connection of its own (not one of the pool's) and
- * re-issues it after a reconnect, calling `onlisten` again. A notification
+ * ONE LISTEN PER PROCESS, ON THE PRIMARY (`listenOnPrimary` in
+ * src/db/listen.ts: DATABASE_URL, the read-write service; a replica never
+ * delivers NOTIFY). postgres.js keeps the LISTEN on a dedicated connection of
+ * its own (not one of the pool's) and re-issues it after a reconnect, calling
+ * `onlisten` again. A notification
  * committed while the connection was down is lost, so every (re)listen wakes
  * EVERY waiter: each re-reads once and answers what it finds.
  *
@@ -95,24 +96,22 @@ function onNotify(payload: string): void {
 
 function ensureListening(): void {
   if (listening || closed) return;
-  listening = appSql
-    .listen(CHANNEL, onNotify, () => {
-      if (closed) return;
-      ready = true;
-      wakeAll("reconnect");
-    })
-    .then(
-      (meta) => {
-        // Closed while connecting: drop it straight away.
-        if (closed) void meta.unlisten().catch(() => {});
-        else unlisten = meta.unlisten;
-      },
-      () => {
-        // Not up: waits keep answering `unavailable`, and the next one retries.
-        listening = null;
-        ready = false;
-      },
-    );
+  listening = listenOnPrimary(CHANNEL, onNotify, () => {
+    if (closed) return;
+    ready = true;
+    wakeAll("reconnect");
+  }).then(
+    (meta) => {
+      // Closed while connecting: drop it straight away.
+      if (closed) void meta.unlisten().catch(() => {});
+      else unlisten = meta.unlisten;
+    },
+    () => {
+      // Not up: waits keep answering `unavailable`, and the next one retries.
+      listening = null;
+      ready = false;
+    },
+  );
 }
 
 /**

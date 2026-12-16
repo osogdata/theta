@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "aendret": [
+    "**Nye invitationssider** — en invitation til en gruppe og gruppens åbne link viser nu gruppens billede, hvem der har inviteret dig, og hvad gruppen skriver om sig selv, under den almindelige menu øverst.",
+    "**Opret konto fra menuen** — er du ikke logget ind, står der nu både \"Opret konto\" og \"Log ind\" øverst på siden.",
+    "**Se invitationen før du opretter konto** — en invitation til en ny e-mailadresse åbner nu selve invitationen, med \"Log ind på Theta\" og \"Ny på Theta? Opret konto\". Opretter du en konto fra en gruppes åbne link, bliver du medlem af gruppen, så snart kontoen er lavet.",
+    "**Log ind fra en side** — trykker du \"Log ind\" et sted på Theta, får du nu en enkel log ind-side med en pil tilbage, og bagefter kommer du tilbage, hvor du var.",
+    "**Theta-logoet, når du ikke er logget ind** — fører nu til velkomstsiden i stedet for til forsiden."
+  ],
+  "fikset": [
+    "**Ingen kort ved tryk** — på en telefon eller tablet åbner et tryk på et navn ikke længere et kort med personen eller gruppen oven i det, du trykkede på."
+  ]
+}

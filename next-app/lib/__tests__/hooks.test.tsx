@@ -46,6 +46,7 @@ function group(id: number, name: string, extra: Record<string, unknown> = {}) {
     customEmojisEnabled: false,
     customEmojisWhoCanAdd: "admins_only",
     documentsWhoCanUpload: "moderators_only",
+    whoCanInvite: "admins",
     documentCount: 0,
     customEmojiCount: 0,
     isFavourite: false,

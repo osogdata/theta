@@ -5,8 +5,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useAuthMaybe } from "../auth/AuthProvider";
 import { isSignedOut, useApi, useBadgeFollows, useOnScreen } from "../dm/hooks";
 import { dismissReadNotifications } from "../push";
-import type { Envelope } from "../dm/types";
-import { allRead, idsOf, mergeHead, setUnreadCount, withoutRow, type Notification, type NotificationId, type NotificationPage, type NotificationPages } from "./rows";
+import { allRead, idsOf, mergeHead, pageOf, setUnreadCount, stateOf, withoutRow, type Notification, type NotificationId, type NotificationPage, type NotificationPages } from "./rows";
 
 /**
  * The web's useNotifications (next-app/lib/hooks/useNotifications.ts), native.
@@ -24,18 +23,10 @@ const headKey = (unreadOnly: boolean) => [...notificationsKey, "head", unreadOnl
 const FALLBACK_POLL_MS = 5_000;
 const EMPTY: NotificationPage = { items: [], nextCursor: null };
 
-type Listed = Envelope<Notification[] | null>;
-const pageOf = (res: Listed): NotificationPage => ({
-  items: res.data ?? [],
-  nextCursor: res.page?.hasMore === false ? null : (res.page?.nextCursor ?? null),
-});
-
 export function useNotifications(focused: boolean, unreadOnly = false) {
   const api = useApi();
   const qc = useQueryClient();
   const onScreen = useOnScreen(focused);
-  // Each page's ifChanged state, by list and cursor ("" = the first page, which the list and the poll share).
-  const states = useRef(new Map<string, string>());
   const pollMs = useRef(FALLBACK_POLL_MS);
   const key = listKey(unreadOnly);
   const filter = unreadOnly ? { unreadOnly: "true" as const } : {};
@@ -45,7 +36,6 @@ export function useNotifications(focused: boolean, unreadOnly = false) {
     queryKey: key,
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam }) => {
-      const at = `${unreadOnly}:${pageParam ?? ""}`;
       // An unchanged answer is the page AS CACHED — not a copy kept here,
       // which would put back a row an optimistic mark just changed.
       const cached = () => {
@@ -53,11 +43,12 @@ export function useNotifications(focused: boolean, unreadOnly = false) {
         const i = d?.pageParams.indexOf(pageParam) ?? -1;
         return i >= 0 ? d!.pages[i] : undefined;
       };
-      const state = cached() ? states.current.get(at) : undefined;
+      // The token of the page as cached, never one kept aside (OSO-1717): a
+      // refetch cancelled by a mark is rolled back, and its token with it.
+      const state = stateOf(qc.getQueryData<NotificationPages>(key), pageParam);
       const res = await api.notifications({ ...filter, ...(pageParam ? { cursor: pageParam } : {}), ...(state ? { ifChanged: state } : {}) });
       if (res.meta.pollAfterMs) pollMs.current = res.meta.pollAfterMs;
       if (res.meta.unchanged) return cached() ?? EMPTY;
-      states.current.set(at, res.meta.state ?? "");
       return pageOf(res);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
@@ -75,14 +66,12 @@ export function useNotifications(focused: boolean, unreadOnly = false) {
     refetchInterval: () => pollMs.current,
     retry: false,
     queryFn: async ({ signal }) => {
-      const at = `${unreadOnly}:`;
-      const state = states.current.get(at);
+      const state = stateOf(qc.getQueryData<NotificationPages>(key), null);
       const res = await api.notifications({ ...filter, ...(state ? { ifChanged: state } : {}) });
       // Cancelled by a mark while in flight: its answer predates the mark.
       if (signal.aborted) throw new Error("cancelled");
       if (res.meta.pollAfterMs) pollMs.current = res.meta.pollAfterMs;
       if (!res.meta.unchanged) {
-        states.current.set(at, res.meta.state ?? "");
         const head = pageOf(res);
         qc.setQueryData<NotificationPages>(key, (d) => mergeHead(d, head));
       }

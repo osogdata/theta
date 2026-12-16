@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { votePoll, removePollVote } from "@/lib/api/posts";
 import { Facepile } from "./Facepile";
 import { Button } from "./ui/Button";
+import { CHOSEN_FILL } from "./ui/forcedColors";
 import { formatShortDateTime, THETA_TIME_ZONE } from "@/lib/dates";
 import type { Poll } from "@theta/api-client";
 import { useLocale } from "@/lib/i18n/client";
@@ -13,22 +14,22 @@ import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cPolls";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
 
-/** Radio dot for single-choice polls, checkbox for multiple-choice ones. */
-function OptionMarker({
-  multiple,
-  selected,
-}: {
-  multiple: boolean;
-  selected: boolean;
-}) {
+/**
+ * One round marker for single and multiple choice alike: an empty ring, or a
+ * filled primary circle with a tick. It stays in the results, so your own
+ * vote is told apart by a shape (the tick), not by the row's tint alone;
+ * "Vælg flere" in the footer is the cue that several may be picked.
+ */
+function OptionMarker({ selected }: { selected: boolean }) {
   return (
-    <div
-      className={`shrink-0 w-5 h-5 border-2 flex items-center justify-center transition-colors ${
-        multiple ? "rounded-md" : "rounded-full"
-      } ${
+    <span
+      aria-hidden="true"
+      className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
         selected
-          ? "border-violet-500 bg-violet-500 text-white"
-          : "border-border-strong"
+          ? "border-primary bg-primary text-primary-foreground"
+          : // The empty ring is a control's edge: 3:1 or more on the row in
+            // every look (WCAG 1.4.11); the border greys are 1.5 to 2.3:1.
+            "border-subtle-foreground"
       }`}
     >
       {selected && (
@@ -42,12 +43,15 @@ function OptionMarker({
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          {multiple ? <path d="M20 6L9 17l-5-5" /> : <circle cx="12" cy="12" r="5" fill="currentColor" stroke="none" />}
+          <path d="M20 6L9 17l-5-5" />
         </svg>
       )}
-    </div>
+    </span>
   );
 }
+
+/** A chosen row: a primary edge and a light tint, before and after voting. */
+const CHOSEN_ROW = "border-primary bg-primary-muted/40";
 
 type PollOption = Poll["options"][number];
 
@@ -89,7 +93,6 @@ function PollOptionBar({
   isSelected,
   showResults,
   disabled,
-  multiple,
   showVoters,
   groupId,
   onClick,
@@ -99,16 +102,18 @@ function PollOptionBar({
   isSelected: boolean;
   showResults: boolean;
   disabled: boolean;
-  multiple: boolean;
   showVoters: boolean;
   groupId?: number;
   onClick: () => void;
 }) {
+  const t = useT(m);
   const { html } = option;
   // `null` never reaches a drawn bar — `showResults` is false whenever the
   // server withheld the result (OSO-462) — but the arithmetic must not NaN.
   const votes = option.voteCount ?? 0;
   const pct = totalVoters > 0 ? Math.round((votes / totalVoters) * 100) : 0;
+  // Faces drawn under the row (`Facepile` draws none for an empty list).
+  const hasFaces = showVoters && (option.voters ?? []).length > 0;
 
   if (showResults) {
     return (
@@ -124,23 +129,34 @@ function PollOptionBar({
       <div
         className={`relative w-full rounded-lg border ${
           isSelected
-            ? "border-violet-400 dark:border-violet-500"
+            ? CHOSEN_ROW
             : "border-border"
         }`}
       >
         <div
           className={`absolute inset-y-0 left-0 transition-all duration-500 rounded-lg ${
             isSelected
-              ? "bg-primary-muted/40"
+              ? "bg-primary-muted forced-colors:hidden"
               : "bg-muted/50"
           }`}
           style={{ width: `${pct}%` }}
         />
-        <div className="relative flex items-center gap-3 px-3 py-2.5">
+        {/* Your own vote: in Windows high contrast the tinted edge is gone,
+            so the selection colour and the marker's tick say which one it is. Only this
+            row is filled: the faces below are links, whose focus outline is
+            Highlight and would vanish on the fill. */}
+        <div
+          className={`relative flex items-center gap-3 px-3 py-2.5 ${
+            isSelected ? `${hasFaces ? "rounded-t-lg" : "rounded-lg"} ${CHOSEN_FILL}` : ""
+          }`}
+        >
+          <OptionMarker selected={isSelected} />
           <span
             className={`flex-1 text-sm ${isSelected ? "font-medium text-foreground" : "text-foreground"}`}
             dangerouslySetInnerHTML={{ __html: html }}
           />
+          {/* The tint and the tick are for the eye; a screen reader hears it. */}
+          {isSelected && <span className="sr-only">, {t.yourVote}</span>}
           <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
             {pct}%
           </span>
@@ -170,14 +186,18 @@ function PollOptionBar({
     <button
       onClick={onClick}
       disabled={disabled}
+      // A toggle: pressed is chosen. Not radio or checkbox roles, whose arrow-key
+      // and Space behaviour these plain buttons do not have; the group's label
+      // says whether one or several may be chosen.
+      aria-pressed={isSelected}
       className={`relative w-full text-left rounded-lg border transition-colors overflow-hidden ${
         isSelected
-          ? "border-violet-400 dark:border-violet-500 bg-violet-50/50 dark:bg-violet-950/30"
+          ? CHOSEN_ROW
           : "border-border hover:border-gray-300 dark:hover:border-gray-600"
       } disabled:opacity-60 disabled:cursor-not-allowed`}
     >
       <div className="relative flex items-center gap-3 px-3 py-2.5">
-        <OptionMarker multiple={multiple} selected={isSelected} />
+        <OptionMarker selected={isSelected} />
         <span
           className="flex-1 text-sm text-foreground"
           dangerouslySetInnerHTML={{ __html: html }}
@@ -325,7 +345,11 @@ export function PollDisplay({
         {poll.name}
       </h4>
 
-      <div className="space-y-1.5">
+      <div
+        className="space-y-1.5"
+        role={showResults ? undefined : "group"}
+        aria-label={showResults ? undefined : isMultiple ? t.chooseSeveral : t.chooseOne}
+      >
         {poll.options.map((opt) => (
           <PollOptionBar
             key={opt.digest}
@@ -334,7 +358,6 @@ export function PollDisplay({
             isSelected={selectedOptions.has(opt.digest)}
             showResults={showResults}
             disabled={isClosed || isPending || !canVote || (ballotAnswered && resultsWithheld)}
-            multiple={isMultiple}
             showVoters={poll.votersVisible}
             groupId={groupId}
             onClick={() => handleOptionClick(opt.digest)}

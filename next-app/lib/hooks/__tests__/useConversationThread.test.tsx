@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import type { Page } from "@theta/api-client";
+import { ThetaError, type Page } from "@theta/api-client";
 import type { Message } from "@/lib/api/messages";
 
 /**
@@ -68,6 +68,8 @@ function makeMessage(id: number, url = "/api/v1/media/1/card?exp=1&sig=a"): Mess
         width: 100,
         height: 100,
         durationSeconds: null,
+        waveform: null,
+        unplayable: false,
         altText: null,
       },
     ],
@@ -187,6 +189,19 @@ describe("the thread poll is anchored", () => {
     expect(ids(result.current.messages)).toEqual([40, 41, 42, 43, 44, 45, 46, 47]);
   });
 
+});
+
+describe("a conversation that is gone", () => {
+  it("stops the poll on a 404: asked again, it stays the answer", async () => {
+    await openThread();
+    const query = queryClient.getQueryCache().find({ queryKey: conversationMessagesKey(1) })!;
+    // The observer's options, as the hook passed them: the interval is a function of the query.
+    const { refetchInterval: interval } = query.options as unknown as { refetchInterval: (q: typeof query) => number | false };
+    expect(interval(query)).toBe(1000);
+    getMessagesMock.mockRejectedValueOnce(new ThetaError({ code: "notFound", message: "x", status: 404 }));
+    await tick();
+    expect(interval(query)).toBe(false);
+  });
 });
 
 describe("older pages stay live", () => {
@@ -533,5 +548,177 @@ describe("switching conversations", () => {
 
     expect(getMessagesMock.mock.calls[1][0]).toBe(2);
     expect(calls()[1]).toEqual({ limit: 50 });
+  });
+});
+
+describe("opened at a found message (OSO-815)", () => {
+  it("reads from just before the message, not every page back from the newest, and loads newer ones on request", async () => {
+    // Before it: up to and with the message. Then one tile from there, with more after.
+    getMessagesMock.mockResolvedValueOnce(fetched(page([500, 501, 502], { prevCursor: "older" }), "b"));
+    getMessagesMock.mockResolvedValueOnce(fetched(page([500, 501, 502, 503], { hasMore: true }), "t1"));
+    const { result } = renderHook(() => useConversationThread(1, 50, 502), { wrapper });
+    await waitFor(() => expect(result.current.messages.length).toBeGreaterThan(0));
+
+    expect(calls()[0]).toEqual({ before: 503, limit: 20 });
+    expect(calls()[1]).toEqual({ after: 499, limit: 50 });
+    expect(ids(result.current.messages)).toEqual([500, 501, 502, 503]);
+    expect(result.current.hasNewer).toBe(true);
+    expect(result.current.frontCursor).toBe("older");
+
+    // Away from the newest, a tick keeps the tile fresh and pages no further.
+    getMessagesMock.mockResolvedValueOnce(unchanged("t1"));
+    await tick();
+    expect(calls()).toHaveLength(3);
+    expect(calls()[2]).toEqual({ after: 499, limit: 50, ifChanged: "t1" });
+
+    // The reader scrolls down: the next tile, the newest this time.
+    getMessagesMock.mockResolvedValueOnce(fetched(page([504, 505]), "t2"));
+    await act(() => result.current.loadNewer());
+    expect(calls()[3]).toEqual({ after: 503, limit: 50 });
+    await waitFor(() => expect(ids(result.current.messages)).toEqual([500, 501, 502, 503, 504, 505]));
+    expect(result.current.hasNewer).toBe(false);
+  });
+
+  it("goes back to the newest messages, read afresh", async () => {
+    getMessagesMock.mockResolvedValueOnce(fetched(page([500]), "b"));
+    getMessagesMock.mockResolvedValueOnce(fetched(page([500, 501], { hasMore: true }), "t1"));
+    const { result } = renderHook(() => useConversationThread(1, 50, 500), { wrapper });
+    await waitFor(() => expect(result.current.hasNewer).toBe(true));
+
+    getMessagesMock.mockResolvedValueOnce(fetched(page([900, 901]), "n"));
+    act(() => result.current.toNewest());
+    await waitFor(() => expect(ids(result.current.messages)).toEqual([900, 901]));
+    expect(calls()[2]).toEqual({ limit: 50 });
+    expect(result.current.hasNewer).toBe(false);
+  });
+});
+
+describe("a message sent while a tick is in flight", () => {
+  /**
+   * Sending invalidates the thread, and react-query cancels the tick in flight
+   * and starts a new one. The cancelled one is only cancelled for react-query:
+   * its request carries on, and it writes into the same tiling. Landing after
+   * the fresh read, its page from before the send must not take the message
+   * out of the thread again, not even for one render. Landing before it, it
+   * must not change the tile the fresh read writes to, or that read is
+   * dropped and the message waits for the next tick.
+   */
+  it("never drops the sent message when the older read lands last", async () => {
+    const seen: number[][] = [];
+    getMessagesMock.mockResolvedValueOnce(fetched(page([40, 41, 42]), "s1"));
+    const { result } = renderHook(
+      () => {
+        const thread = useConversationThread(1);
+        seen.push(ids(thread.messages));
+        return thread;
+      },
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.messages.length).toBe(3));
+
+    // A tick sets off before the send is stored.
+    let releaseStale: (() => void) | null = null;
+    getMessagesMock.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseStale = () => resolve(fetched(page([40, 41, 42]), "s2")))),
+    );
+    void queryClient.refetchQueries({ queryKey: conversationMessagesKey(1) });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // The send lands, and its invalidation reads the message.
+    getMessagesMock.mockResolvedValueOnce(fetched(page([40, 41, 42, 43]), "s3"));
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: conversationMessagesKey(1) });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(ids(result.current.messages)).toEqual([40, 41, 42, 43]);
+
+    // The older read lands last.
+    await act(async () => {
+      releaseStale?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    // And the next tick.
+    getMessagesMock.mockImplementationOnce(async (_id: number, init: { ifChanged?: string } = {}) =>
+      init.ifChanged === "s3" ? unchanged("s3") : fetched(page([40, 41, 42, 43]), "s3"),
+    );
+    await tick();
+
+    const after = seen.slice(seen.findIndex((s) => s.includes(43)));
+    expect(after.every((s) => s.includes(43))).toBe(true);
+    expect(ids(result.current.messages)).toEqual([40, 41, 42, 43]);
+  });
+
+  it("shows the sent message from the read the send started when the older read lands first", async () => {
+    getMessagesMock.mockResolvedValueOnce(fetched(page([40, 41, 42]), "s1"));
+    const { result } = renderHook(() => useConversationThread(1), { wrapper });
+    await waitFor(() => expect(result.current.messages.length).toBe(3));
+
+    let releaseStale: (() => void) | null = null;
+    getMessagesMock.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseStale = () => resolve(fetched(page([40, 41, 42]), "s2")))),
+    );
+    void queryClient.refetchQueries({ queryKey: conversationMessagesKey(1) });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    let releaseFresh: (() => void) | null = null;
+    getMessagesMock.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseFresh = () => resolve(fetched(page([40, 41, 42, 43]), "s3")))),
+    );
+    let invalidating: Promise<void> = Promise.resolve();
+    await act(async () => {
+      invalidating = queryClient.invalidateQueries({ queryKey: conversationMessagesKey(1) });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      releaseStale?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      releaseFresh?.();
+      await invalidating;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(ids(result.current.messages)).toEqual([40, 41, 42, 43]);
+  });
+});
+
+describe("a tick cancelled after it has written", () => {
+  /**
+   * Leaving the conversation cancels a tick in flight. If its live tile had
+   * already taken a new message and its token, the next tick reads
+   * `unchanged` on that token, and the message must still be drawn then.
+   */
+  it("draws what it wrote on the next tick, though that tick reads unchanged", async () => {
+    getMessagesMock.mockResolvedValueOnce(fetched(page([40, 41, 42]), "s1"));
+    const first = renderHook(() => useConversationThread(1), { wrapper });
+    await waitFor(() => expect(first.result.current.messages.length).toBe(3));
+
+    // The live tile reads 43 and that more follow; the catch-up read hangs.
+    getMessagesMock.mockResolvedValueOnce(fetched(page([40, 41, 42, 43], { hasMore: true }), "s2"));
+    let releaseCatchUp: (() => void) | null = null;
+    getMessagesMock.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseCatchUp = () => resolve(fetched(page([]), "s3")))),
+    );
+    void queryClient.refetchQueries({ queryKey: conversationMessagesKey(1) });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(releaseCatchUp).not.toBeNull();
+
+    // The reader leaves, which cancels the tick, and it lands afterwards.
+    first.unmount();
+    await act(async () => {
+      releaseCatchUp?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // Back in the conversation: the tick reads `unchanged` on the new token.
+    const second = renderHook(() => useConversationThread(1), { wrapper });
+    await tick();
+    expect(ids(second.result.current.messages)).toContain(43);
   });
 });

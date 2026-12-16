@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { copyToClipboard } from "../clipboard";
+import { copyToClipboard, copyToClipboardWhenReady } from "../clipboard";
 
 function stubClipboard(writeText: unknown) {
   Object.defineProperty(navigator, "clipboard", {
@@ -33,5 +33,41 @@ describe("copyToClipboard", () => {
     stubClipboard(undefined);
 
     await expect(copyToClipboard("x")).resolves.toBe(false);
+  });
+});
+
+describe("copyToClipboardWhenReady", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("writes a ClipboardItem at once, filled when the text arrives", async () => {
+    class FakeItem {
+      constructor(readonly items: Record<string, Promise<Blob>>) {}
+    }
+    vi.stubGlobal("ClipboardItem", FakeItem);
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { write, writeText: vi.fn() }, configurable: true });
+
+    let arrive!: (url: string) => void;
+    const copied = copyToClipboardWhenReady(new Promise((resolve) => (arrive = resolve)));
+    // Inside the click: written before the text exists.
+    expect(write).toHaveBeenCalledTimes(1);
+    arrive("https://theta.dk/invitationer/link/x");
+    await expect(copied).resolves.toBe(true);
+    const blob = await (write.mock.calls[0]![0][0] as FakeItem).items["text/plain"]!;
+    expect(await blob.text()).toBe("https://theta.dk/invitationer/link/x");
+  });
+
+  it("waits and writes the text where there is no ClipboardItem", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    stubClipboard(writeText);
+    await expect(copyToClipboardWhenReady(Promise.resolve("x"))).resolves.toBe(true);
+    expect(writeText).toHaveBeenCalledWith("x");
+  });
+
+  it("reports failure when the text never comes", async () => {
+    stubClipboard(vi.fn());
+    await expect(copyToClipboardWhenReady(Promise.reject(new Error("no link")))).resolves.toBe(false);
   });
 });

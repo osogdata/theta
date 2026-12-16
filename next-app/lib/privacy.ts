@@ -10,3 +10,6 @@ export const PRIVACY_POLICY_PATH = "/privatlivspolitik";
 
 /** The accessibility statement (OSO-1339), linked from Om Theta next to the privacy policy. */
 export const ACCESSIBILITY_STATEMENT_PATH = "/tilgaengelighed";
+
+/** The terms of use, linked from Om Theta next to the privacy policy. */
+export const TERMS_PATH = "/vilkaar-for-brug";

@@ -147,7 +147,6 @@ export default defineMessages({
     showLess: "Naalisiguk",
     read: "Atuarneqartoq",
     unread: "Atuarneqanngitsoq",
-    // Unreviewed Greenlandic (2026-11-27, OSO-1339): the web's cUnread.showAll / showUnread.
     showAll: "Tamarmik",
     showUnread: "Atuarneqanngitsut",
     markRead: "Atuarneqartutut nalunaaqutseruk",
@@ -174,8 +173,4 @@ export default defineMessages({
     privateGroup: "Eqimattaq allanut matoqqasoq",
     secretGroup: "Eqimattaq toqqortaq",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "clearSearch", "pageFailed", "reportTitle", "showUnread",
-  ],
 });

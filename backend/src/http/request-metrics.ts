@@ -6,12 +6,18 @@ import { httpRequestDuration, slowRequests, statusClass } from "../lib/metrics.t
  * Time a request spent PARKED on purpose (the bell's long-poll, up to 25 s,
  * src/http/notification-wakeups.ts) is not latency: left in, every long-poll
  * would be a "slow request" and the route's histogram would say nothing about
- * the work. It is subtracted here; the request log keeps the wall-clock time.
+ * the work. It is subtracted here and from the adaptive floor's poll times
+ * (src/http/define-route.ts); the request log keeps the wall-clock time.
  */
 const parked = new WeakMap<FastifyRequest, number>();
 
 export function noteParkedMs(request: FastifyRequest, ms: number): void {
   parked.set(request, (parked.get(request) ?? 0) + ms);
+}
+
+/** How long this request has been parked so far; 0 for every other route. */
+export function parkedMs(request: FastifyRequest): number {
+  return parked.get(request) ?? 0;
 }
 
 /**
@@ -47,7 +53,7 @@ export function installRequestMetrics(app: FastifyInstance): void {
     if (timed.has(request)) return payload;
     timed.add(request);
     const route = request.routeOptions.url ?? "unmatched";
-    const ms = Math.max(0, reply.elapsedTime - (parked.get(request) ?? 0));
+    const ms = Math.max(0, reply.elapsedTime - parkedMs(request));
     httpRequestDuration.observe(
       { method: request.method, route, status_class: statusClass(reply.statusCode) },
       ms / 1000,

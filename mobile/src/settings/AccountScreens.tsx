@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { useState } from "react";
-import { Alert } from "react-native";
+import { AccessibilityInfo, Alert } from "react-native";
 
 import { useAuthMaybe } from "../auth/AuthProvider";
 import { serverMessage } from "../comments/hooks";
@@ -10,9 +10,11 @@ import { useApi } from "../dm/hooks";
 import { ApiError } from "../dm/transport";
 import { useT } from "../i18n";
 import m from "../i18n/messages/settings";
+import twoStepMessages from "../i18n/messages/twoStep";
+import { TWO_STEP_KEY } from "../auth/twoStep";
 import { SettingsTabs } from "./SettingsTabs";
 import { useShell } from "../shell/Shell";
-import { ButtonRow, FieldRow, ListScreen, NavRow, Section, ValueRow } from "../ui/List";
+import { ButtonRow, CheckRow, FieldRow, ListScreen, NavRow, Section, ValueRow } from "../ui/List";
 import { Loader } from "../ui/Loading";
 import { useSaveHeader } from "../ui/useSaveHeader";
 import { useSettingsPush } from "./hooks";
@@ -22,13 +24,16 @@ import { passwordReady } from "./logic";
  * Konto (next-app/app/indstillinger/konto/page.tsx): read-only profile facts,
  * the password and the account's deletion; for someone granted an experiment
  * the app has, its switch (the web's /indstillinger/eksperimentelt, OSO-1075).
- * "To-faktor-godkendelse" and "Aktive
- * sessioner" are "Kommer snart" on the web and left out (spec §0.4).
  */
 export function AccountScreen() {
   const { dockSpace, me, openPath } = useShell();
   const push = useSettingsPush();
   const tm = useT(m);
+  const tt = useT(twoStepMessages);
+  const api = useApi();
+  // Before THETA_TWO_STEP_FROM only staff may turn it on, and members see nothing of it (D13).
+  const twoStep = useQuery({ queryKey: TWO_STEP_KEY, queryFn: async () => (await api.twoStep()).data, enabled: !!me });
+  const offered = !!twoStep.data && (twoStep.data.mayEnrol || twoStep.data.enabled);
   if (!me) return null;
   return (
     <ListScreen dockSpace={dockSpace}>
@@ -42,6 +47,9 @@ export function AccountScreen() {
       </Section>
       <Section title={tm.security}>
         <NavRow label={me.hasPassword === false ? tm.choosePassword : tm.changePassword} onPress={() => push("/indstillinger/adgangskode")} />
+        {/* OSO-2226: the web's two rows, back in Sikkerhed. */}
+        {offered && <NavRow label={tt.settingsHeading} onPress={() => push("/indstillinger/totrinsbekraeftelse")} />}
+        <NavRow label={tt.sessionsHeading} onPress={() => push("/indstillinger/sessioner")} />
       </Section>
       <ExperimentsSection />
       <Section title={tm.dangerZone} footer={tm.deleteAccountHint}>
@@ -260,10 +268,13 @@ export function EmailScreen() {
 
 /**
  * Slet konto — the web's DeleteAccountDialog as a pushed screen (OSO-692):
- * what goes (GET /me/deletion-preview, never cached), the refusals up front
- * with links to the groups that need another admin, and the password the
- * server checks. On success the session is gone server-side; the app forgets
- * its copy and says so on the login screen. An account with no password
+ * what goes (GET /me/deletion-preview, never cached), the last-site-admin
+ * refusal up front, and the password the server checks. The groups the member
+ * is the only admin of go too: named, each opening the group so another admin
+ * can be chosen instead, and the delete waits for a tick on the list as
+ * drawn. The button is never greyed out for what is missing: pressed early,
+ * it names the missing tick or proof under its row and says it aloud. On success the session is gone server-side; the app forgets its
+ * copy and says so on the login screen. An account with no password
  * (OSO-1081) confirms with a code mailed to its own address
  * (`AccountCodeSection`), then the same delete button.
  */
@@ -278,18 +289,40 @@ export function DeleteAccountScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const preview = useQuery({ queryKey: ["me", "deletionPreview"], queryFn: async () => (await api.deletionPreview()).data, staleTime: 0, gcTime: 0 });
+  const [confirmedGroups, setConfirmedGroups] = useState<string | null>(null);
   const data = preview.data;
-  const blocked = !!data && (data.soleAdminGroups.length > 0 || data.lastSiteAdmin);
+  const blocked = !!data?.lastSiteAdmin;
+  const groups = data?.soleAdminGroups ?? [];
+  const groupsKey = groups.map((g) => g.id).join(",");
+  const groupsConfirmed = groups.length === 0 || confirmedGroups === groupsKey;
+  const proof = hasPassword ? password : code.trim();
+  const [missing, setMissing] = useState<"groups" | "proof" | null>(null);
+  // Shown only while still true, so ticking the row or typing clears it.
+  const groupsMissing = missing === "groups" && !groupsConfirmed;
+  const proofMissing = missing === "proof" && proof.length === 0;
 
   const remove = async () => {
+    if (!groupsConfirmed || proof.length === 0) {
+      setMissing(groupsConfirmed ? "proof" : "groups");
+      AccessibilityInfo.announceForAccessibility(
+        !groupsConfirmed ? tm.confirmGroupsFirst(groups.length) : hasPassword ? tm.enterPassword : tm.enterCode,
+      );
+      return;
+    }
+    setMissing(null);
     setBusy(true);
     setError(null);
     try {
-      await api.deleteAccount(hasPassword ? { currentPassword: password } : { emailCode: code.trim() });
+      await api.deleteAccount(
+        hasPassword ? { currentPassword: password } : { emailCode: code.trim() },
+        groups.length > 0 ? groups.map((g) => g.id) : undefined,
+      );
       auth?.accountDeleted();
     } catch (e) {
       const wrong = hasPassword ? tm.checkPassword : tm.checkCode;
       setError(e instanceof ApiError && e.status === 422 ? serverMessage(e, wrong) : serverMessage(e, tm.deleteFailed));
+      // A group became the member's alone after the list was drawn: show the new one.
+      if (e instanceof ApiError && e.status === 409) void preview.refetch();
       setBusy(false);
     }
   };
@@ -302,17 +335,7 @@ export function DeleteAccountScreen() {
       {data && blocked && (
         <>
           <Section footer={tm.blocked} />
-          {data.soleAdminGroups.length > 0 && (
-            <>
-              <Section footer={tm.soleAdmin} />
-              <Section>
-                {data.soleAdminGroups.map((g) => (
-                  <NavRow key={g.id} label={g.name} onPress={() => openPath(`/grupper/${encodeURIComponent(g.slug)}`)} />
-                ))}
-              </Section>
-            </>
-          )}
-          {data.lastSiteAdmin && <Section footer={tm.lastSiteAdmin} />}
+          <Section footer={tm.lastSiteAdmin} />
         </>
       )}
       {data && !blocked && (
@@ -326,8 +349,25 @@ export function DeleteAccountScreen() {
               `• ${tm.filesRemoved}`,
             ].join("\n")}
           />
+          {groups.length > 0 && (
+            <>
+              <Section title={tm.groupsDeleted(groups.length)} footer={tm.soleAdminDeleted} />
+              <Section>
+                {groups.map((g) => (
+                  <NavRow key={g.id} label={g.name} onPress={() => openPath(`/grupper/${encodeURIComponent(g.slug)}`)} />
+                ))}
+              </Section>
+              <Section footer={groupsMissing ? tm.confirmGroupsFirst(groups.length) : undefined}>
+                <CheckRow
+                  label={tm.confirmGroupsDeleted(groups.length)}
+                  checked={groupsConfirmed}
+                  onPress={() => setConfirmedGroups(groupsConfirmed ? null : groupsKey)}
+                />
+              </Section>
+            </>
+          )}
           {hasPassword ? (
-            <Section footer={error ?? undefined}>
+            <Section footer={error ?? (proofMissing ? tm.enterPassword : undefined)}>
               <FieldRow
                 label={tm.confirmPassword}
                 value={password}
@@ -339,14 +379,13 @@ export function DeleteAccountScreen() {
               />
             </Section>
           ) : (
-            <AccountCodeSection intro={tm.deletionCodeIntro(me?.email ?? "")} code={code} onCode={setCode} error={error} />
+            <AccountCodeSection intro={tm.deletionCodeIntro(me?.email ?? "")} code={code} onCode={setCode} error={error ?? (proofMissing ? tm.enterCode : null)} />
           )}
           <Section>
             <ButtonRow
               label={busy ? tm.deleting : tm.deleteMyAccount}
               destructive
               busy={busy}
-              disabled={(hasPassword ? password : code.trim()).length === 0}
               onPress={remove}
             />
           </Section>

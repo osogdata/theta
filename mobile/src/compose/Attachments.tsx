@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, PixelRatio, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, withTiming } from "react-native-reanimated";
 
@@ -14,6 +14,7 @@ import { useApi } from "../dm/hooks";
 import { useTheme, type Theme } from "../ui/theme";
 import { fileSize } from "../dm/video";
 import { useVideoThumbnail } from "../dm/VideoAttachment";
+import { KeepColours } from "../ui/KeepColours";
 import { Text } from "../ui/Text";
 import { TextField } from "../ui/TextField";
 import { useActionSheet } from "../ui/ActionSheet";
@@ -189,6 +190,27 @@ export function AttachmentGrid({
           ...(i < drafts.length - 1 ? [{ name: "right", label: tm.moveRight, by: 1 as const }] : []),
         ];
         const uploading = d.uploadId === null && !d.failed;
+        // What lies on a picture (the upload's scrim and bar, a failed upload's red, the ✕ ‹ ›)
+        // is kept with it under Smart Invert, as its badges are: inverted alone, the white
+        // marks would turn black on the photo.
+        const onTile = (
+          <>
+            {uploading && <UploadOverlay draft={d} compact={size < 100} />}
+            {d.failed && (
+              <View style={[styles.overlay, { backgroundColor: "rgba(185,28,28,0.8)" }]}>
+                <Ionicons name="refresh" size={24} color="#fff" />
+              </View>
+            )}
+            <TileButton icon="close" small={size < 2 * 44} onPress={() => uploads.remove(d.key)} label={d.isImage ? tm.removeImage(i + 1) : tc.remove(d.name)} style={styles.remove} />
+            {/* ‹ › on the tile, as the web's (OSO-1339, WCAG 2.5.1; Thea, 2026-11-19): the order in
+                one tap, where it took a hold. From `moves`, as the hold's menu and the screen
+                reader's actions, which already offer these, so they are hidden from screen
+                readers. Not while it uploads (as the web), nor on feedback's 64 pt tiles. */}
+            {!uploading && size >= 2 * 44 && moves.map((mv) => (
+              <TileButton key={mv.by} icon={mv.by < 0 ? "chevron-back" : "chevron-forward"} onPress={() => uploads.move(d.key, mv.by)} style={mv.by < 0 ? styles.moveLeft : styles.moveRight} hidden />
+            ))}
+          </>
+        );
         return (
           <View key={d.key} style={{ width: size }}>
           <Pressable
@@ -209,34 +231,24 @@ export function AttachmentGrid({
             }}
           >
             {d.isVideo ? (
-              <VideoThumb uri={d.uri} />
+              <VideoThumb uri={d.uri}>{onTile}</VideoThumb>
             ) : d.isImage || posted ? (
-              <>
+              <KeepColours>
                 <Image source={{ uri: d.uri }} style={[StyleSheet.absoluteFill, posted && { backgroundColor: "#1f2937" }]} contentFit="cover" />
                 {posted && <Ionicons name="videocam" size={16} color="#fff" style={styles.videoBadge} />}
-              </>
+                {onTile}
+              </KeepColours>
             ) : (
-              <View style={styles.file}>
-                <Ionicons name="document-outline" size={26} color={t.muted} />
-                <Text numberOfLines={2} style={{ color: t.text, fontSize: 11, textAlign: "center" }}>
-                  {d.name}
-                </Text>
-              </View>
+              <>
+                <View style={styles.file}>
+                  <Ionicons name="document-outline" size={26} color={t.muted} />
+                  <Text numberOfLines={2} style={{ color: t.text, fontSize: 11, textAlign: "center" }}>
+                    {d.name}
+                  </Text>
+                </View>
+                {onTile}
+              </>
             )}
-            {uploading && <UploadOverlay draft={d} compact={size < 100} />}
-            {d.failed && (
-              <View style={[styles.overlay, { backgroundColor: "rgba(185,28,28,0.8)" }]}>
-                <Ionicons name="refresh" size={24} color="#fff" />
-              </View>
-            )}
-            <TileButton icon="close" small={size < 2 * 44} onPress={() => uploads.remove(d.key)} label={d.isImage ? tm.removeImage(i + 1) : tc.remove(d.name)} style={styles.remove} />
-            {/* ‹ › on the tile, as the web's (OSO-1339, WCAG 2.5.1; Thea, 2026-11-19): the order in
-                one tap, where it took a hold. From `moves`, as the hold's menu and the screen
-                reader's actions, which already offer these, so they are hidden from screen
-                readers. Not while it uploads (as the web), nor on feedback's 64 pt tiles. */}
-            {!uploading && size >= 2 * 44 && moves.map((mv) => (
-              <TileButton key={mv.by} icon={mv.by < 0 ? "chevron-back" : "chevron-forward"} onPress={() => uploads.move(d.key, mv.by)} style={mv.by < 0 ? styles.moveLeft : styles.moveRight} hidden />
-            ))}
           </Pressable>
           </View>
         );
@@ -350,7 +362,9 @@ export function AltTextFields({ drafts, onChange, compact = false }: { drafts: r
           }
         >
           {kind === "image" || !d.isVideo ? (
-            <Image source={{ uri: d.uri }} style={[styles.altThumb, { backgroundColor: t.surface }]} contentFit="cover" accessible={false} />
+            <View style={[styles.altThumb, { backgroundColor: t.surface }]} accessible={false}>
+              <Image accessibilityIgnoresInvertColors source={{ uri: d.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            </View>
           ) : (
             <View style={[styles.altThumb, styles.altVideoThumb]} accessible={false}>
               <Ionicons name="play" size={14} color="#fff" />
@@ -431,13 +445,14 @@ export function UploadOverlay({ draft, compact = false }: { draft: Draft; compac
   );
 }
 
-function VideoThumb({ uri }: { uri: string }) {
+function VideoThumb({ uri, children }: { uri: string; children?: ReactNode }) {
   const thumb = useVideoThumbnail(uri);
   return (
-    <>
+    <KeepColours>
       {thumb ? <Image source={thumb} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: "#1f2937" }]} />}
       <Ionicons name="videocam" size={16} color="#fff" style={styles.videoBadge} />
-    </>
+      {children}
+    </KeepColours>
   );
 }
 
@@ -470,7 +485,7 @@ const styles = StyleSheet.create({
   altBody: { gap: 6, paddingBottom: 4 },
   altLabel: { fontSize: 14 },
   altRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  altThumb: { width: 36, height: 36, borderRadius: 6, marginTop: 4 },
+  altThumb: { width: 36, height: 36, borderRadius: 6, marginTop: 4, overflow: "hidden" },
   altVideoThumb: { backgroundColor: "#1f2937", alignItems: "center", justifyContent: "center" },
   // One line to start (TextField's multiline is three).
   altField: { minHeight: 44, paddingTop: 10 },

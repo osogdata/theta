@@ -148,6 +148,7 @@ export function serializeAdminFeedback(input: {
             avatarUploadId: row.userAvatarUploadId,
             // A bot never submits feedback in v1.
             isBot: false,
+            nameVerified: row.userNameVerified ?? false,
           }),
     submittedByEmail: row.userEmail,
     message: row.message,
@@ -158,6 +159,7 @@ export function serializeAdminFeedback(input: {
     imageUrls,
     transcript: row.transcript,
     transcribedAt: row.transcribedAt?.toISOString() ?? null,
+    clientInfo: row.clientInfo,
     status: row.status,
     linearIssueIdentifier: row.linearIssueIdentifier,
     linearIssueUrl: row.linearIssueUrl,

@@ -11,8 +11,32 @@ import type { components } from "@theta/api-client";
 export type Notification = components["schemas"]["Notification"];
 export type NotificationId = Notification["id"];
 
-export type NotificationPage = { items: Notification[]; nextCursor: string | null };
+/**
+ * `state` is the server's `ifChanged` token for EXACTLY these items (OSO-1717).
+ * It lives on the page, not beside it: a refetch that react-query cancels and
+ * rolls back takes its token with it. Kept in a map of its own, the token of
+ * a discarded answer outlived it, every poll after was "unchanged", and the
+ * list went on without a row the server had sent.
+ */
+export type NotificationPage = { items: Notification[]; nextCursor: string | null; state?: string };
 export type NotificationPages = { pages: NotificationPage[]; pageParams: unknown[] };
+
+type ListResponse = { data: Notification[] | null; page?: { hasMore?: boolean; nextCursor?: string | null } | null; meta: { state?: string | null } };
+
+/** One answer of `GET /notifications` as a cached page, its token with it. */
+export function pageOf(res: ListResponse): NotificationPage {
+  return {
+    items: res.data ?? [],
+    nextCursor: res.page?.hasMore === false ? null : (res.page?.nextCursor ?? null),
+    ...(res.meta.state ? { state: res.meta.state } : {}),
+  };
+}
+
+/** The `ifChanged` to send for one page: the token of the page as CACHED, or none. */
+export function stateOf(data: NotificationPages | undefined, pageParam: unknown): string | undefined {
+  const i = data?.pageParams.indexOf(pageParam) ?? -1;
+  return i >= 0 ? data!.pages[i]?.state : undefined;
+}
 
 /**
  * The web's `setUnreadCount` (next-app/lib/hooks/useNotifications.ts): set ONE

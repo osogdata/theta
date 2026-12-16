@@ -5,6 +5,7 @@ import { LocaleProvider } from "@/lib/i18n/client";
 
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 vi.mock("@/components/DataExportRow", () => ({ DataExportRow: () => null }));
+vi.mock("@/lib/hooks/useTwoStep", () => ({ useTwoStep: () => ({ data: undefined }) }));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
   useMe: () => ({
     data: { id: 4711, name: "Ida", email: "ida@example.com", dmSharedGroupsOnly: false },
@@ -29,7 +30,7 @@ describe("settings in English", () => {
   it("renders the account page, the link inside its sentence included", () => {
     render(<KontoPage />, { wrapper: en });
     expect(screen.getByRole("heading", { name: "Account" })).toBeInTheDocument();
-    expect(screen.getAllByText("Coming soon")).toHaveLength(2);
+    expect(screen.queryByText("Coming soon")).toBeNull();
     expect(screen.getByRole("link", { name: "profile page" })).toHaveAttribute("href", "/profil/4711");
     expect(screen.getByText(/Edit your display name on your/).textContent).toBe(
       "Edit your display name on your profile page.",
@@ -44,7 +45,7 @@ describe("settings in English", () => {
       "href",
       "/privatlivspolitik",
     );
-    expect(screen.getByText("Blocked users")).toBeInTheDocument();
+    expect(screen.queryByText("Coming soon")).toBeNull();
     expect(screen.getByRole("radiogroup", { name: "Who can message you" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Only people I share a group with" })).toBeInTheDocument();
   });

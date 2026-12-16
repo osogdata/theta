@@ -12,7 +12,7 @@
 #
 # Typecheck, the one back arrow (CONVENTIONS.md "One back arrow"), and haptics
 # only through the Vibrationer switch. Of the app's
-# `scripts/check-*.cjs` only check-appearance, check-routes, check-event-form, check-rich-markdown, check-primitives, check-subgroups, check-admin, check-cache, check-group-tree, check-tus, check-video-phases, check-scroll-taps, check-notifications, check-comment-view, check-youtube-rows, check-verification, check-calls, check-update-moment and check-app-update run here: three of the others
+# `scripts/check-*.cjs` only check-appearance, check-routes, check-event-form, check-rich-markdown, check-primitives, check-subgroups, check-admin, check-cache, check-group-tree, check-tus, check-video-phases, check-scroll-taps, check-notifications, check-comment-view, check-youtube-rows, check-verification, check-calls, check-update-moment, check-app-update and check-held-scroll run here (check-smart-invert runs in ci-a11y.yml): three of the others
 # currently fail on Node 22's type stripping inside node_modules, on main too.
 
 name: CI Mobile
@@ -179,6 +179,12 @@ jobs:
       - name: Update moment
         working-directory: mobile
         run: node scripts/check-update-moment.cjs
+
+      # A scroll held while the Android keyboard slides is passed on as a copy:
+      # the event itself is cleared by then (THETA-MOBILE-1C, 2026-12-06).
+      - name: Held scroll
+        working-directory: mobile
+        run: node scripts/check-held-scroll.cjs
 
       # The feed's update card: version compare, the ×'s 14 days, which store (OSO-1682).
       - name: Update card

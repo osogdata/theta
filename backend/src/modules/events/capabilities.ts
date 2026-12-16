@@ -65,6 +65,7 @@ export interface EventCapabilities {
   readDiscussion: boolean;
   requestAttendance: boolean;
   manageAttendance: boolean;
+  removeAttendees: boolean;
 }
 
 /** The event-side facts. Everything else comes from `EventViewerFacts`. */
@@ -113,8 +114,13 @@ export function eventCapabilities(
    * holds after invite-only is switched off too ("declines stay declined");
    * only an editor reverses it.
    */
+  // OSO-1643 (D8): a person the organizers removed answers nothing until
+  // they undo it. Only on a groupless event can anybody be removed.
   const canRsvp =
     signedIn &&
+    !facts.isRemoved &&
+    // On a vouch alone: an event of a group it reaches (drizzle/0217).
+    facts.vouchReaches &&
     (canEdit ||
       (subject.viewerRequest !== "declined" &&
         (subject.inviteOnly ? facts.isInvited || attending : facts.isMember || subject.openSignup)));
@@ -143,7 +149,10 @@ export function eventCapabilities(
      */
     comment:
       signedIn &&
-      (facts.isMember || facts.isAttendee) &&
+      facts.vouchReaches &&
+      // OSO-1643 (D6): a groupless event's organizers write too; its
+      // attendees are `isAttendee`, which a removal ends.
+      (facts.isMember || facts.isAttendee || facts.isOrganizer) &&
       facts.discussionGroupId != null &&
       // OSO-1105: suspended in the group the discussion is filed under.
       facts.discussionSuspendedUntil == null,
@@ -207,11 +216,15 @@ export function eventCapabilities(
      * guards the same invariant from the other side. That is a migration, and
      * migrations are out of scope for this pass.
      */
-    commentWithAttachment:
-      signedIn &&
-      facts.isDiscussionMember &&
-      !facts.discussionGroupWiderThanEvent &&
-      facts.discussionSuspendedUntil == null,
+    commentWithAttachment: facts.groupless
+      ? // OSO-1643: nobody is a member of the host group; a groupless
+        // discussion's files go under the `event` upload scope, which admits
+        // exactly the people who may comment.
+        signedIn && (facts.isAttendee || facts.isOrganizer)
+      : signedIn &&
+        facts.isDiscussionMember &&
+        !facts.discussionGroupWiderThanEvent &&
+        facts.discussionSuspendedUntil == null,
     /**
      * OSO-785: see the discussion and who is coming — `eventListed`. False only
      * for a viewer who opened a PUBLIC event by its link and is neither a
@@ -230,11 +243,14 @@ export function eventCapabilities(
      */
     requestAttendance:
       signedIn &&
+      !facts.isRemoved &&
       subject.inviteOnly &&
       !canRsvp &&
       !attending &&
       subject.viewerRequest === null,
     manageAttendance: canEdit && subject.inviteOnly,
+    // OSO-1643 (D8): the author and the co-organizers of a groupless event.
+    removeAttendees: canEdit && facts.groupless,
   };
 }
 

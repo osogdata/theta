@@ -1,5 +1,5 @@
 {
-  "id": "b7ae9836-2aa1-4f6f-8f65-57930e589106",
+  "id": "b640be81-78be-4715-917f-fbbeca3faa3e",
   "prevId": "9ec32c89-32b7-4e6c-950f-c283ef44ffc6",
   "version": "7",
   "dialect": "postgresql",
@@ -13049,6 +13049,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "waveform": {
+          "name": "waveform",
+          "type": "smallint[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "wave_measured_at": {
+          "name": "wave_measured_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reap_after": {
           "name": "reap_after",
           "type": "timestamp with time zone",
@@ -13149,6 +13161,22 @@
           ],
           "isUnique": false,
           "where": "\"uploads\".\"status\" = 'processing'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "uploads_wave_pending_idx": {
+          "name": "uploads_wave_pending_idx",
+          "columns": [
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"uploads\".\"wave_measured_at\" IS NULL AND \"uploads\".\"content_type\" LIKE 'audio/%'",
           "concurrently": false,
           "method": "btree",
           "with": {}

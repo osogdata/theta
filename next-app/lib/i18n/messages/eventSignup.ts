@@ -1,4 +1,4 @@
-import { defineMessages } from "../core";
+import { defineMessages, klNum } from "../core";
 
 /**
  * Signing up for a public event without an account (OSO-785): the form on the
@@ -124,9 +124,9 @@ export default defineMessages({
       `E-mail uunga nassiupparput: ${email}. Nalunaarnerit uppernarsarniarlugu attataasaq tassaniittoq tooruk.`,
     resend: "Nassiuteqqiguk",
     resent: "Nassiuteqqinneqarpoq.",
-    fixAddress: "E-mail aaqqissoruk",
-    checkFields: "Allanneqarsimasut misissorlugit misileeqqigit.",
-    closed: "Nalunaarneq matuvoq.",
+    fixAddress: "E-mailerfissaq iluarsiuk",
+    checkFields: "Allassimasut takoriarlugit misileeqqigit.",
+    closed: "Nalunaartussanut matuvoq.",
     rateLimited: "Maangaanniit nalunaarnerit amerlavallaarput. Kingusinnerusukkut misileeqqigit.",
 
     confirmTitle: "Nalunaarnerit uppernarsaruk",
@@ -135,20 +135,20 @@ export default defineMessages({
     confirming: "Uppernarsarneqarpoq…",
     linkGone: "Linki atorunnaarpoq imaluunniit atorneqareerpoq. Pisussap quppernerani nalunaaqqissinnaavutit.",
     linkGoneNoEvent: "Linki atorunnaarpoq imaluunniit atorneqareerpoq. Kontoqareeruit isersinnaavutit.",
-    closedSignedIn: "Nalunaarneq matuvoq, taamaattumik nalunaarsorneqanngilatit. Theta-mut isersimavutit.",
+    closedSignedIn: "Nalunaartussanut matuvoq, taamaammat allatsinngilatit. Thetami isersimavutit.",
     toEvent: "Pisussamukarit",
     toFeed: "Saqqaanukarit",
 
     signedUpWelcome: "Nalunaarsimavutit. Theta-mut tikilluarit!",
     signedUp: "Nalunaarsimavutit",
     becameFull: "Pisussami inissat tamakkerput, taamaattumik soqutiginnittutut nalunaarsorneqarputit",
-    closedNotice: "Nalunaarneq matuvoq, taamaattumik nalunaarsorneqanngilatit.",
+    closedNotice: "Nalunaartussanut matuvoq, taamaammat allatsissinnaanngilatit.",
     welcome: "Theta-mut tikilluarit.",
     getStarted: "Aallartigit",
     dismiss: "Matujuk",
 
     organizedBy: (names) => `Aaqqissuussisoq: ${names}`,
-    seatsLeft: (n) => `Inissat sinneruttut: ${n}`,
+    seatsLeft: (n) => `${klNum(n, "-t", "-it")} inissat nunngutaat`,
     youAreInterested: "Soqutiginnittutut nalunaarsorneqarputit",
     signUpInterested: "Soqutiginnittutut nalunaarsoringa",
     signingUpAs: "Ateq una atorlugu nalunaarniarputit:",
@@ -156,20 +156,10 @@ export default defineMessages({
     notFound: "Pisussaq peqanngilaq, imaluunniit tamanut ammasuunngilaq.",
     poweredBy: "Nalunaarneq Theta aqqutigalugu pivoq, tassani peqatigiiffiit peqatigiinnerillu naapittarput.",
     browserCannot:
-      "Qupperneq takuneqanngila? Taava browserit takutissinnaanngilaa. Linki browserimi allami nutaanerusumiluunniit, imaluunniit oqarasuaatinni ammaruk.",
-    pageHeading: "Nalunaarfik",
+      "Qupperneq takussaanngila? Taava browserippit takutissinnaasimanngilaa. Browseri allat nutaanerluunniit atorlugu linki ammaruk imaluunniit oqarasuaatit atorlugu.",
+    pageHeading: "Nalunaarfissaq",
     pageHint: "Qupperneq pisussamik nalunaarnermillu taamaallaat imalik, Theta-miinngitsunut siammarniarlugu.",
-    sharePage: "Nalunaarfik siammaruk",
+    sharePage: "Nalunaarfissaq siammarteruk",
     openPage: "Ammaruk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "becameFull", "browserCannot", "checkFields", "closed", "closedNotice", "closedSignedIn",
-    "confirm", "confirmIntro", "confirmTitle", "confirming", "dismiss", "emailSent", "fixAddress",
-    "formHeading", "formIntro", "full", "getStarted", "haveThetaUser", "linkGone",
-    "linkGoneNoEvent", "notFound", "organizedBy", "pageHeading", "pageHint", "poweredBy",
-    "rateLimited", "resend", "resent", "seatsLeft", "seeEvent", "sharePage", "signUpInterested",
-    "signedUp", "signedUpWelcome", "signingUpAs", "toEvent", "toFeed", "welcome",
-    "youAreInterested",
-  ],
 });

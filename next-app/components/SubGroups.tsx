@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { memberCountLabel } from "@/lib/counts";
 import Link from "next/link";
-import type { Group } from "@theta/api-client";
+import { isThetaError, type Group } from "@theta/api-client";
 import { useCreateGroup, useV1Groups, flatGroups } from "@/lib/hooks/useGroups";
 import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
 import { Input } from "./ui/Input";
@@ -23,6 +23,19 @@ const PRIVACY_OPTIONS = [
   { value: "private_group" as const, label: "private" as const },
   { value: "secret_group" as const, label: "secret" as const },
 ];
+
+/**
+ * The server's own words for a refusal it means the member to read (a 4xx:
+ * the daily cap on new groups, a name that is taken), else null and the
+ * generic text. The app's `serverMessage` does the same.
+ */
+function refusal(error: unknown): string | null {
+  if (!isThetaError(error) || error.status >= 500) return null;
+  const fields = [...new Set(error.fields.map((f) => f.message.trim()).filter(Boolean))];
+  if (fields.length) return fields.join(" ");
+  // `HTTP 4xx` is the client's stand-in when the body had no message.
+  return error.message.trim() && !/^HTTP \d+/.test(error.message) ? error.message.trim() : null;
+}
 
 function SubGroupCard({ group, parentName }: { group: Group; parentName: string }) {
   const locale = useLocale();
@@ -191,14 +204,14 @@ export function CreateSubGroupForm({
             )
           }
           disabled={!name.trim() || mutation.isPending}
-          className={`min-h-11 px-3 py-1.5 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} rounded-lg hover:bg-violet-700 disabled:opacity-50 transition-colors`}
+          className={`min-h-11 px-3 py-1.5 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-lg hover:bg-primary-solid-hover disabled:opacity-50 transition-colors`}
         >
           {mutation.isPending ? t.creating : tc.create}
         </button>
       </div>
       {mutation.isError && (
         <p className="text-xs text-destructive">
-          {isSubGroup ? t.createFailed : tg.createGroupFailed}
+          {refusal(mutation.error) ?? (isSubGroup ? t.createFailed : tg.createGroupFailed)}
         </p>
       )}
     </div>
@@ -278,7 +291,7 @@ export function SubGroups({ group }: { group: Group }) {
           autoFocus={returnFocus}
           onClick={() => setShowCreate(true)}
           // 44pt to tap; the negative margin lines its words up with the list's.
-          className="mt-2 -ml-2 inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-primary hover:text-violet-700 dark:hover:text-violet-300 transition-colors"
+          className="mt-2 -ml-2 inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-primary hover:text-primary-muted-foreground hover:underline transition-colors"
         >
           {t.addSubGroup}
         </button>

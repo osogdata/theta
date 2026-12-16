@@ -10,6 +10,8 @@ import { conversationsKey, useConversations } from "@/lib/hooks/useConversations
 import { useDebounced } from "@/lib/hooks/useDebounced";
 import { knownConversation } from "@/lib/hooks/useConversation";
 import { ConversationRow } from "./ConversationRow";
+import { MessageSearchResults, SearchSectionLabel } from "./MessageSearchResults";
+import { useMessageSearch } from "@/lib/hooks/useMessageSearch";
 import { ConversationThread } from "./ConversationThread";
 import { ConversationHeader } from "./ConversationHeader";
 import { NewConversation } from "./NewConversation";
@@ -46,8 +48,11 @@ export function MessengerLayout({
   selectedId,
   compose,
   standIn = false,
+  find,
 }: {
   selectedId?: number;
+  /** A search result (OSO-815): the open conversation goes to this message, its words marked. */
+  find?: { messageId: number; words: string };
   /**
    * Ny besked (OSO-1310, OSO-1563): its query (`""`, `til-id=7`, `opslag=5`,
    * `gruppe=haven`, …), drawn in the middle as a thread.
@@ -75,6 +80,11 @@ export function MessengerLayout({
     isPlaceholderData,
   } = useConversations({ enabled: !standIn, unreadOnly, search });
   const t = useT(m);
+  // OSO-815: the words in the messages themselves, beside the names. Not
+  // under "Ulæste": the server searches read and unread alike.
+  const messageSearch = useMessageSearch(search, !standIn && !unreadOnly);
+  // The message search speaks for an empty list while it looks, or found something.
+  const messagesSpeak = messageSearch.on && (messageSearch.loading || messageSearch.failed || messageSearch.hits.length > 0 || messageSearch.hasMore);
 
   const observerRef = useInfiniteScrollRef(
     hasNextPage,
@@ -87,17 +97,19 @@ export function MessengerLayout({
   // What a search or the filter found, said ONCE as it settles: not again for
   // every further page or changed poll ("Over 100 samtaler" ...), nor after a
   // failed read recovers: kept per search and filter, set while rendering.
-  const settled = filtered && gate.show && !isPlaceholderData && !isError ? `${unreadOnly}:${search}` : null;
+  const settled = filtered && gate.show && !isPlaceholderData && !isError && !messageSearch.loading ? `${unreadOnly}:${search}` : null;
   const [found, setFound] = useState<{ key: string | null; text: string }>({ key: null, text: "" });
   if (!filtered && found.key !== null) {
     setFound({ key: null, text: "" });
   } else if (settled !== null && settled !== found.key) {
     setFound({
       key: settled,
-      text:
+      text: [
         conversations.length === 0
-          ? search ? t.noMatches : t.noUnread
+          ? messageSearch.hits.length ? "" : search ? t.noMatches : t.noUnread
           : t.conversationCount(conversations.length, !!hasNextPage),
+        messageSearch.hits.length ? t.messageHits(messageSearch.hits.length, messageSearch.hasMore) : "",
+      ].filter(Boolean).join(", "),
     });
   }
   const hasSelection = selectedId != null || compose != null;
@@ -119,7 +131,7 @@ export function MessengerLayout({
   return (
     // As wide as every other page's content, on the grey page beyond that (OSO-984).
     <div className="bg-ground">
-      {/* `h-[calc(100dvh-3.5rem)]`: the screen under the 56px header, as a
+      {/* `h-[calc(100dvh-3.5rem-1px)]`: the screen under the 57px header, as a
           starting height for the first paint — `useFillViewport` measures the
           exact one once the script runs. Without it the view was only as tall
           as its placeholders until then. */}
@@ -158,7 +170,12 @@ export function MessengerLayout({
             </p>
           </div>
 
-          <div className={`flex-1 overflow-y-auto px-2 pb-2 space-y-1${gate.fade ? " animate-arrive" : ""}`}>
+          {/* Where focus goes after the last row's "Forlad chatten" (`ConversationRowMenu`). */}
+          <div
+            data-conversation-list
+            tabIndex={-1}
+            className={`flex-1 overflow-y-auto px-4 pb-2 space-y-1 outline-none${gate.fade ? " animate-arrive" : ""}`}
+          >
             {/* The loader (`PageLoading`, which a tapped link to this page
                 draws too). */}
             {!gate.show && <Loader />}
@@ -169,10 +186,14 @@ export function MessengerLayout({
               </p>
             )}
 
-            {gate.show && !isPlaceholderData && !isError && conversations.length === 0 && (
+            {gate.show && !isPlaceholderData && !isError && conversations.length === 0 && !messagesSpeak && (
               <p className="text-center text-subtle-foreground text-sm py-12">
                 {search ? t.noMatches : unreadOnly ? t.noUnread : t.noMessagesYet}
               </p>
+            )}
+
+            {gate.show && messageSearch.on && conversations.length > 0 && (
+              <SearchSectionLabel>{t.searchPeople}</SearchSectionLabel>
             )}
 
             {gate.show && conversations.map((conversation) => (
@@ -183,9 +204,14 @@ export function MessengerLayout({
               />
             ))}
 
-            <div ref={standIn ? undefined : observerRef} className="h-8" />
+            {/* During a search the message results follow straight on: no gap. */}
+            <div ref={standIn ? undefined : observerRef} className={messageSearch.on ? "h-px" : "h-8"} />
 
             {isFetchingNextPage && <Loader fill={false} className="py-4" />}
+
+            {gate.show && messageSearch.on && (
+              <MessageSearchResults search={messageSearch} selectedMessageId={selectedId != null ? find?.messageId : undefined} />
+            )}
 
             {!standIn && <BlockedUsers />}
           </div>
@@ -222,6 +248,7 @@ export function MessengerLayout({
             <ConversationThread
               key={selectedId}
               conversationId={selectedId}
+              find={find}
               // A conversation reads like a channel in channel mode (OSO-871).
               row={channelMode}
               renderHeader={(conversation) => (

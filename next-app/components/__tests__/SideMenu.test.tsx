@@ -25,8 +25,9 @@ vi.mock("next/navigation", () => ({
 const adminGroup = vi.hoisted(() => ({ value: undefined as unknown }));
 vi.mock("@/lib/hooks/useGroupPage", () => ({ useV1Group: () => ({ data: adminGroup.value }) }));
 vi.mock("@/lib/hooks/useGroupBot", () => ({ useGroupBot: () => ({ isSuccess: false }) }));
+const viewer = vi.hoisted(() => ({ value: { id: 1, name: "Ida" } as { id: number; name: string } | null }));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
-  useCurrentUser: () => ({ data: { id: 1, name: "Ida" }, isLoading: false }),
+  useCurrentUser: () => ({ data: viewer.value, isLoading: false }),
 }));
 const joinMutate = vi.hoisted(() => vi.fn());
 const leaveMutate = vi.hoisted(() => vi.fn());
@@ -106,6 +107,7 @@ function desktop(matches: boolean) {
 }
 
 beforeEach(() => {
+  viewer.value = { id: 1, name: "Ida" };
   __resetSideMenuMemory();
   __resetMenuFolds();
   eventRequests = [];
@@ -238,7 +240,7 @@ describe("the side menu", () => {
     expect(screen.getByRole("link", { name: "Udforsk begivenheder" })).toHaveAttribute("href", "/begivenheder");
   });
 
-  it("keeps the events section for somebody in no groups, without the create button", async () => {
+  it("keeps the events section for somebody in no groups, and the create button for an event with no group (OSO-1643)", async () => {
     myGroups.value = loaded([]);
     serveEvents([]);
     render(<SideMenu />, { wrapper });
@@ -247,9 +249,18 @@ describe("the side menu", () => {
     expect(screen.getByRole("link", { name: "Udforsk grupper" })).toHaveAttribute("href", "/grupper");
     expect(await screen.findByText("Ingen kommende begivenheder.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Udforsk begivenheder" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Opret begivenhed" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Opret begivenhed" })).toHaveAttribute("href", "/begivenheder/opret");
     // Creating a group is still open to them.
     expect(screen.getByRole("link", { name: "Opret gruppe" })).toBeInTheDocument();
+  });
+
+  it("draws no create buttons for somebody signed out", () => {
+    viewer.value = null;
+    myGroups.value = loaded([]);
+    render(<SideMenu />, { wrapper });
+
+    expect(screen.queryByRole("link", { name: "Opret begivenhed" })).toBeNull();
+    expect(screen.queryByText("Opret begivenhed")).toBeNull();
   });
 
   it("keeps as many rows' room as the lists had last time, so nothing moves when they load", async () => {

@@ -79,7 +79,7 @@ export function EmailChangeModal({
 
         <DialogBody className="space-y-4">
           {done ? (
-            <p role="status" className="px-4 py-3 rounded-control text-sm font-medium bg-success-muted border border-success/30 text-success-muted-foreground">
+            <p role="status" className="px-4 py-3 rounded-control text-sm font-medium bg-success-muted border border-success-border/30 text-success-muted-foreground">
               {t.changed}
             </p>
           ) : sentTo ? (

@@ -13,6 +13,7 @@ import m from "@/lib/i18n/messages/recommended";
 import { RankFormula } from "./RankFormula";
 import groups from "@/lib/i18n/messages/groups";
 import common from "@/lib/i18n/messages/common";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * "SÅDAN VIRKER ANBEFALET" (OSO-1430): Udforsk grupper's default order,
@@ -118,14 +119,14 @@ export function RecommendedExplainer() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 native:py-4 space-y-4">
+    <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
       {/* In the app the header's own back button does this. */}
       <BackLink href={listHref()} className="native:hidden">
         {tg.exploreGroups}
       </BackLink>
       <Card className="p-6">
         {/* In the app the page's name is in the native header above. */}
-        <h1 className="text-2xl font-bold text-foreground mb-4 native:sr-only">{t.title}</h1>
+        <h1 className={`${PAGE_TITLE} mb-4 native:sr-only`}>{t.title}</h1>
         {body}
       </Card>
     </div>

@@ -1,6 +1,7 @@
 import dc from "node:diagnostics_channel";
 import { config } from "../config.ts";
 import { outboundRequestDuration, statusClass } from "./metrics.ts";
+import { isWebPushHost } from "./webpush-endpoint.ts";
 
 /**
  * EVERY OUTBOUND HTTP CALL, TIMED WITHOUT TOUCHING A CALL SITE.
@@ -106,13 +107,6 @@ export function targetOf(host: string): string {
   // Sentry's own error reports (src/sentry.ts), so they do not crowd `other`.
   if (host.endsWith(".sentry.io")) return "sentry";
   // Web push goes to whichever service the member's browser registered with.
-  if (
-    host === "fcm.googleapis.com" ||
-    host === "web.push.apple.com" ||
-    host.endsWith(".push.services.mozilla.com") ||
-    host.endsWith(".notify.windows.com")
-  ) {
-    return "webpush";
-  }
+  if (isWebPushHost(host)) return "webpush";
   return "other";
 }

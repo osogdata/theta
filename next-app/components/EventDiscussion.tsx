@@ -5,6 +5,7 @@ import { PostComposer } from "./PostComposer";
 import { Loader } from "./ui/Loading";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { useV1EventPosts, type ThetaEvent } from "@/lib/hooks/useEvents";
+import { GrouplessEventContext } from "@/lib/hooks/useGrouplessEvent";
 import { useT } from "@/lib/i18n/client";
 import common from "@/lib/i18n/messages/common";
 import m from "@/lib/i18n/messages/cEvents";
@@ -79,13 +80,21 @@ export function EventDiscussion({ event, asPage = false }: {
    * it, and the composer is scoped to exactly that group. `can.comment` is
    * false whenever it is `null` (there is nothing to file the post under), so
    * the second half of the gate below withholds nothing the server allows.
+   *
+   * AN EVENT WITH NO GROUP (OSO-1643) is the exception: `null` there, and its
+   * discussion is filed under a hidden host group the client never names.
+   * `GrouplessEventContext` tells the composer to ask the event instead
+   * (mentions, uploads) and the group nothing; each card says so of itself
+   * (`discussionEvent`, see `PostCard`).
    */
   const groupId = event.discussionGroupId ?? undefined;
+  const writable = groupId !== undefined || event.groupless;
 
   return (
-    // The group feed's reading width (672px, centred), not the event page's
-    // full one: posts here read like the feed's. No `aside:max-w-none`, since
-    // this page has no right-hand column to make room for (pageColumns.ts).
+    <GrouplessEventContext value={event.groupless ? event.id : null}>
+    {/* The group feed's reading width (672px, centred), not the event page's
+        full one: posts here read like the feed's. No `aside:max-w-none`, since
+        this page has no right-hand column to make room for (pageColumns.ts). */}
     <section aria-labelledby="event-discussion-heading" className="w-full max-w-2xl mx-auto space-y-4 pt-2">
       <EventDiscussionHeading count={event.postCount} page={asPage ? { event: event.title } : undefined} />
 
@@ -98,7 +107,7 @@ export function EventDiscussion({ event, asPage = false }: {
           {/* `can.comment`, the route's own predicate. A private event in a
               public group answers 422 for an attachment, so the file tools
               are drawn from the second capability, not the first. */}
-          {currentUser && event.can.comment && groupId !== undefined && (
+          {currentUser && event.can.comment && writable && (
             <PostComposer
               groupId={groupId}
               event={{ id: event.id, attachments: event.can.commentWithAttachment }}
@@ -141,6 +150,7 @@ export function EventDiscussion({ event, asPage = false }: {
         </>
       )}
     </section>
+    </GrouplessEventContext>
   );
 }
 

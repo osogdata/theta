@@ -14,7 +14,7 @@ export default defineMessages({
         ? `Hej ${firstName} - velkommen til Theta. Vi anbefaler at du udfylder din profil, så andre medlemmer nemmere kan genkende dig.`
         : "Hej og velkommen til Theta. Vi anbefaler at du udfylder din profil, så andre medlemmer nemmere kan genkende dig.",
     welcomeMitid:
-      "For at deltage i grupperne, skal du bekræftes med MitID. Det giver færre falske profiler, én konto per person og tryghed uden at vi får at vide, hvem du er.",
+      "For at deltage i grupperne, skal du bekræftes med MitID. Det giver færre falske profiler, én konto per person og tryghed. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
     /** The profile card's ask, for what is still missing: both, the picture, or the bio. */
     profileAddBoth: "Tilføj et billede og fortæl lidt om dig selv",
     profileAddPhoto: "Tilføj et billede",
@@ -36,7 +36,7 @@ export default defineMessages({
         ? `Hi ${firstName} - welcome to Theta. We recommend filling in your profile, so other members can recognise you more easily.`
         : "Hi and welcome to Theta. We recommend filling in your profile, so other members can recognise you more easily.",
     welcomeMitid:
-      "To take part in the groups, you need to confirm who you are with MitID. It means fewer fake profiles, one account per person, and peace of mind, without us learning who you are.",
+      "To take part in the groups, you need to confirm who you are with MitID. It means fewer fake profiles, one account per person, and peace of mind. We only use your name from MitID if you choose to.",
     profileAddBoth: "Add a photo and tell people a little about yourself",
     profileAddPhoto: "Add a photo",
     profileAddBio: "Tell people a little about yourself",
@@ -49,29 +49,29 @@ export default defineMessages({
   },
   kl: {
     // Unreviewed Greenlandic: *Theta-mi sulisut* (Theta's staff).
-    team: "Theta-mi sulisut",
+    team: "Theta-p sulisui",
     // Unreviewed Greenlandic: *aallartigit* as in feed's noGroupsIntro.
     welcomeTitle: "Ajunngitsumik aallartigit",
     // Unreviewed Greenlandic: *tikilluarit* (welcome); the profile line is feed's editProfileHint's words.
     welcomeHello: (firstName) =>
       firstName
-        ? `Aluu ${firstName} - Theta-mut tikilluarit. Profilit immersoqqullugu kaammattuutigaarput, ilaasortat allat ilisarisinnaaqqullutit.`
-        : "Aluu, Theta-mut tikilluarit. Profilit immersoqqullugu kaammattuutigaarput, ilaasortat allat ilisarisinnaaqqullutit.",
+        ? `Aluu ${firstName} - Theta-mut tikilluarit. Profilit immersussagit kaammattorpatsigit, ilaasortanit allanit ajornannginnerusumik ilisarineqarsinnaaqqullutit.`
+        : "Aluu, Theta-mut tikilluarit. Profilit immersussagit kaammattorpatsigit, ilaasortanit allanit ajornannginnerusumik ilisarineqarsinnaaqqullutit.",
     // Unreviewed Greenlandic: *uppernarsaruk* as in the old MitID banner's title.
     welcomeMitid:
-      "Eqimattani peqataaniaruit MitID atorlugu kinaassutsit uppernarsartariaqarpat. Taamaalilluni profilit salloqittaatit ikinnerussapput, inummut ataatsimut kontu ataaseq, isumannaallisaanerlu, kinaanerit ilisimasaqarfiginagu.",
+      "For at deltage i grupperne, skal du bekræftes med MitID. Det giver færre falske profiler, én konto per person og tryghed. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
     // feed's editProfileHint, already in use, and its two halves (unreviewed as halves).
     profileAddBoth: "Asseq ilannguguk ilinnullu oqaluttuarilaarlutit",
     profileAddPhoto: "Asseq ilannguguk",
     profileAddBio: "Ilinnut oqaluttuarilaarit",
     // feed's editProfile, without "your".
-    editProfile: "Profil aaqqissoruk",
+    editProfile: "Profili aaqqissoruk",
     // the old MitID banner's title and body, as they were in use.
-    mitidTitle: "MitID atorlugu kinaanerit uppernarsaruk",
-    mitidBody: "Minutsi ataallugu sivisussuseqarpoq.",
+    mitidTitle: "Illiunerit MitID atorlugu uppernarsaruk",
+    mitidBody: "Minutsi ataaseq inorlugu sivisussuseqarpoq.",
     // Unreviewed Greenlandic: *innersuussutigineqartut* (recommended).
-    recommendedGroups: "Eqimattat innersuussutigineqartut",
-    allRecommended: "Eqimattat innersuussutigineqartut tamaasa takukkit",
+    recommendedGroups: "Eqimattat inassutigisat",
+    allRecommended: "Eqimattat inassutigisat tamaasa takukkit",
     and: "aamma",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).

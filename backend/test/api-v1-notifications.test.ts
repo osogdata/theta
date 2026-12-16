@@ -403,6 +403,18 @@ describe("GET /api/v1/notifications", () => {
     expect(me.json().data.badges.unreadNotificationCount).toBe(1);
   });
 
+  // Group chats became opt-in (drizzle/0194): those whose seat was taken are told, once.
+  it("renders the opt-in notice", async () => {
+    await seedNotification({ userId: ada.id, type: NOTIFICATION_TYPES.groupChatOptIn, groupId: publicG.id, data: { conversation_id: 4242 } });
+    const { body } = await bell(ada);
+    expect(body.data).toHaveLength(1);
+    const [row] = body.data;
+    expect(row.notificationType).toBe("group_chat_opt_in");
+    expect(row.template.key).toBe("group_chat_opt_in");
+    expect(row.text).toBe(`Chatten i ${publicG.name} er nu frivillig. Deltag igen, når du vil`);
+    expect(row.href).toBe(`/grupper/${publicG.id}/chat`);
+  });
+
   // OSO-1495: joins through sub-groups collapse per PARENT group.
   it("collapses joins through sub-groups into one row per parent, linking to its members", async () => {
     const sub = { sub_group_id: 77, sub_group_name: "Strikkeklubben" };
@@ -585,6 +597,28 @@ describe("GET /api/v1/notifications", () => {
       await admin`DELETE FROM posts WHERE id = ${hidden}`;
       await admin`DELETE FROM memberships WHERE user_id = ${ada.id} AND group_id = ${privateG.id}`;
       await createMembership(ada.id, privateG.id, { status: "active" });
+    }
+  });
+
+  it("lists no emojis on a deleted post, nor on one still waiting on its transcode", async () => {
+    const gone = await createPost({ groupId: publicG.id, authorId: ada.id, bodyRaw: "Slettet" });
+    const waiting = await createPost({ groupId: publicG.id, authorId: bo.id, bodyRaw: "Video på vej" });
+    const mine = await createPost({ groupId: publicG.id, authorId: ada.id, bodyRaw: "Min egen video" });
+    try {
+      await admin`UPDATE posts SET deleted_at = now() WHERE id = ${gone}`;
+      await admin`UPDATE posts SET published_at = NULL WHERE id IN (${waiting}, ${mine})`;
+      for (const postId of [gone, waiting, mine]) {
+        await admin`INSERT INTO reactions (post_id, user_id, emoji) VALUES (${postId}, ${cecilie.id}, '👍')`;
+        await seedNotification({ userId: ada.id, type: NOTIFICATION_TYPES.reaction, actorId: cecilie.id, groupId: publicG.id, rootPostId: postId, postId });
+      }
+      const { body } = await bell(ada);
+      const of = (postId: number) => body.data.find((r: any) => r.commentId === postId).reactionEmojis;
+      expect(of(gone)).toEqual([]);
+      expect(of(waiting)).toEqual([]);
+      // Her own waiting post is on her own screen.
+      expect(of(mine)).toEqual([{ emoji: "👍", url: null }]);
+    } finally {
+      await admin`DELETE FROM posts WHERE id IN (${gone}, ${waiting}, ${mine})`;
     }
   });
 
@@ -996,6 +1030,42 @@ describe("POST /api/v1/notifications/read", () => {
       payload: { all: true },
     });
     expect(res.statusCode).toBe(401);
+  });
+
+  /**
+   * THETA-APP-6Y/7G: opening a post (`{postId}`) and the bell (`{ids}`,
+   * `{all}`) marked overlapping rows at the same moment and deadlocked. They
+   * now take one lock per member, so every call answers 200 and each row is
+   * marked by exactly one of them.
+   */
+  it("marks overlapping rows from concurrent calls without a deadlock", async () => {
+    const ids: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      ids.push(
+        await seedNotification({
+          userId: ada.id,
+          actorId: bo.id,
+          groupId: publicG.id,
+          rootPostId: rootPost,
+          postId: i % 2 ? commentA : commentB,
+        }),
+      );
+    }
+    const calls = [
+      markRead(ada, { postId: rootPost }),
+      markRead(ada, { ids: [...ids].reverse() }),
+      markRead(ada, { all: true }),
+      markRead(ada, { ids }),
+      markRead(ada, { postId: rootPost }),
+    ];
+    const answers = await Promise.all(calls);
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200, 200, 200]);
+    const marked = answers.flatMap((a) =>
+      (a.body.data.results as { id: number; status: string }[])
+        .filter((r) => r.status === "marked")
+        .map((r) => r.id),
+    );
+    expect([...marked].sort((a, b) => a - b)).toEqual([...ids].sort((a, b) => a - b));
   });
 
   /** OSO-1442: a read on the web puts the iPhone's icon right; a read that moved nothing sends nothing. */
@@ -1492,7 +1562,7 @@ describe("/api/v1/me/notification-preferences", () => {
     expect(body.data).toMatchObject({
       pushActivity: true,
       emailMessages: true,
-      dailyDigest: true,
+      dailyDigest: false,
       digestHour: 8,
       quietHoursStart: null,
       quietHoursEnd: null,
@@ -1560,10 +1630,10 @@ describe("/api/v1/me/notification-preferences", () => {
     emailModeration: false,
     emailPosts: false,
     emailMessages: true,
-    dailyDigest: true,
+    dailyDigest: false,
   };
 
-  it("emails a new member only the digest and messages, saved or not (OSO-925)", async () => {
+  it("emails a new member only messages, saved or not (OSO-925; the digest is opt-in since 0191)", async () => {
     expect((await get(cecilie)).body.data).toMatchObject(QUIET_EMAIL);
     // The first save creates the row from the COLUMN defaults.
     expect((await patch(cecilie, { digestHour: 9 })).body.data).toMatchObject(QUIET_EMAIL);
@@ -1590,7 +1660,7 @@ describe("/api/v1/me/notification-preferences", () => {
         await admin.unsafe(statement);
       }
 
-      const loud = { emailActivity: true, emailGroups: true, emailEvents: true, emailModeration: true, emailMessages: true, dailyDigest: true };
+      const loud = { emailActivity: true, emailGroups: true, emailEvents: true, emailModeration: true, emailMessages: true };
       expect((await get(bo)).body.data).toMatchObject({ ...loud, emailMentions: true });
       expect((await get(ada)).body.data).toMatchObject({ ...loud, emailMentions: false });
       const defaults = await admin<{ d: string }[]>`
@@ -1600,7 +1670,9 @@ describe("/api/v1/me/notification-preferences", () => {
 
       // No row for the inactive account — and a row would not bring it a digest.
       expect(await admin`SELECT 1 FROM notification_preferences WHERE user_id = ${gone.id}`).toHaveLength(0);
-      await admin`INSERT INTO notification_preferences (user_id) VALUES (${gone.id})`;
+      // Both opted in (the digest is opt-in since 0191): only the active one is due.
+      await admin`INSERT INTO notification_preferences (user_id, daily_digest) VALUES (${gone.id}, true)`;
+      await admin`UPDATE notification_preferences SET daily_digest = true WHERE user_id = ${bo.id}`;
       const due = await notificationsRepo.withSystemData((ctx) =>
         notificationsRepo.usersDueForDigestForJob(ctx, {
           now: new Date("2026-06-15T06:00:00Z"), // 08:00 in Copenhagen
@@ -1614,6 +1686,37 @@ describe("/api/v1/me/notification-preferences", () => {
       expect(due).not.toContain(gone.id);
     } finally {
       await setDefaults(false);
+    }
+  });
+
+  it("drizzle/0191 switches the digest off for everybody, and a re-run keeps a later opt-in", async () => {
+    const file = new URL("../drizzle/0191_daily_digest_opt_in.sql", import.meta.url);
+    const run = async () => {
+      for (const statement of (await readFile(file, "utf8")).split("--> statement-breakpoint")) {
+        await admin.unsafe(statement);
+      }
+    };
+    const digestOf = async (userId: number) =>
+      (await admin<{ d: boolean }[]>`SELECT daily_digest AS d FROM notification_preferences WHERE user_id = ${userId}`)[0]?.d;
+    try {
+      // The database as it stood before 0191: on by default, Ada's row on.
+      await admin.unsafe("ALTER TABLE notification_preferences ALTER COLUMN daily_digest SET DEFAULT true");
+      await admin`
+        INSERT INTO notification_preferences (user_id, daily_digest) VALUES (${ada.id}, true)
+        ON CONFLICT (user_id) DO UPDATE SET daily_digest = true`;
+      await run();
+      expect(await digestOf(ada.id)).toBe(false);
+      const [col] = await admin<{ d: string }[]>`
+        SELECT column_default AS d FROM information_schema.columns
+         WHERE table_name = 'notification_preferences' AND column_name = 'daily_digest'`;
+      expect(col!.d).toBe("false");
+
+      // Ada opts back in; running the file again leaves her choice alone.
+      expect((await patch(ada, { dailyDigest: true })).body.data.dailyDigest).toBe(true);
+      await run();
+      expect(await digestOf(ada.id)).toBe(true);
+    } finally {
+      await admin.unsafe("ALTER TABLE notification_preferences ALTER COLUMN daily_digest SET DEFAULT false");
     }
   });
 
@@ -1895,7 +1998,7 @@ describe("/api/v1/me/push-subscriptions", () => {
           method: "POST",
           url: "/api/v1/me/push-subscriptions",
           headers: { ...CLIENT, "content-type": "application/json" },
-          payload: web("https://push.example/anon"),
+          payload: web("https://fcm.googleapis.com/fcm/send/anon"),
         })
       ).statusCode,
     ).toBe(401);
@@ -1911,11 +2014,11 @@ describe("/api/v1/me/push-subscriptions", () => {
   });
 
   it("registers a web device: 201, Location, and the row read back", async () => {
-    const created = await subscribe(ada, web("https://push.example/ada-1"));
+    const created = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/ada-1"));
     expect(created.status).toBe(201);
     expect(created.body.data).toMatchObject({
       kind: "web",
-      endpoint: "https://push.example/ada-1",
+      endpoint: "https://fcm.googleapis.com/fcm/send/ada-1",
       deviceToken: null,
       userAgent: "Other / Other", // summarised on write (auth/user-agent.ts)
       platform: null,
@@ -1981,7 +2084,7 @@ describe("/api/v1/me/push-subscriptions", () => {
   });
 
   it("serves both transports as ONE collection, and filters by kind", async () => {
-    await subscribe(ada, web("https://push.example/ada-2"));
+    await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/ada-2"));
     await subscribe(ada, { kind: "expo", deviceToken: "ExponentPushToken[xyz]", platform: "ios" });
 
     expect((await list(ada)).body.data).toHaveLength(2);
@@ -1992,14 +2095,14 @@ describe("/api/v1/me/push-subscriptions", () => {
   });
 
   it("replaces `…/check` with a filter that returns the row, not a boolean", async () => {
-    await subscribe(ada, web("https://push.example/ada-3"));
+    await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/ada-3"));
     await subscribe(ada, { kind: "expo", deviceToken: "ExponentPushToken[dev]" });
 
-    const hit = await list(ada, "?endpoint=https%3A%2F%2Fpush.example%2Fada-3");
+    const hit = await list(ada, "?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fada-3");
     expect(hit.body.data).toHaveLength(1);
-    expect(hit.body.data[0].endpoint).toBe("https://push.example/ada-3");
+    expect(hit.body.data[0].endpoint).toBe("https://fcm.googleapis.com/fcm/send/ada-3");
 
-    const miss = await list(ada, "?endpoint=https%3A%2F%2Fpush.example%2Fnope");
+    const miss = await list(ada, "?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fnope");
     expect(miss.body.data).toHaveLength(0);
 
     const token = await list(ada, "?deviceToken=ExponentPushToken%5Bdev%5D");
@@ -2008,9 +2111,9 @@ describe("/api/v1/me/push-subscriptions", () => {
   });
 
   it("pages the union across both tables", async () => {
-    await subscribe(ada, web("https://push.example/p1"));
+    await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/p1"));
     await subscribe(ada, { kind: "expo", deviceToken: "ExponentPushToken[p2]" });
-    await subscribe(ada, web("https://push.example/p3"));
+    await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/p3"));
 
     const first = await list(ada, "?limit=2");
     expect(first.body.data).toHaveLength(2);
@@ -2034,21 +2137,21 @@ describe("/api/v1/me/push-subscriptions", () => {
    * and this is the test that would catch its removal.
    */
   it("does not tell one user about another user's device", async () => {
-    const created = await subscribe(bo, web("https://push.example/bos-phone"));
+    const created = await subscribe(bo, web("https://fcm.googleapis.com/fcm/send/bos-phone"));
     expect(created.status).toBe(201);
 
     expect((await list(ada)).body.data).toHaveLength(0);
     // Not even by asking for it exactly.
     expect(
-      (await list(ada, "?endpoint=https%3A%2F%2Fpush.example%2Fbos-phone")).body.data,
+      (await list(ada, "?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fbos-phone")).body.data,
     ).toHaveLength(0);
   });
 
   it("moves a device to whoever signs in on it, and resets the counters", async () => {
-    const first = await subscribe(bo, web("https://push.example/shared"));
-    await admin`UPDATE push_subscriptions SET error_count = 4 WHERE endpoint = 'https://push.example/shared'`;
+    const first = await subscribe(bo, web("https://fcm.googleapis.com/fcm/send/shared"));
+    await admin`UPDATE push_subscriptions SET error_count = 4 WHERE endpoint = 'https://fcm.googleapis.com/fcm/send/shared'`;
 
-    const second = await subscribe(ada, web("https://push.example/shared"));
+    const second = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/shared"));
     expect(second.status).toBe(201);
     // The same physical row, claimed.
     expect(second.body.data.id).toBe(first.body.data.id);
@@ -2060,34 +2163,47 @@ describe("/api/v1/me/push-subscriptions", () => {
 
   it("honours an Idempotency-Key when one is sent, and does not require one", async () => {
     const key = "notif-push-key-0001";
-    const first = await subscribe(ada, web("https://push.example/idem"), key);
+    const first = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/idem"), key);
     expect(first.status).toBe(201);
     expect(first.body.meta.idempotentReplay).toBeUndefined();
 
-    const replay = await subscribe(ada, web("https://push.example/idem"), key);
+    const replay = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/idem"), key);
     expect(replay.status).toBe(201);
     expect(replay.body.meta.idempotentReplay).toBe(true);
     expect(replay.body.data.id).toBe(first.body.data.id);
 
     // The same key for a DIFFERENT body is a 409, not the first answer again.
-    const reused = await subscribe(ada, web("https://push.example/other"), key);
+    const reused = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/other"), key);
     expect(reused.status).toBe(409);
     expect(reused.body.error.code).toBe("idempotencyKeyReused");
+  });
+
+  it("refuses a web endpoint that is not a known push service", async () => {
+    const refused = [
+      "http://169.254.169.254/latest/meta-data",
+      "http://theta-backend.theta.svc/health/live",
+      "https://fcm.googleapis.com.example.org/fcm/send/x",
+    ];
+    for (const endpoint of refused) {
+      expect((await subscribe(ada, web(endpoint))).status).toBe(422);
+    }
+    const stored = (await list(ada)).body.data.map((s: { endpoint: string | null }) => s.endpoint);
+    for (const endpoint of refused) expect(stored).not.toContain(endpoint);
   });
 
   it("refuses a body that is not one of the two shapes", async () => {
     // The legacy contract told the transports apart by which field happened to
     // be present; here the shape IS the discriminator.
-    expect((await subscribe(ada, { endpoint: "https://push.example/x" })).status).toBe(422);
-    expect((await subscribe(ada, { kind: "web", endpoint: "https://push.example/x" })).status).toBe(422);
+    expect((await subscribe(ada, { endpoint: "https://fcm.googleapis.com/fcm/send/x" })).status).toBe(422);
+    expect((await subscribe(ada, { kind: "web", endpoint: "https://fcm.googleapis.com/fcm/send/x" })).status).toBe(422);
     expect(
       (await subscribe(ada, { kind: "expo", deviceToken: "t", endpoint: "e" })).status,
     ).toBe(422);
   });
 
   it("deletes by id, and answers 204 for a device that is not the caller's", async () => {
-    const mine = await subscribe(ada, web("https://push.example/mine"));
-    const theirs = await subscribe(bo, web("https://push.example/theirs"));
+    const mine = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/mine"));
+    const theirs = await subscribe(bo, web("https://fcm.googleapis.com/fcm/send/theirs"));
 
     const removed = await app.inject({
       method: "DELETE",
@@ -2565,6 +2681,44 @@ describe("a collapsed row counts an anonymised member as a person", () => {
     expect(after.otherActors.map((u: any) => u.name)).toEqual(["Bo Bendtsen"]);
     expect(after.text).toContain("1 anden");
   });
+
+  /**
+   * Past `NOTIFICATION_GROUP_MEMBER_LIMIT` the fold sees only the newest
+   * members, so a busy post read "Christine, Eva, Winnie og 97 andre" however
+   * many reacted. The row is counted over EVERY member instead — and an
+   * anonymised member is still its own person there, never merged with a
+   * named one by its hidden author.
+   */
+  it("counts every person in a row bigger than the member cap", async () => {
+    const at = (s: number) => new Date(Date.UTC(2026, 7, 20, 9, 0, s)).toISOString();
+    // The two OLDEST members fall outside the newest-104 window.
+    await seedNotification({
+      userId: ada.id, type: NOTIFICATION_TYPES.reply, actorId: stranger.id,
+      rootPostId: rootPost, postId: commentA, createdAt: at(0),
+    });
+    await seedNotification({
+      userId: ada.id, type: NOTIFICATION_TYPES.reply, actorId: bo.id,
+      rootPostId: rootPost, postId: anonPost, createdAt: at(1),
+    });
+    await admin`UPDATE posts SET is_anonymous = true WHERE id = ${anonPost}`;
+    const newer = NOTIFICATION_GROUP_MEMBER_LIMIT + 1;
+    for (let i = 0; i < newer; i += 1) {
+      await seedNotification({
+        userId: ada.id, type: NOTIFICATION_TYPES.reply,
+        actorId: i % 2 === 0 ? bo.id : cecilie.id,
+        rootPostId: rootPost, postId: commentB, createdAt: at(2 + i),
+      });
+    }
+
+    const row = (await bell(ada)).body.data[0];
+    expect(row.notificationCount).toBe(newer + 2);
+    expect(row.groupedIds).toHaveLength(NOTIFICATION_GROUP_MEMBER_LIMIT);
+    // Bo, Cecilie and the stranger by name, and the anonymous reply as a fourth.
+    expect(row.uniqueActorCount).toBe(4);
+    // Bo (newest) and Cecilie are named; the stranger and the anonymous reply
+    // are the rest.
+    expect(row.text).toContain("Bo, Cecilie og 2 andre");
+  });
 });
 
 /**
@@ -2697,7 +2851,7 @@ describe("the optional Idempotency-Key uses the shared bounds", () => {
 
     const body = {
       kind: "web",
-      endpoint: "https://push.example/bounds",
+      endpoint: "https://fcm.googleapis.com/fcm/send/bounds",
       keys: { p256dh: "p256dh-value", auth: "auth-value" },
     };
 
@@ -2775,9 +2929,9 @@ describe("the cost of one page of the bell", () => {
       expect(fullRows).toHaveBeenCalledTimes(1);
       expect(fullRows.mock.calls[0]?.[1]).toHaveLength(3);
 
-      // The other thirty-three are read two columns wide.
+      // All thirty-six are read a few scalars wide.
       expect(memberActors).toHaveBeenCalledTimes(1);
-      expect(memberActors.mock.calls[0]?.[1]).toHaveLength(33);
+      expect(memberActors.mock.calls[0]?.[1]).toHaveLength(36);
 
       // And names are looked up for the actors that can be RENDERED — the
       // three primaries plus the head of each row's other-actor list — never

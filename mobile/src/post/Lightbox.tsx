@@ -11,6 +11,7 @@ import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, 
 
 import { mediaUrl } from "../ui/Avatar";
 import { videoSource } from "../dm/VideoAttachment";
+import { KeepColours } from "../ui/KeepColours";
 import { Text } from "../ui/Text";
 import { LiveText } from "../ui/LiveText";
 import type { Attachment } from "./types";
@@ -148,77 +149,83 @@ export function Lightbox({
           app's insets too, and the page behind jumped up as this faded in. */}
       <StatusBar style="light" />
       <GestureHandlerRootView style={StyleSheet.absoluteFill}>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.black, backdropStyle]} />
-        <FlatList
-          ref={list}
-          data={images}
-          horizontal
-          pagingEnabled
-          scrollEnabled={!zoomed}
-          initialScrollIndex={index}
-          getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-          showsHorizontalScrollIndicator={false}
-          keyExtractor={(a) => String(a.id)}
-          extraData={current}
-          scrollEventThrottle={16}
-          onScroll={(e) => onScroll(e.nativeEvent.contentOffset.x, e.nativeEvent.layoutMeasurement.width)}
-          // A finger takes over from a ‹ or ›: its scroll is the page again.
-          onScrollBeginDrag={() => (jumping.current = null)}
-          renderItem={({ item, index: i }) =>
-            item.kind === "video" ? (
-              <VideoPage a={item} width={width} height={height - footerH} top={insets.top + 60} front={i === current} opened={i === index} />
+        {/* Kept as drawn under Smart Invert, as a photo viewer is: the black
+            around the pictures, and the white bar, arrows and words on it,
+            which inverted alone would turn black on the black, and the
+            caller's footer bar, dark with white words. */}
+        <KeepColours>
+          <Animated.View style={[StyleSheet.absoluteFill, styles.black, backdropStyle]} />
+          <FlatList
+            ref={list}
+            data={images}
+            horizontal
+            pagingEnabled
+            scrollEnabled={!zoomed}
+            initialScrollIndex={index}
+            getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(a) => String(a.id)}
+            extraData={current}
+            scrollEventThrottle={16}
+            onScroll={(e) => onScroll(e.nativeEvent.contentOffset.x, e.nativeEvent.layoutMeasurement.width)}
+            // A finger takes over from a ‹ or ›: its scroll is the page again.
+            onScrollBeginDrag={() => (jumping.current = null)}
+            renderItem={({ item, index: i }) =>
+              item.kind === "video" ? (
+                <VideoPage a={item} width={width} height={height - footerH} top={insets.top + 60} front={i === current} opened={i === index} />
+              ) : (
+                <ZoomPage uri={mediaUrl(item.renditions?.display ?? item.url)!} alt={item.altText} gif={isGif(item)} buttonBottom={insets.bottom + footerH + 12} width={width} height={height} backdrop={backdrop} onZoom={setZoomed} onDismiss={onClose} />
+              )
+            }
+          />
+          <View style={[styles.top, { paddingTop: insets.top + 8, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]} pointerEvents="box-none">
+            <Pressable onPress={onClose} style={styles.button} accessibilityRole="button" accessibilityLabel={tc.close}>
+              <Ionicons name="close" size={24} color="#fff" />
+            </Pressable>
+            {counter && images.length > 1 && (
+              <LiveText changesOnly style={styles.counter}>
+                {current + 1} / {images.length}
+              </LiveText>
+            )}
+            {!counter && caption?.(current) && (
+              <View style={styles.caption} accessible>
+                <Text style={styles.captionName} numberOfLines={1}>
+                  {caption(current)!.name}
+                </Text>
+                <Text style={styles.captionWhen} numberOfLines={1}>
+                  {caption(current)!.when}
+                </Text>
+              </View>
+            )}
+            {isVideo ? (
+              // A video's file is an HLS playlist, not something to hand the share sheet.
+              <View style={styles.button} />
             ) : (
-              <ZoomPage uri={mediaUrl(item.renditions?.display ?? item.url)!} alt={item.altText} gif={isGif(item)} buttonBottom={insets.bottom + footerH + 12} width={width} height={height} backdrop={backdrop} onZoom={setZoomed} onDismiss={onClose} />
-            )
-          }
-        />
-        <View style={[styles.top, { paddingTop: insets.top + 8, paddingLeft: insets.left + 12, paddingRight: insets.right + 12 }]} pointerEvents="box-none">
-          <Pressable onPress={onClose} style={styles.button} accessibilityRole="button" accessibilityLabel={tc.close}>
-            <Ionicons name="close" size={24} color="#fff" />
-          </Pressable>
-          {counter && images.length > 1 && (
-            <LiveText changesOnly style={styles.counter}>
-              {current + 1} / {images.length}
-            </LiveText>
+              <Pressable onPress={share} style={styles.button} accessibilityRole="button" accessibilityLabel={tm.shareImage}>
+                {sharing ? <ActivityIndicator color="#fff" /> : <Ionicons name="share-outline" size={22} color="#fff" />}
+              </Pressable>
+            )}
+          </View>
+          {images.length > 1 && !zoomed && (
+            <>
+              {current > 0 && (
+                <Pressable onPress={() => goTo(current - 1)} style={[styles.button, styles.side, { left: insets.left + 8, top: height / 2 - 22 }]} accessibilityRole="button" accessibilityLabel={ti.previous}>
+                  <Ionicons name="chevron-back" size={24} color="#fff" />
+                </Pressable>
+              )}
+              {current < images.length - 1 && (
+                <Pressable onPress={() => goTo(current + 1)} style={[styles.button, styles.side, { right: insets.right + 8, top: height / 2 - 22 }]} accessibilityRole="button" accessibilityLabel={ti.next}>
+                  <Ionicons name="chevron-forward" size={24} color="#fff" />
+                </Pressable>
+              )}
+            </>
           )}
-          {!counter && caption?.(current) && (
-            <View style={styles.caption} accessible>
-              <Text style={styles.captionName} numberOfLines={1}>
-                {caption(current)!.name}
-              </Text>
-              <Text style={styles.captionWhen} numberOfLines={1}>
-                {caption(current)!.when}
-              </Text>
+          {footer && (
+            <View style={[styles.footer, { paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }]} pointerEvents="box-none" onLayout={(e) => setFooterH(e.nativeEvent.layout.height)}>
+              {footer(current)}
             </View>
           )}
-          {isVideo ? (
-            // A video's file is an HLS playlist, not something to hand the share sheet.
-            <View style={styles.button} />
-          ) : (
-            <Pressable onPress={share} style={styles.button} accessibilityRole="button" accessibilityLabel={tm.shareImage}>
-              {sharing ? <ActivityIndicator color="#fff" /> : <Ionicons name="share-outline" size={22} color="#fff" />}
-            </Pressable>
-          )}
-        </View>
-        {images.length > 1 && !zoomed && (
-          <>
-            {current > 0 && (
-              <Pressable onPress={() => goTo(current - 1)} style={[styles.button, styles.side, { left: insets.left + 8, top: height / 2 - 22 }]} accessibilityRole="button" accessibilityLabel={ti.previous}>
-                <Ionicons name="chevron-back" size={24} color="#fff" />
-              </Pressable>
-            )}
-            {current < images.length - 1 && (
-              <Pressable onPress={() => goTo(current + 1)} style={[styles.button, styles.side, { right: insets.right + 8, top: height / 2 - 22 }]} accessibilityRole="button" accessibilityLabel={ti.next}>
-                <Ionicons name="chevron-forward" size={24} color="#fff" />
-              </Pressable>
-            )}
-          </>
-        )}
-        {footer && (
-          <View style={[styles.footer, { paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }]} pointerEvents="box-none" onLayout={(e) => setFooterH(e.nativeEvent.layout.height)}>
-            {footer(current)}
-          </View>
-        )}
+        </KeepColours>
       </GestureHandlerRootView>
     </AppModal>
   );
@@ -263,14 +270,16 @@ function VideoPage({ a, width, height, top, front, opened }: { a: Attachment; wi
           accessibilityElementsHidden={live}
           importantForAccessibility={live ? "no-hide-descendants" : "auto"}
         >
-          {poster && <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="contain" />}
-          {live ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <View style={styles.play}>
-              <Ionicons name="play" size={30} color="#fff" style={{ marginLeft: 3 }} />
-            </View>
-          )}
+          <KeepColours style={[StyleSheet.absoluteFill, styles.center]}>
+            {poster && <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="contain" />}
+            {live ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <View style={styles.play}>
+                <Ionicons name="play" size={30} color="#fff" style={{ marginLeft: 3 }} />
+              </View>
+            )}
+          </KeepColours>
         </Pressable>
       </View>
       {/* What the uploader wrote (OSO-1339), under the video: at most a third
@@ -301,7 +310,7 @@ function PlayingVideo({ source, onShown }: { source: VideoSource; onShown: (show
     const id = setTimeout(() => onShown(true), ready ? 500 : 3000);
     return () => clearTimeout(id);
   }, [ready, onShown]);
-  return <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls contentFit="contain" fullscreenOptions={{ enable: true }} onFirstFrameRender={() => onShown(true)} />;
+  return <VideoView accessibilityIgnoresInvertColors player={player} style={StyleSheet.absoluteFill} nativeControls contentFit="contain" fullscreenOptions={{ enable: true }} onFirstFrameRender={() => onShown(true)} />;
 }
 
 /**
@@ -431,7 +440,7 @@ function ZoomPage({
     <GestureDetector gesture={Gesture.Race(doubleTap, Gesture.Simultaneous(pinch, pan))}>
       <Animated.View style={[{ width, height }, style]}>
         {gif ? (
-          <GifImage paused={paused} source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" accessibilityIgnoresInvertColors {...named} />
+          <GifImage paused={paused} source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" {...named} />
         ) : (
           <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" accessibilityIgnoresInvertColors {...named} />
         )}

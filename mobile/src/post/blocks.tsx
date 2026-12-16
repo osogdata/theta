@@ -114,7 +114,7 @@ function inline(n: Inline, ctx: Ctx): ReactNode {
     case "emoji": {
       // Sized to the text it sits in, Dynamic Type included (capped with the body).
       const size = Math.round(BODY_SIZE * 1.25 * Math.min(PixelRatio.getFontScale(), 2) * getLook().scale);
-      return <Image source={{ uri: mediaUrl(n.url)! }} style={{ width: size, height: size }} accessibilityLabel={`:${n.shortcode}:`} />;
+      return <Image accessibilityIgnoresInvertColors source={{ uri: mediaUrl(n.url)! }} style={{ width: size, height: size }} accessibilityLabel={`:${n.shortcode}:`} />;
     }
     case "break":
       return "\n";
@@ -217,18 +217,23 @@ function BodyImage({ block, ctx }: { block: Extract<Block, { type: "image" }>; c
   // a new `src` on this instance starts from the cache.
   const ratio = seen?.uri === uri ? seen.ratio : (ratios.get(uri) ?? 4 / 3);
   const image = (
-    <ExpoImage
-      source={{ uri }}
-      style={[styles.image, { aspectRatio: ratio, backgroundColor: ctx.t.fill }]}
-      contentFit="contain"
-      onLoad={(e) => {
-        if (!e.source.width || !e.source.height) return;
-        const r = e.source.width / e.source.height;
-        rememberRatio(uri, r);
-        setSeen((s) => (s?.uri === uri && s.ratio === r ? s : { uri, ratio: r }));
-      }}
-      accessibilityLabel={block.alt || tm.image}
-    />
+    // The fill around a narrow picture is the theme's, so it sits outside the
+    // picture that Smart Invert keeps as it is (ui/KeepColours).
+    <View style={[styles.image, { aspectRatio: ratio, backgroundColor: ctx.t.fill }]}>
+      <ExpoImage
+        accessibilityIgnoresInvertColors
+        source={{ uri }}
+        style={StyleSheet.absoluteFill}
+        contentFit="contain"
+        onLoad={(e) => {
+          if (!e.source.width || !e.source.height) return;
+          const r = e.source.width / e.source.height;
+          rememberRatio(uri, r);
+          setSeen((s) => (s?.uri === uri && s.ratio === r ? s : { uri, ratio: r }));
+        }}
+        accessibilityLabel={block.alt || tm.image}
+      />
+    </View>
   );
   const href = block.href;
   if (!href) return image;
@@ -384,5 +389,5 @@ const styles = StyleSheet.create({
   codeBlock: { borderRadius: 8, padding: 10 },
   codeText: { fontFamily: MONO, fontSize: 13, lineHeight: 18 },
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
-  image: { width: "100%", maxHeight: 480, borderRadius: 8 },
+  image: { width: "100%", maxHeight: 480, borderRadius: 8, overflow: "hidden" },
 });

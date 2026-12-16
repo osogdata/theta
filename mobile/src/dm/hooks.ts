@@ -1,5 +1,5 @@
 import { gateBlocksAdding } from "../verification/gate";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 
@@ -9,7 +9,8 @@ import { useAuthMaybe } from "../auth/AuthProvider";
 import { ApiError } from "./transport";
 import { isMuted } from "./format";
 import { pagingOf, pollHead, readNext } from "./inbox";
-import type { Attachment, Conversation, Message, MessageReaction } from "./types";
+import type { Attachment, Conversation, Message, MessageReaction, MessageSearchHit } from "./types";
+import { MESSAGE_SEARCH_MIN, searchWords } from "../../../next-app/lib/messageSearch";
 import type { AttachmentInput } from "./attachments";
 
 export const ApiContext = createContext<Api | null>(null);
@@ -137,6 +138,48 @@ export function useConversations(focused: boolean, filter: { unreadOnly?: boolea
   return { ...query, loadMore, loadingMore, hasMore: !!pagingOf(id).next };
 }
 
+/** Every message search; a message sent, edited or deleted invalidates it. */
+const MESSAGE_SEARCH_KEY = ["dm", "message-search"] as const;
+
+/**
+ * SEARCH IN MESSAGE TEXT (OSO-815): the viewer's messages holding `q`, newest
+ * first. The server looks through a bounded stretch per ask; `searchFurther`
+ * asks for the next stretch ("Søg længere tilbage"), never by itself. Not
+ * polled, and not kept for offline: a result is read fresh each time.
+ */
+export function useMessageSearch(q: string, enabled = true) {
+  const api = useApi();
+  const words = searchWords(q);
+  const on = enabled && words.length >= MESSAGE_SEARCH_MIN;
+  const query = useInfiniteQuery({
+    queryKey: [...MESSAGE_SEARCH_KEY, words],
+    queryFn: async ({ pageParam }) => {
+      const res = await api.searchMessages(words, pageParam);
+      return { hits: res.data ?? [], next: res.page?.nextCursor ?? null };
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next ?? undefined,
+    enabled: on,
+    // Always asked afresh: a message just sent or received must be findable.
+    staleTime: 0,
+    gcTime: 60_000,
+    retry: (n, e) => !isSignedOut(e) && n < 1,
+  });
+  const hits: MessageSearchHit[] = useMemo(() => query.data?.pages.flatMap((p) => p.hits) ?? [], [query.data]);
+  return {
+    on,
+    hits,
+    loading: on && query.isLoading,
+    error: on ? query.error : null,
+    /** "Søg længere tilbage" failed: said above the button, which tries again. */
+    furtherFailed: on && query.isFetchNextPageError,
+    hasMore: !!query.hasNextPage,
+    searchingFurther: query.isFetchingNextPage,
+    searchFurther: () => void query.fetchNextPage(),
+    retry: () => void query.refetch(),
+  };
+}
+
 /** `refetchMs`: poll — the group header's unread badge, which nothing else refreshes. */
 export function useConversation(id: number, options: { refetchMs?: number } = {}) {
   const api = useApi();
@@ -172,6 +215,46 @@ export function usePatchConversation() {
   );
 }
 
+/**
+ * A GROUP'S OWN CHAT, JOINED OR LEFT (group chat opt-in): the server answers
+ * the conversation as it now is — seated, or the preview — which goes in the
+ * cache, so the thread turns into it where it stands. Joined it is in the
+ * inbox, left it is not; the group page's `joined` (its Chat tab's badge) is
+ * read again, by slug and by number (`groupChatKey`, kept here as its value:
+ * group/hooks imports this file), and the dock's count with /me.
+ */
+function useGroupChatSeat(write: (api: Api, id: number) => Promise<Conversation>) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const patchConversation = usePatchConversation();
+  const refreshMe = useAuthMaybe()?.refreshMe;
+  return useCallback(
+    async (id: number) => {
+      const c = await write(api, id);
+      if (c.preview) patchConversation(id, null);
+      else void qc.invalidateQueries({ queryKey: conversationsKey });
+      qc.setQueryData<Conversation>(["dm", "conversation", id], c);
+      if (c.group) for (const ref of new Set([c.group.slug, String(c.group.id)])) void qc.invalidateQueries({ queryKey: ["group", ref, "chat"] });
+      void refreshMe?.();
+      return c;
+    },
+    [api, qc, patchConversation, refreshMe, write],
+  );
+}
+
+const join = (api: Api, id: number) => api.joinGroupChat(id);
+const leave = (api: Api, id: number) => api.leaveGroupChat(id);
+
+/** "Deltag i chatten": the seat, from the preview. Throws when refused. */
+export function useJoinGroupChat() {
+  return useGroupChatSeat(join);
+}
+
+/** "Forlad chatten": back to the preview, in one press. Throws when refused. */
+export function useLeaveGroupChat() {
+  return useGroupChatSeat(leave);
+}
+
 // ---------------------------------------------------------------------------
 // A thread
 
@@ -198,14 +281,43 @@ type ThreadState = {
   loaded: boolean;
   hasOlder: boolean;
   loadingOlder: boolean;
+  /** The last older page failed: a search's seek stops rather than asking again in a loop. */
+  olderFailed: boolean;
+  /**
+   * Opened at a found message (`around`): newer messages than these are not
+   * loaded yet. They load as the reader scrolls down; the poll waits until the
+   * newest are there, and "to newest" or a send goes straight to them.
+   */
+  hasNewer: boolean;
+  loadingNewer: boolean;
   error: unknown;
 };
 
+/** How many messages either side of a found message are read first. */
+const AROUND = 20;
+
 const byId = (a: Message, b: Message) => a.id - b.id;
 
+/** The same message, to the letter: its media links too (signed alike for an hour, `sign-url.ts`). */
+const sameMessage = (a: Message, b: Message) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * The thread with `incoming` laid over it. A message that did not change keeps
+ * its object, and the list its array when nothing did: a poll answers with the
+ * whole window as soon as anything in it changes, and new objects for all of
+ * it drew every bubble again — a stall of ~400 ms in a chat full of sound
+ * clips, every few seconds (Thea, 2026-12-03).
+ */
 function merge(current: Message[], incoming: Message[]): Message[] {
   const map = new Map(current.map((m) => [m.id, m]));
-  for (const m of incoming) map.set(m.id, m);
+  let changed = false;
+  for (const m of incoming) {
+    const old = map.get(m.id);
+    if (old && sameMessage(old, m)) continue;
+    map.set(m.id, m);
+    changed = true;
+  }
+  if (!changed && map.size === current.length) return current;
   return [...map.values()].sort(byId);
 }
 
@@ -215,15 +327,19 @@ const cardsKey = (conversationId: number) => ["dm", "cards", conversationId] as 
 type CardPost = NonNullable<Message["post"]>;
 const cardPosts = (rows: Message[]): CardPost[] => rows.flatMap((m) => (m.post ? [m.post] : []));
 
-export function useThread(conversationId: number, focused: boolean) {
+/** `around`: a message to open at (a search result), instead of at the newest. */
+export function useThread(conversationId: number, focused: boolean, around?: number) {
   const api = useApi();
   const qc = useQueryClient();
   const onScreen = useOnScreen(focused);
   // Opened before (src/cache.ts): its newest messages as last seen, at once — and without a network (OSO-1068).
   const [state, setState] = useState<ThreadState>(() => {
-    const kept = readMessages<Message>(conversationId) ?? [];
-    return { messages: kept, loaded: false, hasOlder: kept.length >= PAGE, loadingOlder: false, error: null };
+    // At a found message, the newest kept ones are no help: it starts empty, under its loader.
+    const kept = around ? [] : (readMessages<Message>(conversationId) ?? []);
+    return { messages: kept, loaded: false, hasOlder: kept.length >= PAGE, loadingOlder: false, olderFailed: false, hasNewer: false, loadingNewer: false, error: null };
   });
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const [pending, setPending] = useState<PendingMessage[]>([]);
   const messagesRef = useRef<Message[]>([]);
   messagesRef.current = state.messages;
@@ -276,7 +392,43 @@ export function useThread(conversationId: number, focused: boolean) {
   // the poll only reaches forward from what is already on screen.
   const read = useRef(false);
 
+  // Opened at a found message: the messages either side of it, read once.
+  const aroundRef = useRef(around);
+  const loadAround = useCallback(
+    async (at: number) => {
+      try {
+        const [older, newer] = await Promise.all([
+          // Up to and with the message itself, and the ones after it.
+          api.messages(conversationId, { before: at + 1, limit: AROUND }),
+          api.messages(conversationId, { after: at, limit: AROUND }),
+        ]);
+        const before = older.data ?? [];
+        const after = newer.data ?? [];
+        keepCards([...before, ...after]);
+        setState((s) => ({
+          ...s,
+          messages: merge([], [...before, ...after]),
+          loaded: true,
+          hasOlder: before.length >= AROUND,
+          hasNewer: after.length >= AROUND,
+          error: null,
+        }));
+        aroundRef.current = undefined;
+        // Already at the newest: the thread goes on as one opened normally.
+        if (after.length < AROUND) read.current = true;
+      } catch (error) {
+        setState((s) => ({ ...s, loaded: true, error }));
+      } finally {
+        readAt.current = Date.now();
+      }
+    },
+    [api, conversationId, keepCards],
+  );
+
   const load = useCallback(async () => {
+    // Read around it until that read succeeds: a failed one is tried again by
+    // the next poll, not swapped for the newest messages without a word.
+    if (aroundRef.current) return loadAround(aroundRef.current);
     try {
       const res = await api.messages(conversationId, { limit: PAGE });
       const rows = res.data ?? [];
@@ -287,7 +439,17 @@ export function useThread(conversationId: number, focused: boolean) {
         // them, or the messages between would never be read.
         const last = s.messages[s.messages.length - 1];
         const behind = rows.length >= PAGE && !!last && rows.every((m) => m.id > last.id);
-        return { ...s, messages: merge(behind ? [] : s.messages, rows), loaded: true, hasOlder: rows.length >= PAGE, error: null };
+        // Away from the newest (opened at a found message): the newest page replaces what is there.
+        const replace = behind || s.hasNewer;
+        return {
+          ...s,
+          messages: merge(replace ? [] : s.messages, rows),
+          loaded: true,
+          hasOlder: replace ? rows.length >= PAGE : s.hasOlder || rows.length >= PAGE,
+          hasNewer: false,
+          loadingNewer: false,
+          error: null,
+        };
       });
     } catch (error) {
       // Not yours to read any more (removed, deleted): what was kept goes too.
@@ -305,9 +467,10 @@ export function useThread(conversationId: number, focused: boolean) {
 
   // Only what the server has answered: kept messages shown again are not new, and must still expire.
   // A card is kept with its post as last drawn: offline, it is the card (OSO-1610).
+  // Not while away from the newest: what is kept is the newest messages, for the next opening.
   useEffect(() => {
-    if (state.loaded && !state.error && messages.length > 0) keepMessages(conversationId, messages);
-  }, [conversationId, state.loaded, state.error, messages]);
+    if (state.loaded && !state.error && !state.hasNewer && messages.length > 0) keepMessages(conversationId, messages);
+  }, [conversationId, state.loaded, state.error, state.hasNewer, messages]);
 
   const poll = useCallback(async () => {
     const list = messagesRef.current;
@@ -336,7 +499,9 @@ export function useThread(conversationId: number, focused: boolean) {
         const returned = new Set(rows.map((m) => m.id));
         const complete = rows.length < 100;
         const kept = s.messages.filter((m) => m.id <= anchor || returned.has(m.id) || !complete);
-        return { ...s, messages: merge(kept, rows), error: null };
+        // Nothing changed: the array on screen stays, so nothing is drawn or stored again.
+        const merged = merge(kept, rows);
+        return { ...s, messages: merged === kept && kept.length === s.messages.length ? s.messages : merged, error: null };
       });
     } catch (error) {
       if (seq === pollSeq.current) setState((s) => ({ ...s, error }));
@@ -346,7 +511,8 @@ export function useThread(conversationId: number, focused: boolean) {
   }, [api, conversationId, keepCards]);
 
   useEffect(() => {
-    if (!onScreen || !state.loaded) return;
+    // Away from the newest there is nothing on screen for the poll to keep fresh.
+    if (!onScreen || !state.loaded || state.hasNewer) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
@@ -360,25 +526,66 @@ export function useThread(conversationId: number, focused: boolean) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [onScreen, state.loaded, poll, load]);
+  }, [onScreen, state.loaded, state.hasNewer, poll, load]);
 
   const loadOlder = useCallback(async () => {
     const first = messagesRef.current[0];
     if (!first) return;
-    setState((s) => (s.loadingOlder || !s.hasOlder ? s : { ...s, loadingOlder: true }));
+    setState((s) => (s.loadingOlder || !s.hasOlder ? s : { ...s, loadingOlder: true, olderFailed: false }));
     try {
       const res = await api.messages(conversationId, { before: first.id, limit: PAGE });
       const rows = res.data ?? [];
       keepCards(rows);
-      setState((s) => ({ ...s, messages: merge(s.messages, rows), hasOlder: rows.length >= PAGE, loadingOlder: false }));
+      setState((s) => ({ ...s, messages: merge(s.messages, rows), hasOlder: rows.length >= PAGE, loadingOlder: false, olderFailed: false }));
     } catch {
-      setState((s) => ({ ...s, loadingOlder: false }));
+      setState((s) => ({ ...s, loadingOlder: false, olderFailed: true }));
     }
   }, [api, conversationId, keepCards]);
 
-  const replaceMessage = useCallback((m: Message) => {
-    setState((s) => ({ ...s, messages: merge(s.messages, [m]) }));
+  // Scrolled down toward the newest, from a found message.
+  const loadNewer = useCallback(async () => {
+    const last = messagesRef.current[messagesRef.current.length - 1];
+    const s0 = stateRef.current;
+    if (!last || s0.loadingNewer || !s0.hasNewer) return;
+    setState((s) => ({ ...s, loadingNewer: true }));
+    try {
+      const res = await api.messages(conversationId, { after: last.id, limit: PAGE });
+      const rows = res.data ?? [];
+      keepCards(rows);
+      const reached = rows.length < PAGE;
+      if (reached) read.current = true;
+      setState((s) => ({ ...s, messages: merge(s.messages, rows), hasNewer: !reached, loadingNewer: false }));
+    } catch {
+      // Scrolling down again asks again.
+      setState((s) => ({ ...s, loadingNewer: false }));
+    }
+  }, [api, conversationId, keepCards]);
+
+  /** Straight to the newest messages, from a found one: the newest page in place of what is there. */
+  const toNewest = useCallback(() => {
+    if (!stateRef.current.hasNewer) return;
+    read.current = false;
+    void load();
+  }, [load]);
+
+  /**
+   * A write of the reader's own (a send, an edit, a deletion) drops the poll in
+   * flight: it read the thread before the write, and landing after it, it
+   * would take a sent message out as deleted, put the words from before an
+   * edit back, or bring a deleted message back, until the next poll put it
+   * right (2026-12-08). The next poll reads again on the window's token.
+   */
+  const dropPollInFlight = useCallback(() => {
+    pollSeq.current++;
   }, []);
+
+  const replaceMessage = useCallback(
+    (m: Message) => {
+      dropPollInFlight();
+      setState((s) => ({ ...s, messages: merge(s.messages, [m]) }));
+    },
+    [dropPollInFlight],
+  );
 
   const setReactions = useCallback((messageId: number, reactions: MessageReaction[]) => {
     setState((s) => ({ ...s, messages: s.messages.map((m) => (m.id === messageId ? { ...m, reactions } : m)) }));
@@ -393,13 +600,16 @@ export function useThread(conversationId: number, focused: boolean) {
         // The pending entry's id is the write's key: "prøv igen" reuses it, so a
         // send that landed but lost its answer is replayed, not sent twice.
         const res = await api.send(conversationId, body, replyTo?.id, attach.attachments, `send-${conversationId}-${tempId}`);
+        // Sent from a found message: the thread goes to the newest, where it lands.
+        if (stateRef.current.hasNewer) await load();
         replaceMessage(res.data);
         setPending((p) => p.filter((x) => x.tempId !== tempId));
+        void qc.invalidateQueries({ queryKey: MESSAGE_SEARCH_KEY });
       } catch {
         setPending((p) => p.map((x) => (x.tempId === tempId ? { ...x, failed: true } : x)));
       }
     },
-    [api, conversationId, replaceMessage],
+    [api, conversationId, replaceMessage, qc, load],
   );
 
   const retry = useCallback((p: PendingMessage) => send(p.body, p.replyTo, { attachments: p.attachments, previews: p.previews }, p.tempId), [send]);
@@ -450,24 +660,28 @@ export function useThread(conversationId: number, focused: boolean) {
       replaceMessage({ ...message, bodyMarkdown: body, bodyHtml: null, bodyBlocks: null, editedAt: new Date().toISOString() });
       try {
         replaceMessage((await api.edit(message.id, body)).data);
+        void qc.invalidateQueries({ queryKey: MESSAGE_SEARCH_KEY });
       } catch {
         replaceMessage(message);
       }
     },
-    [api, replaceMessage],
+    [api, replaceMessage, dropPollInFlight, qc],
   );
 
   const remove = useCallback(
     async (message: Message) => {
+      dropPollInFlight();
       setState((s) => ({ ...s, messages: s.messages.filter((m) => m.id !== message.id) }));
       try {
         await api.remove(message.id);
+        dropPollInFlight();
+        void qc.invalidateQueries({ queryKey: MESSAGE_SEARCH_KEY });
       } catch {
         replaceMessage(message);
       }
     },
-    [api, replaceMessage],
+    [api, replaceMessage, dropPollInFlight, qc],
   );
 
-  return { ...state, messages, pending, loadOlder, send, retry, discard, toggleReaction, edit, remove, reload: load };
+  return { ...state, messages, pending, loadOlder, loadNewer, toNewest, send, retry, discard, toggleReaction, edit, remove, reload: load };
 }

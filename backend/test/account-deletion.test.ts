@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { notificationsRepo, uploadsRepo } from "../src/data/index.ts";
 import { setJobQueue } from "../src/modules/notifications/queue.ts";
 import { buildServer } from "../src/server.ts";
 import {
@@ -49,11 +50,21 @@ beforeEach(() => outbox.clear());
 afterAll(async () => {
   restoreMailOutbox();
   await app.close();
+  await notificationsRepo.closeSystemData();
   await closeFactories();
 });
 
-const deleteMe = (session: Session, currentPassword = PASSWORD) =>
-  as(app, session, { method: "DELETE", url: "/api/v1/me", payload: { currentPassword } });
+const deleteMe = (session: Session, currentPassword = PASSWORD, deleteGroupIds?: number[]) =>
+  as(app, session, {
+    method: "DELETE",
+    url: "/api/v1/me",
+    payload: { currentPassword, ...(deleteGroupIds && { deleteGroupIds }) },
+  });
+
+async function groupExists(id: number): Promise<boolean> {
+  const rows = await admin`SELECT 1 FROM groups WHERE id = ${id}`;
+  return rows.length > 0;
+}
 
 async function userExists(id: number): Promise<boolean> {
   const rows = await admin`SELECT 1 FROM users WHERE id = ${id}`;
@@ -186,6 +197,54 @@ describe("DELETE /api/v1/me", () => {
     expect(outbox.ofKind("account_deleted").map((m) => m.to)).toEqual([leaver.email]);
   });
 
+  it("deletes their feedback and frees its files for the reaper, and keeps other people's (OSO-2334)", async () => {
+    const leaver = await createSignedInUser({ name: "Feedbackgiver" });
+    const other = await createUser({ name: "Anden" });
+    const session = await signIn(app, leaver.email);
+
+    const seedFeedback = async (userId: number, message: string) => {
+      const voice = await createUpload(userId);
+      const picture = await createUpload(userId);
+      const [row] = await admin<{ id: number }[]>`
+        INSERT INTO feedbacks (user_id, message, voice_upload_id, transcript)
+        VALUES (${userId}, ${message}, ${voice}, 'udskrift')
+        RETURNING id`;
+      const id = Number(row!.id);
+      await admin`INSERT INTO feedback_uploads (feedback_id, upload_id) VALUES (${id}, ${picture})`;
+      await admin`
+        INSERT INTO feedback_replies (feedback_id, subject, body)
+        VALUES (${id}, 'Tak', 'Vi kigger på det')`;
+      return { id, uploads: [voice, picture] };
+    };
+    const theirs = await seedFeedback(leaver.id, "min feedback");
+    const kept = await seedFeedback(other.id, "andens feedback");
+
+    expect((await deleteMe(session)).statusCode).toBe(204);
+
+    expect(await admin`SELECT 1 FROM feedbacks WHERE id = ${theirs.id}`).toHaveLength(0);
+    expect(await admin`SELECT 1 FROM feedback_uploads WHERE feedback_id = ${theirs.id}`).toHaveLength(0);
+    expect(await admin`SELECT 1 FROM feedback_replies WHERE feedback_id = ${theirs.id}`).toHaveLength(0);
+
+    // The reaper's own statement takes their files the next night, and only theirs.
+    const reap = (id: number) =>
+      notificationsRepo.withSystemData((ctx) => uploadsRepo.deleteIfUnreferencedForJob(ctx, id));
+    for (const id of theirs.uploads) {
+      const [file] = await admin<{ reap_after: Date | null }[]>`
+        SELECT reap_after FROM uploads WHERE id = ${id}`;
+      expect(file!.reap_after).not.toBeNull();
+      expect(await reap(id)).toBe(true);
+    }
+
+    const [othersFeedback] = await admin<{ message: string; voice_upload_id: string }[]>`
+      SELECT message, voice_upload_id FROM feedbacks WHERE id = ${kept.id}`;
+    expect(othersFeedback).toEqual({ message: "andens feedback", voice_upload_id: String(kept.uploads[0]) });
+    expect(await admin`SELECT 1 FROM feedback_uploads WHERE feedback_id = ${kept.id}`).toHaveLength(1);
+    expect(await admin`SELECT 1 FROM feedback_replies WHERE feedback_id = ${kept.id}`).toHaveLength(1);
+    // Due as far as the reaper's clock goes, yet still referenced: kept.
+    await admin`UPDATE uploads SET reap_after = now() WHERE id IN ${admin(kept.uploads)}`;
+    for (const id of kept.uploads) expect(await reap(id)).toBe(false);
+  });
+
   it("leaves an event a group organizes to the group, creatorless (OSO-1228)", async () => {
     const leaver = await createSignedInUser({ name: "Arrangoer" });
     const other = await createUser({ name: "Deltager" });
@@ -245,7 +304,7 @@ describe("DELETE /api/v1/me", () => {
     expect(outbox.all).toHaveLength(0);
   });
 
-  it("refuses the only admin of a group, naming it — and the preview says so first", async () => {
+  it("refuses the only admin of a group who has not confirmed it, naming it — and the preview says so first", async () => {
     const user = await createSignedInUser();
     const session = await signIn(app, user.email);
     const name = uniq("Havelauget");
@@ -266,6 +325,100 @@ describe("DELETE /api/v1/me", () => {
     expect(await admin`SELECT 1 FROM memberships WHERE user_id = ${user.id}`).toHaveLength(1);
   });
 
+  it("deletes the sole-admin groups the member confirmed, with everything in them", async () => {
+    const user = await createSignedInUser();
+    const member = await createUser();
+    const session = await signIn(app, user.email);
+    const group = await adminOf(user.id);
+    await createMembership(member.id, group.id);
+    const theirPost = await createPost({ groupId: group.id, authorId: member.id, bodyRaw: "hej" });
+
+    const res = await deleteMe(session, PASSWORD, [group.id]);
+    expect(res.statusCode, res.body).toBe(204);
+    expect(await userExists(user.id)).toBe(false);
+    expect(await groupExists(group.id)).toBe(false);
+    expect(await admin`SELECT 1 FROM posts WHERE id = ${theirPost}`).toHaveLength(0);
+    expect(await userExists(member.id)).toBe(true);
+  });
+
+  it("refuses when a sole-admin group is left out, deleting none of them", async () => {
+    const user = await createSignedInUser();
+    const session = await signIn(app, user.email);
+    const confirmed = await adminOf(user.id);
+    const name = uniq("Glemt");
+    const forgotten = await adminOf(user.id, name);
+
+    const res = await deleteMe(session, PASSWORD, [confirmed.id]);
+    expect(res.statusCode).toBe(409);
+    const error = res.json<{ error: { code: string; message: string } }>().error;
+    expect(error.code).toBe("lastAdmin");
+    expect(error.message).toContain(name);
+    expect(error.message).not.toContain(confirmed.name);
+    expect(await userExists(user.id)).toBe(true);
+    expect(await groupExists(confirmed.id)).toBe(true);
+    expect(await groupExists(forgotten.id)).toBe(true);
+  });
+
+  it("deletes only the caller's sole-admin groups, whatever ids are sent", async () => {
+    const user = await createSignedInUser();
+    const coAdmin = await createUser();
+    const session = await signIn(app, user.email);
+    // Named, but another admin joined since the dialog was drawn: it stays.
+    const handedOn = await adminOf(user.id);
+    await createMembership(coAdmin.id, handedOn.id, { role: "admin" });
+    // Somebody else's group, and one the caller is only a member of.
+    const foreign = await adminOf(coAdmin.id);
+    const joined = await adminOf(coAdmin.id);
+    await createMembership(user.id, joined.id);
+
+    const res = await deleteMe(session, PASSWORD, [handedOn.id, foreign.id, joined.id]);
+    expect(res.statusCode, res.body).toBe(204);
+    expect(await userExists(user.id)).toBe(false);
+    expect(await groupExists(handedOn.id)).toBe(true);
+    expect(await groupExists(foreign.id)).toBe(true);
+    expect(await groupExists(joined.id)).toBe(true);
+  });
+
+  it("deletes a confirmed group with its sub-group when both are the caller's alone", async () => {
+    const user = await createSignedInUser();
+    const session = await signIn(app, user.email);
+    const parent = await adminOf(user.id);
+    const sub = await createGroup({ slug: uniq("g"), parentId: parent.id });
+    await createMembership(user.id, sub.id, { role: "admin" });
+
+    const preview = await as(app, session, { method: "GET", url: "/api/v1/me/deletion-preview" });
+    const ids = preview
+      .json<{ data: { soleAdminGroups: { id: number }[] } }>()
+      .data.soleAdminGroups.map((g) => g.id);
+    expect(ids.sort()).toEqual([parent.id, sub.id].sort());
+
+    const res = await deleteMe(session, PASSWORD, ids);
+    expect(res.statusCode, res.body).toBe(204);
+    expect(await groupExists(parent.id)).toBe(false);
+    expect(await groupExists(sub.id)).toBe(false);
+  });
+
+  it("refuses to delete a group whose sub-group would outlive it, and deletes nothing", async () => {
+    const user = await createSignedInUser();
+    const subAdmin = await createUser();
+    const session = await signIn(app, user.email);
+    const name = uniq("Forælder");
+    const parent = await adminOf(user.id, name);
+    const sub = await createGroup({ slug: uniq("g"), parentId: parent.id });
+    await createMembership(subAdmin.id, sub.id, { role: "admin" });
+
+    const res = await deleteMe(session, PASSWORD, [parent.id]);
+    expect(res.statusCode).toBe(409);
+    const error = res.json<{ error: { code: string; message: string } }>().error;
+    expect(error.code).toBe("conflict");
+    expect(error.message).toContain(name);
+    expect(await userExists(user.id)).toBe(true);
+    expect(await groupExists(parent.id)).toBe(true);
+    const [row] = await admin<{ parent_id: number | null }[]>`
+      SELECT parent_id FROM groups WHERE id = ${sub.id}`;
+    expect(Number(row!.parent_id)).toBe(parent.id);
+  });
+
   it("lets an admin go when another admin — of the group or of its parent — remains", async () => {
     const user = await createSignedInUser();
     const coAdmin = await createUser();
@@ -281,6 +434,27 @@ describe("DELETE /api/v1/me", () => {
     const res = await deleteMe(session);
     expect(res.statusCode, res.body).toBe(204);
     expect(await userExists(user.id)).toBe(false);
+  });
+
+  it("does not count a sub-group as the caller's alone when a private parent they are not in has an admin", async () => {
+    const user = await createSignedInUser();
+    const parentAdmin = await createUser();
+    const session = await signIn(app, user.email);
+    const parent = await createGroup({ slug: uniq("g"), privacyLevel: "secret_group" });
+    await createMembership(parentAdmin.id, parent.id, { role: "admin" });
+    const sub = await createGroup({ slug: uniq("g"), parentId: parent.id, privacyLevel: "secret_group" });
+    await createMembership(user.id, sub.id, { role: "admin" });
+
+    const preview = await as(app, session, { method: "GET", url: "/api/v1/me/deletion-preview" });
+    expect(preview.statusCode).toBe(200);
+    expect(
+      preview.json<{ data: { soleAdminGroups: { id: number }[] } }>().data.soleAdminGroups,
+    ).toEqual([]);
+
+    // Even named, it is not the caller's to delete: the parent's admin keeps it.
+    const res = await deleteMe(session, PASSWORD, [sub.id]);
+    expect(res.statusCode, res.body).toBe(204);
+    expect(await groupExists(sub.id)).toBe(true);
   });
 
   it("refuses the last site admin", async () => {

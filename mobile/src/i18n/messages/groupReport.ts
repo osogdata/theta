@@ -21,8 +21,8 @@ const REASON_EN: Record<GroupReportReason, string> = {
 // Unreviewed Greenlandic (OSO-1527)
 const REASON_KL: Record<GroupReportReason, string> = {
   spam: "Spam imaluunniit peqquserlunneq",
-  hateful: "Uumissuineq imaluunniit inatsisinut unioqqutitsineq",
-  impersonation: "Allatut inunngorsaarneq",
+  hateful: "Uumissuineq imaluunniit inatsisinik unioqqutitsineq",
+  impersonation: "Inuk allaanerarpoq",
   other: "Allat",
 };
 
@@ -62,7 +62,6 @@ export default defineMessages({
     thanks: "Thanks for your report",
     receipt: "Theta's team will look at it. You'll get a notification when it has been handled.",
   },
-  // Unreviewed Greenlandic (OSO-1527)
   kl: {
     reportGroup: "Eqimattaq nalunaarutigiuk",
     shareGroup: "Eqimattaq siammaruk",
@@ -75,12 +74,11 @@ export default defineMessages({
     sending: "Nassiunneqarpoq…",
     failed: "Nalunaarutiginninneq nassiunneqanngilaq. Misileeqqigit.",
     already: "Eqimattaq nalunaarutigereerpat. Theta-p sulisui misissuipput.",
-    thanks: "Nalunaarutiginninnernut qujanaq",
+    thanks: "Nalunaarutiginninninnut qujanaq",
     receipt: "Theta-p sulisui misissuissapput. Suliarineqareerpat nalunaarfigineqassaatit.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "already", "failed", "intro", "more", "moreFor", "reason", "receipt", "reportGroup", "send",
-    "shareGroup", "thanks", "why",
+    "reason",
   ],
 });

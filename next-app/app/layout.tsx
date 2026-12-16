@@ -12,6 +12,8 @@ import { PushPrompt } from "@/components/PushPrompt";
 import { NoticeHost } from "@/components/NoticeHost";
 import { DrawerHost } from "@/components/ui/Drawer";
 import { VerificationSheetHost } from "@/components/VerificationSheet";
+import { TwoStepStepUpHost } from "@/components/TwoStepStepUpHost";
+import { TwoStepOfferHost } from "@/components/TwoStepOfferHost";
 import { SignOutUnconfirmedDialog } from "@/components/SignOutUnconfirmedDialog";
 import { FeedbackProvider } from "@/components/FeedbackButton";
 import { ChatDockProvider } from "@/components/ChatDock";
@@ -152,9 +154,10 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* The heading face (every h1, the logo's wordmark). Fetched with the
-            page instead of when the first h1 is laid out, so it is there for
-            the first paint — see `font-display: optional` in globals.css. */}
+        {/* The wordmark's face (the header's "Theta", the login pitch); page
+            headings left it for Inter on 2026-12-08. Fetched with the page
+            instead of when the wordmark is laid out, so it is there for the
+            first paint — see `font-display: optional` in globals.css. */}
         <link
           rel="preload"
           href="/fonts/neureal-regular.woff2"
@@ -291,6 +294,9 @@ export default async function RootLayout({
                   <NavigationPendingProvider>{children}</NavigationPendingProvider>
                 </main>
               </ChannelShell>
+              {/* After `main`: drawn over the dialog whose act asked for a step-up. */}
+              <TwoStepStepUpHost />
+              <TwoStepOfferHost />
               <InstallPrompt />
               <PushPrompt />
               <NoticeHost />

@@ -22,6 +22,7 @@ import { attachmentDraft, blockMentions, ComposerLinkPreview, EmojiPreview, Ment
 import { getDraft, setDraft } from "./drafts";
 import { serverMessage, useThreadWrites } from "./hooks";
 import { fromMarkdown, keptMentions, mentionLabels, mentionRuns, toMarkdown, type Mention } from "./mentions";
+import { markdownToBlocks } from "../compose/richMarkdown";
 import { useLocale, useT } from "../i18n";
 import m from "../i18n/messages/comments";
 import common from "../i18n/messages/common";
@@ -46,6 +47,12 @@ type Props = {
    * `undefined` while the group is still loading.
    */
   allowAnonymous: boolean | undefined;
+  /**
+   * The GROUPLESS event the post is in (OSO-1643): its discussion is filed
+   * under a hidden group nobody may read, so files go under the event, @
+   * names the event's people, and there is no group emoji.
+   */
+  grouplessEventId?: number;
   me: UserSummary | null;
   selfId: number | null;
   target: BoxTarget;
@@ -75,7 +82,7 @@ type Props = {
  * composer's own field in a binary without the rich-text box
  * (src/compose/RichField.tsx `useMarkdownBox`). What is sent is that markdown.
  */
-export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBox({ post, allowAnonymous, me, selfId, target, onTargetDone, onSent, onFocus, bottomInset, t }, ref) {
+export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBox({ post, allowAnonymous, grouplessEventId, me, selfId, target, onTargetDone, onSent, onFocus, bottomInset, t }, ref) {
   const locale = useLocale();
   const tm = useT(m);
   const tc = useT(common);
@@ -281,6 +288,7 @@ export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBo
       .create({
         bodyMarkdown: markdown,
         displayText: body,
+        bodyBlocks: markdownToBlocks(markdown, new Map(mentions.map((m) => [String(m.id), m.full ?? m.name]))),
         uploads,
         attachments: drafts.map(draftAttachment),
         isAnonymous: anonymous,
@@ -358,7 +366,9 @@ export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBo
         onCancel={endTarget}
         onSend={onSend}
         onFocus={onFocus}
-        onUpload={async (d, onProgress, signal) => (await api.uploadToGroup(post.group.id, d, onProgress, signal)).id}
+        onUpload={async (d, onProgress, signal) =>
+          (grouplessEventId !== undefined ? await api.uploadToEvent(grouplessEventId, d, onProgress, signal) : await api.uploadToGroup(post.group.id, d, onProgress, signal)).id
+        }
         seedDrafts={seed}
         holdOnSend
         sending={sending}
@@ -410,9 +420,9 @@ export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBo
               ) : (
                 <Text style={[styles.hint, { color: t.muted }]}>{ta.anonymousRefused}</Text>
               ))}
-            <MentionSuggestions groupId={post.group.id} text={text} caret={caret} mentions={mentions} t={t} onPick={pickMention} />
+            <MentionSuggestions groupId={grouplessEventId !== undefined ? { eventId: grouplessEventId } : post.group.id} text={text} caret={caret} mentions={mentions} t={t} onPick={pickMention} />
             {showPreview && <ComposerLinkPreview url={url} t={t} onDismiss={() => setDismissed(url)} />}
-            <EmojiPreview groupId={post.group.id} text={text} t={t} />
+            {grouplessEventId === undefined && <EmojiPreview groupId={post.group.id} text={text} t={t} />}
           </>
         }
         tools={
@@ -445,7 +455,7 @@ export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBo
           )
         }
       />
-      <EmojiPickerSheet open={emoji} t={t} groups={[post.group]} keepsCaret refocus={() => composer.current?.focus()} onPick={insertEmoji} onClose={() => setEmoji(false)} />
+      <EmojiPickerSheet open={emoji} t={t} groups={grouplessEventId !== undefined ? [] : [post.group]} keepsCaret refocus={() => composer.current?.focus()} onPick={insertEmoji} onClose={() => setEmoji(false)} />
     </>
   );
 });
@@ -465,6 +475,8 @@ function draftAttachment(d: Draft, position: number): Attachment {
     posterUrl: null,
     hlsUrl: null,
     durationSeconds: null,
+    waveform: null,
+    unplayable: false,
     filename: d.name,
     contentType: d.type,
     filesize: 0,

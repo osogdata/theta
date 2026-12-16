@@ -289,7 +289,7 @@ export function ReportPersonForm({
         type="button"
         onClick={handleSubmit}
         disabled={!data || !ready || report.isPending}
-        className={`px-4 py-2 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} rounded-xl hover:bg-violet-700 transition-colors disabled:opacity-50`}
+        className={`px-4 py-2 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-xl hover:bg-primary-solid-hover transition-colors disabled:opacity-50`}
       >
         {report.isPending ? t.sending : t.send}
       </button>

@@ -5,14 +5,18 @@ import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { STORE_SHOTS } from "../config";
 import { useTheme } from "./theme";
+import { FEEDBACK_FAQ_PATH } from "../../../next-app/lib/feedbackFaq";
+import { useActionSheet } from "./ActionSheet";
 import { Button } from "./Button";
 import { useT } from "../i18n";
 import feedbackMessages from "../i18n/messages/feedback";
+import faqMessages from "../../../next-app/lib/i18n/messages/feedbackFaq";
 import { BAR_MID, GLYPH_INSET, HeaderRoundButton, ROUND_BUTTON } from "./HeaderButtons";
 import { FeedbackIcon } from "./icons";
 import { CARD_INSET, EDGE } from "./layout";
 import { Text } from "./Text";
 import { useContentWidth } from "../shell/sides";
+import { useShell } from "../shell/Shell";
 
 /**
  * GIV FEEDBACK, ON THE FEED ONLY (Niels, 2026-10-21; OSO-1085): the bulb,
@@ -57,7 +61,9 @@ export function useCoversIntro(on: boolean) {
  * Never in the store screenshots. The web preview has no SecureStore: it
  * shows the intro once per load.
  */
-const INTRO_KEY = "theta.feedbackIntroSeen";
+// A new key when the bubble says something new (2026-12-07: Theta is in beta), so a phone that
+// closed the old one sees it once more.
+const INTRO_KEY = "theta.feedbackIntroSeen.beta";
 let introSeen: boolean | null = null;
 function isIntroSeen() {
   if (introSeen === null) {
@@ -85,16 +91,37 @@ export function useIntroPending() {
   return !useSyncExternalStore(subscribe, isIntroSeen, isIntroSeen);
 }
 
-/** The bulb, the feed header's last button, as search beside it (HeaderRoundButton): the feedback window. */
+/**
+ * The Feedback drawer: Ofte stillede spørgsmål (src/faq) first, so the answers are seen
+ * before Giv feedback (the feedback window), as the web's bulb menu, and
+ * with no heading over them. Opened by the
+ * bulb and by Feedback on your own profile.
+ */
+export function useFeedbackMenu() {
+  const tq = useT(faqMessages);
+  const sheet = useActionSheet();
+  const { openPath } = useShell();
+  return () =>
+    sheet(undefined, [
+      { text: tq.title, icon: "faq", onPress: () => openPath(FEEDBACK_FAQ_PATH) },
+      { text: tq.add, icon: "add", onPress: () => router.push(FEEDBACK) },
+    ]);
+}
+
+/**
+ * The bulb, the feed header's last button, as search beside it (HeaderRoundButton):
+ * the Feedback drawer (`useFeedbackMenu`).
+ */
 export function FeedbackBulb() {
   const t = useTheme();
-  const tf = useT(feedbackMessages);
+  const tq = useT(faqMessages);
+  const openMenu = useFeedbackMenu();
   const open = () => {
     markIntroSeen();
-    router.push(FEEDBACK);
+    openMenu();
   };
   return (
-    <HeaderRoundButton onPress={open} label={tf.giveFeedback}>
+    <HeaderRoundButton onPress={open} label={tq.menu}>
       <FeedbackIcon size={25} color={t.primary} />
     </HeaderRoundButton>
   );

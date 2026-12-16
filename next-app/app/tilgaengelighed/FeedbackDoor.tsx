@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useFeedback } from "@/components/FeedbackButton";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { Button } from "@/components/ui";
-import { PRIVACY_CONTACT_EMAIL } from "@/lib/privacy";
+import { SUPPORT_EMAIL } from "@/lib/support";
 
 /**
  * The two ways to say something does not work, side by side: "Giv feedback"
@@ -16,7 +16,32 @@ import { PRIVACY_CONTACT_EMAIL } from "@/lib/privacy";
  * knows who is signed in, a signed-in reader sees the button already, rather
  * than the signed-out sentence first and the button popping in after it.
  */
-export function FeedbackDoor({ signedIn }: { signedIn: boolean }) {
+/** The door's words; `lang` is the page's, so the English statement's door is English. */
+const TEXT = {
+  da: {
+    mailOnly:
+      "Oplever du problemer med tilgængeligheden på Theta, vil vi rigtig gerne høre om det. Send os en email på",
+    mailOnlyEnd: ", så fikser vi det.",
+    both: "Oplever du problemer med tilgængeligheden på Theta, vil vi rigtig gerne høre om det. Brug feedback-knappen, eller send os en email, så fikser vi det.",
+    button: "Giv feedback",
+  },
+  en: {
+    mailOnly:
+      "If you run into accessibility problems on Theta, we would really like to hear about it. Send us an email at",
+    mailOnlyEnd: ", and we will fix it.",
+    both: "If you run into accessibility problems on Theta, we would really like to hear about it. Use the feedback button, or send us an email, and we will fix it.",
+    button: "Give feedback",
+  },
+};
+
+export function FeedbackDoor({
+  signedIn,
+  lang = "da",
+}: {
+  signedIn: boolean;
+  lang?: "da" | "en";
+}) {
+  const t = TEXT[lang];
   const { openFeedback, feedbackAvailable } = useFeedback();
   const { isPending } = useCurrentUser();
   // A press before the browser knows who is signed in opens the dialog once it does.
@@ -32,19 +57,32 @@ export function FeedbackDoor({ signedIn }: { signedIn: boolean }) {
     }
   }, [feedbackAvailable, isPending, openFeedback]);
   const mail = (
-    <a href={`mailto:${PRIVACY_CONTACT_EMAIL}`} className="text-primary underline">
-      {PRIVACY_CONTACT_EMAIL}
+    <a
+      href={`mailto:${SUPPORT_EMAIL}`}
+      className="text-primary underline"
+    >
+      {SUPPORT_EMAIL}
     </a>
   );
   if (!feedbackAvailable && !(signedIn && isPending)) {
-    return <p>Oplever du problemer med tilgængeligheden på Theta, vil vi rigtig gerne høre om det. Send os en email på {mail}, så fikser vi det.</p>;
+    return (
+      <p>
+        {t.mailOnly} {mail}
+        {t.mailOnlyEnd}
+      </p>
+    );
   }
   return (
     <>
-      <p>Oplever du problemer med tilgængeligheden på Theta, vil vi rigtig gerne høre om det. Brug feedback-knappen, eller send os en email, så fikser vi det.</p>
+      <p>{t.both}</p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button type="button" onClick={() => (feedbackAvailable ? openFeedback() : (asked.current = true))}>
-          Giv feedback
+        <Button
+          type="button"
+          onClick={() =>
+            feedbackAvailable ? openFeedback() : (asked.current = true)
+          }
+        >
+          {t.button}
         </Button>
         {mail}
       </div>

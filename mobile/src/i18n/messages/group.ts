@@ -22,7 +22,8 @@ export default defineMessages({
       })[p],
     membersA11y: (label: string) => `Medlemmer: ${label}`,
     created: (when: string) => `Oprettet ${when}`,
-    tab: (key: GroupTab): string => ({ opslag: "Opslag", om: "Om", begivenheder: "Begivenheder", medlemmer: "Medlemmer", medier: "Galleri", dokumenter: "Dokumenter", undergrupper: "Undergrupper", emojis: "Emojis" })[key],
+    tab: (key: GroupTab): string => ({ opslag: "Opslag", om: "Om", begivenheder: "Begivenheder", medlemmer: "Medlemmer", medier: "Galleri", dokumenter: "Dokumenter", undergrupper: "Undergrupper", emojis: "Emojis", chat: "Chat" })[key],
+    chatNew: "nye beskeder",
     requestFailed: "Anmodningen kunne ikke sendes",
     joinFailed: "Du kunne ikke blive medlem",
     withdrawTitle: "Træk anmodningen tilbage?",
@@ -46,7 +47,9 @@ export default defineMessages({
     administration: "Administration",
     /** The round membership button under a group's name: what you are, then what it is for (WCAG 2.4.6). */
     membership: "Du er medlem – forlad gruppen",
-    groupChatTab: "Chat",
+    /** The membership button's word (OSO-1818), and its sheet's first row. */
+    memberButton: "Medlem",
+    manageNotifications: "Administrer notifikationer",
     awaitingReview: (n: number) => `${n} venter på gennemgang`,
     notificationsFromGroup: "Notifikationer fra gruppen",
     withdrawRequest: "Træk anmodningen tilbage",
@@ -78,6 +81,8 @@ export default defineMessages({
     digestQuestion: "Skal gruppen med i den daglige email?",
     digestLabel: "Ja, inkludér nyheder fra gruppen i min daglige email",
     settingNotSaved: "Indstillingen blev ikke gemt",
+    feedQuestion: "Skal gruppen med i dit feed?",
+    feedLabel: "Ja, vis opslag fra gruppen i mit feed",
     settingsLoadFailed: "Indstillingerne kunne ikke hentes.",
     loadingSettings: "Henter indstillinger …",
     reset: "Nulstil",
@@ -167,7 +172,8 @@ export default defineMessages({
       })[p],
     membersA11y: (label) => `Members: ${label}`,
     created: (when) => `Created ${when}`,
-    tab: (key) => ({ opslag: "Posts", om: "About", begivenheder: "Events", medlemmer: "Members", medier: "Gallery", dokumenter: "Documents", undergrupper: "Subgroups", emojis: "Emojis" })[key],
+    tab: (key) => ({ opslag: "Posts", om: "About", begivenheder: "Events", medlemmer: "Members", medier: "Gallery", dokumenter: "Documents", undergrupper: "Subgroups", emojis: "Emojis", chat: "Chat" })[key],
+    chatNew: "new messages",
     requestFailed: "Couldn't send the request",
     joinFailed: "You couldn't join",
     withdrawTitle: "Withdraw the request?",
@@ -188,7 +194,8 @@ export default defineMessages({
     inviteTo: (group: string) => `Send an invitation to ${group}`,
     administration: "Admin",
     membership: "You're a member – leave the group",
-    groupChatTab: "Chat",
+    memberButton: "Member",
+    manageNotifications: "Manage notifications",
     awaitingReview: (n) => `${n} waiting for review`,
     notificationsFromGroup: "Notifications from the group",
     withdrawRequest: "Withdraw the request",
@@ -218,6 +225,8 @@ export default defineMessages({
     digestQuestion: "Should the group be in your daily email?",
     digestLabel: "Yes, include news from the group in my daily email",
     settingNotSaved: "The setting wasn't saved",
+    feedQuestion: "Should the group be in your feed?",
+    feedLabel: "Yes, show posts from the group in my feed",
     settingsLoadFailed: "Couldn't load the settings.",
     loadingSettings: "Loading settings…",
     reset: "Reset",
@@ -304,7 +313,9 @@ export default defineMessages({
     membersA11y: (label) => `Ilaasortat: ${label}`,
     /** `when` is formatMonthYear's kl, already in the locative: "Pilersinneqarpoq aggustimi 2025-mi". */
     created: (when) => `Pilersinneqarpoq ${when}`,
-    tab: (key) => ({ opslag: "Allagarsiussat", om: "Pillugu", begivenheder: "Pisussat", medlemmer: "Ilaasortat", medier: "Assit", dokumenter: "Allakkiat", undergrupper: "Eqimattat ataaniittut", emojis: "Emojit" })[key],
+    // chat: the old Chat tab's words, unreviewed Greenlandic (OSO-1031).
+    tab: (key) => ({ opslag: "Allagarsiussat", om: "Pillugu", begivenheder: "Pisussat", medlemmer: "Ilaasortat", medier: "Assit", dokumenter: "Allakkiat", undergrupper: "Eqimattat ataaniittut", emojis: "Emojit", chat: "Eqimattat oqaloqatigiinnerat" })[key],
+    chatNew: "oqariartuutit nutaat",
     requestFailed: "Qinnuteqaat nassiunneqarsinnaanngilaq",
     joinFailed: "Ilaasortanngorsinnaanngilaq",
     withdrawTitle: "Qinnuteqaat utertinniarpiuk?",
@@ -317,7 +328,6 @@ export default defineMessages({
     leaveFailed: "Eqimattaq qimassinnaanngilat.",
     role: (role) => ({ admin: "Aqutsisoq", moderator: "Nakkutilliisoq", member: "Ilaasortaq" })[role],
     requestSent: "Qinnuteqaat nassiunneqarpoq",
-    // Unreviewed Greenlandic (OSO-1353)
     invited: "Qaaqqusaavutit",
     requestToJoin: "Ilanngunnissamut qinnuteqarit",
     join: "Ilaasortanngorit.",
@@ -326,8 +336,8 @@ export default defineMessages({
     inviteTo: (group: string) => `${group}-mut qaaqqusissut nassiuguk`,
     administration: "Aqutsineq",
     membership: "Ilaasortaavutit – eqimattaq qimaguk", // Unreviewed Greenlandic (OSO-1339): as "Eqimattaq qimaguk"
-    // Unreviewed Greenlandic (OSO-1031).
-    groupChatTab: "Eqimattat oqaloqatigiinnerat",
+    memberButton: "Ilaasortaq",
+    manageNotifications: "Aqutsineq: nalunaarutit", // Unreviewed Greenlandic (OSO-1818): as the web's side menu's "Aqutsineq: …"
     awaitingReview: (n) => (n === 1 ? "Misissugassaq 1" : `Misissugassat ${n}`),
     notificationsFromGroup: "Eqimattamit nalunaarutit.",
     withdrawRequest: "Qinnuteqaat utertiguk",
@@ -341,10 +351,9 @@ export default defineMessages({
     // Not yet through a kl review round (OSO-594): docs/i18n/glossary-kl.md.
     addCard: "+ Allakkamik ilanngussigit",
     editCard: (title) => `${title} aaqqissoruk`,
-    // Unreviewed Greenlandic (OSO-1339): starts with the button's own words, as it must (WCAG 2.5.3).
     showMoreOf: (title) => `Amerlanerit takukkit: ${title}`,
     showLessOf: (title) => `Naalisiguk: ${title}`,
-    info: "Paasissutissat",
+    info: "Piviusut",
     parentGroup: "Eqimattaq pingaarneq",
     subgroupsHeading: "Eqimattat ataaniittut",
     allSubgroups: (n) => `Eqimattat ataaniittut tamaasa takukkit (${n})`,
@@ -359,6 +368,8 @@ export default defineMessages({
     digestQuestion: "Eqimattat ullormut e-mail-imut ilanngunneqassappat?",
     digestLabel: "Aap, eqimattanit nutaarsiassat ullormi e-mailisiannut ilanngutikkit.",
     settingNotSaved: "Inissiiffik toqqorneqanngilaq",
+    feedQuestion: "Eqimattat allagarsiussanut takusannut ilanngunneqassappat?",
+    feedLabel: "Aap, eqimattamit allagarsiussat allagarsiussani takusakkanni takutikkit",
     settingsLoadFailed: "Inissiiffiit aaneqarsinnaanngillat.",
     loadingSettings: "Inissiiffiit aaneqarput …",
     reset: "Aallarteqqiguk",
@@ -395,7 +406,6 @@ export default defineMessages({
     loadingSubgroups: "Eqimattat ataaniittut aaneqarput",
     noSubgroupsMatch: (q) => `Eqimattani ataaniittuni “${klCase(q, "-mik", "-imik")}” ateqartoqanngilaq.`,
     noSubgroupsYet: "Suli eqimattat ataaniittunik peqanngilaq.",
-    // Unreviewed Greenlandic (OSO-1512): the web's cSubGroups.noneYet.
     noSubgroupsCreateHint: "Eqimattaq aaqqissuunniarlugu eqimattamik ataaniittumik pilersitsigit.",
     goToPost: "Allagarsiussamukarit",
     galleryIntro: "Maani assit videollu oqallinnerni siammarneqarsimasut nassaassaapput.",
@@ -426,9 +436,9 @@ export default defineMessages({
     noEmojisYet: (canAdd) => `Nammineq emojeqanngilaq suli${canAdd ? " — siulleq qulaani ilisiuk" : ""}`,
     noEmojisMatch: "Ujaasinermi emojinik tulluartoqanngilaq.",
     imageUploadFailed: "Asseq ikkunneqarsinnaanngilaq. Misileeqqigit.",
-    emojiCreateFailed: "Emoji pilersinneqarsinnaanngilaq. Ateq allanit atorneqanngitsoq atorsinnaasorlu misissoruk",
+    emojiCreateFailed: "Emoji pilersinneqarsinnaanngilaq. Aqqata immikkuullarinnera atorsinnaassusaalu misissukkit.",
     chooseOtherImage: "Assimik allamik toqqaagit",
-    yourEmojis: "Emojitit",
+    yourEmojis: "Emojisitit",
     reuseEmoji: (code) => `:${code}: atoruk`,
     chooseImage: "Assimik toqqaagit",
     shortcode: "Emojip aqqa",
@@ -438,9 +448,5 @@ export default defineMessages({
     add: "Ilanngukkiuk",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "addCard", "allSubgroups", "editCard", "emojiCreateFailed", "emojisIntro", "info", "invited",
-    "membership", "newPostInGroup", "noSubgroupsCreateHint", "parentGroup", "reuseEmoji",
-    "shortcode", "shortcodeHelp", "showLessOf", "showMoreOf", "theGroupsBot", "yourEmojis",
-  ],
+  klPending: ["feedQuestion", "feedLabel"],
 });

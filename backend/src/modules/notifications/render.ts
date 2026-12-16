@@ -6,6 +6,7 @@ import {
   GROUPABLE_TYPE_IDS,
   NOTIFICATION_TYPES,
   notificationTypeName,
+  THETA_NAME,
   wireNameFor,
   type NotificationTypeName,
 } from "./types.ts";
@@ -16,6 +17,7 @@ import { groupPath } from "../groups/path.ts";
 import { formatSuspensionEnd } from "../groups/suspension.ts";
 import { seriesDay, seriesWhen } from "../events/series.ts";
 import type { SeriesRepeat } from "../../lib/series-repeat.ts";
+import { thetaNewsPath } from "../theta-news/names.ts";
 
 /**
  * ONE NOTIFICATION -> ONE SENTENCE, ONE LINK, ONE TEMPLATE — §1.12 / §2.12
@@ -242,6 +244,7 @@ export function renderNotification(input: RenderInput): RenderedNotification {
   const eventTitle = str(d["event_title"]);
   const reaction = str(d["reaction"]);
   const reviewNote = str(d["review_note"]);
+  const reply = str(d["reply"]);
   /**
    * The cited group rule (OSO-648), as SNAPSHOTTED at verdict time — the
    * producer stored the words on purpose, so this sentence keeps saying what
@@ -340,7 +343,55 @@ export function renderNotification(input: RenderInput): RenderedNotification {
 
     case "groupReportResolved":
       set("groupName", groupName);
-      text = m.groupReportResolved(groupName);
+      text = m.groupReportResolved(groupName) + (reply ? m.replyFromTheta(reply) : "");
+      break;
+
+    /**
+     * OSO-1595: Theta's staff on content reported as illegal. The group's
+     * name is the one the report stored, so a group the reader cannot open
+     * (or one deleted since) still names itself. `is_comment` is stored, not
+     * derived: the author's row of a removed root carries no `rootPostId` to
+     * compare with.
+     */
+    case "contentRemovedByTheta":
+    case "groupContentRemovedByTheta": {
+      const removal = str(d["removal"]) ?? "hidden";
+      const category = m.illegalCategory(str(d["category"]) ?? "other");
+      const named = groupName ?? str(d["group"]);
+      const storedIsComment = d["is_comment"] === true;
+      set("groupName", named);
+      set("removal", removal);
+      set("category", str(d["category"]));
+      set("isComment", storedIsComment);
+      set("reviewNote", reviewNote);
+      set("byTheta", true);
+      if (type === "contentRemovedByTheta") {
+        text = m.contentRemovedByTheta(storedIsComment, removal, named, category, reviewNote);
+      } else {
+        const author = localStoredName(str(d["author_name"]) ?? m.somebody);
+        set("authorName", author);
+        text = m.groupContentRemovedByTheta(author, storedIsComment, removal, named, category, reviewNote);
+      }
+      break;
+    }
+
+    case "contentReportResolved": {
+      const named = groupName ?? str(d["group"]);
+      const storedIsComment = d["is_comment"] === true;
+      const removed = d["outcome"] === "removed";
+      set("groupName", named);
+      set("isComment", storedIsComment);
+      set("outcome", removed ? "removed" : "dismissed");
+      // A reply takes the place of the standing advice.
+      text = removed
+        ? m.contentReportRemoved(storedIsComment, named)
+        : m.contentReportDismissed(storedIsComment, named, !reply) + (reply ? m.replyFromTheta(reply) : "");
+      break;
+    }
+    // drizzle/0194: the seat the opt-in cleanup took.
+    case "groupChatOptIn":
+      set("groupName", groupName);
+      text = m.groupChatOptIn(groupName);
       break;
 
     case "membershipRequest":
@@ -543,6 +594,19 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       break;
     }
 
+    /**
+     * Theta's staff's own sentence, under Theta's name, as an app's is under
+     * its. A "Nyheder fra Theta" post's (OSO-2326, D11) is its headline.
+     */
+    case "thetaMessage":
+    case "thetaNews": {
+      const messageText = str(d["text"]) ?? "";
+      set("appName", THETA_NAME);
+      set("text", messageText);
+      text = m.appNotification(THETA_NAME, messageText);
+      break;
+    }
+
     case "directMessage":
       set("actorName", actorName);
       set("isGroupConversation", d["is_group"] === true);
@@ -583,6 +647,11 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       set("actorName", actorName);
       set("eventTitle", eventTitle);
       text = m.eventMention(actorName, eventTitle ?? "");
+      break;
+    case "eventPost":
+      set("actorName", actorName);
+      set("eventTitle", eventTitle);
+      text = m.eventPost(actorName, eventTitle ?? "");
       break;
     case "eventReminder":
       set("eventTitle", eventTitle);
@@ -745,7 +814,7 @@ export function notificationHref(input: {
    * on Theta — checked when it was written (`modules/interop/apps/notify.ts`).
    * First, because it is the only arm whose address is not Theta's to build.
    */
-  if (type === "appNotification") {
+  if (type === "appNotification" || type === "thetaMessage" || type === "thetaNews") {
     const href = str(d["href"]);
     if (href) return href;
   }
@@ -755,6 +824,8 @@ export function notificationHref(input: {
   }
   // The event a post lives in, when it lives in one — see `postPage`.
   const eventId = num(d["event_id"]);
+  // OSO-2326: a reply or reaction under a "Nyheder fra Theta" post.
+  const newsPost = d["theta_news"] === true;
   if (EVENT_TYPE_IDS.has(input.notificationType)) {
     // A request is for the editor to decide: open the page on its Anmodninger tab.
     if (eventId != null && type === "eventAttendanceRequested") {
@@ -834,9 +905,15 @@ export function notificationHref(input: {
    * rule, the moderator's note — and, for content that still exists, a link
    * into the thread.
    */
+  // OSO-2326: a removal under a Nyt post opens the post on the blog.
+  if (type === "postRejected" && newsPost && input.rootPostId != null) return thetaNewsPath(input.rootPostId);
   if (type === "postRejected") return `/afgoerelser/${input.notificationId}`;
+  // OSO-1595: Theta's decision has the same page, which reads this row.
+  if (type === "contentRemovedByTheta") return `/afgoerelser/${input.notificationId}`;
   // OSO-1495: the parent's members, where the "Kom ind via" tag is.
   if (type === "joinedViaSubGroup" && group) return `${group}/admin/medlemmer`;
+  // drizzle/0194: the group's chat tab, where they can join again.
+  if (type === "groupChatOptIn" && group) return `${group}/chat`;
   if (type === "membershipRequest" && group) {
     return `${group}/admin/anmodninger`;
   }
@@ -886,7 +963,7 @@ export function notificationHref(input: {
      * comments by construction — so the guard costs them nothing and states
      * the invariant they were relying on silently.
      */
-    const base = postPage(input.rootPostId, eventId, group);
+    const base = postPage(input.rootPostId, eventId, group, newsPost);
     /**
      * A COLLAPSED ROW NAMES EVERY COMMENT IT STANDS FOR (OSO-646):
      * `#kommentar-9,7,4` — the page highlights all of them and scrolls to the
@@ -899,7 +976,7 @@ export function notificationHref(input: {
     return `${base}#kommentar-${ids.join(",")}`;
   }
 
-  if (input.rootPostId != null) return postPage(input.rootPostId, eventId, group);
+  if (input.rootPostId != null) return postPage(input.rootPostId, eventId, group, newsPost);
   if (group) return group;
   return "/notifikationer";
 }
@@ -911,7 +988,9 @@ export function notificationHref(input: {
  * `event_id` is stored on the row by `notify` (see `withEventIds` in
  * service.ts) and looked up by the bell for older rows.
  */
-function postPage(rootPostId: number, eventId: number | null, group: string | null): string {
+function postPage(rootPostId: number, eventId: number | null, group: string | null, newsPost = false): string {
+  // OSO-2326: a "Nyheder fra Theta" post's page is the blog's (D1).
+  if (newsPost) return thetaNewsPath(rootPostId);
   if (eventId != null) return `/begivenheder/${eventId}/opslag/${rootPostId}`;
   return group ? `${group}/opslag/${rootPostId}` : `/opslag/${rootPostId}`;
 }

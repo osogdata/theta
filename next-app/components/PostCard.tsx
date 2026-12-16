@@ -16,6 +16,8 @@ import { HiddenChip } from "./HiddenChip";
 import { EventFeedCard } from "./EventFeedCard";
 import { GroupTab } from "./GroupTab";
 import { BotBadge } from "./BotBadge";
+import { NameBadge } from "./NameBadge";
+import { OrganisationBadge } from "./OrganisationBadge";
 import { BotTranscriptButton } from "./BotTranscriptButton";
 import { TimeAgo, EditedLabel } from "./TimeAgo";
 import { ReactionChips } from "./ReactionChips";
@@ -31,6 +33,7 @@ import { useDraft } from "@/lib/hooks/useDraft";
 import { useRouter } from "next/navigation";
 import { PostEditor } from "./PostEditor";
 import { useAttachments } from "@/lib/hooks/useAttachments";
+import { GrouplessEventContext, grouplessEventOf, useContentUploadScope, useGrouplessEventId } from "@/lib/hooks/useGrouplessEvent";
 import { mediaAttachments, readyAttachments, videoAttachments } from "@/lib/attachments";
 import { AttachedFiles } from "./AttachedFiles";
 import { showPostTitle } from "@/lib/postTitle";
@@ -68,6 +71,7 @@ import { postKey } from "@/lib/hooks/useFeedItem";
 import { groupPostsKey } from "@/lib/hooks/useGroupPage";
 import { homeFeedKey } from "@/lib/hooks/useHomeFeed";
 import { useSetPostMuted } from "@/lib/hooks/useNotificationMutes";
+import { useSetBookmarked } from "@/lib/hooks/useBookmarks";
 import { eventPostsPrefix } from "@/lib/hooks/useEvents";
 import { MENTION_PILL } from "@/lib/mentionPill";
 import { cn } from "./ui/cn";
@@ -99,8 +103,8 @@ const GALLERY_BLEED =
  *    until one of those pages changes, and it is invisible when it does —
  *    nothing in this file says what size a title is. `text-base` is what both
  *    render at today; pinning it is the whole point, not a new look.
- *  - **The display face on the detail page.** `h1 { font-family: "Neureal" }`
- *    in `globals.css` is a page-heading rule, and a post title is content, not
+ *  - **The display face on the detail page.** `h1 { font-family: … }`
+ *    in `globals.css` (Neureal until 2026-12-08) is a page-heading rule, and a post title is content, not
  *    chrome — hence the Inter override, which has been on the `<h1>` since May
  *    and did nothing: the rule was UNLAYERED, and an unlayered declaration
  *    beats one in `@layer utilities` whatever its specificity. Moving that rule
@@ -154,6 +158,15 @@ export function PostCard(props: Parameters<typeof PostCardBody>[0]) {
   if (post.event) {
     return (
       <EventFeedCard post={post} event={post.event} showGroup={props.showGroup} groupTabStepsBack={props.variant === "detail"} />
+    );
+  }
+  // A groupless event's discussion post says so itself (OSO-1643), wherever it is drawn.
+  const grouplessEventId = grouplessEventOf(post);
+  if (grouplessEventId != null) {
+    return (
+      <GrouplessEventContext value={grouplessEventId}>
+        <PostCardBody {...props} />
+      </GrouplessEventContext>
     );
   }
   return <PostCardBody {...props} />;
@@ -274,7 +287,7 @@ function PostCardBody({
     threadParent ? <div className="-ml-11">{node}</div> : node;
   const dock = (node: React.ReactNode) =>
     threadParent ? (
-      <div className="sticky bottom-0 z-10 -ml-11 border-t border-border bg-muted [&_[role=textbox]]:bg-surface">
+      <div data-bottom-bar className="sticky bottom-0 z-10 -ml-11 border-t border-border bg-muted [&_[role=textbox]]:bg-surface">
         {node}
       </div>
     ) : (
@@ -436,7 +449,7 @@ function PostCardBody({
   const mentionRef = useRef<RichTextInputHandle>(null);
   // Files attached to the comment being written. Shared with the lightbox,
   // which posts through the same mutation.
-  const commentFiles = useAttachments({ type: "group", id: groupId });
+  const commentFiles = useAttachments(useContentUploadScope(groupId));
 
   /**
    * EVERY AFFORDANCE ON THIS CARD IS `can`
@@ -519,6 +532,7 @@ function PostCardBody({
   const showMenu =
     (!!currentUser && variant !== "detail") ||
     canMuteNotifications ||
+    post.isBookmarked ||
     canMessageParticipants ||
     filable.length > 0 ||
     can.edit ||
@@ -534,6 +548,8 @@ function PostCardBody({
     // `=== true`: a server from before the field (a rolling deploy).
     can.reportIllegal === true;
   const [showJoinPrompt, setShowJoinPrompt] = useState(false);
+  const inGrouplessDiscussion = useGrouplessEventId() != null;
+  const grouplessRefusal = [!can.react && t.cantReact, !can.comment && t.cantComment].filter(Boolean).join(". ");
 
   // ONE `attachments` ARRAY (C16/U11): the gallery and the grid variants come
   // from the same ordered list, so they cannot disagree about how many images
@@ -559,15 +575,17 @@ function PostCardBody({
    *
    * TWO KINDS OF HELD BACK, AND THEY DO NOT GET THE SAME CARD.
    *
-   * `awaitingVideo` is a wait: the clip is encoding, the post goes out on its
-   * own, and there is nothing to do. That one is DIMMED, which is what "come
-   * back later" looks like.
+   * A wait: the clip is encoding, the post goes out on its own, and there is
+   * nothing to do. The line under the post says so, and the video's own box
+   * says "Behandler video…".
    *
    * `blockedByFailure` is not a wait — the transcode will never finish and the
    * post will never publish until the member acts. Telling them "Udgives, når
-   * videoen er klar" there would be a straight lie, and dimming the one
-   * control they must find would be the worst place on the card to spend
-   * contrast. So it keeps full opacity and says what is actually wrong.
+   * videoen er klar" there would be a straight lie, so it says what is
+   * actually wrong.
+   *
+   * NEITHER IS DIMMED (OSO-1698): a faded name, time and text fell below
+   * 4.5:1, and the post is the member's own words, to be read while it waits.
    */
   const pending = post.publishedAt === null;
   /**
@@ -584,7 +602,6 @@ function PostCardBody({
   }, [commentFieldShown]);
   const blockedByFailure =
     pending && post.attachments.some((a) => a.status === "failed");
-  const awaitingVideo = pending && !blockedByFailure;
 
   /**
    * WITHDRAWN FROM CIRCULATION, AND ON YOUR PAGE ANYWAY — OSO-582.
@@ -596,10 +613,8 @@ function PostCardBody({
    * — so this branch is only ever taken by somebody who is meant to see it.
    *
    * NOT DIMMED: the Skjult chip beside the timestamp says it, and the post
-   * stays readable (faded text was below 4.5:1, OSO-1339). Only a post still
-   * making its video is faded, for the moment that takes.
+   * stays readable (faded text was below 4.5:1, OSO-1339).
    */
-  const muted = awaitingVideo;
 
   /**
    * THE PARENT IS THE URL (C4): a top-level comment is posted to the post's
@@ -634,6 +649,7 @@ function PostCardBody({
         bodyMarkdown: text,
         attachments: commentFiles.uploadIds,
         trayAttachments: tray,
+        mentionLabels: mentionRef.current?.getMentionLabels(),
         isAnonymous: anonymous,
         ownAnonymousPost: ownAnonymous,
       },
@@ -824,6 +840,15 @@ function PostCardBody({
     setMenuError(null);
     postMute.mutate(!post.notificationsMuted, { onError: () => setMenuError(t.notificationsFailed) });
   };
+  /**
+   * "Gem opslag" / "Fjern fra gemte": the label flips in every cached copy at
+   * once and "Gemt" is said (`useSetBookmarked`). A saved post can always be
+   * taken off again; saving is the server's word (`can.bookmark`, the save
+   * route's own predicate). `=== true`: a server from before the field.
+   */
+  const bookmarked = post.isBookmarked ? true : can.bookmark === true ? false : null;
+  const bookmark = useSetBookmarked(post.id);
+  const toggleBookmark = () => bookmark.mutate(!post.isBookmarked);
   const togglePin = async (pin: boolean) => {
     setShowPostMenu(false);
     setMenuError(null);
@@ -1084,7 +1109,7 @@ function PostCardBody({
           // A link in the post's own text that is no URL at all: not the post.
         }
       } : undefined}
-      className={`${channel ? "group/row relative pl-11 hover:bg-muted transition-colors" : threadParent ? "relative pl-11" : groupTab ? "bg-surface rounded-card border border-border max-sm:border-feed-edge" : "bg-surface rounded-card border border-border"}${muted ? " opacity-60" : ""}`}
+      className={channel ? "group/row relative pl-11 hover:bg-muted transition-colors" : threadParent ? "relative pl-11" : groupTab ? "bg-surface rounded-card border border-border max-sm:border-feed-edge" : "bg-surface rounded-card border border-border"}
       data-pending={pending || undefined}
       data-pending-reason={pending ? (blockedByFailure ? "failed" : "processing") : undefined}
     >
@@ -1127,7 +1152,7 @@ function PostCardBody({
         {post.broadcast?.parent && (
           <Link
             href={`/grupper/${post.broadcast.parent.slug}`}
-            className="inline-flex items-center gap-1.5 self-start rounded-full bg-havgroen-50 dark:bg-havgroen-950/60 px-2 py-0.5 text-xs font-medium text-havgroen-600 dark:text-havgroen-200 border border-havgroen-200 dark:border-havgroen-700 hover:bg-havgroen-100 dark:hover:bg-havgroen-800 transition-colors mb-1"
+            className="inline-flex items-center gap-1.5 self-start rounded-full bg-success-muted px-2 py-0.5 text-xs font-medium text-success-muted-foreground border border-havgroen-200 dark:border-havgroen-700 hover:bg-havgroen-100 dark:hover:bg-havgroen-900 dark:hover:text-havgroen-200 transition-colors mb-1"
             title={t.broadcastFrom(post.broadcast.parent.name)}
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1238,6 +1263,10 @@ function PostCardBody({
                 )}
               </ProfileHoverCard>
             )}
+            {!isOwnAnon && !isHiddenAnon && !isRevealedAnon && !byApp && (
+              <NameBadge nameVerified={post.author?.nameVerified} className="-ml-1" />
+            )}
+            {post.author?.isOrganisation && !byApp && <OrganisationBadge className="shrink-0" />}
             {post.author?.isBot && !byApp && (
               <>
                 <BotBadge className="shrink-0" />
@@ -1360,6 +1389,8 @@ function PostCardBody({
               onMakePrivate={() => void togglePublic(false)}
               notificationsMuted={canMuteNotifications ? !!post.notificationsMuted : null}
               onToggleNotifications={toggleNotifications}
+              bookmarked={bookmarked}
+              onToggleBookmark={toggleBookmark}
               canDelete={can.delete}
               onDelete={handleDelete}
               canFlag={report.offered}
@@ -1375,7 +1406,7 @@ function PostCardBody({
           ) : (
             <Link href={postUrl}>
               <h3
-                className={`${POST_TITLE_CLASS} hover:text-violet-600 dark:hover:text-violet-400 transition-colors`}
+                className={`${POST_TITLE_CLASS} hover:text-primary transition-colors`}
               >
                 {post.title}
               </h3>
@@ -1442,9 +1473,7 @@ function PostCardBody({
           className={cn(
             "text-gray-600 dark:text-gray-300 text-content mt-2 leading-relaxed prose max-w-none wrap-anywhere",
             MENTION_PILL,
-            "[&_a]:text-violet-600 dark:[&_a]:text-violet-400",
-            // Høj kontrast (OSO-1245): the links' ink at 7:1 on the card.
-            "[.high-contrast:not(.dark)_&_a]:text-violet-800 [.dark.high-contrast_&_a]:text-violet-300",
+            "[&_a]:text-primary",
           )}
         />
         {/* Audio and files come off `attachments`, not out of the body: the
@@ -1620,14 +1649,33 @@ function PostCardBody({
       )}
 
       {/* The card for a refused react or comment — not always a membership one */}
-      {showJoinPrompt && (
-        <PostJoinPrompt
-          groupSlug={groupSlug}
-          canReact={can.react}
-          canComment={can.comment}
-          onClose={() => setShowJoinPrompt(false)}
-        />
-      )}
+      {/* A groupless event's discussion (OSO-1643) has no group to join (its
+          host is hidden): what was refused, said plainly, and nothing read. */}
+      {showJoinPrompt &&
+        (inGrouplessDiscussion ? (
+          grouplessRefusal && (
+          <div className="mx-gutter mb-3 flex items-start gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm text-muted-foreground">
+            <p className="min-w-0 flex-1">{grouplessRefusal}.</p>
+            <button
+              type="button"
+              onClick={() => setShowJoinPrompt(false)}
+              aria-label={tc.close}
+              className="shrink-0 rounded-control text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+          )
+        ) : (
+          <PostJoinPrompt
+            groupSlug={groupSlug}
+            canReact={can.react}
+            canComment={can.comment}
+            onClose={() => setShowJoinPrompt(false)}
+          />
+        ))}
 
       {/* Comment input. Gated on `can.comment` FIRST (OSO-675): `can` is
           viewer-scoped and arrives WITH the post — in the server-rendered

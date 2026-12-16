@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BUTTON_EDGE } from "@/components/ui/forcedColors";
+import { SUCCESS_BUTTON } from "@/components/ui/Button";
 import type { Conversation } from "@/lib/api/messages";
 import {
   useAcceptRequest,
@@ -64,7 +64,7 @@ export function RequestActions({
           type="button"
           onClick={handleAccept}
           disabled={!conversation.can.accept || accept.isPending}
-          className={`px-3 py-1.5 text-sm font-medium text-gray-950 bg-havgroen-500 ${BUTTON_EDGE} rounded-xl hover:bg-havgroen-400 transition-colors disabled:opacity-50`}
+          className={`px-3 py-1.5 text-sm font-medium ${SUCCESS_BUTTON} rounded-xl transition-colors disabled:opacity-50`}
         >
           {accept.isPending ? t.accepting : t.accept}
         </button>

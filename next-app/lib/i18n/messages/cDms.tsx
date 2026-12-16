@@ -10,6 +10,8 @@ export default defineMessages({
     statusAll: "Alle",
     noteHandled: "Valgfri note om, hvad der blev gjort",
     noteDismissed: "Valgfri note om, hvorfor anmeldelsen afvises",
+    /** Under the note, in a group's queue and in Theta's: neither sends it to anybody. */
+    noteInternal: "Intern note: kun dem, der behandler anmeldelserne her, kan se den. Den sendes ikke til nogen.",
     updateFailed: "Anmeldelsen kunne ikke opdateres. Prøv igen.",
     loadingDots: "Indlæser...",
     loadFailed: "Anmeldelserne kunne ikke hentes. Prøv igen.",
@@ -46,6 +48,7 @@ export default defineMessages({
     statusAll: "All",
     noteHandled: "Optional note on what was done",
     noteDismissed: "Optional note on why the report is dismissed",
+    noteInternal: "Internal note: only those who handle the reports here can see it. It is sent to nobody.",
     updateFailed: "Couldn't update the report. Please try again.",
     loadingDots: "Loading...",
     loadFailed: "Couldn't load the reports. Please try again.",
@@ -79,6 +82,7 @@ export default defineMessages({
     statusAll: "Tamarmik",
     noteHandled: "Kissaatigineqarpat iliuuseq pillugu allagaq.",
     noteDismissed: "Kissaatigineqarpat suna pillugu nalunaarutiginninnerup itigartitaaneranik allanneq.",
+    noteInternal: "Nalunaarsugaq maani nalunaarutiginninnernik suliaqartuinnarnit takuneqarsinnaavoq. Kimulluunniit nassiunneqassanngilaq.",
     updateFailed: "Nalunaarutiginninneq nutarterneqarsinnaanngilaq. Misileeqqigit.",
     loadingDots: "Utaqqilaarit...",
     loadFailed: "Nalunaarutiginninnerit aaneqarsinnaanngillat. Misileeqqigit.",
@@ -96,10 +100,10 @@ export default defineMessages({
     ),
     markHandled: "Suliarineqareersutut nalunaaqutseruk",
     dismissReport: "Nalunaarutiginninneq itigartiguk",
-    // Unreviewed Greenlandic (OSO-1339): built from existing kl words, the button's own words first. "pillugu" = about,
-    // "-p/-ip … nalunaarutiginninnera" = their report (as `reported`).
-    markHandledOf: (name) => `Suliarineqareersutut nalunaaqutseruk: ${name} pillugu`,
-    dismissReportOf: (name) => `Nalunaarutiginninneq itigartiguk: ${name} pillugu`,
+    // The button's own words first (WCAG 2.5.3). "-p/-ip … nalunaarutigineqarnera" = the report about them,
+    // "-p/-ip … nalunaarutiginninnera" = their report.
+    markHandledOf: (name) => `Suliarineqareersutut nalunaaqutseruk: ${klCase(name, "-p", "-ip")} nalunaarutigineqarnera`,
+    dismissReportOf: (name) => `Nalunaarutiginninneq itigartiguk: ${klCase(name, "-p", "-ip")} nalunaarutigineqarnera`,
     markHandledBy: (name) =>
       `Suliarineqareersutut nalunaaqutseruk: ${klCase(name, "-p", "-ip")} nalunaarutiginninnera`,
     dismissReportBy: (name) => `Nalunaarutiginninneq itigartiguk: ${klCase(name, "-p", "-ip")} nalunaarutiginninnera`,
@@ -112,6 +116,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "dismissReportBy", "dismissReportOf", "markHandledBy", "markHandledOf", "onlyTheirMessages",
-  ],
+    "noteInternal",
+    ],
 });

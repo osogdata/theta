@@ -1,5 +1,6 @@
 import { StyleSheet, View } from "react-native";
 
+import type { MentionSource } from "../comments/hooks";
 import { useRichField } from "../compose/RichField";
 import { useTheme } from "../ui/theme";
 import { Text, type TextInput } from "../ui/Text";
@@ -22,8 +23,8 @@ export function MarkdownField({ value, onChange, label, heading, placeholder, gr
   /** A visible label over the text, as a FieldRow's (Opret gruppe's "Om gruppen"). */
   heading?: string;
   placeholder: string;
-  /** Whose members a mention looks among: none until a group is chosen. */
-  groupId?: number;
+  /** Whose members a mention looks among: none until a group is chosen; a groupless event's people (OSO-1643). */
+  groupId?: MentionSource;
   lines?: number;
 }) {
   const t = useTheme();

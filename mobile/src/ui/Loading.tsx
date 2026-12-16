@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   Easing,
   FadeIn,
@@ -87,19 +87,48 @@ export function Loader({
       style={[styles.row, room.style, style]}
     >
       {/* It fades in when it comes at the second; a later step of the same
-          wait takes over from a loader already there, so it is simply there. */}
+          wait takes over from a loader already there, so it is simply there
+          (the phone's own circle starts its turn again there; the web's is in step). */}
       <Animated.View entering={shown === "coming" ? FadeIn.duration(300) : undefined}>
-        <Spinner track={t.border} arc={t.text} />
+        <Spinner track={t.border} arc={t.text} muted={t.muted} />
       </Animated.View>
     </View>
   );
 }
 
 /**
- * The loader's circle: an arc running round its track, one turn a second —
- * every loader in step, so a step handing over to the next does not restart it.
+ * The loader's circle: each phone's own, which the phone turns outside the
+ * app, so it keeps turning while the app is busy building a heavy screen
+ * (Thea, 2026-12-03). Ours stood still with it. On Android its circle over
+ * our grey track; on iPhone its own spokes, as iPhone apps have them. The web
+ * keeps its arc, which the browser turns on its own (components/ui/Loading.tsx).
  */
-function Spinner({ track, arc }: { track: string; arc: string }) {
+function Spinner({ track, arc, muted = arc }: { track: string; arc: string; muted?: string }) {
+  if (Platform.OS === "android") {
+    return (
+      <View style={styles.spinner}>
+        <Svg width={40} height={40} viewBox="0 0 40 40" fill="none" style={StyleSheet.absoluteFill}>
+          <Circle cx={20} cy={20} r={17} stroke={track} strokeWidth={4} />
+        </Svg>
+        <ActivityIndicator size="large" color={arc} style={styles.androidArc} />
+      </View>
+    );
+  }
+  if (Platform.OS === "ios") {
+    return (
+      <View style={styles.spinner}>
+        <ActivityIndicator size="large" color={muted} />
+      </View>
+    );
+  }
+  return <TurningSpinner track={track} arc={arc} />;
+}
+
+/**
+ * The web build's (react-native-web): an arc running round its track, one turn
+ * a second — every loader in step, so a step handing over to the next does not restart it.
+ */
+function TurningSpinner({ track, arc }: { track: string; arc: string }) {
   const [from] = useState(() => ((Date.now() % 1000) / 1000) * 360);
   const turn = useSharedValue(from);
   useEffect(() => {
@@ -119,6 +148,23 @@ function Spinner({ track, arc }: { track: string; arc: string }) {
         <Circle cx={20} cy={20} r={17} stroke={arc} strokeWidth={4} strokeLinecap="round" strokeDasharray="30 77" />
       </Svg>
     </Animated.View>
+  );
+}
+
+/**
+ * WHERE A LIST GOES ON (Thea, 2026-12-03): the circle at the end of what is
+ * loaded, there for as long as there is more. Scrolling to it stops at it, it
+ * loads the next stretch, and that stretch takes its place, so the reader's
+ * own place stays put. No second's wait, unlike a screen's loader: it is
+ * part of the list, seen only by a reader who scrolled to it.
+ */
+export function ListLoader({ label }: { label?: string }) {
+  const t = useTheme();
+  const tc = useT(common);
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={label ?? tc.loading} style={styles.listEnd}>
+      <Spinner track={t.border} arc={t.text} muted={t.muted} />
+    </View>
   );
 }
 
@@ -257,6 +303,10 @@ export function Arrive({ fade, style, children }: { fade: number; style?: StyleP
 
 const styles = StyleSheet.create({
   row: { alignItems: "center", paddingVertical: 48 },
-  spinner: { width: 40, height: 40 },
+  listEnd: { alignItems: "center", paddingVertical: 20 },
+  spinner: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  // "large" turns its arc on a circle of about 13.4 (measured on a phone): scaled
+  // so it runs on the track's 17, not inside it as a second, smaller circle.
+  androidArc: { transform: [{ scale: 1.27 }] },
   shown: { opacity: 1 },
 });

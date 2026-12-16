@@ -78,7 +78,7 @@ export function CommentGapButton<Id extends number>({
       aria-hidden={pending || undefined}
       tabIndex={pending ? -1 : undefined}
       className={cn(
-        "self-start flex items-center text-primary hover:text-violet-700 dark:hover:text-violet-300 transition-[color,opacity] duration-150 py-1",
+        "self-start flex items-center text-primary hover:text-primary-muted-foreground hover:underline transition-[color,opacity] duration-150 py-1",
         kind === "comment" ? "gap-1.5 text-xs font-semibold" : "gap-1 text-[0.6875rem] font-bold",
         pending && "opacity-0 pointer-events-none",
       )}

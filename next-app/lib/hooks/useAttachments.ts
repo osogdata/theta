@@ -16,6 +16,7 @@ import { rejectionForFile } from "@/lib/upload-limits";
 import { useUploadLimits } from "@/lib/hooks/usePlatformMeta";
 import { useLocale, useT } from "@/lib/i18n/client";
 import libMessages from "@/lib/i18n/messages/lib";
+import { browserReadableImage } from "@/lib/heic";
 
 /** v1 calls audio its own kind; the tray draws it the same as any other file. */
 function trayKind(kind: V1Attachment["kind"]): AttachmentKind {
@@ -108,7 +109,9 @@ export function useAttachments(scope: UploadScope, initial?: V1Attachment[]) {
     return () => urls.forEach((url) => URL.revokeObjectURL(url));
   }, []);
 
-  const upload = useCallback(async (file: File, altText?: string) => {
+  const upload = useCallback(async (picked: File, altText?: string) => {
+    // An iPhone photo is made a JPEG first, so its preview shows outside Safari too (OSO-1759).
+    const file = await browserReadableImage(picked).catch(() => picked);
     const id = crypto.randomUUID();
     const kind = kindForFile(file);
     const preview =

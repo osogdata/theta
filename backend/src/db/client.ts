@@ -60,7 +60,16 @@ const appSql = postgres(required("DATABASE_URL"), {
   ssl,
 });
 
-export const db = drizzle(forDrizzle(appSql), { schema, casing: "snake_case" });
+/**
+ * NO `schema` HERE, ON PURPOSE. Passing it only buys the relational API
+ * (`db.query.x.findMany`), which nothing in src/ uses, and in exchange every
+ * transaction and every query builder carries the whole relational config
+ * (about 120 tables). The perf review (2026-12-03) measured that as a real
+ * share of the per-request CPU on the polling path. Every repository builds
+ * its queries from the table objects, which need no registry. If you want
+ * the relational API back, measure first.
+ */
+export const db = drizzle(forDrizzle(appSql), { casing: "snake_case" });
 
 /**
  * THE READ POOL — a streaming replica, for the handler bodies of GET and HEAD
@@ -91,7 +100,7 @@ const readSql = readUrl
   : null;
 
 export const readDb = readSql
-  ? drizzle(forDrizzle(readSql), { schema, casing: "snake_case" })
+  ? drizzle(forDrizzle(readSql), { casing: "snake_case" })
   : null;
 
 /**
@@ -104,7 +113,7 @@ export function adminClient() {
     process.env.DATABASE_ADMIN_URL ?? required("DATABASE_URL"),
     { max: 2, prepare: false, ssl },
   );
-  return { sql: sqlClient, db: drizzle(sqlClient, { schema, casing: "snake_case" }) };
+  return { sql: sqlClient, db: drizzle(sqlClient, { casing: "snake_case" }) };
 }
 
 export { appSql, readSql };

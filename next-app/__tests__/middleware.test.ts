@@ -165,9 +165,9 @@ describe("middleware: paths that must keep working", () => {
  * test mocks `next/navigation` wholesale, so nothing in it ever meets this
  * file.
  *
- * The neighbouring path is deliberately NOT public: `/invitationer/<token>` is
- * an EMAILED invitation to somebody who already has an account, and a new
- * addressee is sent to `/login/opret-konto?invite=` instead.
+ * So is the emailed invitation, `/invitationer/<token>`, since open sign-up
+ * (2026-12-02): a new addressee's mail opens it, and it has its own
+ * signed-out arm ("Log ind på Theta" / "Ny på Theta? Opret konto").
  */
 describe("middleware: the open invitation link", () => {
   it("lets a signed-out browser reach the landing page", async () => {
@@ -185,8 +185,13 @@ describe("middleware: the open invitation link", () => {
     expect(res.status).toBe(200);
   });
 
-  it("still gates the emailed invitation page, which needs an account", async () => {
-    expectsLogin(await middleware(request("/invitationer/abc123", "GET", BROWSER)));
+  it("lets a signed-out browser reach an emailed group invitation (2026-12-02)", async () => {
+    const res = await middleware(request("/invitationer/abc123", "GET", BROWSER));
+    expect(res.status).toBe(200);
+  });
+
+  it("still gates anything deeper under it", async () => {
+    expectsLogin(await middleware(request("/invitationer/abc123/noget", "GET", BROWSER)));
   });
 });
 
@@ -216,6 +221,13 @@ describe("middleware: an event sign-up's confirmation link (OSO-785)", () => {
   });
 });
 
+describe("middleware: a name change's undo link (drizzle/0200)", () => {
+  it("lets a signed-out browser open it: the undo signs every session out anyway", async () => {
+    const res = await middleware(request("/navn/fortryd/k1.abc", "GET", BROWSER));
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("middleware: the launch page (OSO-1500)", () => {
   it("lets a signed-out browser open the page and its confirm link", async () => {
     expect((await middleware(request("/opret-faellesskab", "GET", BROWSER))).status).toBe(200);
@@ -226,6 +238,13 @@ describe("middleware: the launch page (OSO-1500)", () => {
 describe("middleware: the signed email-settings link (OSO-924)", () => {
   it("lets a signed-out browser follow it — the token is the credential", async () => {
     const res = await middleware(request("/email-indstillinger/42.9999999999.k1.abc", "GET", BROWSER));
+    expect(res.status).toBe(200);
+  });
+});
+
+describe("middleware: the terms of use", () => {
+  it("lets a signed-out browser read them, before signing up", async () => {
+    const res = await middleware(request("/vilkaar-for-brug", "GET", BROWSER));
     expect(res.status).toBe(200);
   });
 });
@@ -372,9 +391,37 @@ describe("middleware: the MitID hand-off to the app", () => {
       expect(res.headers.get("referrer-policy")).toBe("no-referrer");
       const html = await res.text();
       expect(html).toContain(`href="intent://verificer${CODE.replace(/&/g, "&amp;")}#Intent;scheme=theta;end"`);
-      expect(html).toContain(`location.href="theta://verificer${CODE}"`);
+      expect(jumps(html, fakeStorage())).toBe(`theta://verificer${CODE}`);
       expect(html).toContain("Åbn Theta");
     }
+  });
+
+  /** Runs the page's script; returns where it sent the tab, or null. */
+  function jumps(html: string, sessionStorage: Pick<Storage, "getItem" | "setItem">): string | null {
+    const script = html.match(/<script>([\s\S]*)<\/script>/)![1];
+    const location = { href: null as string | null };
+    new Function("sessionStorage", "location", script)(sessionStorage, location);
+    return location.href;
+  }
+  function fakeStorage(): Pick<Storage, "getItem" | "setItem"> {
+    const m = new Map<string, string>();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
+  }
+
+  it("jumps by itself once per link: a reload leaves it to the button (THETA-MOBILE-12)", () => {
+    const tab = fakeStorage();
+    const first = handoffPage(CODE, CHROME_ANDROID, "da");
+    expect(jumps(first, tab)).toBe(`theta://verificer${CODE}`);
+    expect(jumps(first, tab)).toBeNull();
+    // A new attempt in the same tab has its own link, and jumps.
+    const next = "?code=def-456&state=app.t1x2y4.YmF6cXV4Zm9vYmFycXV1eA";
+    expect(jumps(handoffPage(next, CHROME_ANDROID, "da"), tab)).toBe(`theta://verificer${next}`);
+    // Storage refused, on reading or only on writing: it jumps every time, as before.
+    const refused = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => {} };
+    expect(jumps(first, refused)).toBe(`theta://verificer${CODE}`);
+    const full = { getItem: () => null, setItem: () => { throw new Error("QuotaExceededError"); } };
+    expect(jumps(first, full)).toBe(`theta://verificer${CODE}`);
+    expect(jumps(first, full)).toBe(`theta://verificer${CODE}`);
   });
 
   it("cannot be made to close the script or the attribute by the query", () => {
@@ -492,10 +539,17 @@ describe("middleware: legacy addresses", () => {
     expect(location).toBe(`https://app.theta.dk/grupper/${G}`);
   });
 
-  it("forwards the visitor's cookie, since the mapping is viewer-scoped", async () => {
+  it("hands the lookup the visitor's cookie and address", async () => {
     resolves({ "group/hemmelig": Number(G) });
-    await redirectOf("/grupper/hemmelig", { ...BROWSER, cookie: "_t=abc; other=1" });
-    expect(resolve).toHaveBeenCalledWith("group", "hemmelig", "_t=abc; other=1");
+    await redirectOf("/grupper/hemmelig", {
+      ...BROWSER,
+      cookie: "_t=abc; other=1",
+      "x-forwarded-for": "203.0.113.7",
+    });
+    const incoming = resolve.mock.calls[0]![2];
+    expect(resolve.mock.calls[0]!.slice(0, 2)).toEqual(["group", "hemmelig"]);
+    expect(incoming.get("cookie")).toBe("_t=abc; other=1");
+    expect(incoming.get("x-forwarded-for")).toBe("203.0.113.7");
   });
 
   it("passes an old slug that does not resolve through, to 404 as before", async () => {
@@ -591,5 +645,22 @@ describe("middleware: a link that chooses the language", () => {
     const res = await middleware(request("/api/v1/meta?lang=kl"));
     expect(res.headers.get("set-cookie") ?? "").not.toContain("theta_locale");
     expect(res.headers.get("location")).toBeNull();
+  });
+});
+
+/**
+ * OSO-2225: a signed-in page load tells its server reads which page it is, so
+ * a session that has not passed two-step is sent to the two-step screen and
+ * back here after (`lib/api/theta-server.ts`).
+ */
+describe("middleware: the page, for the two-step screen", () => {
+  it("passes the page and its query on to the server reads of a signed-in page load", async () => {
+    const res = await middleware(request("/feed?vis=nyeste", "GET", { ...BROWSER, cookie: "_t=session" }));
+    expect(res.headers.get("x-middleware-request-x-theta-page")).toBe("/feed?vis=nyeste");
+  });
+
+  it("does not on a public page", async () => {
+    const res = await middleware(request("/login", "GET", { ...BROWSER, cookie: "_t=session" }));
+    expect(res.headers.get("x-middleware-request-x-theta-page")).toBeNull();
   });
 });

@@ -70,6 +70,13 @@ export const documentUploadPolicy = pgEnum("document_upload_policy", [
   "moderators_only",
 ]);
 
+/** Who may invite to a private or hidden group (drizzle/0177). A public group lets every member. */
+export const groupInvitePolicy = pgEnum("group_invite_policy", [
+  "members",
+  "moderators",
+  "admins",
+]);
+
 /**
  * What a post hangs off. See posts.container_type in schema/posts.ts.
  *
@@ -179,6 +186,8 @@ export const emailTokenScope = pgEnum("email_token_scope", [
   "login",
   /** A code that confirms `DELETE /me` for an account with no password (OSO-1081). */
   "account_proof",
+  /** The "Fortryd" link a name change mails the account (drizzle/0200). */
+  "name_undo",
 ]);
 
 /** Which push transport a subscription uses. */

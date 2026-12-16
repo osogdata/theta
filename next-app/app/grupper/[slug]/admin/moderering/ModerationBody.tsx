@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useV1Group } from "@/lib/hooks/useGroupPage";
 import { useMe } from "@/lib/hooks/useCurrentUser";
 import { useTitle } from "@/lib/hooks/useTitle";
-import { ModerationQueue, moderationQueueQuery, moderationTab } from "@/components/ModerationQueue";
+import { hiddenPostsQuery, ModerationQueue, moderationQueueQuery, moderationTab } from "@/components/ModerationQueue";
 import { WordlistManager, bannedWordsQuery } from "@/components/WordlistManager";
 import { getMembership, updateNotifyOnFlags } from "@/lib/api/moderation";
 import { useUpdateGroup } from "@/lib/hooks/useGroups";
@@ -77,7 +77,16 @@ export function ModerationBody({ slug }: { slug: string }) {
   // each with a loader of its own, one under the other, and push each other
   // down as they came. The same reads they make, so they find them done.
   const fane = useSearchParams()?.get("fane");
-  const queue = useInfiniteQuery({ ...moderationQueueQuery(slug, moderationTab(fane)), enabled: canModerate });
+  // The Skjult tab reads the hidden posts, not the flags (see `hiddenPostsQuery`).
+  const tab = moderationTab(fane);
+  const queue = useInfiniteQuery({
+    ...moderationQueueQuery(slug, tab),
+    enabled: canModerate && tab !== "post_hidden",
+  });
+  const hidden = useInfiniteQuery({
+    ...hiddenPostsQuery(slug),
+    enabled: canModerate && tab === "post_hidden",
+  });
   const words = useInfiniteQuery({ ...bannedWordsQuery(slug), enabled: canModerate });
 
   useEffect(() => {
@@ -137,7 +146,7 @@ export function ModerationBody({ slug }: { slug: string }) {
   const notifyOnFlags = membershipQuery.data?.notifyOnFlags ?? true;
 
   return (
-    <AdminCard title={t.moderationHeading} ready={!queue.isLoading && !words.isLoading}>
+    <AdminCard title={t.moderationHeading} ready={!queue.isLoading && !hidden.isLoading && !words.isLoading}>
       <div className="divide-y divide-border">
         {/* OSO-1419: the two modes side by side, each with what it does, so
             an admin can tell them apart before choosing. Changing it is an

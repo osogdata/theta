@@ -15,10 +15,11 @@ import { FileChip, PlayBadge, readyMedia, splitMedia } from "../post/Media";
 import { Lightbox } from "../post/Lightbox";
 import { mediaUrl } from "../ui/Avatar";
 import post from "../i18n/messages/post";
-import { useGroupRules } from "../post/hooks";
-import type { Attachment, Group, GroupRule } from "../post/types";
+import { patchPostEverywhere, useGroupRules } from "../post/hooks";
+import type { Attachment, Group, GroupRule, UserSummary } from "../post/types";
 import { useRefresh } from "../group/ui";
 import { Segmented } from "../ui/Segmented";
+import { KeepColours } from "../ui/KeepColours";
 import { useShell } from "../shell/Shell";
 import { useConfirm } from "../ui/confirm";
 import { ButtonRow, ChoiceRow, ListScreen, NavRow, Section, SectionHeading, SwitchRow } from "../ui/List";
@@ -28,11 +29,13 @@ import { useLocale, useT } from "../i18n";
 import admin from "../i18n/messages/admin";
 import common from "../i18n/messages/common";
 import m from "../i18n/messages/adminModeration";
-import type { Flag, FlagStatus } from "./api";
+import type { Flag, FlagStatus, HiddenPost } from "./api";
 import { adminKey, refused, useAdminGroup, useAfterAction, usePaged, useAdminPush } from "./hooks";
-import { FLAG_TABS, flagBody, reporterLabel } from "./logic";
+import { FLAG_TABS, flagBody, groupFlags, hiddenBody, hiddenLine, reporterLabel, type FlagBody } from "./logic";
 import { QueueState, failText, useOpenVerdict, type Verdict } from "./ui";
 import { Chip } from "../ui/Chip";
+import { IconButton } from "../ui/IconButton";
+import { Ionicons } from "../ui/icons";
 import { useUpdateGroup } from "./settings/hooks";
 import { Waiting } from "./settings/parts";
 
@@ -51,7 +54,12 @@ export function ModerationScreen({ slug: route }: { slug: string }) {
   const { group, ref: slug, wait } = useAdminGroup(route, (g) => g.can.moderate, ta.adminPage("moderering"));
   const push = useAdminPush(slug);
   const [status, setStatus] = useState<FlagStatus | "all">("pending");
-  const list = usePaged([...adminKey(slug), "flags", status], (cursor) => api.flags(slug, { status, cursor }), !!group);
+  // Skjult lists the hidden posts themselves, not the flags a hide closed: a
+  // post hidden from its own ⋮ menu has no flag behind it.
+  const hiddenTab = status === "post_hidden";
+  const flags = usePaged([...adminKey(slug), "flags", status], (cursor) => api.flags(slug, { status, cursor }), !!group && !hiddenTab);
+  const hidden = usePaged([...adminKey(slug), "hidden-posts"], (cursor) => api.hiddenPosts(slug, { cursor }), !!group && hiddenTab);
+  const list = hiddenTab ? hidden : flags;
   const rules = useGroupRules(group?.id ?? 0, !!group).data ?? [];
   const openVerdict = useOpenVerdict(slug);
   const refreshControl = useRefresh(list.query.refetch);
@@ -71,14 +79,20 @@ export function ModerationScreen({ slug: route }: { slug: string }) {
         <QueueState
           loading={list.waiting}
           failed={list.query.isError}
-          failedText={tm.queueLoadFailed}
-          empty={status === "pending" ? tm.nothingPending : tm.noResults}
+          failedText={hiddenTab ? tm.hiddenLoadFailed : tm.queueLoadFailed}
+          empty={status === "pending" ? tm.nothingPending : hiddenTab ? tm.noHidden : tm.noResults}
           onRetry={() => void list.query.refetch()}
         />
+      ) : hiddenTab ? (
+        hidden.rows.map((row) => (
+          <Section key={row.id}>
+            <HiddenCard slug={slug} row={row} />
+          </Section>
+        ))
       ) : (
-        list.rows.map((flag) => (
-          <Section key={flag.id}>
-            <FlagCard slug={slug} flag={flag} rules={rules} onVerdict={openVerdict} />
+        groupFlags(flags.rows).map((reports) => (
+          <Section key={reports[0]!.id}>
+            <FlagCard slug={slug} reports={reports} rules={rules} onVerdict={openVerdict} />
           </Section>
         ))
       )}
@@ -179,12 +193,14 @@ function FlagMedia({ attachments }: { attachments: Attachment[] }) {
               <Pressable
                 key={a.id}
                 onPress={() => setOpen(i)}
-                style={[styles.thumb, { backgroundColor: video ? "#1f2937" : t.surface, borderColor: t.border }]}
+                style={[styles.thumb, { backgroundColor: t.surface, borderColor: t.border }]}
                 accessibilityRole={video ? "button" : "imagebutton"}
                 accessibilityLabel={video ? tp.playVideoN(i + 1, media.length) : tp.showImage(i + 1, media.length)}
               >
-                {uri && <Image source={{ uri: mediaUrl(uri)! }} style={StyleSheet.absoluteFill} contentFit="cover" />}
-                {video && <PlayBadge style={styles.thumbPlay} />}
+                <KeepColours style={[StyleSheet.absoluteFill, video && styles.videoCard]}>
+                  {uri && <Image source={{ uri: mediaUrl(uri)! }} style={StyleSheet.absoluteFill} contentFit="cover" />}
+                  {video && <PlayBadge style={styles.thumbPlay} />}
+                </KeepColours>
               </Pressable>
             );
           })}
@@ -198,21 +214,70 @@ function FlagMedia({ attachments }: { attachments: Attachment[] }) {
   );
 }
 
-function FlagCard({ slug, flag, rules, onVerdict }: { slug: string; flag: Flag; rules: GroupRule[]; onVerdict: (v: Verdict) => void }) {
+/**
+ * What a card shows of its post or comment: author, text, pictures, "Vis i
+ * kontekst". The flag card's and the Skjult tab's, from `flagBody`/`hiddenBody`.
+ * `hiddenChip` off where every row is hidden anyway.
+ */
+function ContentView({ slug, body, hiddenChip = true }: { slug: string; body: FlagBody; hiddenChip?: boolean }) {
+  const t = useTheme();
+  const { openPath } = useShell();
+  const tm = useT(m);
+  return (
+    <View style={{ gap: 8 }}>
+      {body.showAuthor ? (
+        <View style={styles.author}>
+          <Avatar user={body.author} size={28} />
+          <Text style={{ color: t.text, fontSize: 15, fontWeight: "600" }}>{body.author?.name ?? tm.anonymous}</Text>
+          <Text style={[styles.small, { color: t.muted }]}>{body.label}</Text>
+          {hiddenChip && body.isHidden && !body.removed && <Chip label={tm.hidden} tone="warn" />}
+          {body.author && <AuthorActions slug={slug} author={body.author} />}
+        </View>
+      ) : (
+        <Text style={[styles.small, { color: t.muted }]}>{body.label}</Text>
+      )}
+      {body.copyNote && (
+        <Text style={[styles.small, styles.note, { color: t.muted, borderColor: t.border }]}>{body.copyNote}</Text>
+      )}
+      {body.title ? <Text style={{ color: t.text, fontSize: 16, fontWeight: "600" }}>{body.title}</Text> : null}
+      {body.hasBody ? (
+        <View style={[styles.body, { backgroundColor: t.surface }]}>
+          <BlockBody
+            blocks={body.blocks}
+            fallback={messageText({ bodyHtml: body.html, bodyMarkdown: null })}
+            t={t}
+            links={{ onOpenPath: openPath, onOpenProfile: (id) => openPath(`/profil/${id}`) }}
+          />
+        </View>
+      ) : (
+        body.removed && !body.copyNote && <Text style={[styles.small, { color: t.muted }]}>{tm.removedGone}</Text>
+      )}
+      <FlagMedia attachments={body.attachments} />
+      {body.context && (
+        <Pressable onPress={() => openPath(body.context!)} accessibilityRole="link" hitSlop={8} style={styles.context}>
+          <Text style={{ color: t.primary, fontSize: 14, fontWeight: "600" }}>{tm.showInContext}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** Every report on one post or comment, newest first; the first leads (its buttons, its ruling). */
+function FlagCard({ slug, reports, rules, onVerdict }: { slug: string; reports: Flag[]; rules: GroupRule[]; onVerdict: (v: Verdict) => void }) {
+  const flag = reports[0]!;
   const t = useTheme();
   const api = useApi();
-  const { openPath } = useShell();
   const tm = useT(m);
   const tc = useT(common);
   const locale = useLocale();
   const after = useAfterAction(slug);
   const body = flagBody(flag, tm);
 
-  const verdict = (v: Pick<Verdict, "title" | "description" | "confirm" | "destructive" | "rules">, write: (note: string | null, ruleId: number | null) => Promise<unknown>) =>
+  const verdict = (v: Pick<Verdict, "title" | "description" | "confirm" | "destructive" | "rules" | "noteHint">, write: (note: string | null, ruleId: number | null) => Promise<unknown>) =>
     onVerdict({
       ...v,
       placeholder: tm.noteOptional,
-      initialRuleId: flag.reportedRule?.id ?? null,
+      initialRuleId: reports.find((r) => r.reportedRule)?.reportedRule?.id ?? null,
       errorText: (e) => failText(e, tm.actionFailed, tm.alreadyHandled),
       run: async (note, ruleId) => {
         try {
@@ -233,52 +298,22 @@ function FlagCard({ slug, flag, rules, onVerdict }: { slug: string; flag: Flag; 
   const tone = flag.status === "pending" ? "warn" : flag.status === "dismissed" ? "green" : flag.status === "post_deleted" ? "danger" : "plain";
   return (
     <View style={styles.card}>
-      <View style={styles.meta}>
-        <Chip label={tm.flagStatus(flag.status)} tone={tone} />
-        <Text style={[styles.small, { color: t.muted, flex: 1 }]}>
-          {reporterLabel(flag, tm)}
-          {flag.reportedRule ? tm.ruleRef(flag.reportedRule.position, flag.reportedRule.title) : ""}
-          {flag.reason ? ` · ${flag.reason}` : ""}
-        </Text>
-        <Text style={[styles.small, { color: t.subtle }]}>{timeAgo(flag.createdAt, locale)}</Text>
+      {/* Every report on it, one line each: one case, one verdict. */}
+      <View style={{ gap: 4 }}>
+        {reports.map((r, i) => (
+          <View key={r.id} style={styles.meta}>
+            {i === 0 && <Chip label={tm.flagStatus(flag.status)} tone={tone} />}
+            <Text style={[styles.small, { color: t.muted, flex: 1 }]}>
+              {reporterLabel(r, tm)}
+              {r.reportedRule ? tm.ruleRef(r.reportedRule.position, r.reportedRule.title) : ""}
+              {r.reason ? ` · ${r.reason}` : ""}
+            </Text>
+            <Text style={[styles.small, { color: t.subtle }]}>{timeAgo(r.createdAt, locale)}</Text>
+          </View>
+        ))}
       </View>
 
-      {body && (
-        <View style={{ gap: 8 }}>
-          {body.showAuthor ? (
-            <View style={styles.author}>
-              <Avatar user={body.author} size={28} />
-              <Text style={{ color: t.text, fontSize: 15, fontWeight: "600" }}>{body.author?.name ?? tm.anonymous}</Text>
-              <Text style={[styles.small, { color: t.muted }]}>{body.label}</Text>
-              {body.isHidden && !body.removed && <Chip label={tm.hidden} tone="warn" />}
-            </View>
-          ) : (
-            <Text style={[styles.small, { color: t.muted }]}>{body.label}</Text>
-          )}
-          {body.copyNote && (
-            <Text style={[styles.small, styles.note, { color: t.muted, borderColor: t.border }]}>{body.copyNote}</Text>
-          )}
-          {body.title ? <Text style={{ color: t.text, fontSize: 16, fontWeight: "600" }}>{body.title}</Text> : null}
-          {body.hasBody ? (
-            <View style={[styles.body, { backgroundColor: t.surface }]}>
-              <BlockBody
-                blocks={body.blocks}
-                fallback={messageText({ bodyHtml: body.html, bodyMarkdown: null })}
-                t={t}
-                links={{ onOpenPath: openPath, onOpenProfile: (id) => openPath(`/profil/${id}`) }}
-              />
-            </View>
-          ) : (
-            body.removed && !body.copyNote && <Text style={[styles.small, { color: t.muted }]}>{tm.removedGone}</Text>
-          )}
-          <FlagMedia attachments={body.attachments} />
-          {body.context && (
-            <Pressable onPress={() => openPath(body.context!)} accessibilityRole="link" hitSlop={8} style={styles.context}>
-              <Text style={{ color: t.primary, fontSize: 14, fontWeight: "600" }}>{tm.showInContext}</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
+      {body && <ContentView slug={slug} body={body} />}
 
       {flag.reviewedBy && flag.reviewedAt && (
         <Text style={[styles.small, { color: t.muted }]}>
@@ -294,7 +329,7 @@ function FlagCard({ slug, flag, rules, onVerdict }: { slug: string; flag: Flag; 
             <Button
               label={tm.keep}
               accessibilityLabel={on(tm.keep)}
-              onPress={() => verdict({ title: tm.keepTitle, confirm: tm.keepConfirm }, (note) => api.dismissFlag(flag.id, note))}
+              onPress={() => verdict({ title: tm.keepTitle, confirm: tm.keepConfirm, noteHint: tm.noteModeratorsOnly }, (note) => api.dismissFlag(flag.id, note))}
             />
           )}
           {flag.can.hidePost && (
@@ -303,7 +338,7 @@ function FlagCard({ slug, flag, rules, onVerdict }: { slug: string; flag: Flag; 
               accessibilityLabel={on(tm.hide)}
               onPress={() =>
                 verdict(
-                  { title: tm.hideTitle, description: tm.hideBody, confirm: tm.hideConfirm, rules },
+                  { title: tm.hideTitle, description: tm.hideBody, confirm: tm.hideConfirm, rules, noteHint: tm.noteToAuthor },
                   (note, ruleId) => api.hideFlagged(flag.id, note, ruleId),
                 )
               }
@@ -316,7 +351,7 @@ function FlagCard({ slug, flag, rules, onVerdict }: { slug: string; flag: Flag; 
               variant="destructive"
               onPress={() =>
                 verdict(
-                  { title: tm.deleteTitle, description: tm.deleteBody, confirm: tm.deleteConfirm, destructive: true, rules },
+                  { title: tm.deleteTitle, description: tm.deleteBody, confirm: tm.deleteConfirm, destructive: true, rules, noteHint: tm.noteToAuthor },
                   (note, ruleId) => api.deleteFlagged(flag.id, note, ruleId),
                 )
               }
@@ -328,16 +363,104 @@ function FlagCard({ slug, flag, rules, onVerdict }: { slug: string; flag: Flag; 
   );
 }
 
+/**
+ * A row of the Skjult tab: what was hidden, who hid it and when, why, and
+ * "Vis igen" where `can.unhide` says it will work. The unhide is the post
+ * ⋮ menu's (PostCard), so every cached copy of the post agrees; the row then
+ * leaves the list with the queue's re-read.
+ */
+function HiddenCard({ slug, row }: { slug: string; row: HiddenPost }) {
+  const t = useTheme();
+  const api = useApi();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const tm = useT(m);
+  const locale = useLocale();
+  const after = useAfterAction(slug);
+  const [busy, setBusy] = useState(false);
+  const body = hiddenBody(row, tm);
+  const unhide = async () => {
+    setBusy(true);
+    try {
+      const { data } = await api.unhidePost(row.id);
+      patchPostEverywhere(qc, row.id, { isHidden: data.isHidden, can: data.can });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      await after();
+    } catch (e) {
+      toast(tm.actionFailed);
+      // Somebody else showed it again, or deleted it: the list says how it ended.
+      if (e instanceof ApiError) void after();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={styles.card}>
+      <View style={styles.meta}>
+        <Text style={[styles.small, { color: t.muted, flex: 1 }]}>{hiddenLine(row, tm)}</Text>
+        <Text style={[styles.small, { color: t.subtle }]}>{timeAgo(row.hiddenAt, locale)}</Text>
+      </View>
+      {row.reason ? <Text style={[styles.small, { color: t.muted }]}>{row.reason}</Text> : null}
+
+      {body && <ContentView slug={slug} body={body} hiddenChip={false} />}
+
+      {row.can.unhide && (
+        <View style={styles.buttons}>
+          <Button
+            variant="secondary"
+            label={tm.showAgain}
+            // Says what it shows again (WCAG 2.4.6), as the flag card's buttons do.
+            accessibilityLabel={body?.showAuthor ? tm.showAgainOn(row.content?.state === "comment", body.author?.name ?? tm.anonymous) : tm.showAgain}
+            busy={busy}
+            onPress={() => void unhide()}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * THE AUTHOR'S MEMBER SCREEN, FROM THE FLAGGED ITEM: the web's ⋮ beside the
+ * author. The member screen offers the group's sanctions, so the button is
+ * drawn only when the author's membership allows one. Same key as `useMember`,
+ * but a 404 (they left the group) draws nothing instead of leaving the queue.
+ */
+function AuthorActions({ slug, author }: { slug: string; author: UserSummary }) {
+  const t = useTheme();
+  const api = useApi();
+  const tm = useT(m);
+  const tc = useT(common);
+  const push = useAdminPush(slug);
+  const read = useQuery({
+    queryKey: [...adminKey(slug), "member", author.id],
+    queryFn: async () => (await api.member(slug, author.id)).data,
+    retry: (n, e) => !refused(e) && n < 2,
+  });
+  // A re-read that finds them gone keeps the old row in `data`: a refusal hides the button.
+  const can = refused(read.error) ? undefined : read.data?.can;
+  if (!can || !(can.ban || can.expel || can.suspend || can.liftSuspension)) return null;
+  return (
+    <View style={styles.authorActions}>
+      <IconButton label={tm.authorActions(author.name ?? tc.unknown)} onPress={() => push(`medlem/${author.id}`)}>
+        <Ionicons name="ellipsis-horizontal" size={18} color={t.text} />
+      </IconButton>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: { padding: 16, gap: 12 },
   meta: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   small: { fontSize: 13 },
   author: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  authorActions: { marginLeft: "auto" },
   note: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
   body: { borderRadius: 10, padding: 12 },
   context: { minHeight: 32, justifyContent: "center", alignSelf: "flex-start" },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   thumbs: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   thumb: { width: 64, height: 64, borderRadius: 8, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  videoCard: { backgroundColor: "#1f2937" },
   thumbPlay: { width: 36, height: 36, borderRadius: 18, marginTop: -18 },
 });

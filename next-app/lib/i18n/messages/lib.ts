@@ -78,8 +78,4 @@ export default defineMessages({
     icsSeeEvent: (url) => `Pisussaq takuuk: ${url}`,
     icsFallbackName: "pisussaq",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "emojiTooLarge",
-  ],
 });

@@ -24,6 +24,7 @@ import { markPastFirstLaunch, offeredLocale, pastFirstLaunch, phoneLanguage, pho
 import { useUpdateMe } from "../src/profile/hooks";
 import { useApi } from "../src/dm/hooks";
 import { createNativeTransport } from "../src/dm/transport";
+import { requestStepUp } from "../src/auth/twoStep";
 import { adoptAccountLook, adoptAccountTheme, applyStoredAppearance, LookProvider } from "../src/settings/appearance";
 import { Providers } from "../src/shell/Providers";
 import { ShellProvider } from "../src/shell/Shell";
@@ -105,7 +106,7 @@ function Gate() {
   const sawSignedOut = useRef(false);
   // Signed in, the feed lets the opening screen go once it has its posts.
   useEffect(() => {
-    if (state.status === "offline" || state.status === "signedOut") releaseSplash();
+    if (state.status === "offline" || state.status === "signedOut" || state.status === "pending") releaseSplash();
     if (state.status === "signedOut") sawSignedOut.current = true;
     // Signed in from the start, with nothing asked: this phone's first launch was before the question.
     if (state.status === "signedIn" && !picked && !sawSignedOut.current) markPastFirstLaunch();
@@ -113,14 +114,15 @@ function Gate() {
   if (state.status === "loading") return <View style={[styles.root, { backgroundColor: dark ? "#030712" : "#ffffff" }]} />;
   // These turn with the phone too: the same room at the sides as the app's pages.
   if (state.status === "offline") return <LocaleProvider locale={picked ?? "da"}><SidesHost><OfflineScreen /></SidesHost></LocaleProvider>;
-  if (state.status === "signedOut") {
+  // Pending (two-step, OSO-2226): the login screen opens on its two-step card.
+  if (state.status === "signedOut" || state.status === "pending") {
     const choose = (locale: Locale) => {
       setPhoneLocale(locale);
       setPicked(locale);
     };
     return (
       <LocaleProvider locale={picked ?? "da"}>
-        <SidesHost>{!picked && offer && !pastFirstLaunch() ? <LanguageScreen other={offer} onChoose={choose} /> : <LoginScreen />}</SidesHost>
+        <SidesHost>{state.status === "signedOut" && !picked && offer && !pastFirstLaunch() ? <LanguageScreen other={offer} onChoose={choose} /> : <LoginScreen />}</SidesHost>
       </LocaleProvider>
     );
   }
@@ -128,10 +130,13 @@ function Gate() {
 }
 
 function SignedIn({ me, token, picked }: { me: Me; token: string; picked: Locale | null }) {
-  const { expired } = useAuth();
+  const { expired, twoStepRequired } = useAuth();
   const tokenRef = useRef(token);
   tokenRef.current = token;
-  const transport = useMemo(() => createNativeTransport(() => tokenRef.current, expired), [expired]);
+  const transport = useMemo(
+    () => createNativeTransport(() => tokenRef.current, expired, { required: twoStepRequired, stepUp: requestStepUp }),
+    [expired, twoStepRequired],
+  );
   // A theme chosen on another device, or before this phone's was cleared.
   useEffect(() => adoptAccountTheme(me.theme), [me.theme]);
   // The rest of Udseende, the same way; a server older than the fields sends none.

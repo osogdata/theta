@@ -14,7 +14,7 @@ import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { HeldJoinStatus } from "./VerificationSheet";
 
 const CTA =
-  `px-3 py-1.5 rounded-lg text-xs font-medium bg-violet-600 ${BUTTON_EDGE} text-white hover:bg-violet-700 disabled:opacity-50 transition-colors`;
+  `px-3 py-1.5 rounded-lg text-xs font-medium bg-primary-solid ${BUTTON_EDGE} text-primary-solid-foreground hover:bg-primary-solid-hover disabled:opacity-50 transition-colors`;
 
 /**
  * Shown under a post when a react or a comment is refused.
@@ -187,7 +187,7 @@ export function PostJoinPrompt({
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-3 right-3 sm:static shrink-0 text-violet-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors"
+          className="absolute top-3 right-3 sm:static shrink-0 text-primary hover:text-primary-hover transition-colors"
           aria-label={tc.close}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

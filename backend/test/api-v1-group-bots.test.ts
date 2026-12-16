@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server.ts";
 import {
+  admin,
   closeFactories,
   createGroup,
   createMembership,
@@ -353,6 +354,59 @@ describe("a group's bot — the tool list", () => {
  * body is still answered 422 by schema validation before the gate is
  * consulted. What the flag controls is the CAPABILITY, not knowledge of it.
  */
+/**
+ * A BOT IS SEATED IN ITS GROUP'S CHAT WITHOUT JOINING (drizzle/0193). Group
+ * chats are opt-in for people, but a bot answers only in a room it holds a
+ * seat in, and it cannot press "Deltag" — so whichever comes first, the bot
+ * or the chat, it ends up seated.
+ */
+describe("a group's bot in the group's chat", () => {
+  async function botGroup(): Promise<SeededGroup> {
+    const g = await createGroup({ privacyLevel: "private_group", slug: uniq("botchat") });
+    await createMembership(owner.id, g.id, { role: "admin" });
+    await setGroupFeature(g.id, "group_bots");
+    return g;
+  }
+  async function seated(conversationId: number, userId: number): Promise<boolean> {
+    const rows = await admin`
+      SELECT 1 FROM conversation_participants WHERE conversation_id = ${conversationId} AND user_id = ${userId}`;
+    return rows.length === 1;
+  }
+  const turnOnChat = async (g: SeededGroup) => {
+    const res = await app.inject({
+      method: "PUT",
+      url: `/api/v1/groups/${g.slug}/chat`,
+      headers: { ...CLIENT, cookie: cookies.owner! },
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json<{ data: { conversationId: number } }>().data.conversationId;
+  };
+  const createBot = async (g: SeededGroup) => {
+    const res = await write("POST", `/api/v1/groups/${g.slug}/bot`, "owner", {
+      name: "Hjælperen",
+      persona: "Du er venlig og kortfattet.",
+    });
+    expect(res.statusCode).toBe(201);
+    return res.json<{ data: GroupBotBody }>().data.user!.id;
+  };
+
+  it("a bot created before the chat is seated when the chat is turned on", async () => {
+    const g = await botGroup();
+    const botUserId = await createBot(g);
+    const chatId = await turnOnChat(g);
+    expect(await seated(chatId, botUserId)).toBe(true);
+    // And still nobody else but the admin who turned it on.
+    expect(await seated(chatId, member.id)).toBe(false);
+  });
+
+  it("a bot created in a group that has a chat is seated in it", async () => {
+    const g = await botGroup();
+    const chatId = await turnOnChat(g);
+    const botUserId = await createBot(g);
+    expect(await seated(chatId, botUserId)).toBe(true);
+  });
+});
+
 describe("group bots — the experimental gate", () => {
   let plain: SeededGroup;
   let plainOwner: SeededUser;

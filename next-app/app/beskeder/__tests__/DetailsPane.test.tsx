@@ -28,6 +28,10 @@ vi.mock("@/lib/hooks/useConversations", () => ({
   }),
 }));
 vi.mock("../BlockedUsers", () => ({ BlockedUsers: () => null }));
+// No search typed here: the message search (OSO-815) stays off.
+vi.mock("@/lib/hooks/useMessageSearch", () => ({
+  useMessageSearch: () => ({ on: false, words: "", hits: [], loading: false, failed: false, hasMore: false, searchingFurther: false, searchFurther: () => {}, retry: () => {} }),
+}));
 // The thread is not the point: a composer to put focus in.
 vi.mock("../ConversationThread", () => ({
   ConversationThread: () => <textarea aria-label="Besked" />,

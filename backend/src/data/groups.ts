@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { config } from "../config.ts";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { refuseHeldBack } from "./identity-verification.ts";
 import { alias, type PgColumn } from "drizzle-orm/pg-core";
 import {
   groupRanks,
   groups,
   memberships,
-  uploads,
   userProfiles,
   users,
 } from "../db/schema/index.ts";
@@ -22,6 +22,8 @@ import {
   flagInGroupQueue,
   suspensionInForce,
   type ViewerId,
+  ownPostExcluded,
+  eventRowSql,
 } from "../db/visibility.ts";
 import {
   type CursorPosition,
@@ -43,7 +45,7 @@ import {
 } from "../modules/groups/location-facet-cache.ts";
 import { escapeLike } from "../modules/discovery/tsquery.ts";
 import type { GroupRef } from "../modules/groups/ref.ts";
-import type { DataContext } from "./context.ts";
+import { txSql, type DataContext } from "./context.ts";
 import { descendantIds, groupDepth } from "../db/tree.ts";
 import { rootPostIdSql } from "./thread.ts";
 import { liveFollowSql } from "../db/follow-rule.ts";
@@ -128,6 +130,8 @@ export interface GroupRow {
   customEmojisWhoCanAdd: "members" | "admins_only";
   /** Who may put a file in the document tab — OSO-717. */
   documentsWhoCanUpload: "members" | "moderators_only";
+  /** Who may invite to a private or hidden group (drizzle/0177). */
+  whoCanInvite: "members" | "moderators" | "admins";
   baseLocation: string | null;
   locationLat: number | null;
   locationLng: number | null;
@@ -139,6 +143,8 @@ export interface GroupRow {
   pendingRequestsCount: number;
   pendingSpamReportsCount: number;
   isFavourite: boolean;
+  /** The viewer, a member, took the group out of their home feed (drizzle/0205). */
+  hiddenFromFeed: boolean;
   /** OSO-1524: the viewer follows it (a public group they are not a member of). */
   isFollowing: boolean;
   unreadCount: number;
@@ -186,6 +192,8 @@ export interface GroupAccessRow {
    * route already holds.
    */
   documentsWhoCanUpload: "members" | "moderators_only";
+  /** Who may invite, for `canInvite` (drizzle/0177). Read only for a private or hidden group. */
+  whoCanInvite: "members" | "moderators" | "admins";
   /** OSO-1452 (D1): who a sub-group is for; meaningless when `parentId` is null. */
   audience: "open" | "members_only";
   /** 1 for a top-level group (OSO-1375). */
@@ -256,12 +264,14 @@ function viewerInParentExpr(viewerId: number | null): SQL<boolean> {
   return sql<boolean>`(${groups.parentId} IS NOT NULL AND ${effectiveMembership(groups.parentId, viewerId)})`;
 }
 
-/** Platform staff — read for `can.move` (D13) and nothing else in this domain. */
+/**
+ * Platform staff — read for `can.move` (D13) and nothing else in this domain.
+ * `app_is_staff()`, so a staff session without recent two-step is not staff
+ * here either (OSO-2223, drizzle/0206).
+ */
 function viewerIsStaffExpr(viewerId: number | null): SQL<boolean> {
   if (viewerId == null) return sql<boolean>`false`;
-  return sql<boolean>`EXISTS (
-    SELECT 1 FROM users su
-     WHERE su.id = ${viewerId} AND (su.admin OR su.moderator) AND su.deleted_at IS NULL)`;
+  return sql<boolean>`(${viewerId}::bigint = app_current_user_id() AND app_is_staff())`;
 }
 
 /**
@@ -283,16 +293,6 @@ function viewerIsStaffExpr(viewerId: number | null): SQL<boolean> {
  */
 function memberCountExpr(groupIdColumn: PgColumn | SQL): SQL<number> {
   return sql<number>`app_group_member_count(${groupIdColumn})`;
-}
-
-/**
- * The `posts p` predicate that drops the viewer's own posts from the unread
- * count (OSO-429). Anonymous posts included: `author_id` is still the writer,
- * and the writer knows what they wrote.
- */
-function ownPostExcluded(viewerId: number | null): SQL<boolean> {
-  if (viewerId == null) return sql<boolean>`true`;
-  return sql<boolean>`(p.author_id IS NULL OR p.author_id <> ${viewerId})`;
 }
 
 /** Since when a follower's unread count runs (OSO-1524): their last visit, else the follow itself. NULL for no follow. */
@@ -419,6 +419,7 @@ function columnsFor(ctx: DataContext) {
     customEmojisEnabled: groups.customEmojisEnabled,
     customEmojisWhoCanAdd: groups.customEmojisWhoCanAdd,
     documentsWhoCanUpload: groups.documentsWhoCanUpload,
+    whoCanInvite: groups.whoCanInvite,
     baseLocation: groups.baseLocation,
     locationLat: groups.locationLat,
     locationLng: groups.locationLng,
@@ -439,13 +440,27 @@ function columnsFor(ctx: DataContext) {
         AND ${groupListed(sql`sg.id`, viewerId)}
     )`.as("sub_group_count"),
     pendingFlagsCount: sql<number>`(
-      SELECT count(*)::int FROM moderation_flags f
+      -- Posts and comments, not reports: the queue shows one card for each.
+      SELECT count(DISTINCT f.post_id)::int FROM moderation_flags f
       WHERE ${flagInGroupQueue(sql`f.group_id`, sql`f.post_id`, sql`${groups.id}`)} AND f.status = 'pending'
     )`.as("pending_flags_count"),
-    pendingRequestsCount: sql<number>`(
-      SELECT count(*)::int FROM memberships m
-      WHERE m.group_id = ${groups.id} AND m.status = 'pending'
-    )`.as("pending_requests_count"),
+    // ONLY WHERE THE VIEWER MODERATES (2026-12-07). The count is shown to
+    // moderators alone (serialize.ts `pendingCounts`), but it was computed
+    // for every group of every list. And it was not one index probe: the
+    // memberships RLS filter must run before `status = 'pending'` (an enum
+    // comparison is not leakproof), so the count read EVERY membership of
+    // the group and ran `app_can_see_memberships` on each — 57 ms for a
+    // 2,800-member group, 1.2 s of a 1.5 s "Anbefalet" page on the launch
+    // evening. `app_is_group_moderator` reads `effective_memberships`, the
+    // same rule `canModerate` applies, and a CASE runs its subquery only on
+    // the branch taken.
+    pendingRequestsCount: (viewerId == null
+      ? sql<number>`0`
+      : sql<number>`(CASE WHEN app_is_group_moderator(${groups.id}) THEN (
+          SELECT count(*)::int FROM memberships m
+          WHERE m.group_id = ${groups.id} AND m.status = 'pending'
+        ) ELSE 0 END)`
+    ).as("pending_requests_count"),
     // Never counts a report ABOUT the viewer — same rule as the DM-reports
     // queue itself (Theta::DmReport.reviewable_by).
     pendingSpamReportsCount:
@@ -460,6 +475,9 @@ function columnsFor(ctx: DataContext) {
 
     isFavourite: sql<boolean>`COALESCE(${memberships.status} = 'active' AND ${memberships.isFavourite}, false)`.as(
       "is_favourite",
+    ),
+    hiddenFromFeed: sql<boolean>`COALESCE(${memberships.status} = 'active' AND ${memberships.hiddenFromFeed}, false)`.as(
+      "hidden_from_feed",
     ),
     isFollowing: (viewerId == null ? sql<boolean>`false` : sql<boolean>`${liveFollowSql(sql`${groups}`, viewerId)}`).as(
       "is_following",
@@ -605,7 +623,21 @@ export async function findGroupDescription(
 export async function groupActivityMarker(ctx: DataContext): Promise<string | null> {
   const viewerId = ctx.viewer.id;
   if (viewerId == null) return null;
-  const rows = (await ctx.tx.execute(sql`
+  // RAW postgres.js, NOT DRIZZLE: every `/me` poll runs this, and building it
+  // with Drizzle's `sql` cost more Node CPU than Postgres spent running it:
+  // 232 µs of Node CPU per call through Drizzle, 103 µs raw (perf review,
+  // 2026-12-03). Same transaction, viewer and RLS as every other read here:
+  // see `txSql`.
+  //
+  // THE PREDICATES ARE WRITTEN OUT, for a signed-in viewer: `ownPostExcluded`,
+  // `postContainerVisible` (with `eventListed`, `groupVisible`,
+  // `effectiveMembership`, `eventAttendee`, `eventInvited`, and OSO-1643's
+  // `grouplessEvent`, `grouplessOrganizer`, `removedFromEvent`) and `publishedSql`,
+  // as src/db/visibility.ts renders them today. test/hot-statements-raw.test.ts
+  // keeps the Drizzle version, built from those live helpers, and fails when
+  // this text and theirs part (it compares the two statements' SQL text, and
+  // their rows); a change to any of them is a change here too.
+  const rows = await txSql(ctx)<{ marker: string }[]>`
     SELECT left(md5(x.id::text || ':' || x.created_at::text), 16) AS marker
       FROM (
         SELECT m.group_id FROM memberships m WHERE m.user_id = ${viewerId} AND m.status = 'active'
@@ -619,15 +651,46 @@ export async function groupActivityMarker(ctx: DataContext): Promise<string | nu
            AND p.deleted_at IS NULL
            AND p.parent_id IS NULL
            AND p.hidden_at IS NULL
-           AND ${ownPostExcluded(viewerId)}
-           AND ${postContainerVisible(sql`p.container_type`, sql`p.container_id`, viewerId)}
-           AND ${publishedSql("p", viewerId)}
+           AND (p.author_id IS NULL OR p.author_id <> ${viewerId})
+           AND (
+             p.container_type = 'group'
+             OR EXISTS (
+               SELECT 1 FROM events pcv
+                WHERE pcv.id = p.container_id
+                  AND pcv.deleted_at IS NULL
+                  AND (
+                    CASE WHEN pcv.is_private
+                      THEN app_user_sees_event_groups(pcv.id, ${viewerId}::bigint, true)
+                      ELSE (app_user_sees_event_groups(pcv.id, ${viewerId}::bigint, false) OR (EXISTS (
+                        SELECT 1 FROM event_rsvps ear
+                         WHERE ear.event_id = pcv.id
+                           AND ear.user_id = ${viewerId}
+                           AND ear.status IN ('going', 'interested')
+                      ) AND ((
+                        pcv.is_public
+                        AND NOT pcv.is_private
+                        AND app_event_is_public(pcv.id)
+                      ) OR pcv.groupless)
+                        AND NOT EXISTS (SELECT 1 FROM event_removals evr
+                                         WHERE evr.event_id = pcv.id AND evr.user_id = ${viewerId})))
+                    END
+                    OR ((pcv.invite_only AND app_user_is_invited(pcv.id, ${viewerId}::bigint)) AND NOT pcv.groupless)
+                    OR COALESCE(pcv.groupless
+                       AND (pcv.author_id = ${viewerId}
+                            OR (EXISTS (SELECT 1 FROM event_editors evoe
+                                         WHERE evoe.event_id = pcv.id AND evoe.user_id = ${viewerId})
+                                AND NOT EXISTS (SELECT 1 FROM event_removals evr
+                                                 WHERE evr.event_id = pcv.id AND evr.user_id = ${viewerId}))), false)
+                  )
+             )
+           )
+           AND (p.published_at IS NOT NULL OR p.author_id = ${viewerId})
          ORDER BY p.created_at DESC
          LIMIT 1
       ) x
      ORDER BY x.created_at DESC, x.id DESC
      LIMIT 1
-  `)) as unknown as Array<{ marker: string }>;
+  `;
   return rows[0]?.marker ?? null;
 }
 
@@ -770,6 +833,7 @@ export async function loadGroupAccessMany(
       applicationQuestions: groups.applicationQuestions,
       moderationMode: groups.moderationMode,
       documentsWhoCanUpload: groups.documentsWhoCanUpload,
+      whoCanInvite: groups.whoCanInvite,
       audience: sql<"open" | "members_only">`${groups.audience}`.as("audience"),
       depth: groupDepth(groups.id).as("depth"),
       viewerInParent: viewerInParentExpr(ctx.viewer.id).as("viewer_in_parent"),
@@ -810,6 +874,7 @@ async function loadAccessWhere(
       applicationQuestions: groups.applicationQuestions,
       moderationMode: groups.moderationMode,
       documentsWhoCanUpload: groups.documentsWhoCanUpload,
+      whoCanInvite: groups.whoCanInvite,
       audience: sql<"open" | "members_only">`${groups.audience}`.as("audience"),
       depth: groupDepth(groups.id).as("depth"),
       viewerInParent: viewerInParentExpr(ctx.viewer.id).as("viewer_in_parent"),
@@ -861,6 +926,41 @@ export interface NewGroup {
   customEmojisWhoCanAdd?: "members" | "admins_only" | undefined;
   /** Absent = the column's default (on). */
   allowPublicPosts?: boolean | undefined;
+}
+
+/**
+ * How many groups `userId` created since `since`, split by whether the lists
+ * show them: `listed` (public and private: top-level, or an `open`
+ * sub-group) and `hidden` (Skjult, or a members-only sub-group that only the
+ * parent's members see). Groups keep no creator column; `createGroup`
+ * writes the creator's admin membership in the same transaction, so its
+ * `created_at` (`now()`, fixed per transaction) is exactly the group's.
+ * Feeds the per-day caps on `POST /groups`.
+ */
+const listedGroup = sql`${groups.privacyLevel} <> 'secret_group' and (${groups.parentId} is null or ${groups.audience} = 'open')`;
+
+export async function countGroupsCreatedSince(
+  ctx: DataContext,
+  userId: number,
+  since: Date,
+): Promise<{ listed: number; hidden: number }> {
+  const rows = await ctx.tx
+    .select({
+      // `isListed` in routes/v1/groups.ts: a members-only sub-group is not in the lists.
+      listed: sql<number>`count(*) filter (where ${listedGroup})::int`,
+      hidden: sql<number>`count(*) filter (where not (${listedGroup}))::int`,
+    })
+    .from(memberships)
+    .innerJoin(groups, eq(groups.id, memberships.groupId))
+    .where(
+      and(
+        eq(memberships.userId, userId),
+        eq(memberships.role, "admin"),
+        eq(memberships.createdAt, groups.createdAt),
+        gte(groups.createdAt, since),
+      ),
+    );
+  return { listed: rows[0]?.listed ?? 0, hidden: rows[0]?.hidden ?? 0 };
 }
 
 /**
@@ -967,6 +1067,7 @@ export interface GroupPatch {
   customEmojisEnabled?: boolean;
   customEmojisWhoCanAdd?: "members" | "admins_only";
   documentsWhoCanUpload?: "members" | "moderators_only";
+  whoCanInvite?: "members" | "moderators" | "admins";
   baseLocation?: string | null;
   /** `null` clears the pin. */
   point?: Point | null;
@@ -1096,6 +1197,7 @@ export interface MembershipRow {
   name: string | null;
   avatarUploadId: number | null;
   isBot: boolean;
+  nameVerified: boolean;
   role: MemberRole;
   status: MemberStatus;
   joinedAt: Date | null;
@@ -1138,6 +1240,7 @@ const membershipColumns = (viewerId: ViewerId) => ({
   name: users.name,
   avatarUploadId: users.avatarUploadId,
   isBot: users.isBot,
+  nameVerified: users.nameVerified,
   role: memberships.role,
   status: memberships.status,
   joinedAt: memberships.joinedAt,
@@ -1160,7 +1263,7 @@ const membershipColumns = (viewerId: ViewerId) => ({
     SELECT json_build_object('id', mve.id, 'title', mve.title) FROM events mve
      WHERE mve.id = "memberships"."via_event_id"
        AND mve.deleted_at IS NULL
-       AND ${eventVisible(sql`mve.id`, sql`mve.is_private`, sql`mve.is_public`, viewerId)})`,
+       AND ${eventVisible(sql`mve.id`, sql`mve.is_private`, sql`mve.is_public`, viewerId, eventRowSql("mve"))})`,
   joinedVia: sql<MembershipRow["joinedVia"]>`(
     SELECT json_build_object(
              'group', json_build_object('id', mvg.id, 'name', mvg.name),
@@ -1264,6 +1367,7 @@ export async function listInheritedAdmins(
     userId: number;
     name: string | null;
     avatarUploadId: number | null;
+    nameVerified: boolean;
     inheritedFrom: { id: number; slug: string; name: string } | null;
   }>
 > {
@@ -1272,11 +1376,12 @@ export async function listInheritedAdmins(
   if (ctx.viewer.id == null) return [];
   const rows = (await ctx.tx.execute(sql`
     SELECT x.user_id AS "userId", x.name, x.avatar_upload_id AS "avatarUploadId",
+           x.name_verified AS "nameVerified",
            CASE WHEN ${groupListed(sql`x.from_id`, ctx.viewer.id)} THEN x.from_id END AS "fromId",
            CASE WHEN ${groupListed(sql`x.from_id`, ctx.viewer.id)} THEN x.from_name END AS "fromName"
       FROM (
         SELECT DISTINCT ON (pm.user_id)
-               pm.user_id, iu.name, iu.avatar_upload_id, anc.group_id AS from_id, ap.name AS from_name
+               pm.user_id, iu.name, iu.avatar_upload_id, iu.name_verified, anc.group_id AS from_id, ap.name AS from_name
           FROM app_group_ancestors(${groupId}) anc
           -- LEFT: groups_select (0136) hides a members-only ancestor the
           -- viewer is outside, and its admins still administer this group
@@ -1296,6 +1401,7 @@ export async function listInheritedAdmins(
     userId: number | string;
     name: string | null;
     avatarUploadId: number | string | null;
+    nameVerified: boolean;
     fromId: number | string | null;
     fromName: string | null;
   }>;
@@ -1303,6 +1409,7 @@ export async function listInheritedAdmins(
     userId: Number(r.userId),
     name: r.name,
     avatarUploadId: r.avatarUploadId == null ? null : Number(r.avatarUploadId),
+    nameVerified: Boolean(r.nameVerified),
     inheritedFrom:
       r.fromId == null || r.fromName == null
         ? null
@@ -1353,6 +1460,7 @@ export interface MembershipPatch {
   suspensionReason?: string | null;
   applicationAnswers?: Record<string, string> | null;
   isFavourite?: boolean;
+  hiddenFromFeed?: boolean;
   notifyOnFlags?: boolean;
   lastVisitedAt?: Date;
   welcomeDismissedAt?: Date;
@@ -1452,6 +1560,7 @@ export async function setMembershipPreferences(
   userId: number,
   patch: {
     isFavourite?: boolean;
+    hiddenFromFeed?: boolean;
     notifyOnFlags?: boolean;
     visitedNow?: boolean;
     welcomeDismissedNow?: boolean;
@@ -1459,6 +1568,7 @@ export async function setMembershipPreferences(
 ): Promise<MembershipRow | null> {
   const set: MembershipPatch = {};
   if (patch.isFavourite !== undefined) set.isFavourite = patch.isFavourite;
+  if (patch.hiddenFromFeed !== undefined) set.hiddenFromFeed = patch.hiddenFromFeed;
   if (patch.notifyOnFlags !== undefined) set.notifyOnFlags = patch.notifyOnFlags;
   if (patch.visitedNow) set.lastVisitedAt = new Date();
   /**
@@ -1559,23 +1669,6 @@ export async function setNotifyOnFlags(
     )
     .returning({ notifyOnFlags: memberships.notifyOnFlags });
   return rows[0]?.notifyOnFlags ?? null;
-}
-
-// Small lookups the routes need
-
-/** Uploads the caller named, so a cover image can be validated before it is set. */
-export async function uploadsExist(
-  ctx: DataContext,
-  uploadIds: number[],
-): Promise<Set<number>> {
-  if (uploadIds.length === 0) return new Set();
-  const viewer = ctx.viewer.id;
-  if (viewer == null) return new Set();
-  const rows = await ctx.tx
-    .select({ id: uploads.id })
-    .from(uploads)
-    .where(and(inArray(uploads.id, uploadIds), eq(uploads.userId, viewer)));
-  return new Set(rows.map((r) => r.id));
 }
 
 // /api/v1 — CURSOR-PAGED READS (spec §1.3 / D4)
@@ -2065,7 +2158,8 @@ async function recommendedPage(
     .innerJoin(rankCo, and(eq(rankCo.groupId, rankMine.groupId), eq(rankCo.status, "active")))
     .innerJoin(users, and(eq(users.id, rankCo.userId), eq(users.isBot, false)))
     .where(
-      viewerId == null
+      // Off: nobody is known, and the term below adds 0 (THETA_PEOPLE_YOU_KNOW).
+      viewerId == null || !config().THETA_PEOPLE_YOU_KNOW
         ? sql`false`
         : and(
             eq(rankMine.userId, viewerId),
@@ -2602,14 +2696,15 @@ export async function listGroupPointsPage(
 }
 
 /**
- * THE MEMBER LIST, cursor-paged on `(joined_at DESC NULLS LAST, id DESC)` —
- * the ordering `listMembers` already had, which is why the keyset is
- * expressible without changing what the screen shows.
+ * THE MEMBER LIST: admins, then moderators, then members (a role RANK,
+ * ascending), each cursor-paged on `(joined_at DESC NULLS LAST, id DESC)`.
  *
- * `NULLS LAST` is spelled `coalesce(joined_at, '-infinity')` so the whole
- * thing is ONE row-value comparison; drizzle/0017 carries the matching index.
- * `avatarFirst` (OSO-765) puts a has-no-picture flag in front of it, which
- * that index does not cover — see the note at the sort below.
+ * `NULLS LAST` is spelled `coalesce(joined_at, '-infinity')` so the tail of
+ * the keyset is ONE row-value comparison; drizzle/0186 carries the matching
+ * index, with the rank's CASE spelled exactly as below. `avatarFirst`
+ * (OSO-765) puts a has-no-picture flag in the rank's place, which no index
+ * covers — see the note at the sort below. The rank can change mid-scroll (a
+ * promotion), which skips or repeats that one person; harmless for a list.
  * A PENDING applicant has no `joined_at`, so the admin queue is exactly the
  * rows this expression pushes to the end.
  *
@@ -2653,19 +2748,21 @@ export async function listMembersPage(
   if (query.role) conditions.push(eq(memberships.role, query.role));
 
   const sortExpr = sql`COALESCE(${memberships.joinedAt}, '-infinity'::timestamptz)`;
-  // `avatarFirst` leads with "has no picture", ascending, in the cursor's
-  // `unpinned` slot — the group feed's pinned-first keyset, same shape. The
-  // default order leaves the slot a constant `true` and its SQL untouched.
-  // Kept simple: sorts the group's whole roster to take eight; fine at today's
-  // group sizes, an index on the flag if a group reaches thousands.
-  const flag = sql`(${users.avatarUploadId} IS NULL)`;
+  // A leading RANK, ascending, before the newest-joined-first order: the
+  // ROLE by default — admins, then moderators, then members, so the people
+  // who run the group head the list — or, under `avatarFirst`, "has no
+  // picture", for the group header's row of faces. The role's CASE is
+  // drizzle/0186's index expression: change both or neither. `avatarFirst`
+  // sorts the group's whole roster to take eight; fine at today's group
+  // sizes, an index on the flag if a group reaches thousands.
+  const rank = query.avatarFirst
+    ? sql<number>`(${users.avatarUploadId} IS NULL)::int`
+    : sql<number>`(CASE ${memberships.role} WHEN 'admin' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END)`;
   if (input.after) {
     const after = input.after;
-    const keyset = sql`(${sortExpr}, ${memberships.id}) < (${after.key}::timestamptz, ${after.id})`;
+    const afterRank = after.rank ?? 0;
     conditions.push(
-      query.avatarFirst
-        ? sql`((${flag} AND NOT ${after.unpinned}) OR (${flag} = ${after.unpinned} AND ${keyset}))`
-        : keyset,
+      sql`(${rank} > ${afterRank} OR (${rank} = ${afterRank} AND (${sortExpr}, ${memberships.id}) < (${after.key}::timestamptz, ${after.id})))`,
     );
   }
 
@@ -2673,13 +2770,13 @@ export async function listMembersPage(
     .select({
       ...membershipColumns(ctx.viewer.id),
       sortKey: sql<string>`${sortExpr}::text`,
-      unpinned: query.avatarFirst ? sql<boolean>`${flag}` : sql<boolean>`true`,
+      rank,
     })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(and(...conditions))
-    .orderBy(...(query.avatarFirst ? [flag] : []), sql`${sortExpr} DESC`, desc(memberships.id))
-    .limit(input.limit + 1)) as Array<MembershipRow & { sortKey: string; unpinned: boolean }>;
+    .orderBy(rank, sql`${sortExpr} DESC`, desc(memberships.id))
+    .limit(input.limit + 1)) as Array<MembershipRow & { sortKey: string; rank: number }>;
 
   const hasMore = rows.length > input.limit;
   const page = hasMore ? rows.slice(0, input.limit) : rows;
@@ -2689,7 +2786,7 @@ export async function listMembersPage(
     rows: page as MembershipRow[],
     hasMore,
     last: tail
-      ? { unpinned: tail.unpinned, key: timestampKey(tail.sortKey), id: tail.id }
+      ? { unpinned: true, rank: Number(tail.rank), key: timestampKey(tail.sortKey), id: tail.id }
       : null,
   };
 }
@@ -2713,6 +2810,10 @@ export interface GroupAttachmentRow {
   height: number | null;
   /** See `AttachmentRow.durationSeconds` (OSO-1158). */
   durationSeconds: number | null;
+  /** A sound clip's measured wave, 60 bars of 10–95 (`modules/uploads/audioWave.ts`); else `null`. */
+  waveform: number[] | null;
+  /** Measured and found unreadable: a sound clip's `unplayable` (as `AttachmentRow.unplayable`). */
+  unplayable: boolean;
   /** See `AttachmentRow.altText` (OSO-1339). */
   altText: string | null;
   /**
@@ -2784,6 +2885,8 @@ export async function listGroupAttachmentsPage(
     width: number | null;
     height: number | null;
     duration_seconds: number | null;
+    waveform: number[] | null;
+    unplayable: boolean;
     alt_text: string | null;
     status: UploadStatus;
     host: UploadHost;
@@ -2800,7 +2903,8 @@ export async function listGroupAttachmentsPage(
            p.title AS post_title,
            a.upload_id, a.position, a.kind,
            u.url, u.original_filename, u.extension, u.content_type, u.filesize,
-           u.width, u.height, u.duration_seconds, a.alt_text, u.status, u.host,
+           u.width, u.height, u.duration_seconds, u.waveform,
+           (u.wave_measured_at IS NOT NULL AND u.waveform IS NULL) AS unplayable, a.alt_text, u.status, u.host,
            a.created_at, a.created_at::text AS sort_key,
            p.is_anonymous, p.author_id
       FROM post_attachments a
@@ -2840,6 +2944,8 @@ export async function listGroupAttachmentsPage(
     width: r.width,
     height: r.height,
     durationSeconds: r.duration_seconds,
+    waveform: r.waveform,
+    unplayable: r.unplayable,
     altText: r.alt_text,
     status: r.status,
     host: r.host,

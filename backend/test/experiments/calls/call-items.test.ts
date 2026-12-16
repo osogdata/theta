@@ -408,7 +408,7 @@ describe("a call the viewer may not see", () => {
       call: null,
       actionCode: "call_group",
       actionText: null,
-      author: { id: 4, name: "Ane", avatarUploadId: null, isBot: false },
+      author: { id: 4, name: "Ane", avatarUploadId: null, isBot: false, nameVerified: false },
       sharedBy: null,
       importedAuthorName: null,
       bodyHtml: null,

@@ -183,6 +183,8 @@ export function optimisticAttachments(tray: TrayAttachment[]): Attachment[] {
       width: null,
       height: null,
       durationSeconds: null,
+      waveform: null,
+      unplayable: false,
       // What the member typed, so a screen reader hears it before the server
       // answers (OSO-1339); the same normalising the server does.
       altText: describable(a.kind) ? normalizeAltText(a.altText) : null,

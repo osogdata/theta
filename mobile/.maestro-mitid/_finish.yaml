@@ -1,0 +1,17 @@
+appId: dk.theta.app
+---
+# The member starts over: the new tab must be the hand-off page, whose link verifies.
+# Neither button on screen: the first tab came back on top of Theta, and closing it is the member's way out.
+- runFlow:
+    when:
+      notVisible: "(Start forfra|.*Verificér med MitID.*)"
+    commands:
+      - takeScreenshot: tab-on-top
+      - back
+      - waitForAnimationToEnd:
+          timeout: 5000
+- tapOn: "(Start forfra|.*Verificér med MitID.*)"
+- extendedWaitUntil:
+    visible: ".*Din identitet er bekræftet med MitID.*"
+    timeout: 30000
+- takeScreenshot: verified

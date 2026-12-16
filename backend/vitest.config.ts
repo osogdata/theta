@@ -72,6 +72,9 @@ export default defineConfig({
       // the server log back on for one run.
       LOG_LEVEL: process.env.VITEST_LOG_LEVEL ?? "silent",
       COOKIE_SECURE: "0",
+      // Off, so a test that revokes a session by SQL sees it refused on the
+      // next request. test/session-cache.test.ts turns it on for itself.
+      THETA_SESSION_CACHE_TTL_MS: "0",
       // NO OPERATOR TO TELL, unless a test says otherwise. The default
       // recipient of the feedback alert is a REAL ADDRESS (config.ts), and a
       // suite that submits feedback in dozens of places would compose mail to

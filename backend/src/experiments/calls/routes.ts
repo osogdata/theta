@@ -9,7 +9,7 @@ import { once, optionalIdempotencyKey, requestFingerprint } from "../../http/ide
 import { Problem } from "../../http/problems.ts";
 import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { stateHit, stateOfPayload } from "../../http/state.ts";
-import { canCall, isGroupConversation } from "../../modules/dms/capabilities.ts";
+import { canCall } from "../../modules/dms/capabilities.ts";
 import { viewerOf } from "../../modules/dms/serialize.ts";
 import { cancelRing, failCallForRoomError, notifyCallStartedForJob, planRing } from "../../modules/notifications/call-ring.ts";
 import { writeCallItem } from "../../modules/notifications/call-items.ts";
@@ -283,7 +283,7 @@ export async function callRoutes(app: FastifyInstance): Promise<void> {
           // so the ring threshold and `callFull` count who can take part.
           const accepted = await callsRepo.callSeats(ctx, conversationId);
           if (accepted.length > CALL_MAX_PARTICIPANTS) throw new Problem("callFull");
-          const kind: CallKind = isGroupConversation(view.participantCount) ? "group" : "direct";
+          const kind: CallKind = view.isGroup ? "group" : "direct";
           const ringMode: CallRingMode =
             kind === "group" && (request.body.ring === false || accepted.length > GROUP_RING_MAX_MEMBERS)
               ? "notify"
@@ -593,7 +593,8 @@ export async function callRoutes(app: FastifyInstance): Promise<void> {
       "Site admins only (`users.admin`). Experiment `calls`: the newest " +
       "calls first, each with every seat, what its client reported at leave " +
       "(`CallStats`, with the event log since 1.0.14) and its feedback, to " +
-      "diagnose a failed call afterwards. `?before=` takes `next` from the " +
+      "diagnose a failed call afterwards. A seat is a number within its call " +
+      "(1 is the caller, and missing when the caller's account is gone), never a name or a user id. `?before=` takes `next` from the " +
       "previous page; `?limit=` is 1 to 100, 50 by default.",
     schema: { querystring: AdminCallsQuerySchema },
     response: { data: AdminCallsPageSchema },
@@ -613,8 +614,7 @@ export async function callRoutes(app: FastifyInstance): Promise<void> {
           answeredAt: c.answeredAt?.toISOString() ?? null,
           endedAt: c.endedAt?.toISOString() ?? null,
           participants: c.participants.map((p) => ({
-            userId: p.userId,
-            name: displayName({ id: p.userId, name: p.name }),
+            seat: p.seat,
             state: p.state,
             joinedAt: p.joinedAt?.toISOString() ?? null,
             leftAt: p.leftAt?.toISOString() ?? null,

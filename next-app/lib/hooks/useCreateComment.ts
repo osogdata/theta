@@ -1,10 +1,13 @@
 "use client";
 
+import { useEffect } from "react";
+import * as Sentry from "@sentry/nextjs";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Comment, CreateCommentInput } from "@theta/api-client";
 import { createComment } from "@/lib/api/posts";
 import { optimisticAttachments, optimisticPublishedAt } from "@/lib/attachments";
 import type { Attachment as TrayAttachment } from "@/lib/postRaw";
+import type { MentionLabels } from "@/lib/richText/editorDom";
 import {
   dropLocalComment,
   placeInThread,
@@ -47,6 +50,8 @@ export interface NewComment {
    * placeholder cannot read them off the hook afterwards.
    */
   trayAttachments?: TrayAttachment[];
+  /** Not sent: the names the editor's chips showed, so the placeholder draws `@[id]` as one. */
+  mentionLabels?: MentionLabels;
   isAnonymous?: boolean;
   /**
    * OSO-1663: the writer wrote this anonymous post. Not sent: it only lets the
@@ -71,6 +76,7 @@ export function useCreateComment({
   const queryClient = useQueryClient();
   const { data: currentUser } = useCurrentUser();
   const key = commentsKey(rootPostId);
+  useEffect(loadFormatter, []);
 
   /**
    * `old ?? []` rather than a no-op on `undefined`: the post page has no seed,
@@ -102,6 +108,7 @@ export function useCreateComment({
       // placeholder with a thread that does not have it yet.
       await queryClient.cancelQueries({ queryKey: key });
       if (!currentUser) return { tempId: null };
+      const bodyHtml = placeholderHtml(vars.bodyMarkdown, vars.mentionLabels);
 
       const tempId = -Date.now();
       rememberLocalComment(rootPostId, tempId);
@@ -111,7 +118,7 @@ export function useCreateComment({
       patch((thread) =>
         placeInThread(
           thread,
-          optimisticComment(tempId, vars, currentUser),
+          optimisticComment(tempId, vars, currentUser, bodyHtml),
           postedTo,
           rootPostId,
         ),
@@ -142,6 +149,36 @@ export function useCreateComment({
 }
 
 /**
+ * The placeholder's formatter, a separate download. Fetched once, when the
+ * first comment box mounts, and never waited for: sending a comment does not
+ * hang on a slow or stalled chunk.
+ */
+let formatter: ((raw: string, labels?: MentionLabels) => string) | null = null;
+let formatterRequested = false;
+
+function loadFormatter(): void {
+  if (formatterRequested) return;
+  formatterRequested = true;
+  import("@/lib/markdownPreview")
+    .then((module) => {
+      formatter = module.renderMarkdownPreview;
+    })
+    .catch((error: unknown) => {
+      // Most often a chunk gone after a deploy. Tried again on the next mount.
+      formatterRequested = false;
+      Sentry.captureException(error, { tags: { feature: "comment-placeholder-format" } });
+    });
+}
+
+/**
+ * The placeholder's body: the text formatted as the server will format it, or,
+ * while the formatter has not loaded, the text as typed with its tags defused.
+ */
+function placeholderHtml(raw: string, labels?: MentionLabels): string {
+  return formatter ? formatter(raw, labels) : `<p>${raw.replace(/</g, "&lt;")}</p>`;
+}
+
+/**
  * The placeholder drawn while the request is in flight.
  *
  * `can` is all false and stays that way. The id here is a negative placeholder,
@@ -153,6 +190,7 @@ function optimisticComment(
   tempId: number,
   vars: NewComment,
   currentUser: NonNullable<ReturnType<typeof useCurrentUser>["data"]>,
+  bodyHtml: string,
 ): Comment {
   const anonymous = vars.isAnonymous === true;
   const now = new Date().toISOString();
@@ -176,19 +214,20 @@ function optimisticComment(
           // bot, which has no composer session. Moved here with the rest of
           // the row when this was lifted out of `PostCard`.
           isBot: false,
+          // Filled in by the server's row a moment later.
+          nameVerified: false,
         },
     authorAffiliation: null,
     isAnonymous: anonymous,
     anonymousAuthorRef: null,
     byAnonymousPostAuthor: anonymous && vars.ownAnonymousPost === true,
-    // Escaped, not rendered: this is the text the user typed, and the server's
-    // own HTML replaces it a round trip later.
-    bodyHtml: `<p>${vars.bodyMarkdown.replace(/</g, "&lt;")}</p>`,
+    // Formatted in the browser; the server's own HTML replaces it a round
+    // trip later.
+    bodyHtml,
     // Not rendered yet — the server's blocks arrive with its row (OSO-777).
     bodyFormat: 1,
     bodyBlocks: null,
-    // OSO-568. The placeholder body is escaped text with no anchors in it, so
-    // nothing derives a card from it either way — but it is carried so that the
+    // OSO-568. Carried so that the
     // moment the server's row replaces this one, nothing flickers.
     dismissedLinkPreviewUrl: vars.dismissedLinkPreviewUrl ?? null,
     // The picture is drawn from the tray's own rows until the server's arrive

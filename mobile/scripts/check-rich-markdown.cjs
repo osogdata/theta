@@ -236,3 +236,47 @@ eq(typed(99), "## Hej\n- en\n- to\n\n**fed** @[42]🎉");
 eq(md(insertText("", 0, "😀")), "😀");
 eq(plainText("<html><ul><li><p>en</p></li><li><p>to</p></li></ul></html>"), "en\nto");
 console.log("rich markdown: emoji insertion passed");
+
+// ---------------------------------------------------------------- markdown -> blocks
+// A comment being sent, drawn as the server's blocks will draw it (2026-12-08):
+// the server's markdown-it with `breaks: true`, so a single newline is a break
+// inside a paragraph and an empty line ends it.
+const { markdownToBlocks } = require(path.resolve("src/compose/richMarkdown.ts"));
+const txt = (text) => ({ type: "text", text });
+eq(markdownToBlocks("", labels), []);
+eq(markdownToBlocks("**fed** og *skrå* og <ins>under</ins>\nanden linje\n\nny afsnit", labels), [
+  {
+    type: "paragraph",
+    content: [
+      { type: "strong", content: [txt("fed")] },
+      txt(" og "),
+      { type: "em", content: [txt("skrå")] },
+      txt(" og "),
+      { type: "underline", content: [txt("under")] },
+      { type: "break" },
+      txt("anden linje"),
+    ],
+  },
+  { type: "paragraph", content: [txt("ny afsnit")] },
+]);
+eq(markdownToBlocks("## Overskrift\n- en\n- to\n\n1. første\n2. anden", labels), [
+  { type: "heading", level: 2, content: [txt("Overskrift")] },
+  { type: "list", ordered: false, items: [[{ type: "paragraph", content: [txt("en")] }], [{ type: "paragraph", content: [txt("to")] }]] },
+  { type: "list", ordered: true, start: 1, items: [[{ type: "paragraph", content: [txt("første")] }], [{ type: "paragraph", content: [txt("anden")] }]] },
+]);
+eq(markdownToBlocks("hej @[42] og @[alle], [se](https://theta.dk)", labels), [
+  {
+    type: "paragraph",
+    content: [
+      txt("hej "),
+      { type: "mention", userId: 42, name: "Anna Holm" },
+      txt(" og "),
+      { type: "mention", userId: null, name: "alle" },
+      txt(", "),
+      { type: "link", href: "https://theta.dk", content: [txt("se")] },
+    ],
+  },
+]);
+// What the editor cannot hold stays the characters typed, as on the server's page before it lands.
+eq(markdownToBlocks("`kode` <b>x</b>", labels), [{ type: "paragraph", content: [txt("`kode` <b>x</b>")] }]);
+console.log("rich markdown: blocks passed");

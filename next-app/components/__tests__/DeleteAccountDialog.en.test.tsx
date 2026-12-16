@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LocaleProvider } from "@/lib/i18n/client";
 import { DeleteAccountDialog } from "../DeleteAccountDialog";
@@ -36,7 +36,8 @@ describe("DeleteAccountDialog in English", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Your 2 documents and 1 event will be deleted completely/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Delete your account" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete my account" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter your password.");
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 });

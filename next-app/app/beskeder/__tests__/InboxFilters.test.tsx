@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MessengerLayout } from "../MessengerLayout";
+import { foundWordsFor } from "@/lib/messageSearch";
 
 // A chat's "Anmeld" and "Om samtalen" go to their pages on a phone through
 // the router (OSO-1532); here there is no app router to ask.
@@ -33,12 +34,36 @@ vi.mock("@/lib/hooks/useConversations", () => ({
     };
   },
 }));
+/** OSO-815: the message search, as the hook answers it. */
+const searched = vi.fn();
+let hits: unknown[] = [];
+vi.mock("@/lib/hooks/useMessageSearch", () => ({
+  useMessageSearch: (q: string, enabled: boolean) => {
+    searched(q, enabled);
+    const words = q.trim();
+    const on = enabled && words.length >= 2;
+    return {
+      on,
+      words,
+      hits: on ? hits : [],
+      loading: false,
+      failed: false,
+      hasMore: false,
+      searchingFurther: false,
+      searchFurther: vi.fn(),
+      retry: vi.fn(),
+    };
+  },
+}));
+vi.mock("@/components/ConversationAvatar", () => ({ ConversationAvatar: () => null }));
 vi.mock("../ConversationRow", () => ({
   ConversationRow: ({ conversation }: { conversation: { id: number } }) => <div>Samtale {conversation.id}</div>,
 }));
 vi.mock("../BlockedUsers", () => ({ BlockedUsers: () => null }));
 vi.mock("next/link", () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+  default: ({ children, href, onClick }: { children: React.ReactNode; href: string; onClick?: () => void }) => (
+    <a href={href} onClick={(e) => { e.preventDefault(); onClick?.(); }}>{children}</a>
+  ),
 }));
 
 beforeEach(() => {
@@ -46,13 +71,15 @@ beforeEach(() => {
   listed.mockClear();
   rows = [];
   failing = false;
+  hits = [];
+  searched.mockClear();
 });
 afterEach(() => vi.useRealTimers());
 
 describe("Beskeder's search and Alle / Ulæste (OSO-1280)", () => {
   it("searches names on the server once the typing stops, and says when nothing matches", () => {
     render(<MessengerLayout />);
-    const field = screen.getByRole("searchbox", { name: "Søg efter person eller samtale" });
+    const field = screen.getByRole("searchbox", { name: "Søg i beskeder" });
 
     fireEvent.change(field, { target: { value: " bo" } });
     expect(listed).toHaveBeenLastCalledWith({ enabled: true, unreadOnly: false, search: "" });
@@ -104,3 +131,61 @@ describe("Beskeder's search and Alle / Ulæste (OSO-1280)", () => {
     expect(screen.getByRole("status").textContent).toBe("Ingen ulæste beskeder");
   });
 });
+
+describe("Beskeder's search in the messages themselves (OSO-815)", () => {
+  const conversation = {
+    id: 12,
+    isGroup: false,
+    participantCount: 2,
+    name: null,
+    group: null,
+    participants: [{ isSelf: false, user: { id: 2, name: "Anna Kleist", avatar: null } }],
+  };
+
+  it("lists the messages under the conversations, the words marked, each opening its conversation at the message", () => {
+    rows = [{ id: 1 }];
+    hits = [
+      {
+        messageId: 4711,
+        conversation,
+        createdAt: new Date().toISOString(),
+        author: { id: 2, name: "Anna Kleist" },
+        importedAuthorName: null,
+        isMine: false,
+        excerpt: "Ses vi i Nuuk på fredag?",
+        matchStart: 9,
+        matchLength: 4,
+      },
+    ];
+    render(<MessengerLayout />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Søg i beskeder" }), { target: { value: "nuuk" } });
+    act(() => vi.advanceTimersByTime(300));
+    expect(searched).toHaveBeenLastCalledWith("nuuk", true);
+
+    expect(screen.getByRole("heading", { name: "Personer" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Beskeder", level: 2 })).toBeTruthy();
+    const link = screen.getByRole("link", { name: /Ses vi i Nuuk på fredag/ });
+    // The words stay out of the address (history, access logs); they go in memory on the click.
+    expect(link.getAttribute("href")).toBe("/beskeder/12?besked=4711");
+    fireEvent.click(link);
+    expect(foundWordsFor(4711)).toBe("nuuk");
+    expect(link.querySelector("mark")?.textContent).toBe("Nuuk");
+    expect(screen.getByRole("status").textContent).toBe("1 samtale, 1 besked");
+  });
+
+  it("says nothing matched only when neither names nor messages did", () => {
+    render(<MessengerLayout />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Søg i beskeder" }), { target: { value: "nuuk" } });
+    act(() => vi.advanceTimersByTime(300));
+    expect(screen.getByRole("status").textContent).toBe("Ingen samtaler matcher");
+
+    hits = [
+      { messageId: 1, conversation, createdAt: new Date().toISOString(), author: null, importedAuthorName: null, isMine: true, excerpt: "Nuuk", matchStart: 0, matchLength: 4 },
+    ];
+    fireEvent.change(screen.getByRole("searchbox", { name: "Søg i beskeder" }), { target: { value: "nuuk " } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Søg i beskeder" }), { target: { value: "nuuk!" } });
+    act(() => vi.advanceTimersByTime(300));
+    expect(screen.queryByText("Ingen samtaler matcher", { selector: "p:not([role])" })).toBeNull();
+  });
+});
+

@@ -96,6 +96,7 @@ function group() {
     customEmojisEnabled: false,
     customEmojisWhoCanAdd: "admins_only",
     documentsWhoCanUpload: "moderators_only",
+    whoCanInvite: "admins",
     // The number under test: the group's own count, not the list's length.
     documentCount: shelf.documents.length,
     customEmojiCount: 0,

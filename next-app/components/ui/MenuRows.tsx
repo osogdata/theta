@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "./cn";
+import { CHOSEN_FILL, CHOSEN_INVERSE } from "./forcedColors";
 
 /**
  * THE SIDE MENU'S ROWS AND HEADINGS, for every vertical menu on the site —
@@ -18,9 +19,12 @@ export const ROW_IDLE = "font-medium text-foreground hover:bg-surface";
  * system's own selection colours. In light mode a step deeper than the
  * site's own `primary-muted` (violet-50, all but invisible on the page's
  * grey): violet-100, with its violet-700 text at 6.4:1.
+ *
+ * Everything inside the row follows the selection's colours there
+ * (`CHOSEN_FILL`); the text with `!` for a group's initials, whose colour is
+ * an inline style.
  */
-export const ROW_ACTIVE =
-  "font-semibold bg-violet-100 dark:bg-primary-muted text-primary-muted-foreground forced-colors:forced-color-adjust-none forced-colors:bg-[color:Highlight] forced-colors:text-[color:HighlightText]";
+export const ROW_ACTIVE = `font-semibold bg-violet-100 dark:bg-primary-muted text-primary-muted-foreground ${CHOSEN_FILL} forced-colors:**:!text-[color:HighlightText]`;
 /**
  * A place to go rather than one of your own things: no tile, regular weight.
  * Full-strength ink all the same — grey text on a control reads as disabled.
@@ -114,7 +118,7 @@ export function MenuRow({
       <span data-side-label className="truncate">{label}</span>
       {!!badge?.count && (
         <>
-          <span aria-hidden="true" className="ml-auto shrink-0 min-w-[1.25rem] h-5 px-1.5 flex items-center justify-center rounded-full bg-violet-600 text-white text-xs font-medium">
+          <span aria-hidden="true" className={cn("ml-auto shrink-0 min-w-[1.25rem] h-5 px-1.5 flex items-center justify-center rounded-full bg-primary-solid text-primary-solid-foreground text-xs font-medium", current && CHOSEN_INVERSE)}>
             {badge.count}
           </span>
           <span className="sr-only">, {badge.label}</span>

@@ -1,7 +1,9 @@
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   effectiveMemberships,
+  eventEditors,
   eventGroups,
+  eventRemovals,
   eventRsvps,
   events,
   groups,
@@ -12,18 +14,25 @@ import {
   uploads,
   users,
 } from "../db/schema/index.ts";
+import { discussionEventSql } from "../db/discussion-event.ts";
+import { vouchedOnlySql } from "../db/verified.ts";
 import {
   eventAttendee,
+  eventFindable,
   eventInvited,
   eventListed,
   eventPublic,
   eventVisible,
   groupExists,
+  grouplessOrganizer,
+  removedFromEvent,
   heldPostVisible,
   postReadable,
   publishedRow,
   publishedSql,
   suspensionInForce,
+  EVENT_ROW,
+  eventRowSql,
 } from "../db/visibility.ts";
 import type { Block } from "../lib/body-blocks.ts";
 import type { EventFaqItem, SeriesRepeat } from "../db/schema/events.ts";
@@ -42,7 +51,7 @@ import { roundPoint, type Point } from "../modules/places/areas.ts";
  * for the same reason.
  */
 import type { FeedPostRow, NewAttachment } from "./content.ts";
-import { HELD_REASON, replaceAttachments, replaceMentions } from "./content.ts";
+import { bookmarkableSql, HELD_REASON, replaceAttachments, replaceMentions } from "./content.ts";
 
 /** The FAQ's stored item (OSO-1227), for the modules that render it. */
 export type { EventFaqItem };
@@ -140,6 +149,7 @@ export interface EventRow<A extends CommentAudience = CommentAudience> {
   creatorId: number | null;
   creatorName: string | null;
   creatorAvatarUploadId: number | null;
+  creatorNameVerified: boolean | null;
   goingCount: number;
   interestedCount: number;
   /**
@@ -171,6 +181,10 @@ export interface EventRow<A extends CommentAudience = CommentAudience> {
   postCount: number;
   /** OSO-1283: the series this event is a date of, counted over its remaining dates; null for a lone event. */
   series: EventSeriesRow | null;
+  /** OSO-1643: in no group; see `eventListed`. */
+  groupless: boolean;
+  /** OSO-1643 "Vis på Theta": a groupless event listed where public events are. */
+  listed: boolean;
 }
 
 /** `EventRow.series`. */
@@ -247,6 +261,7 @@ export interface GoingAvatarRow {
   userId: number;
   name: string | null;
   avatarUploadId: number | null;
+  nameVerified: boolean;
 }
 
 /**
@@ -334,6 +349,7 @@ function commentCountSql(
       : sql`(CASE WHEN p.parent_id IS NULL
                   THEN ${heldPostVisible(
                     sql`p.hidden_at`,
+                    sql`p.staff_hidden_at`,
                     sql`p.author_id`,
                     sql`p.group_id`,
                     ctx.viewer,
@@ -341,6 +357,7 @@ function commentCountSql(
                   )}
                   ELSE ${heldPostVisible(
                     sql`p.hidden_at`,
+                    sql`p.staff_hidden_at`,
                     sql`p.author_id`,
                     sql`p.group_id`,
                     ctx.viewer,
@@ -354,6 +371,7 @@ function commentCountSql(
                        AND ${publishedSql("rp", ctx.viewer.id)}
                        AND ${heldPostVisible(
                          sql`rp.hidden_at`,
+                         sql`rp.staff_hidden_at`,
                          sql`rp.author_id`,
                          sql`rp.group_id`,
                          ctx.viewer,
@@ -403,7 +421,7 @@ function selection<A extends CommentAudience>(ctx: DataContext, audience: A) {
     capacity: events.capacity,
     isPrivate: events.isPrivate,
     isPublic: events.isPublic,
-    openSignup: sql<boolean>`(${events.openSignup} AND ${eventPublic(events.id, events.isPublic, events.isPrivate)})`.as(
+    openSignup: sql<boolean>`(${events.openSignup} AND ${eventPublic(events.id, events.isPublic, events.isPrivate, EVENT_ROW)})`.as(
       "open_signup_in_force",
     ),
     signupGroupId: events.signupGroupId,
@@ -421,6 +439,7 @@ function selection<A extends CommentAudience>(ctx: DataContext, audience: A) {
     creatorId: users.id,
     creatorName: users.name,
     creatorAvatarUploadId: users.avatarUploadId,
+    creatorNameVerified: users.nameVerified,
     goingCount: sql<number>`(
       SELECT count(*)::int FROM event_rsvps r
       WHERE r.event_id = ${events.id} AND r.status = 'going'
@@ -468,6 +487,8 @@ function selection<A extends CommentAudience>(ctx: DataContext, audience: A) {
     commentCount: commentCountSql(ctx, audience),
     postCount: commentCountSql(ctx, audience, true),
     series: seriesSql(ctx, null),
+    groupless: events.groupless,
+    listed: events.listed,
   };
 }
 
@@ -486,7 +507,7 @@ interface SeriesList {
 function seriesDateSeen(ctx: DataContext, list: SeriesList | null): SQL {
   const viewer = ctx.viewer.id;
   if (list == null) {
-    return sql`s.deleted_at IS NULL AND ${eventVisible(sql`s.id`, sql`s.is_private`, sql`s.is_public`, viewer)}`;
+    return sql`s.deleted_at IS NULL AND ${eventVisible(sql`s.id`, sql`s.is_private`, sql`s.is_public`, viewer, eventRowSql("s"))}`;
   }
   const inGroup =
     list.groupId == null
@@ -497,7 +518,7 @@ function seriesDateSeen(ctx: DataContext, list: SeriesList | null): SQL {
     : viewer == null
       ? sql` AND FALSE`
       : sql` AND ${attendedBy(sql`s.id`, sql`s.author_id`, viewer)}`;
-  return sql`s.deleted_at IS NULL AND ${eventListed(sql`s.id`, sql`s.is_private`, viewer)}${inGroup}${answered}`;
+  return sql`s.deleted_at IS NULL AND ${eventListed(sql`s.id`, sql`s.is_private`, viewer, eventRowSql("s"))}${inGroup}${answered}`;
 }
 
 /**
@@ -650,7 +671,7 @@ export async function findListedEventForDiscussionPage(
   ctx: DataContext,
   id: number,
 ): Promise<EventRow<"discussionPage"> | null> {
-  return findEventRow(ctx, id, "discussionPage", eventListed(events.id, events.isPrivate, ctx.viewer.id));
+  return findEventRow(ctx, id, "discussionPage", eventListed(events.id, events.isPrivate, ctx.viewer.id, EVENT_ROW));
 }
 
 /**
@@ -675,7 +696,7 @@ export async function findListedEventsForCards(
       and(
         inArray(events.id, ids),
         isNull(events.deletedAt),
-        eventListed(events.id, events.isPrivate, ctx.viewer.id),
+        eventListed(events.id, events.isPrivate, ctx.viewer.id, EVENT_ROW),
       ),
     );
   return rows as EventRow<"discussionPage">[];
@@ -692,14 +713,14 @@ export async function findListedEventsForCards(
 async function editorGate(ctx: DataContext, id: number): Promise<SQL> {
   const facts = await eventViewerFactsFor(ctx, [id]);
   if (facts.get(id)?.canEdit === true) return sql`true`;
-  return eventVisible(events.id, events.isPrivate, events.isPublic, ctx.viewer.id);
+  return eventVisible(events.id, events.isPrivate, events.isPublic, ctx.viewer.id, EVENT_ROW);
 }
 
 async function findEventRow<A extends CommentAudience>(
   ctx: DataContext,
   id: number,
   audience: A,
-  gate: SQL = eventVisible(events.id, events.isPrivate, events.isPublic, ctx.viewer.id),
+  gate: SQL = eventVisible(events.id, events.isPrivate, events.isPublic, ctx.viewer.id, EVENT_ROW),
 ): Promise<EventRow<A> | null> {
   const rows = await ctx.tx
     .select(selection(ctx, audience))
@@ -837,14 +858,146 @@ export async function eventMemberIds(
       FROM events ema
       JOIN event_rsvps emr ON emr.event_id = ema.id
      WHERE ema.id = ${eventId}
-       AND ${eventPublic(sql`ema.id`, sql`ema.is_public`, sql`ema.is_private`)}
+       AND ${eventPublic(sql`ema.id`, sql`ema.is_public`, sql`ema.is_private`, eventRowSql("ema"))}
        AND emr.status IN ('going', 'interested')`);
   const known = new Set(members.map((m) => m.userId));
   for (const a of attendees) {
     if (a.group_id == null || known.has(Number(a.user_id))) continue;
     members.push({ groupId: Number(a.group_id), userId: Number(a.user_id) });
   }
+  // OSO-1643: a groupless event has no members; its discussion's people are
+  // its organizers and attendees, filed under the host group it is written in
+  // (where nobody holds settings, so their own account-wide ones decide).
+  if (members.length === 0) {
+    const people = await grouplessPeopleIds(ctx, eventId);
+    if (people.length > 0) {
+      const host = await hostGroupId(ctx);
+      for (const userId of people) members.push({ groupId: host, userId });
+    }
+  }
   return members;
+}
+
+/**
+ * OSO-1643: the people of a GROUPLESS event's discussion (D6, D9, D10): its
+ * author, its co-organizers in force, and everybody going or interested whom
+ * the organizers have not removed. Empty for a group event. A removal deletes
+ * the person's answer and editor grant, so the removal probe is a second
+ * lock on a door already shut.
+ */
+export async function grouplessPeopleIds(ctx: DataContext, eventId: number): Promise<number[]> {
+  const rows = await ctx.tx.execute<{ user_id: string | number }>(sql`
+    SELECT gpp.user_id FROM (
+      SELECT gpe.author_id AS user_id FROM events gpe
+       WHERE gpe.id = ${eventId} AND gpe.groupless AND gpe.author_id IS NOT NULL
+      UNION
+      SELECT ged.user_id FROM app_event_editor_ids(${eventId}) ged
+       WHERE EXISTS (SELECT 1 FROM events gpx WHERE gpx.id = ${eventId} AND gpx.groupless)
+      UNION
+      SELECT gpr.user_id FROM event_rsvps gpr
+        JOIN events gpv ON gpv.id = gpr.event_id AND gpv.groupless
+       WHERE gpr.event_id = ${eventId}
+         AND gpr.status IN ('going', 'interested')
+    ) gpp
+     WHERE NOT EXISTS (SELECT 1 FROM event_removals gpm
+                        WHERE gpm.event_id = ${eventId} AND gpm.user_id = gpp.user_id)
+     ORDER BY gpp.user_id`);
+  return rows.map((r) => Number(r.user_id));
+}
+
+/**
+ * OSO-1643: the one group every groupless event's discussion is filed under
+ * (`groups.system_role = 'event_host'`, drizzle/0178). Never read from
+ * `groups`, which hides it from every reader: named by its marker through a
+ * definer function. Throws when the migration has not made it.
+ */
+export async function hostGroupId(ctx: DataContext): Promise<number> {
+  const rows = await ctx.tx.execute<{ id: string | number | null }>(
+    sql`SELECT app_event_host_group_id() AS id`,
+  );
+  const id = rows[0]?.id;
+  if (id == null) throw new Error("the event host group is missing (drizzle/0178)");
+  return Number(id);
+}
+
+/**
+ * OSO-1643 (D8): take a person off a groupless event. Their answer and any
+ * co-organizer grant go; the row keeps them from answering again or reading
+ * the discussion until `restoreToEvent`. Idempotent. The caller has checked
+ * the viewer may (`can.removeAttendees`) and that `userId` is not the author.
+ */
+export async function removeFromEvent(
+  ctx: DataContext,
+  input: { eventId: number; userId: number; removedById: number },
+): Promise<void> {
+  // The same row lock an RSVP, a request and a sign-up take first: without it
+  // one that read "not removed" before this commits could land after the
+  // deletes below and survive the removal it raced.
+  await lockEventForRsvp(ctx, input.eventId, input.userId);
+  await ctx.tx
+    .insert(eventRemovals)
+    .values({ eventId: input.eventId, userId: input.userId, removedById: input.removedById })
+    .onConflictDoNothing();
+  await ctx.tx
+    .delete(eventRsvps)
+    .where(and(eq(eventRsvps.eventId, input.eventId), eq(eventRsvps.userId, input.userId)));
+  await ctx.tx
+    .delete(eventEditors)
+    .where(and(eq(eventEditors.eventId, input.eventId), eq(eventEditors.userId, input.userId)));
+}
+
+/**
+ * OSO-1643: is `userId` going or interested in the event, and not removed
+ * from it? A groupless event's co-organizer has to be: having answered is
+ * their consent to being named on its public page.
+ */
+export async function isActiveAttendee(ctx: DataContext, eventId: number, userId: number): Promise<boolean> {
+  const rows = await ctx.tx.execute<{ attending: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM event_rsvps aar
+                    WHERE aar.event_id = ${eventId} AND aar.user_id = ${userId}
+                      AND aar.status IN ('going', 'interested'))
+           AND NOT app_event_removed(${eventId}, ${userId}) AS attending`);
+  return rows[0]?.attending === true;
+}
+
+/** OSO-1643 (D8): is `userId` removed from the event, whoever is asking. */
+export async function isRemovedFromEvent(ctx: DataContext, eventId: number, userId: number): Promise<boolean> {
+  const rows = await ctx.tx.execute<{ removed: boolean }>(
+    sql`SELECT app_event_removed(${eventId}, ${userId}) AS removed`,
+  );
+  return rows[0]?.removed === true;
+}
+
+/** OSO-1643 (D8): undo a removal. They may answer again; nothing else comes back. */
+export async function restoreToEvent(
+  ctx: DataContext,
+  input: { eventId: number; userId: number },
+): Promise<void> {
+  await ctx.tx
+    .delete(eventRemovals)
+    .where(and(eq(eventRemovals.eventId, input.eventId), eq(eventRemovals.userId, input.userId)));
+}
+
+/**
+ * A groupless event moved into a group: its removals go with its groupless
+ * shape. From here the group's membership decides who is in, and a removal
+ * row would otherwise keep shutting someone out of a group event, where
+ * nothing lists it or undoes it.
+ */
+export async function clearEventRemovals(ctx: DataContext, eventId: number): Promise<void> {
+  await ctx.tx.delete(eventRemovals).where(eq(eventRemovals.eventId, eventId));
+}
+
+/** OSO-1643 (D8): who the organizers removed, newest first. Organizers only, by RLS. */
+export async function eventRemovalsFor(
+  ctx: DataContext,
+  eventId: number,
+): Promise<{ userId: number; removedAt: Date }[]> {
+  return ctx.tx
+    .select({ userId: eventRemovals.userId, removedAt: eventRemovals.createdAt })
+    .from(eventRemovals)
+    .where(eq(eventRemovals.eventId, eventId))
+    .orderBy(desc(eventRemovals.createdAt), asc(eventRemovals.userId));
 }
 
 /**
@@ -908,7 +1061,7 @@ export async function publiclyVisibleEvents(
        ids.map((id) => sql`${id}`),
        sql`, `,
      )})
-       AND ${eventVisible(sql`evp.id`, sql`evp.is_private`, sql`evp.is_public`, null)}
+       AND ${eventVisible(sql`evp.id`, sql`evp.is_private`, sql`evp.is_public`, null, eventRowSql("evp"))}
   `);
 
   return new Set([...rows].map((r) => Number(r.id)));
@@ -944,15 +1097,16 @@ export async function goingAvatars(
     user_id: number;
     name: string | null;
     avatar_upload_id: number | null;
+    name_verified: boolean;
   }>(sql`
-    SELECT event_id, user_id, name, avatar_upload_id FROM (
-      SELECT r.event_id, u.id AS user_id, u.name, u.avatar_upload_id,
+    SELECT event_id, user_id, name, avatar_upload_id, name_verified FROM (
+      SELECT r.event_id, u.id AS user_id, u.name, u.avatar_upload_id, u.name_verified,
              row_number() OVER (PARTITION BY r.event_id ORDER BY r.created_at, r.id) AS rn
       FROM event_rsvps r
       JOIN users u ON u.id = r.user_id
       JOIN events gae ON gae.id = r.event_id
       WHERE r.status = 'going' AND r.event_id IN ${eventIds}
-        AND ${eventListed(sql`gae.id`, sql`gae.is_private`, ctx.viewer.id)}
+        AND ${eventListed(sql`gae.id`, sql`gae.is_private`, ctx.viewer.id, eventRowSql("gae"))}
     ) ranked
     WHERE rn <= ${perEvent}
     ORDER BY event_id, rn
@@ -963,6 +1117,7 @@ export async function goingAvatars(
     userId: Number(r.user_id),
     name: r.name,
     avatarUploadId: r.avatar_upload_id == null ? null : Number(r.avatar_upload_id),
+    nameVerified: Boolean(r.name_verified),
   }));
 }
 
@@ -993,7 +1148,11 @@ export interface NewEvent {
   inviteOnly: boolean;
   /** OSO-1340, or null. */
   requestQuestion: string | null;
+  /** Empty for a groupless event, and only for one. */
   groupIds: number[];
+  /** OSO-1643. */
+  groupless: boolean;
+  listed: boolean;
 }
 
 /**
@@ -1153,15 +1312,19 @@ export async function createEvent(
       hostGroupId: input.hostGroupId,
       inviteOnly: input.inviteOnly,
       requestQuestion: input.requestQuestion,
+      groupless: input.groupless,
+      listed: input.listed,
     })
     .returning({ id: events.id });
 
   const id = row?.id;
   if (id == null) throw new Error("event insert returned no row");
 
-  await ctx.tx
-    .insert(eventGroups)
-    .values(input.groupIds.map((groupId) => ({ eventId: id, groupId })));
+  if (input.groupIds.length > 0) {
+    await ctx.tx
+      .insert(eventGroups)
+      .values(input.groupIds.map((groupId) => ({ eventId: id, groupId })));
+  }
 
   return Number(id);
 }
@@ -1255,6 +1418,10 @@ export interface EventPatch {
   hostGroupId?: number | null;
   inviteOnly?: boolean;
   requestQuestion?: string | null;
+  /** OSO-1643: a groupless event's "Vis på Theta". */
+  listed?: boolean;
+  /** Only ever `false`: a groupless event moved into a group, for good (`PATCH groupIds`). */
+  groupless?: false;
 }
 
 export async function updateEvent(
@@ -1346,7 +1513,7 @@ export async function signupState(ctx: DataContext, id: number): Promise<SignupS
     group_ids: (string | number)[];
   }>(sql`
     SELECT sse.open_signup, sse.signup_group_id,
-           ${eventPublic(sql`sse.id`, sql`sse.is_public`, sql`sse.is_private`)} AS is_public_now,
+           ${eventPublic(sql`sse.id`, sql`sse.is_public`, sql`sse.is_private`, eventRowSql("sse"))} AS is_public_now,
            ARRAY(SELECT ssg.group_id FROM event_groups ssg WHERE ssg.event_id = sse.id) AS group_ids
       FROM events sse
      WHERE sse.id = ${id}`);
@@ -1519,16 +1686,25 @@ export async function syncGroupEventCards(ctx: DataContext, groupId: number): Pr
  * `discussionGroupWiderThanEvent` below.
  */
 function discussionGroupSelect(eventIdExpr: SQL): SQL {
+  // OSO-1643: a groupless event has no `event_groups` rows; its discussion is
+  // filed under the host group, which no reader can see (`groups_select`), so
+  // it is named by `app_event_host_group_id()` rather than read.
   return sql`(
-    SELECT grp.id AS id, grp.privacy_level AS privacy_level
-      FROM event_groups egr
-      JOIN groups grp ON grp.id = egr.group_id
-     WHERE egr.event_id = ${eventIdExpr}
-       AND grp.deleted_at IS NULL
+    SELECT dsel.id, dsel.privacy_level FROM (
+      SELECT grp.id AS id, grp.privacy_level::text AS privacy_level
+        FROM event_groups egr
+        JOIN groups grp ON grp.id = egr.group_id
+       WHERE egr.event_id = ${eventIdExpr}
+         AND grp.deleted_at IS NULL
+      UNION ALL
+      SELECT app_event_host_group_id(), 'secret_group'
+        FROM events egl
+       WHERE egl.id = ${eventIdExpr} AND egl.groupless
+    ) dsel
      ORDER BY array_position(
                 ARRAY['public_group','private_group','secret_group']::text[],
-                grp.privacy_level::text),
-              grp.id
+                dsel.privacy_level),
+              dsel.id
      LIMIT 1)`;
 }
 
@@ -1679,6 +1855,19 @@ export interface EventViewerFacts {
    * ACTIVE account (`eventInvited`) — checked at RSVP time, not cached.
    */
   isInvited: boolean;
+  /** OSO-1643: the event is in no group. */
+  groupless: boolean;
+  /** OSO-1643: the author or a co-organizer in force of a GROUPLESS event (`grouplessOrganizer`). */
+  isOrganizer: boolean;
+  /** OSO-1643 (D8): the organizers took the viewer off this event. */
+  isRemoved: boolean;
+  /**
+   * On an organisation's vouch alone (drizzle/0217): may the viewer answer it
+   * and write in its discussion (any of its groups in the vouch)? True for
+   * everybody else. Organising it needs every group, and is folded into
+   * `canEdit`, `canDelete`, `canManageEditors` and `isOrganizer`.
+   */
+  vouchReaches: boolean;
 }
 
 /**
@@ -1704,9 +1893,14 @@ export const NO_EVENT_VIEWER_FACTS: EventViewerFacts = Object.freeze({
   isDiscussionMember: false,
   discussionSuspendedUntil: null,
   discussionGroupWiderThanEvent: false,
+  // Nothing is refused for a vouch where nothing is granted anyway.
+  vouchReaches: true,
   isAttendee: false,
   isListed: false,
   isInvited: false,
+  groupless: false,
+  isOrganizer: false,
+  isRemoved: false,
 });
 
 export async function eventViewerFactsFor(
@@ -1816,6 +2010,9 @@ export async function eventViewerFactsFor(
                 AND dsu.user_id = ${viewer}
                 AND ${suspensionInForce(sql`dsu.status`, sql`dsu.suspended_until`)})`;
 
+  // The viewer's own vouch, once (drizzle/0217): nearly always false, and then nothing more is asked.
+  const vouchOnly = viewer == null ? sql`false` : sql`(SELECT ${vouchedOnlySql(sql`${viewer}::bigint`)})`;
+
   const rows = await ctx.tx.execute<{
     id: string | number;
     is_author: boolean;
@@ -1833,6 +2030,11 @@ export async function eventViewerFactsFor(
     is_attendee: boolean;
     is_listed: boolean;
     is_invited: boolean;
+    groupless: boolean;
+    is_organizer: boolean;
+    is_removed: boolean;
+    vouch_any: boolean;
+    vouch_every: boolean;
   }>(sql`
     SELECT evt.id AS id,
            ${viewer == null ? sql`false` : sql`(evt.author_id = ${viewer})`}
@@ -1854,9 +2056,14 @@ export async function eventViewerFactsFor(
              evt.is_private AND dgr.privacy_level::text = 'public_group',
              false
            ) AS discussion_group_wider,
-           ${eventAttendee(sql`evt.id`, viewer)} AS is_attendee,
-           ${eventListed(sql`evt.id`, sql`evt.is_private`, viewer)} AS is_listed,
-           ${eventInvited(sql`evt.id`, viewer)} AS is_invited
+           ${eventAttendee(sql`evt.id`, viewer, eventRowSql("evt"))} AS is_attendee,
+           ${eventListed(sql`evt.id`, sql`evt.is_private`, viewer, eventRowSql("evt"))} AS is_listed,
+           ${eventInvited(sql`evt.id`, viewer, eventRowSql("evt"))} AS is_invited,
+           evt.groupless AS groupless,
+           ${grouplessOrganizer(sql`evt.id`, viewer, eventRowSql("evt"))} AS is_organizer,
+           ${viewer == null ? sql`false` : removedFromEvent(sql`evt.id`, viewer)} AS is_removed,
+           CASE WHEN ${vouchOnly} THEN NOT app_vouched_may_write('event', evt.id) ELSE false END AS vouch_any,
+           CASE WHEN ${vouchOnly} THEN NOT app_vouched_may_write('event_organiser', evt.id) ELSE false END AS vouch_every
       FROM events evt
       LEFT JOIN LATERAL ${discussionGroupSelect(sql`evt.id`)} AS dgr ON true
      WHERE evt.id IN (${idList})
@@ -1869,17 +2076,20 @@ export async function eventViewerFactsFor(
     // A group's event is its admins' alone; an admin of a group the event is
     // merely shared in is an editor of it, or could take it over by adding a
     // group of their own.
-    const organizes = row.is_hosted
-      ? Boolean(row.is_host_admin)
-      : Boolean(row.is_author) || Boolean(row.is_admin);
+    // NAMED FOR WHAT THEY REFUSE: true is "outside the vouch" (drizzle/0217).
+    const outsideVouch = Boolean(row.vouch_any);
+    const notOrganising = Boolean(row.vouch_every);
+    const organizes =
+      !notOrganising && (row.is_hosted ? Boolean(row.is_host_admin) : Boolean(row.is_author) || Boolean(row.is_admin));
     facts.set(Number(row.id), {
       // The creator of a GROUP's event is one of its editors, and holds the
       // pen as they do: while a member of one of its groups. Their own event
       // stays theirs whatever their memberships.
       canEdit:
-        (Boolean(row.is_author) && (!row.is_hosted || Boolean(row.is_live_member))) ||
-        Boolean(row.is_admin) ||
-        Boolean(row.is_editor),
+        !notOrganising &&
+        ((Boolean(row.is_author) && (!row.is_hosted || Boolean(row.is_live_member))) ||
+          Boolean(row.is_admin) ||
+          Boolean(row.is_editor)),
       canDelete: organizes,
       canManageEditors: organizes,
       muted: Boolean(row.is_muted),
@@ -1893,6 +2103,10 @@ export async function eventViewerFactsFor(
       isAttendee: Boolean(row.is_attendee),
       isListed: Boolean(row.is_listed),
       isInvited: Boolean(row.is_invited),
+      groupless: Boolean(row.groupless),
+      isOrganizer: !notOrganising && Boolean(row.is_organizer),
+      isRemoved: Boolean(row.is_removed),
+      vouchReaches: !outsideVouch,
     });
   }
   return facts;
@@ -2347,7 +2561,8 @@ export async function listEventsPage(
 ): Promise<EventsPage> {
   const conditions: SQL[] = [
     sql`${events.deletedAt} IS NULL`,
-    eventListed(events.id, events.isPrivate, ctx.viewer.id),
+    // OSO-1643: plus a groupless event its organizer put on Theta.
+    eventFindable(events.id, events.isPrivate, ctx.viewer.id, EVENT_ROW),
   ];
 
   /**
@@ -2460,6 +2675,7 @@ export interface RsvpRow {
   userId: number;
   name: string | null;
   avatarUploadId: number | null;
+  nameVerified: boolean;
   status: RsvpStatus;
   createdAt: Date;
 }
@@ -2499,7 +2715,7 @@ export async function listRsvpsPage(
     sql`${eventRsvps.eventId} = ${eventId}`,
     // OSO-785: a public event's strangers see the counts, not the people.
     sql`EXISTS (SELECT 1 FROM events lre WHERE lre.id = ${eventId}
-      AND ${eventListed(sql`lre.id`, sql`lre.is_private`, ctx.viewer.id)})`,
+      AND ${eventListed(sql`lre.id`, sql`lre.is_private`, ctx.viewer.id, eventRowSql("lre"))})`,
   ];
   // An attendance request is nobody's answer: the sheet never lists one.
   conditions.push(
@@ -2521,6 +2737,7 @@ export async function listRsvpsPage(
       userId: users.id,
       name: users.name,
       avatarUploadId: users.avatarUploadId,
+      nameVerified: users.nameVerified,
       status: eventRsvps.status,
       createdAt: eventRsvps.createdAt,
       // `::text`, for the same microsecond reason as above.
@@ -2648,8 +2865,16 @@ function eventPostSelection(ctx: DataContext) {
   return {
     id: posts.id,
     groupId: sql<number>`${posts.groupId}`.mapWith(Number),
-    groupName: groups.name,
-    allowAnonymousPosts: groups.allowAnonymousPosts,
+    /**
+     * OSO-1643: a LEFT join, and the event's title where the group is not
+     * there to name: a groupless event's discussion is filed under the host
+     * group, which `groups_select` hides from every reader, so an inner join
+     * would drop the whole discussion and the host's name must never show.
+     */
+    groupName: sql<string>`COALESCE(${groups.name},
+      (SELECT epn.title FROM events epn WHERE epn.id = ${posts.containerId}), '')`,
+    allowAnonymousPosts: sql<boolean>`COALESCE(${groups.allowAnonymousPosts}, false)`,
+    discussionEvent: discussionEventSql(),
     title: posts.title,
     bodyHtml: posts.bodyHtml,
     bodyBlocks: posts.bodyBlocks,
@@ -2693,6 +2918,7 @@ function eventPostSelection(ctx: DataContext) {
     authorName: users.name,
     authorAvatarUploadId: users.avatarUploadId,
     authorIsBot: users.isBot,
+    authorNameVerified: users.nameVerified,
     /**
      * A broadcast fans a parent group's post out into its sub-GROUPS, so an
      * event post is never one. The id is selected rather than nulled for the
@@ -2717,6 +2943,8 @@ function eventPostSelection(ctx: DataContext) {
         ? sql<boolean>`false`
         : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
               WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
+    // Always false here (an event's discussion), but from the one predicate.
+    viewerMayBookmark: bookmarkableSql(ctx),
     viewerMutedNotifications:
       viewerId == null
         ? sql<boolean>`false`
@@ -2791,7 +3019,7 @@ export async function eventPostsPage(
       sortKey: sql<string>`${posts.createdAt}::text`.as("sort_key"),
     })
     .from(posts)
-    .innerJoin(groups, eq(groups.id, posts.groupId))
+    .leftJoin(groups, eq(groups.id, posts.groupId))
     .leftJoin(users, eq(users.id, posts.authorId))
     .where(and(...conditions))
     .orderBy(asc(posts.createdAt), asc(posts.id))
@@ -2832,7 +3060,7 @@ export async function findEventPost(
   const [row] = await ctx.tx
     .select(eventPostSelection(ctx))
     .from(posts)
-    .innerJoin(groups, eq(groups.id, posts.groupId))
+    .leftJoin(groups, eq(groups.id, posts.groupId))
     .leftJoin(users, eq(users.id, posts.authorId))
     .where(and(...conditions))
     .limit(1);
@@ -2873,7 +3101,7 @@ function visibleEventRootPost(ctx: DataContext, eventId: number): SQL[] {
      * Same two principals, same `isHidden` flag on the wire, everybody else
      * unchanged.
      */
-    heldPostVisible(posts.hiddenAt, posts.authorId, posts.groupId, ctx.viewer, {
+    heldPostVisible(posts.hiddenAt, posts.staffHiddenAt, posts.authorId, posts.groupId, ctx.viewer, {
       type: posts.containerType,
       id: posts.containerId,
     }),
@@ -2946,7 +3174,7 @@ export async function findEventPostAsAuthor(
   const rows = await ctx.tx
     .select(eventPostSelection(ctx))
     .from(posts)
-    .innerJoin(groups, eq(groups.id, posts.groupId))
+    .leftJoin(groups, eq(groups.id, posts.groupId))
     .leftJoin(users, eq(users.id, posts.authorId))
     .where(
       and(

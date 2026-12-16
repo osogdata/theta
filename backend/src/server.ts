@@ -12,6 +12,7 @@ import { installErrorHandler } from "./http/errors.ts";
 import { installPasswordWork } from "./auth/password-work.ts";
 import { installLocale } from "./http/locale.ts";
 import { installNulByteGuard } from "./http/nul.ts";
+import { installSurrogateRepair } from "./http/surrogates.ts";
 import { installOpenapi } from "./http/openapi.ts";
 import { installRateLimit } from "./http/rate-limit.ts";
 import { installRequestLog } from "./http/request-log.ts";
@@ -213,7 +214,9 @@ export async function buildServer(opts: { logStream?: NodeJS.WritableStream } = 
     await app.register(cors, {
       origin: cfg.corsOrigins,
       credentials: true,
-      allowedHeaders: ["Content-Type", "Accept", "X-CSRF-Token"],
+      // X-Theta-Position (OSO-1924, src/db/position.ts): sent and read by the client.
+      allowedHeaders: ["Content-Type", "Accept", "X-CSRF-Token", "X-Theta-Position"],
+      exposedHeaders: ["X-Theta-Position"],
     });
   }
 
@@ -239,6 +242,7 @@ export async function buildServer(opts: { logStream?: NodeJS.WritableStream } = 
   installErrorHandler(app);
   await installRateLimit(app);
   installNulByteGuard(app);
+  installSurrogateRepair(app);
 
   /**
    * THE KUBELET'S PROBE: is this PROCESS alive and answering? Nothing else.

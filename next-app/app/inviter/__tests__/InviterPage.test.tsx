@@ -9,8 +9,9 @@ import NewInviteLinkPage from "../nyt-link/page";
 import { currentNotice } from "@/lib/notice";
 
 /**
- * "Inviter til Theta" on the web (OSO-1015): my links, Nyt link, Kopiér link
- * and Deaktivér. The hooks and the client are real; only the network is stubbed.
+ * "Inviter en ven" on the web (OSO-1015; "Inviter til Theta" until 2026-12-04):
+ * my links, Nyt link, Kopiér link, and the ⋯ with Rediger, Slet link and the
+ * notify switch. The hooks and the client are real; only the network is stubbed.
  */
 
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
@@ -27,7 +28,10 @@ vi.mock("@/lib/hooks/useCurrentUser", () => ({
 
 const meta = { requestId: "req_test" };
 const group = (id: number, name: string, privacyLevel = "public_group") => ({ id, slug: `g${id}`, name, privacyLevel });
-let links: { id: number; label: string | null; groups: { id: number; slug: string; name: string }[]; signupCount: number; createdAt: string; notifySignups?: boolean }[] = [];
+/** What a new link's message starts out as. */
+const DEFAULT_MESSAGE =
+  "Lad os få vores fællesskaber ud af big techs klør? Opret en konto på Theta, et non-profit alternativ til sociale medier, og kom med i grupperne.";
+let links: { id: number; label: string | null; message?: string | null; groups: { id: number; slug: string; name: string }[]; signupCount: number; createdAt: string; notifySignups?: boolean }[] = [];
 const created: unknown[] = [];
 const deleted: string[] = [];
 const patched: unknown[] = [];
@@ -44,11 +48,14 @@ const server = setupServer(
     HttpResponse.json({ data: { url: `https://theta.dk/invitationer/personlig/tok${params.id}` }, meta }),
   ),
   http.patch("*/api/v1/me/invite-links/:id", async ({ params, request }) => {
-    const body = (await request.json()) as { notifySignups: boolean };
+    const body = (await request.json()) as { notifySignups?: boolean; label?: string; message?: string; groupIds?: number[] };
     patched.push(body);
     if (patchFails) return HttpResponse.json({ error: { code: "internal", message: "Fejl.", fields: null, retryAfter: null }, meta }, { status: 500 });
     const l = links.find((x) => String(x.id) === params.id)!;
-    l.notifySignups = body.notifySignups;
+    if (body.notifySignups !== undefined) l.notifySignups = body.notifySignups;
+    if (body.label !== undefined) l.label = body.label || null;
+    if (body.message !== undefined) l.message = body.message || null;
+    if (body.groupIds) l.groups = body.groupIds.map((id) => ({ id, slug: `g${id}`, name: id === 71 ? "Fælleshaven" : "Naboerne" }));
     return HttpResponse.json({ data: l, meta });
   }),
   http.delete("*/api/v1/me/invite-links/:id", ({ params }) => {
@@ -87,6 +94,13 @@ function renderPage() {
   );
 }
 
+/** "Lav et invitationslink", once it works: it stands from the first paint, usable when the page has arrived. */
+async function createButton() {
+  const button = await screen.findByRole("button", { name: "Lav et invitationslink" });
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  return button;
+}
+
 describe("InviterPage", () => {
   it("lists my links: the name, what it recommends and how many came", async () => {
     links = [
@@ -103,11 +117,11 @@ describe("InviterPage", () => {
 
   it("makes a link with a group and shows it to copy", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Lav et invitationslink" }));
+    fireEvent.click(await createButton());
 
-    fireEvent.change(screen.getByLabelText("Navn på linket (valgfrit)"), { target: { value: "  Haven  " } });
+    fireEvent.change(screen.getByLabelText("Navn på linket"), { target: { value: "  Haven  " } });
     // Picked in the group picker (OSO-1488), not ticked in a list.
-    const recommend = await screen.findByRole("combobox", { name: "Anbefal grupper" });
+    const recommend = await screen.findByRole("combobox", { name: "Søg efter grupper" });
     fireEvent.focus(recommend);
     fireEvent.change(recommend, { target: { value: "fælles" } });
     fireEvent.click(screen.getByRole("option", { name: /^Fælleshaven/ }));
@@ -116,7 +130,7 @@ describe("InviterPage", () => {
 
     const field = (await screen.findByLabelText("Dit invitationslink")) as HTMLInputElement;
     expect(field.value).toBe("https://theta.dk/invitationer/personlig/tok9");
-    expect(created).toEqual([{ groupIds: [71], label: "Haven" }]);
+    expect(created).toEqual([{ groupIds: [71], label: "Haven", message: DEFAULT_MESSAGE }]);
   });
 
   it("shows a members-only sub-group muted with why, and never sends it (OSO-1492)", async () => {
@@ -130,10 +144,10 @@ describe("InviterPage", () => {
       ),
     );
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Lav et invitationslink" }));
+    fireEvent.click(await createButton());
 
     // In the group picker (OSO-1488): offered, muted, with why, and a click takes nothing.
-    const recommend = await screen.findByRole("combobox", { name: "Anbefal grupper" });
+    const recommend = await screen.findByRole("combobox", { name: "Søg efter grupper" });
     fireEvent.focus(recommend);
     const closed = screen.getByRole("option", { name: /^Bestyrelsen/ });
     expect(closed).toHaveAttribute("aria-disabled", "true");
@@ -147,7 +161,7 @@ describe("InviterPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lav link" }));
 
     await screen.findByLabelText("Dit invitationslink");
-    expect(created).toEqual([{ groupIds: [71, 74] }]);
+    expect(created).toEqual([{ groupIds: [71, 74], message: DEFAULT_MESSAGE }]);
   });
 
   it("copies a link's URL, minted on the click", async () => {
@@ -215,8 +229,8 @@ describe("InviterPage", () => {
 
   it("offers the QR code for a link just made", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Lav et invitationslink" }));
-    fireEvent.change(screen.getByLabelText("Navn på linket (valgfrit)"), { target: { value: "Haven" } });
+    fireEvent.click(await createButton());
+    fireEvent.change(screen.getByLabelText("Navn på linket"), { target: { value: "Haven" } });
     fireEvent.click(screen.getByRole("button", { name: "Lav link" }));
     await screen.findByLabelText("Dit invitationslink");
 
@@ -238,20 +252,21 @@ describe("InviterPage", () => {
     await waitFor(() => expect(screen.queryByText("Opgangen")).toBeNull());
   });
 
-  it("deactivates a link after asking", async () => {
+  it("deletes a link from its ⋯ after asking", async () => {
     links = [{ id: 3, label: "Opgangen", groups: [], signupCount: 0, createdAt: "2026-10-01T10:00:00Z" }];
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Deaktivér" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Flere valg for Opgangen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Slet link" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Deaktivér" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Slet link" }));
 
     await waitFor(() => expect(deleted).toEqual(["3"]));
     await waitFor(() => expect(screen.queryByText("Opgangen")).toBeNull());
-    expect(screen.getByRole("status").textContent).toBe("Linket er deaktiveret");
+    expect(screen.getByRole("status").textContent).toBe("Linket er slettet");
   });
 
-  it("without Kan invitere: no Nyt link and no Kopiér, but Deaktivér stays", async () => {
+  it("without Kan invitere: no Nyt link, no Kopiér and no Rediger, but Slet link stays", async () => {
     me.canInvite = false;
     links = [{ id: 3, label: "Opgangen", groups: [], signupCount: 0, createdAt: "2026-10-01T10:00:00Z" }];
     renderPage();
@@ -260,13 +275,76 @@ describe("InviterPage", () => {
     expect(screen.queryByRole("button", { name: "Lav et invitationslink" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Kopiér link" })).toBeNull();
     expect(screen.queryByRole("button", { name: "QR-kode" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Deaktivér" })).toBeDefined();
     expect(screen.queryByText("Få dine naboer og venner med")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Flere valg for Opgangen" }));
+    expect(screen.getByRole("menuitem", { name: "Slet link" })).toBeDefined();
+    expect(screen.queryByRole("menuitem", { name: "Rediger" })).toBeNull();
+  });
+
+  it("shows a link's personal message in its row", async () => {
+    links = [{ id: 3, label: "Opgangen", message: "Kom med, naboer!", groups: [], signupCount: 0, createdAt: "2026-10-01T10:00:00Z" }];
+    renderPage();
+    expect(await screen.findByText("Kom med, naboer!")).toBeDefined();
+    expect(screen.getByText("Ingen har brugt linket endnu")).toBeDefined();
+  });
+
+  it("a new link starts with a message, which can be removed or changed", async () => {
+    renderPage();
+    fireEvent.click(await createButton());
+    const message = screen.getByLabelText("Personlig besked") as HTMLTextAreaElement;
+    expect(message.value).toBe(DEFAULT_MESSAGE);
+
+    fireEvent.click(screen.getByRole("button", { name: "Fjern besked" }));
+    expect(message.value).toBe("");
+    // Nothing to remove, so no button to remove it.
+    expect(screen.queryByRole("button", { name: "Fjern besked" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Lav link" }));
+    await screen.findByLabelText("Dit invitationslink");
+    expect(created).toEqual([{ groupIds: [] }]);
+  });
+
+  it("edits a link's name, message and groups from its ⋯", async () => {
+    links = [{ id: 3, label: "Opgangen", message: "Hej", groups: [{ id: 71, slug: "g71", name: "Fælleshaven" }], signupCount: 0, createdAt: "2026-10-01T10:00:00Z" }];
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Flere valg for Opgangen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rediger" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rediger link" });
+    expect((within(dialog).getByLabelText("Navn på linket") as HTMLInputElement).value).toBe("Opgangen");
+    expect((within(dialog).getByLabelText("Personlig besked") as HTMLTextAreaElement).value).toBe("Hej");
+    // No notify switch here: that one is in the ⋯.
+    expect(within(dialog).queryByRole("switch")).toBeNull();
+
+    fireEvent.change(within(dialog).getByLabelText("Navn på linket"), { target: { value: "Trappen" } });
+    fireEvent.change(within(dialog).getByLabelText("Personlig besked"), { target: { value: "Kom med!" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fjern Fælleshaven" }));
+    const recommend = await within(dialog).findByRole("combobox", { name: "Søg efter grupper" });
+    fireEvent.focus(recommend);
+    fireEvent.click(within(dialog).getByRole("option", { name: /^Naboerne/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Færdig" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(patched).toEqual([{ label: "Trappen", message: "Kom med!", groupIds: [72] }]);
+    expect(await screen.findByText("Trappen")).toBeDefined();
+    expect(screen.getByText("Kom med!")).toBeDefined();
+  });
+
+  it("keeps the edit open and says so when the save fails", async () => {
+    patchFails = true;
+    links = [{ id: 3, label: "Opgangen", groups: [], signupCount: 0, createdAt: "2026-10-01T10:00:00Z" }];
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Flere valg for Opgangen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rediger" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rediger link" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Færdig" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Rediger link" })).toBeDefined();
   });
 
   it("the new-link dialog has the notify switch on, and sends it only when unchecked", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Lav et invitationslink" }));
+    fireEvent.click(await createButton());
 
     const sw = screen.getByRole("switch", { name: "Giv besked ved tilmelding" });
     expect(sw.getAttribute("aria-checked")).toBe("true");
@@ -275,18 +353,20 @@ describe("InviterPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lav link" }));
 
     await screen.findByLabelText("Dit invitationslink");
-    expect(created).toEqual([{ groupIds: [], notifySignups: false }]);
+    expect(created).toEqual([{ groupIds: [], message: DEFAULT_MESSAGE, notifySignups: false }]);
   });
 
-  it("each row has a notify switch that saves at once", async () => {
+  it("each link's ⋯ has a notify switch that saves at once", async () => {
     links = [{ id: 3, label: "Opgangen", groups: [], signupCount: 0, createdAt: "2026-10-01T10:00:00Z", notifySignups: true }];
     renderPage();
 
-    const sw = await screen.findByRole("switch", { name: "Giv besked ved tilmelding Opgangen" });
+    fireEvent.click(await screen.findByRole("button", { name: "Flere valg for Opgangen" }));
+    const sw = screen.getByRole("menuitemcheckbox", { name: /Giv besked ved tilmelding/ });
     expect(sw.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(sw);
     await waitFor(() => expect(patched).toEqual([{ notifySignups: false }]));
-    expect(screen.getByRole("switch", { name: "Giv besked ved tilmelding Opgangen" }).getAttribute("aria-checked")).toBe("false");
+    // It stays open, showing the new position.
+    expect(screen.getByRole("menuitemcheckbox", { name: /Giv besked ved tilmelding/ }).getAttribute("aria-checked")).toBe("false");
   });
 
   it("puts the switch back and says so when the save fails", async () => {
@@ -294,9 +374,10 @@ describe("InviterPage", () => {
     links = [{ id: 3, label: "Opgangen", groups: [], signupCount: 0, createdAt: "2026-10-01T10:00:00Z", notifySignups: true }];
     renderPage();
 
-    fireEvent.click(await screen.findByRole("switch", { name: "Giv besked ved tilmelding Opgangen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Flere valg for Opgangen" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Giv besked ved tilmelding/ }));
     expect((await screen.findByRole("alert")).textContent).toBe("Kunne ikke gemme indstillingen.");
-    expect(screen.getByRole("switch", { name: "Giv besked ved tilmelding Opgangen" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("menuitemcheckbox", { name: /Giv besked ved tilmelding/ }).getAttribute("aria-checked")).toBe("true");
   });
 });
 
@@ -308,7 +389,7 @@ describe("InviterPage — on a phone", () => {
       vi.fn((query: string) => ({ matches: query === PHONE, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
     );
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Lav et invitationslink" }));
+    fireEvent.click(await createButton());
     expect(push).toHaveBeenCalledWith("/inviter/nyt-link");
     expect(screen.queryByRole("dialog")).toBeNull();
     vi.unstubAllGlobals();
@@ -347,7 +428,7 @@ describe("Nyt link — the page", () => {
     await waitFor(() => expect(answer).toBeDefined());
     view.unmount();
     answer();
-    await waitFor(() => expect(currentNotice()?.text).toBe("Linket er lavet — du kan kopiere det fra Inviter til Theta."));
+    await waitFor(() => expect(currentNotice()?.text).toBe("Linket er lavet — du kan kopiere det fra Inviter en ven."));
   });
 
   it("holds Tilbage while the link is being made", async () => {
@@ -358,7 +439,7 @@ describe("Nyt link — the page", () => {
         <NewInviteLinkPage />
       </QueryClientProvider>,
     );
-    const back = await screen.findByRole("link", { name: "Inviter til Theta" });
+    const back = await screen.findByRole("link", { name: "Inviter en ven" });
     expect(back).not.toHaveAttribute("aria-disabled");
     fireEvent.click(screen.getByRole("button", { name: "Lav link" }));
     await waitFor(() => expect(back).toHaveAttribute("aria-disabled", "true"));

@@ -2,6 +2,8 @@ import * as Clipboard from "expo-clipboard";
 import verificationMessages from "../i18n/messages/verification";
 import { gateBlocks } from "../verification/gate";
 import { ReadOnlyReplyBar } from "../verification/GatedField";
+import { JoinGroupChatBar } from "./JoinGroupChatBar";
+import { LeaveGroupChatButton, showsLeaveGroupChat } from "./LeaveGroupChatButton";
 import { useVerificationGate } from "../verification/useVerificationGate";
 import * as Haptics from "../ui/haptics";
 import { useAnnounceArrivals } from "../ui/LiveText";
@@ -18,7 +20,7 @@ import { Composer, type ComposerHandle } from "./Composer";
 import { EmojiPickerSheet } from "./EmojiPickerSheet";
 import { authorLabel, buildRows, conversationTitle, firstName, isOwn, messageText, separatorLabel, systemLine, titleUsers, type ClusterPos, type Row } from "./format";
 import { useApi, useConversation, useOnScreen, usePatchConversation, useThread, type PendingMessage } from "./hooks";
-import { ChatScroll, StickyComposer, useKeyboardLift } from "./keyboard";
+import { ChatScroll, StickyComposer, useKeyboardLift, useRideKeyboard } from "./keyboard";
 import { MORE_BUTTON, MORE_SLOT, MessageBubble, bubbleCorners, type BubbleRect } from "./MessageBubble";
 import { MessageMenu, type MenuAction, type MessageMenuProps } from "./MessageMenu";
 import { useShell } from "../shell/Shell";
@@ -30,6 +32,7 @@ import type { CardPost } from "../post/types";
 import { postPath } from "../screens/useCardActions";
 import { THETA_URL } from "../config";
 import { SYSTEM_SAYS_COPIED, useToast } from "../ui/Toast";
+import { scrollToIndexIfThere } from "../ui/scrollToIndex";
 import { ReactionSheet } from "./ReactionSheet";
 import { useOpenReport } from "../report/openReport";
 import { QUICK_REACTIONS, useTheme, type Theme } from "../ui/theme";
@@ -43,7 +46,8 @@ import { canSaveMedia, mediaKind, saveMedia, type SaveItem } from "./saveMedia";
 import { useAuthMaybe, useOffline } from "../auth/AuthProvider";
 import { OfflineState } from "../ui/OfflineState";
 import { Text } from "../ui/Text";
-import { Arrive, Loader, useLoadGate } from "../ui/Loading";
+import { Arrive, Loader, useLoadGate, ListLoader } from "../ui/Loading";
+import { holdUntil } from "../loadClock";
 import { useConfirm } from "../ui/confirm";
 import { groupDmBots } from "../../../next-app/lib/botAddress";
 import { normalizeAltText } from "../../../next-app/lib/altText";
@@ -64,14 +68,35 @@ import { HEADER_END_ICON, HeaderEnd } from "../ui/HeaderButtons";
 import { MoreButton } from "../ui/MoreButton";
 import { useActionSheet } from "../ui/ActionSheet";
 import { usePageColor } from "../shell/sides";
+import { markChatSeen } from "../group/chatSeen";
 
 type ListItem = Row | { kind: "pending"; key: string; pending: PendingMessage };
 
 /**
- * One conversation. `embedded`: drawn inside Ny besked under the "Til:" field
- * (OSO-1113), so the header stays Ny besked's.
+ * One conversation. `embedded`: drawn inside another screen — Ny besked under
+ * the "Til:" field (OSO-1113), or a group page's Chat tab (group chat opt-in)
+ * — so the header stays that screen's. `inGroupTab`: the group's Chat tab,
+ * which stays put when the conversation goes away (declined, reported); Ny
+ * besked is closed then, as the thread's own screen is.
+ * `bottomInset`: what is under the composer while the keyboard is down — the
+ * safe area, or the dock on a page that keeps it (the group's Chat tab).
  */
-export function ThreadScreen({ id, focusComposer = false, embedded = false }: { id: number; focusComposer?: boolean; embedded?: boolean }) {
+export function ThreadScreen({
+  id,
+  focusComposer = false,
+  embedded = false,
+  find,
+  inGroupTab = false,
+  bottomInset,
+}: {
+  id: number;
+  focusComposer?: boolean;
+  embedded?: boolean;
+  /** A search result (OSO-815): open at this message, its words marked. */
+  find?: { messageId: number; words: string };
+  inGroupTab?: boolean;
+  bottomInset?: number;
+}) {
   const router = useRouter();
   const navigation = useNavigation<{ setOptions: (o: Partial<NativeStackNavigationOptions>) => void }>();
   const t = useTheme();
@@ -87,6 +112,7 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
   // The web's words for what is said aloud, one wording on both.
   const tdm = useT(dmsWeb);
   const insets = useSafeAreaInsets();
+  const bottom = bottomInset ?? insets.bottom;
   const focused = useIsFocused();
   // Mark-read only when the reader can actually see the thread.
   const onScreen = useOnScreen(focused);
@@ -100,7 +126,7 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
   const tv = useT(verificationMessages);
   const patchConversation = usePatchConversation();
   const { data: conversation } = useConversation(id);
-  const thread = useThread(id, focused);
+  const thread = useThread(id, focused, find?.messageId);
   const offline = useOffline();
   const list = useRef<FlatList<ListItem>>(null);
   const composer = useRef<ComposerHandle>(null);
@@ -124,8 +150,9 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
   useEffect(() => {
     if (!reportedAway || !focused) return;
     patchConversation(id, null);
-    router.back();
-  }, [reportedAway, focused, patchConversation, id, router]);
+    // The group's Chat tab is the group's page, not this conversation's: it stays.
+    if (!inGroupTab) router.back();
+  }, [reportedAway, focused, patchConversation, id, router, inGroupTab]);
   const [highlight, setHighlight] = useState<number | null>(null);
   const [scrolledUp, setScrolledUp] = useState(false);
   const [newBelow, setNewBelow] = useState(0);
@@ -173,16 +200,18 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
       ),
       headerRight: () => {
         const about = (
-          <Pressable onPress={() => router.push(`/beskeder/om/${id}`)} hitSlop={10} accessibilityLabel={tm.aboutConversation} style={HEADER_END_ICON}>
+          <Pressable onPress={() => router.push(`/beskeder/om/${id}`)} hitSlop={10} accessibilityRole="button" accessibilityLabel={tm.aboutConversation} style={HEADER_END_ICON}>
             <Ionicons name="ellipsis-horizontal-circle" size={26} color={t.primary} />
           </Pressable>
         );
-        // Without calls, exactly the header there was before them.
+        // Without calls or "Forlad chatten", exactly the header there was before them.
         return (
           <HeaderEnd>
-            {callButtons ? (
+            {callButtons || showsLeaveGroupChat(conversation) ? (
               <View style={styles.headerButtons}>
-                <HeaderCallButtons conversation={conversation} />
+                {callButtons && <HeaderCallButtons conversation={conversation} />}
+                {/* A group's own chat, once joined: leaving in view, not only in Om samtalen. */}
+                <LeaveGroupChatButton conversation={conversation} iconOnly />
                 {about}
               </View>
             ) : (
@@ -203,12 +232,23 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
   const leaving = useRef(false);
   const refreshMe = useAuthMaybe()?.refreshMe;
   useEffect(() => {
-    if (leaving.current || !onScreen || !newest || !conversation?.can.markRead) return;
+    // Opened at a found message, with newer ones not yet read: what is held is not the
+    // newest, and a read mark tells the server it was all seen (and stops its e-mail).
+    if (leaving.current || !onScreen || !newest || thread.hasNewer || !conversation?.can.markRead) return;
     if (conversation.lastReadMessageId !== null && conversation.lastReadMessageId >= newest.id && conversation.unreadCount === 0 && !conversation.hasUnseenActivity) return;
     patchConversation(id, { unreadCount: 0, hasUnseenActivity: false, lastReadMessageId: newest.id });
     // The dock's badge is /me's: read it once the server has the mark (OSO-1441).
     api.markRead(id, newest.id).then(() => refreshMe?.(), () => {});
-  }, [onScreen, newest?.id, conversation?.lastReadMessageId, conversation?.unreadCount, conversation?.hasUnseenActivity, conversation?.can.markRead, id, api, patchConversation, refreshMe]);
+  }, [onScreen, newest?.id, thread.hasNewer, conversation?.lastReadMessageId, conversation?.unreadCount, conversation?.hasUnseenActivity, conversation?.can.markRead, id, api, patchConversation, refreshMe]);
+
+  // A preview is seen where a seat is read: a member reading a group's chat
+  // along has no read marker, so the newest message they had in front goes to
+  // the phone's mark (group/chatSeen.ts), which takes the Chat tab's dot away
+  // until somebody writes again.
+  const preview = conversation?.preview === true;
+  useEffect(() => {
+    if (preview && onScreen && newest && !thread.hasNewer) markChatSeen(id, newest.createdAt);
+  }, [preview, onScreen, newest?.createdAt, thread.hasNewer, id]);
 
   // In front, the thread is read: its notifications leave the shade and
   // Notification Center (OSO-951) — on opening it, and on coming back to it.
@@ -217,12 +257,16 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
   }, [onScreen, id]);
 
   // New messages from others while scrolled up count toward the ↓ button.
+  // Not the newer messages loaded on the way down from a found message: they were always there.
   const lastSeenNewest = useRef<number | null>(null);
+  const wasAway = useRef(false);
   useEffect(() => {
     if (!newest) return;
-    if (lastSeenNewest.current !== null && newest.id > lastSeenNewest.current && scrolledUp && !isOwn(newest, selfId)) setNewBelow((n) => n + 1);
+    const away = wasAway.current || thread.hasNewer;
+    wasAway.current = thread.hasNewer;
+    if (!away && lastSeenNewest.current !== null && newest.id > lastSeenNewest.current && scrolledUp && !isOwn(newest, selfId)) setNewBelow((n) => n + 1);
     lastSeenNewest.current = newest.id;
-  }, [newest?.id, scrolledUp]);
+  }, [newest?.id, scrolledUp, thread.hasNewer]);
 
   const items: ListItem[] = useMemo(() => {
     const rows = buildRows(thread.messages, { isGroup: !!conversation?.isGroup, lastReadId: frozenLastRead.current ?? null, locale, selfId, calls: callRows });
@@ -236,21 +280,100 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
   // Scrolling there reads the keyboard live: a throttled scroll event may be
   // stale. Android lifts the list otherwise, so 0 there, as before.
   const lift = useKeyboardLift();
-  const keyboardInset = () => (Platform.OS === "ios" ? Math.max(0, -lift.value - insets.bottom) : 0);
+  // The arrow to the newest stands above the composer, so it goes up with it.
+  const rideKeyboard = useRideKeyboard(bottom);
+  const keyboardInset = () => (Platform.OS === "ios" ? Math.max(0, -lift.value - bottom) : 0);
   const scrollToBottom = () => {
     setNewBelow(0);
+    // Opened at a found message: the newest are read first, in place of these.
+    thread.toNewest();
     list.current?.scrollToOffset({ offset: -keyboardInset(), animated: true });
   };
 
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  // A quoted message outside the rows drawn (three screens either side) fails
+  // the first jump: it goes near by an estimate, then again, a few times at most.
+  const jumpTries = useRef(0);
   const jumpTo = useCallback((messageId: number) => {
     const index = itemsRef.current.findIndex((it) => it.kind === "message" && it.message.id === messageId);
     if (index < 0) return;
-    list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+    jumpTries.current = 0;
+    scrollToIndexIfThere(list.current, { index, animated: true, viewPosition: 0.5 });
     setHighlight(messageId);
     setTimeout(() => setHighlight(null), 900);
   }, []);
+
+  /**
+   * OPENED FROM A SEARCH RESULT (OSO-815): the thread is read around the
+   * message (`useThread`'s `around`) — however old it is, only the messages
+   * either side of it — the list goes to it, and its words stay marked while
+   * the thread is open. A message deleted since the search is said, once.
+   */
+  // Nothing for a second, then the loader; the messages fade in (`ui/Loading`).
+  const gate = useLoadGate(thread.loaded || thread.messages.length > 0);
+  const [sought, setSought] = useState(!find);
+  // Until the list stands at the found message it is covered by the loading
+  // view, so it opens there instead of jumping from the newest messages.
+  const [placed, setPlaced] = useState(!find);
+  const indexFailed = useRef(false);
+  const { loaded, error: threadError } = thread;
+  useEffect(() => {
+    if (placed) return;
+    // Never covered for long, whatever happens on the way.
+    const giveUp = setTimeout(() => setPlaced(true), 8000);
+    return () => clearTimeout(giveUp);
+  }, [placed]);
+  // The cover goes once the list stands there, but a circle that came up keeps
+  // its half second first, as every loader does (`holdUntil`): gone sooner, it
+  // only flashes, a blink.
+  const [covered, setCovered] = useState(!placed);
+  useEffect(() => {
+    if (!placed || !covered) return;
+    const timer = setTimeout(() => setCovered(false), Math.max(0, holdUntil(true) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [placed, covered]);
+  // While it is covered, the list is not built until the found message is
+  // loaded; then it is built with every row down to that message drawn and
+  // measured at once, so the scroll to it is exact on the first try (an
+  // unmeasured row only lands near it, or not at all).
+  const findIndex = find && !placed ? items.findIndex((it) => it.kind === "message" && it.message.id === find.messageId) : -1;
+  const buildList = placed || !find || findIndex >= 0 || sought;
+  useEffect(() => {
+    // The list is drawn only once the load gate opens: before, a jump goes nowhere.
+    if (sought || !find || !loaded || !gate.show) return;
+    const at = (id: number) => itemsRef.current.findIndex((it) => it.kind === "message" && it.message.id === id);
+    if (at(find.messageId) >= 0) {
+      setSought(true);
+      let tries = 0;
+      // The index is looked up at each try: a message arriving meanwhile moves
+      // every row of the inverted list by one. A row not yet measured fails
+      // (`onScrollToIndexFailed` goes near it); the next try is exact. And a
+      // jump made before the list has measured its rows aims by an average row
+      // and lands short: it is made again, under the loading view, as the rows
+      // are measured, a few times over.
+      const go = () => {
+        const index = at(find.messageId);
+        if (index < 0) return setPlaced(true);
+        indexFailed.current = false;
+        scrollToIndexIfThere(list.current, { index, animated: false, viewPosition: 0.5 });
+        setTimeout(() => {
+          const settled = tries >= 3;
+          if ((indexFailed.current || !settled) && ++tries < 10) go();
+          else requestAnimationFrame(() => setPlaced(true));
+        }, 80);
+      };
+      requestAnimationFrame(go);
+      return;
+    }
+    // The read failed: it says so itself (the thread's own error view), and
+    // the read is tried again; the jump waits for it, uncovered.
+    if (threadError) return setPlaced(true);
+    // Read around it and not there: deleted since the search.
+    setSought(true);
+    setPlaced(true);
+    toast(tm.messageGone);
+  }, [sought, find, loaded, gate.show, threadError, toast, tm.messageGone]);
 
   /**
    * A picture or video opens Theta's lightbox over EVERY picture and video in
@@ -274,6 +397,8 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
   }, []);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    // Android: a sliding keyboard's scroll steps never reach here (`ChatScroll`
+    // holds them), so the arrow stays as it was.
     // The event's own inset, not the live keyboard: the library moves the inset
     // and the offset in one step as the keyboard starts to move, so only the
     // pair from the same event agrees.
@@ -521,6 +646,8 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
             showName={item.showName}
             showAvatar={item.showAvatar}
             highlighted={highlight === item.message.id}
+            marked={find?.messageId === item.message.id ? find.words : undefined}
+            preview={conversation?.preview === true}
             {...bubbleHandlers}
           />
         );
@@ -528,8 +655,6 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
   };
 
   const composerVisible = conversation && !conversation.isRequest && conversation.can.reply;
-  // Nothing for a second, then the loader; the messages fade in (`ui/Loading`).
-  const gate = useLoadGate(thread.loaded || thread.messages.length > 0);
 
   return (
     <View style={[styles.root, { backgroundColor: t.bg }]}>
@@ -538,53 +663,94 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
           <OfflineState onRetry={thread.reload} />
         </View>
       ) : !gate.show ? (
-        <ThreadLoading t={t} label={tm.loadingConversation} composer={!conversation} />
+        <ThreadLoading t={t} label={tm.loadingConversation} composer={!conversation} bottomInset={bottom} />
       ) : (
-        <Arrive fade={gate.fade} style={styles.root}>
-          <FlatList
-            ref={list}
-            data={items}
-            inverted
-            keyExtractor={(it) => it.key}
-            renderItem={renderItem}
-            renderScrollComponent={(props) => <ChatScroll {...props} bottomOffset={insets.bottom} />}
-            onEndReached={thread.hasOlder ? thread.loadOlder : undefined}
-            onEndReachedThreshold={0.4}
-            onScroll={onScroll}
-            scrollEventThrottle={32}
-            keyboardDismissMode="interactive"
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingTop: 10, paddingBottom: 8 }}
-            onScrollToIndexFailed={(info) => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true })}
-            ListFooterComponent={
-              thread.loadingOlder ? (
-                <Loader fill={false} />
-              ) : !thread.hasOlder && conversation ? (
-                <ConversationStart c={conversation} t={t} />
-              ) : null
-            }
-          />
-        </Arrive>
+        <View style={styles.root}>
+          <Arrive fade={gate.fade} style={styles.root}>
+            {buildList && (
+              <FlatList
+                ref={list}
+                data={items}
+                inverted
+                keyExtractor={(it) => it.key}
+                renderItem={renderItem}
+                // Three screens either side drawn ahead, not ten: a long thread opened
+                // and closed drew all of its loaded messages, most never seen.
+                windowSize={7}
+                // Read once, when the list is built: down to a found message (see `buildList`).
+                initialNumToRender={findIndex >= 0 ? findIndex + 10 : undefined}
+                renderScrollComponent={(props) => <ChatScroll {...props} bottomOffset={bottom} />}
+                onEndReached={thread.hasOlder ? thread.loadOlder : undefined}
+                // Opened at a found message: newer ones load as the reader scrolls
+                // down, and the list stays where it is as they come in below.
+                onStartReached={placed && thread.hasNewer ? thread.loadNewer : undefined}
+                onStartReachedThreshold={0.1}
+                // Both only once it stands at the found message: the list starts at
+                // its bottom, which counts as reached, and newer messages loaded
+                // below it then pushed the view away from the found one.
+                maintainVisibleContentPosition={placed && (thread.hasNewer || thread.loadingNewer) ? { minIndexForVisible: 0 } : undefined}
+                ListHeaderComponent={thread.hasNewer ? <ListLoader /> : null}
+                // At the very end, not before it (Thea, 2026-12-03): the reader's
+                // scroll stops at the circle there, and the next stretch takes its
+                // place, instead of coming in under a scroll still moving.
+                onEndReachedThreshold={0.1}
+                onScroll={onScroll}
+                scrollEventThrottle={32}
+                keyboardDismissMode="interactive"
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ paddingTop: 10, paddingBottom: 8 }}
+                onScrollToIndexFailed={(info) => {
+                  indexFailed.current = true;
+                  list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+                  // A quote's jump (the found message's has its own tries, under the cover).
+                  if (placed && jumpTries.current++ < 3) setTimeout(() => scrollToIndexIfThere(list.current, { index: info.index, animated: true, viewPosition: 0.5 }), 100);
+                }}
+                ListFooterComponent={
+                  thread.olderFailed && !thread.loadingOlder ? (
+                    <View style={styles.olderFailed}>
+                      <Button label={tc.tryAgain} variant="outline" size="small" onPress={thread.loadOlder} />
+                    </View>
+                  ) : thread.hasOlder ? (
+                    <ListLoader />
+                  ) : conversation ? (
+                    <ConversationStart c={conversation} t={t} />
+                  ) : null
+                }
+              />
+            )}
+          </Arrive>
+          {/* Outside the fade-in, so it is whole from the first frame: inside it,
+              Android fades each child on its own, and the list showed through a
+              half-faded cover, jumping, before the cover went solid. */}
+          {covered && (
+            <Animated.View exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { backgroundColor: t.bg }]}>
+              <Loader label={tm.loadingConversation} fill={false} style={{ flex: 1, justifyContent: "center" }} />
+            </Animated.View>
+          )}
+        </View>
       )}
 
-      {scrolledUp && (
-        <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={[styles.fabWrap, { bottom: (composerVisible ? 64 : 16) + insets.bottom }]}>
-          <Pressable onPress={scrollToBottom} style={[styles.fab, { backgroundColor: t.menu }]} accessibilityLabel={tm.toNewest}>
-            <Ionicons name="arrow-down" size={20} color={t.text} />
-            {newBelow > 0 && (
-              <View style={[styles.fabBadge, { backgroundColor: t.primary }]}>
-                <Text style={{ color: t.primaryText, fontSize: 11, fontWeight: "700" }}>{newBelow}</Text>
-              </View>
-            )}
-          </Pressable>
-        </Animated.View>
-      )}
+      {/* Not over the cover: only once the list stands at the found message. */}
+      <Animated.View style={[styles.fabWrap, { bottom: (composerVisible || conversation?.can.join ? 64 : 16) + bottom }, rideKeyboard]}>
+        {(scrolledUp || (!covered && thread.hasNewer)) && (
+          <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)}>
+            <Pressable onPress={scrollToBottom} style={[styles.fab, { backgroundColor: t.menu }]} accessibilityRole="button" accessibilityLabel={tm.toNewest}>
+              <Ionicons name="arrow-down" size={20} color={t.text} />
+              {newBelow > 0 && (
+                <View style={[styles.fabBadge, { backgroundColor: t.primary }]}>
+                  <Text style={{ color: t.primaryText, fontSize: 11, fontWeight: "700" }}>{newBelow}</Text>
+                </View>
+              )}
+            </Pressable>
+          </Animated.View>
+        )}
+      </Animated.View>
 
       {conversation?.isRequest ? (
         <RequestBanner
           c={conversation}
           t={t}
-          bottomInset={insets.bottom}
+          bottomInset={bottom}
           onOpenPath={openPath}
           onAccept={async () => {
             // Accepting is answering: read-only until verified (OSO-1577). Afvis stays theirs.
@@ -596,15 +762,18 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
             confirm(tm.declineTitle, tm.declineBody(conversationTitle(conversation, locale)), tm.decline, async () => {
               await api.decline(id).catch(() => {});
               patchConversation(id, null);
-              router.back();
+              if (!inGroupTab) router.back();
             })
           }
         />
+      ) : conversation?.can.join ? (
+        // A group's own chat, read along (group chat opt-in): the way in, where the composer will be.
+        <JoinGroupChatBar conversation={conversation} bottomInset={bottom} />
       ) : composerVisible && readOnly ? (
         // Read-only until verified (OSO-1577): the messages stay readable, and the bar says why there is no field.
-        <ReadOnlyReplyBar bottomInset={insets.bottom} />
+        <ReadOnlyReplyBar bottomInset={bottom} />
       ) : composerVisible ? (
-        <StickyComposer bottomInset={insets.bottom}>
+        <StickyComposer bottomInset={bottom}>
           {other && otherMessaging?.recipientReadOnly ? (
             <Text accessibilityRole="text" style={[styles.recipientReadOnly, { color: t.muted, backgroundColor: t.bg }]}>
               {tv.recipientReadOnly(firstName(other, locale))}
@@ -613,7 +782,7 @@ export function ThreadScreen({ id, focusComposer = false, embedded = false }: { 
           <Composer
             ref={composer}
             t={t}
-            bottomInset={insets.bottom}
+            bottomInset={bottom}
             autoFocus={focusComposer}
             replyTo={replyTo}
             editing={editing}
@@ -704,8 +873,7 @@ const CardRow = memo(function CardRow({
  * field's bar below until the real composer comes with the conversation
  * (OSO-1151: not both at once).
  */
-function ThreadLoading({ t, label, composer }: { t: Theme; label: string; composer: boolean }) {
-  const insets = useSafeAreaInsets();
+function ThreadLoading({ t, label, composer, bottomInset }: { t: Theme; label: string; composer: boolean; bottomInset: number }) {
   return (
     <View style={styles.root}>
       {/* In the middle of the messages' room, between the bar and the
@@ -714,7 +882,7 @@ function ThreadLoading({ t, label, composer }: { t: Theme; label: string; compos
         <Loader label={label} fill={false} style={{ flex: 1, justifyContent: "center" }} />
       </View>
       {composer && (
-        <View style={[styles.skelComposer, { borderTopColor: t.border, paddingBottom: insets.bottom + 6 }]}>
+        <View style={[styles.skelComposer, { borderTopColor: t.border, paddingBottom: bottomInset + 6 }]}>
           <View style={[styles.skelField, { backgroundColor: t.surface }]} />
         </View>
       )}
@@ -772,6 +940,8 @@ function localPicture(d: Draft, position: number): Attachment {
     posterUrl: null,
     hlsUrl: null,
     durationSeconds: null,
+    waveform: null,
+    unplayable: false,
     filename: d.name,
     contentType: d.type,
     filesize: 0,
@@ -809,7 +979,15 @@ function PendingBubble({ p, t, onRetry, onDiscard }: { p: PendingMessage; t: The
     <View style={styles.pendingWrap}>
       <View style={styles.pendingLine}>
         <View style={MORE_SLOT}>{openMenu && <MoreButton label={tm.messageActions} onPress={openMenu} style={MORE_BUTTON} />}</View>
-        <Pressable onPress={p.failed ? onRetry : undefined} onLongPress={openMenu} style={[styles.pendingColumn, { opacity: p.failed ? 1 : 0.6 }]}>
+        <Pressable
+          onPress={p.failed ? onRetry : undefined}
+          onLongPress={openMenu}
+          style={[styles.pendingColumn, { opacity: p.failed ? 1 : 0.6 }]}
+          // A failed message is a button that sends it again; one still sending is only its words.
+          accessibilityRole={p.failed ? "button" : "text"}
+          accessibilityLabel={p.failed ? [tm.notSent, p.body].filter(Boolean).join(". ") : undefined}
+          accessibilityHint={p.failed ? tc.tryAgain : undefined}
+        >
           {p.previews.length > 0 && (
             // Not a button while it sends: a tap on a failed one retries, as on its words.
             <View pointerEvents="none">
@@ -817,7 +995,7 @@ function PendingBubble({ p, t, onRetry, onDiscard }: { p: PendingMessage; t: The
             </View>
           )}
           {hasBubble && (
-            <View style={[styles.pendingBubble, bubbleCorners(true, "single"), { backgroundColor: t.mineBubble }, p.failed && { borderWidth: 1.5, borderColor: t.danger }]}>
+            <View style={[styles.pendingBubble, bubbleCorners(true, "single"), { backgroundColor: t.mineBubble }, t.solidEdge ? { borderWidth: 1, borderColor: t.solidEdge } : null, p.failed && { borderWidth: 1.5, borderColor: t.danger }]}>
               {others > 0 && <Text style={{ color: t.mineText }}>📎 {tm.attachedCount(others)}</Text>}
               {!!p.body && <Text style={{ color: t.mineText, fontSize: 16, lineHeight: 21 }}>{p.body}</Text>}
             </View>
@@ -911,7 +1089,9 @@ const styles = StyleSheet.create({
   pendingColumn: { maxWidth: "78%", flexShrink: 1, alignItems: "flex-end", gap: 4 },
   pendingBubble: { paddingHorizontal: 13, paddingVertical: 8 },
   pendingMeta: { fontSize: 11, marginTop: 3, marginRight: 4 },
-  fabWrap: { position: "absolute", right: 16 },
+  olderFailed: { alignItems: "center", paddingVertical: 20 },
+  // Centred over the thread (Thea, 2026-12-03); only the button takes touches.
+  fabWrap: { position: "absolute", left: 0, right: 0, alignItems: "center", pointerEvents: "box-none" },
   fab: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 6 },
   fabBadge: { position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   request: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14, paddingHorizontal: 20, alignItems: "center" },

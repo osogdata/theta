@@ -213,9 +213,9 @@ export default defineMessages({
     pushFor: (category) => `Push: ${category.toLowerCase()}`,
     emailFor: (category) => `E-mail: ${category.toLowerCase()}`,
     // Unreviewed Greenlandic (2026-11-11, OSO-1298), docs/i18n/glossary-kl.md.
-    inAppFor: (category) => `App-imi: ${category.toLowerCase()}`,
-    // OSO-1686: not translated yet, in klPending (shown in Danish).
-    channelsNote: "Push is a message on your phone's screen, even when Theta isn't open. Email lands in your inbox. In the app is the bell in Theta and the number on it.",
+    inAppFor: (category) => `App-imi (sianeq kisitsisaalu): ${category.toLowerCase()}`,
+    // OSO-1686: unreviewed Greenlandic draft (round 4), in klPending (shown in Danish).
+    channelsNote: "Push tassaavoq oqarasuaatip isiginnaarutaani nalunaarut, Theta ammasimanngikkaluartoq. E-mail tassaavoq e-mailinnut nassiunneqartoq. App-imi tassaavoq Theta-mi sianeq kisitsisaalu.",
     quietHours: "Akunnerit nipaatsut",
     quietFooter: "Piffissami matumani push-nalunaaruteqassanngilaq",
     quietToggle: "Akunnerit nipaatsut ikikkit",
@@ -225,12 +225,11 @@ export default defineMessages({
     digestFooter: "E-mail ullup pisuinik tamakkiisumik takutitsisoq",
     digestToggle: "Ullormut eqikkaaneq pissarsiariuk",
     digestTime: "Piffissaq",
-    // Unreviewed Greenlandic (OSO-1339)
-    quietAndDigest: "Akunnerit nipaatsut eqikkaanerlu",
+    quietAndDigest: "Akunnerit nipaallisimaarfiit ullormillu eqikkaaneq",
     newsHeading: "Theta pillugu nutaarsiassat",
     newsToggle: "Theta pillugu nutaarsiassat e-mailikkut",
     newsHint:
-      "E-mail tigusaqassaatit, nutaamik saqqummiussigaangatta imaluunniit suliniummi pingaarutilimmik allanngortitsigaangatta. Qaammammut marloriarluni annerpaamik. Qaqugukkulluunniit qamissinnaavat.",
+      "E-mailimik nassinneqassaatit nutaanik saqqummersitsigaangatta imaluunniit suliniummi pingaarutilimmik allanngortitsigaangatta. Annerpaamik qaammammut marloriarluni. Qaqugukkulluunniit qameqqissinnaavat.",
     groups: "Eqimattat namminneq inissiiffeqartut",
     groupsFooter: "Eqimattami ataatsimi nalunaarutinut inissiiffiit allanngortinniarpigit?",
     unknownGroup: "Eqimattat ilisimaneqanngitsut",
@@ -251,7 +250,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "and", "groups", "inApp", "inAppFor", "quietAndDigest", "quietHours", "quietToggle",
-    "newsHeading", "newsToggle", "newsHint", "channelsNote",
+    "inAppFor", "newsHeading", "newsToggle", "newsHint", "channelsNote",
   ],
 });

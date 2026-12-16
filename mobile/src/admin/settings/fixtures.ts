@@ -47,7 +47,7 @@ const CHILDREN = ["faelleshaven", "cykelvaerkstedet"];
 const SETTINGS = new Set([
   "name", "description", "privacyLevel", "requiresApproval", "applicationQuestions",
   "allowAnonymousPosts", "allowPublicPosts", "documentsWhoCanUpload", "hiddenTabs", "baseLocation", "coverImageUploadId",
-  "audience", "confirmRemovals", "sidebarCards",
+  "audience", "confirmRemovals", "sidebarCards", "whoCanInvite",
 ]);
 
 const patches = new Map<number, Partial<Group>>();
@@ -164,6 +164,7 @@ function createTopLevel(b: Record<string, unknown>, rest: Rest): ApiResponse | n
         requiresApproval: subPrivacy !== "public_group",
         applicationQuestions: [],
         documentsWhoCanUpload: "members",
+        whoCanInvite: "admins",
         baseLocation: null,
         parentGroup: { id: g.id, slug: g.slug, name },
         ancestors: [{ id: g.id, slug: g.slug, name, depth: 1 }],

@@ -320,6 +320,44 @@ export const FlagSchema = z
   })
   .meta({ id: "Flag" });
 
+/* The hidden posts ("Skjult"). */
+
+/**
+ * `GET /groups/{ref}/hidden-posts` (drizzle/0185): ONE ROW PER HIDDEN POST OR
+ * COMMENT, however it was hidden. Not a flag: a post hidden from its ⋮ menu
+ * has no report behind it, and one hidden by a verdict may have several.
+ *
+ * `content` is the queue's own union, assembled by the same function, so a
+ * post reads the same on both lists. It is never `removed` here (a deleted
+ * row is not listed), and `null` only where the row became unreadable
+ * between the listing and the assembly.
+ */
+export const HiddenPostSchema = z
+  .object({
+    /** The post's or comment's id. */
+    id: entityId("post"),
+    group: GroupSummarySchema,
+    hiddenAt: timestamp(),
+    /**
+     * Why, as the moderator recorded it: "Regel 2: …" for a cited rule, their
+     * own words, or a plain sentence. For the moderators only; the author's
+     * notification has its own copy.
+     */
+    reason: z.string().nullable(),
+    /** `null` for a hide from before this was recorded, or an erased account. */
+    hiddenBy: UserSummarySchema.nullable(),
+    content: FlaggedContentSchema.nullable(),
+    can: z
+      .object({
+        /** `POST /posts/{id}/unhide` would succeed; the embedded content's own answer. */
+        unhide: z.boolean(),
+      })
+      .meta({ id: "HiddenPostCapabilities" }),
+  })
+  .meta({ id: "HiddenPost" });
+
+export type HiddenPost = z.infer<typeof HiddenPostSchema>;
+
 export type Flag = z.infer<typeof FlagSchema>;
 export type FlaggedContainer = z.infer<typeof FlaggedContainerSchema>;
 
@@ -390,8 +428,9 @@ export const BannedWordCapabilitiesSchema = z
  *
  * A post whose body contains one of these is HELD or FLAGGED depending on the
  * group's `moderationMode`; the matcher is `contentRepo.matchedModerationWords`
- * and it compares lower-cased, which is why the word is stored lower-cased and
- * echoed back that way rather than as the admin typed it.
+ * and it ignores case (and folds further, `lib/moderation-words.ts`), which is
+ * why the word is stored lower-cased and echoed back that way rather than as
+ * the admin typed it.
  */
 export const BannedWordSchema = z
   .object({

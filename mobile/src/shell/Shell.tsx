@@ -6,8 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuthMaybe, type Me } from "../auth/AuthProvider";
-import type { BridgeMessage } from "../bridge";
-import { THETA_URL } from "../config";
+import { sessionCookieScript, type BridgeMessage } from "../bridge";
 import { dockSpace as dockSpaceFor } from "../Dock";
 import { DOCKLESS_SCREENS } from "../tabs";
 import { conversationsKey } from "../dm/hooks";
@@ -18,6 +17,10 @@ import { useMitidFlow } from "../settings/mitid";
 import { gateBlocks } from "../verification/gate";
 import "../verification/quietAlerts";
 import { VerificationSheet } from "../verification/VerificationSheet";
+import { StepUpSheet } from "../auth/StepUpSheet";
+import { TwoStepOfferHost } from "../settings/TwoStepSetup";
+import { apiFetch } from "../auth/http";
+import { isTwoStepRequired } from "../auth/twoStep";
 import type { TabWebViewHandle } from "../TabWebView";
 import { useIncomingShares } from "../share/incoming";
 import { CallFeedbackSheet } from "../experiments/calls/CallFeedbackSheet";
@@ -89,7 +92,11 @@ type ShellApi = {
   mitid: ReturnType<typeof useMitidFlow>;
 };
 
-/** Opret gruppe, Opret begivenhed, Ny besked, Nyt invitationslink: nothing on them for an account that cannot write yet. */
+/**
+ * Opret gruppe, Opret begivenhed, Ny besked, and the web's new-invitation-link
+ * page: nothing on them for an account that cannot write yet. Only what goes
+ * through `openPath`; a web page moving on by itself is not stopped here.
+ */
 const WRITES_ONLY = /^\/(grupper\/opret|begivenheder\/opret|beskeder\/ny|inviter\/nyt-link)(\/|\?|$)/;
 
 const ShellContext = createContext<ShellApi | null>(null);
@@ -261,7 +268,7 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
   const openOutside = useCallback((path: string) => (minimiseCall(), noteOutsideOpen(), open(path, undefined, false, true)), [open]);
   // The thread of a call answered outside the app opens UNDER the full-screen call: no minimise.
   const openUnderCall = useCallback((path: string) => open(path, undefined, false), [open]);
-  const mitid = useMitidFlow(me, openWeb);
+  const mitid = useMitidFlow(me, openWeb, openPath);
   // Calls (OSO-1657): the native session copy, the VoIP token, a call CallKit opened.
   useCallsBridge({ me, openPath: openUnderCall });
   const startMitid = mitid.start;
@@ -380,7 +387,9 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       if (msg.type === "open") {
         // A page's MitID button (MitidButton, the banner): MitID cannot run in a
         // WebView. Its path is the fallback; the page reloads after a success.
-        if (isWebMitidStart(msg.path)) return void startMitid({ path: msg.path, reload: () => host.view?.reload() });
+        // The web's "Verificér med navn" (components/MitidChoice.tsx) says so as `navn=ja`.
+        if (isWebMitidStart(msg.path))
+          return void startMitid({ path: msg.path, reload: () => host.view?.reload() }, "verify", /[?&]navn=ja(?:[&#]|$)/.test(msg.path));
         if (takesOver(host, msg.path)) open(msg.path, host.tab, false);
         else host.view?.go(msg.path);
         return;
@@ -398,17 +407,31 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       // cookie did not reach it. Hand it over once (a script-set cookie: the
       // server reads `_t` regardless of HttpOnly) and reload; if that does not
       // take either, start over from the native login.
-      if (path.startsWith("/login") && tokenRef.current && !loggingOut.current) {
+      const rescue = () => {
+        if (!tokenRef.current || loggingOut.current) return;
         if (!cookieRescued.current.has(host.id)) {
           cookieRescued.current.add(host.id);
-          const secure = THETA_URL.startsWith("https:") ? "; secure" : "";
-          host.view?.inject(
-            `document.cookie=${JSON.stringify(`_t=${tokenRef.current}; path=/; samesite=lax${secure}`)};location.replace(${JSON.stringify(host.start)});true;`,
-          );
+          host.view?.inject(sessionCookieScript(tokenRef.current, host.start));
         } else {
           loggingOut.current = true;
           authRef.current?.logout("loginBroken");
         }
+      };
+      // The web's two-step page (OSO-2225): the session MAY be pending (the
+      // owner turned two-step on elsewhere), or the page lost its cookie and
+      // landed there. The server says which: pending, the app's own card asks
+      // for the factor (OSO-2226), on the same session, so the cookie passes with it.
+      if (path.startsWith("/login/totrin") && tokenRef.current && !loggingOut.current) {
+        const token = tokenRef.current;
+        void apiFetch("/me", { token }).then(
+          // No line (status 0): nothing is known, so nothing is done.
+          (res) => (res.status === 0 ? undefined : isTwoStepRequired(res.status, res.body) ? authRef.current?.twoStepRequired() : rescue()),
+          () => {},
+        );
+        return;
+      }
+      if (path.startsWith("/login") && tokenRef.current && !loggingOut.current) {
+        rescue();
         return;
       }
 
@@ -453,6 +476,10 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       <PathsContext.Provider value={paths}>{children}</PathsContext.Provider>
       {/* Read-only until verified (OSO-1577): the one sheet every gated press opens. */}
       <VerificationSheet />
+      {/* Totrinsbekræftelse (OSO-2226): an act that needs a fresh second factor asks here. */}
+      <StepUpSheet />
+      {/* "Beskyt din konto" once after a sign-in, when the server offers two-step (OSO-2226, decision 6). */}
+      {signedIn && <TwoStepOfferHost />}
       {/* After a call that connected: "Hvordan var opkaldet?" (calls telemetry). Nothing without the native module. */}
       {signedIn && <CallFeedbackSheet />}
       {/* EAS Updates while the app stays alive (OSO-1683). */}

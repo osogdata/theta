@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useClaimPending, usePendingNavigation } from "@/components/NavigationPending";
 import { MessengerLayout } from "../MessengerLayout";
+import { foundWordsFor } from "@/lib/messageSearch";
 
 /** The inbox, its conversations and Ny besked: `/beskeder`, `/beskeder/{id}`, `/beskeder/ny`. */
 const conversationPath = /^\/beskeder(?:\/(\d+|ny))?\/?$/;
@@ -28,12 +29,16 @@ export default function ConversationsLayout({ children }: { children: ReactNode 
   const shown = pending && isConversationPath(pending) ? pending : `${pathname}?${search?.toString() ?? ""}`;
   const [shownPath, shownSearch = ""] = shown.split("?");
   const id = shownPath.match(conversationPath)?.[1];
+  // A search result (OSO-815): `?besked=<id>`; its words are kept in memory, never in the address.
+  const query = new URLSearchParams(shownSearch);
+  const found = Number(query.get("besked"));
   return (
     <>
       {children}
       <MessengerLayout
         selectedId={id && id !== "ny" ? Number(id) : undefined}
         compose={id === "ny" ? shownSearch : undefined}
+        find={id && id !== "ny" && Number.isInteger(found) && found > 0 ? { messageId: found, words: foundWordsFor(found) } : undefined}
       />
     </>
   );

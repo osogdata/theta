@@ -85,6 +85,31 @@ export function canUploadDocument(access: GroupAccessRow): boolean {
 }
 
 /**
+ * MAY THIS VIEWER INVITE TO THIS GROUP? — drizzle/0177.
+ *
+ * Send an invitation, or make or copy the group's open link. An admin always
+ * (inherited too). In a PUBLIC group every member who may take part: anybody
+ * can join it anyway. In a private or hidden group, whoever `whoCanInvite`
+ * names — `members` (any member who may take part), `moderators` (moderators
+ * and admins) or `admins`, the default. A members-only sub-group: admins only,
+ * whatever it says, because its invitation also joins the parents.
+ *
+ * Reading the group's list of invitations, deleting one and deleting the open
+ * link stay `canAdminister`. `app_can_invite` is this rule in the policies.
+ */
+export function canInvite(access: GroupAccessRow): boolean {
+  if (canAdminister(access)) return true;
+  // A MEMBERS-ONLY SUB-GROUP stays with its admins: accepting its invitation
+  // also joins the parents (OSO-1495, D9), so a member who may invite here
+  // would let people into a parent whose own rule may say admins only.
+  if (access.parentId != null && access.audience === "members_only") return false;
+  if (access.privacyLevel === "public_group" || access.whoCanInvite === "members") {
+    return canParticipate(access);
+  }
+  return access.whoCanInvite === "moderators" && canModerate(access);
+}
+
+/**
  * IS THE VIEWER SUSPENDED HERE RIGHT NOW? — OSO-1105.
  *
  * A suspended member is still a member: the row stays `active`, so every read
@@ -215,6 +240,7 @@ export interface GroupCapabilities {
   leave: boolean;
   withdraw: boolean;
   uploadDocument: boolean;
+  invite: boolean;
   moderate: boolean;
   administer: boolean;
   createSubGroup: boolean;
@@ -292,6 +318,8 @@ export function groupCapabilities(
      * decision (D11).
      */
     uploadDocument: signedIn && canUploadDocument(access),
+    /** drizzle/0177: the Inviter button, by the rule the invite routes enforce. */
+    invite: signedIn && canInvite(access),
     moderate: signedIn && canModerate(access),
     administer: signedIn && canAdminister(access),
     /** OSO-1375: an admin, and the group sits above the deepest level. */

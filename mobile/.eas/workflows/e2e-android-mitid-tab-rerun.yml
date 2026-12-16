@@ -1,0 +1,23 @@
+# Re-run .maestro-mitid/ against an EXISTING build from e2e-android-mitid-tab.yml
+# (or -legacy.yml), for iterating on the flows without a rebuild. Take the build
+# id from its build job.
+#
+#   npx eas-cli workflow:run .eas/workflows/e2e-android-mitid-tab-rerun.yml \
+#     --ref <pushed commit> -F build_id=<id>
+name: E2E Android MitID tab rerun (existing build)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        type: string
+        required: true
+        description: A finished e2e-mitid-tab or e2e-mitid-tab-legacy Android build
+
+jobs:
+  maestro_test:
+    type: maestro
+    params:
+      build_id: ${{ inputs.build_id }}
+      flow_path: [".maestro-mitid"]
+      record_screen: true

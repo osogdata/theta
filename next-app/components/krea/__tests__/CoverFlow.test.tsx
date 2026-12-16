@@ -6,11 +6,11 @@ import { CoverFlow } from "../CoverFlow";
 // The cropper and the craft room draw on canvases jsdom does not have. What
 // matters here is what the flow does with what they hand back.
 vi.mock("@/components/ImageCropper", () => ({
-  ImageCropper: ({ onCrop, onCancel, onKrea }: { onCrop: (b: Blob, at?: number) => void; onCancel: () => void; onKrea?: () => void }) => (
+  ImageCropper: ({ onCrop, onCancel, onKrea }: { onCrop: (b: Blob, at?: number) => void; onCancel: () => void; onKrea?: (photo: string | null) => void }) => (
     <div>
       <button type="button" onClick={() => onCrop(new Blob(["x"], { type: "image/jpeg" }), 40)}>beskaer</button>
       <button type="button" onClick={onCancel}>fortryd beskaering</button>
-      {onKrea && <button type="button" onClick={onKrea}>til krea</button>}
+      {onKrea && <button type="button" onClick={() => onKrea("blob:picked")}>til krea</button>}
     </div>
   ),
 }));

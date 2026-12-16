@@ -1,4 +1,4 @@
-import { defineMessages } from "../core";
+import { defineMessages, klCase } from "../core";
 
 /** `EmailChangeModal`: changing your address (OSO-902). */
 export default defineMessages({
@@ -47,11 +47,7 @@ export default defineMessages({
     changed: "Najukkanni e-mailit taarserneqarpoq",
     failed: "Iluatsinngilaq. Misileeqqigit.",
     password: "Isissutissat",
-    proofIntro: (email) => `Siullermik kodi najukkannut maannakkut atukkannut, ${email}, atorlugu illit tassaanerit uppernarsaruk.`,
-    sendProofCode: "Kodi najukkannut maannakkut atukkannut nassiuguk",
+    proofIntro: (email) => `${klCase(email, "-mi", "-imi")} nassiussiffissanniittoq kodi atorlugu kinaanerit uppernarsaqqaaruk.`,
+    sendProofCode: "Kodi maanna nassiussiffissatut atukkannut nassiuguk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "password", "proofIntro", "sendProofCode",
-  ],
 });

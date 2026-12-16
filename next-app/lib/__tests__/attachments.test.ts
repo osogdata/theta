@@ -16,6 +16,8 @@ const base = {
   width: null,
   height: null,
   durationSeconds: null,
+  waveform: null,
+  unplayable: false,
   altText: null,
 } as const;
 

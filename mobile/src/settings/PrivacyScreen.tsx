@@ -38,8 +38,7 @@ function clearExportFiles() {
  * Privatliv (next-app/app/indstillinger/privatliv/page.tsx): "Hvem kan skrive
  * til dig" (OSO-1341), "Download dine data"
  * (next-app/components/DataExportRow.tsx, OSO-693/814) and the privacy
- * policy. Profilsynlighed and Blokering og filtrering are "Kommer snart" on
- * the web and left out. The zip is fetched with the app's bearer and handed to
+ * policy. The zip is fetched with the app's bearer and handed to
  * the share sheet ("Gem i Filer" lives there) — a WebView cannot save it, and
  * the system browser has no session.
  */

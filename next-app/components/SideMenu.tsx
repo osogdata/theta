@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { FADE_PX, OverlayScrollArea } from "@/components/ui/OverlayScrollArea";
 import { cn } from "@/components/ui/cn";
 import { Icon, MenuRow, ROW, ROW_ACTIVE, ROW_IDLE, SectionHead } from "@/components/ui/MenuRows";
+import { CHOSEN_INVERSE } from "@/components/ui/forcedColors";
 import { NOT_READY_CLASS, READY_TRANSITION_CLASS } from "@/components/ui/notReady";
 import { GroupPicture } from "@/components/GroupInitial";
 import { formatCompactDateTime } from "@/lib/dates";
@@ -263,11 +264,14 @@ function FoldButton({
   name,
   collapsed,
   controls,
+  active,
   onToggle,
 }: {
   name: string;
   collapsed: boolean;
   controls: string | undefined;
+  /** It lies over the current row's selection fill in high contrast, so it takes that fill's text colour. */
+  active: boolean;
   onToggle: () => void;
 }) {
   const t = useT(treeMessages);
@@ -280,7 +284,13 @@ function FoldButton({
       aria-expanded={!collapsed}
       aria-controls={controls}
       onClick={onToggle}
-      className="absolute top-0 right-6 w-11 h-10 flex items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground before:absolute before:inset-x-0 before:-inset-y-0.5"
+      className={cn(
+        "absolute top-0 right-6 w-11 h-10 flex items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground before:absolute before:inset-x-0 before:-inset-y-0.5",
+        // On the current row's Highlight: the chevron and its focus outline
+        // (`chosen-focus`, `globals.css`) in the selection's text colour, the
+        // outline drawn inside the button so it stays on the fill.
+        active && "chosen-focus forced-colors:text-[color:HighlightText] forced-colors:hover:text-[color:HighlightText] forced-colors:focus-visible:-outline-offset-2",
+      )}
     >
       <span className={cn("flex transition-transform motion-reduce:transition-none", !collapsed && "rotate-90")}>
         <Icon size={18}>
@@ -334,7 +344,7 @@ function CreateLink({ href, label, ready, tone }: { href: string; label: string;
  * they cannot reach. It is read out as part of the button's name; the drawn
  * number itself is hidden from screen readers so it is not said twice.
  */
-function AdminButton({ group }: { group: Group }) {
+function AdminButton({ group, active }: { group: Group; active: boolean }) {
   const t = useT(m);
   const router = useRouter();
   const waiting = adminWaitingFor(group);
@@ -349,13 +359,26 @@ function AdminButton({ group }: { group: Group }) {
         e.stopPropagation();
         router.push(`/grupper/${group.slug}/admin`);
       }}
-      className="relative shrink-0 h-6 inline-flex items-center px-2.5 rounded-full border border-border-strong text-[0.6875rem] leading-4 font-semibold text-foreground transition-colors hover:bg-foreground hover:border-foreground hover:text-background focus-visible:bg-foreground focus-visible:border-foreground focus-visible:text-background"
+      className={cn(
+        "group/admin relative shrink-0 h-6 inline-flex items-center px-2.5 rounded-full border border-border-strong text-[0.6875rem] leading-4 font-semibold text-foreground transition-colors hover:bg-foreground hover:border-foreground hover:text-background focus-visible:bg-foreground focus-visible:border-foreground focus-visible:text-background",
+        // On the current row's Highlight its fill under the pointer or the
+        // keys is the selection's text colour; elsewhere the mode's own.
+        active &&
+          "forced-colors:hover:!bg-[color:HighlightText] forced-colors:hover:!text-[color:Highlight] forced-colors:focus-visible:!bg-[color:HighlightText] forced-colors:focus-visible:!text-[color:Highlight]",
+      )}
     >
       {t.admin}
       {waiting > 0 && (
+        // In high contrast it stands out inside the current row's Highlight
+        // too, turned round; and on the button's own HighlightText fill, under
+        // the pointer or the keys, it turns back to the Highlight.
         <span
           aria-hidden="true"
-          className="absolute -top-2 -right-2 min-w-[18px] min-h-[18px] px-[5px] box-border flex items-center justify-center rounded-full border border-transparent bg-primary text-primary-foreground ring-2 ring-surface text-[0.6875rem] leading-none font-semibold"
+          className={cn(
+            "absolute -top-2 -right-2 min-w-[18px] min-h-[18px] px-[5px] box-border flex items-center justify-center rounded-full border border-transparent bg-primary text-primary-foreground ring-2 ring-surface text-[0.6875rem] leading-none font-semibold",
+            active && CHOSEN_INVERSE,
+            "forced-colors:group-hover/admin:[&&]:!bg-[color:Highlight] forced-colors:group-hover/admin:[&&]:!text-[color:HighlightText] forced-colors:group-focus-visible/admin:[&&]:!bg-[color:Highlight] forced-colors:group-focus-visible/admin:[&&]:!text-[color:HighlightText]",
+          )}
         >
           {waiting > 99 ? "99+" : waiting}
         </span>
@@ -503,7 +526,10 @@ function AdminRow({
         <>
           <span
             aria-hidden="true"
-            className="shrink-0 min-w-5 h-5 px-1.5 flex items-center justify-center rounded-full border border-transparent bg-primary text-primary-foreground text-xs font-medium"
+            className={cn(
+              "shrink-0 min-w-5 h-5 px-1.5 flex items-center justify-center rounded-full border border-transparent bg-primary text-primary-foreground text-xs font-medium",
+              active && CHOSEN_INVERSE,
+            )}
           >
             {count}
           </span>
@@ -1363,7 +1389,7 @@ export function SideMenu({
             ) : (
               // Not in the phone drawer: there "Administration ›" above the
               // group card is the way in.
-              !isFolded && !inDrawer && group.can.moderate && <AdminButton group={group} />
+              !isFolded && !inDrawer && group.can.moderate && <AdminButton group={group} active={isActive} />
             )}
           </>
         );
@@ -1423,6 +1449,7 @@ export function SideMenu({
                 name={group.name}
                 collapsed={collapsed}
                 controls={collapsed ? undefined : childIds.map(rowId).join(" ")}
+                active={isActive}
                 onToggle={() => toggleFold(group.id)}
               />
             )}
@@ -1444,7 +1471,8 @@ export function SideMenu({
           : // A row's own 10px inset plus these 6px and the border: its picture
             // stands 17px in, as a post's text does in its card.
             // 288px, then 320px from `roomy` — its column's widths (`MENU_COLUMN`, OSO-1008).
-            "w-72 roomy:w-80 h-[calc(100vh-5.5rem)] flex gap-2 pt-2.5 pb-1.5 px-1.5 bg-surface border border-border rounded-card",
+            // Its height: the screen less the 57px header (56 and its edge line) and 16px above and below.
+            "w-72 roomy:w-80 h-[calc(100vh-5.5625rem)] flex gap-2 pt-2.5 pb-1.5 px-1.5 bg-surface border border-border rounded-card",
         !inDrawer && isFolded && "overflow-hidden",
       )}
     >
@@ -1506,7 +1534,7 @@ export function SideMenu({
                         ref={doneRef}
                         type="button"
                         onClick={() => setEditMode(false)}
-                        className="h-6 px-2.5 inline-flex items-center rounded-full border border-transparent bg-primary text-primary-foreground hover:bg-primary-hover text-xs font-semibold transition-colors"
+                        className="h-6 px-2.5 inline-flex items-center rounded-full border border-transparent bg-primary-solid text-primary-solid-foreground hover:bg-primary-solid-hover text-xs font-semibold transition-colors"
                       >
                         {t.reorderDone}
                       </button>
@@ -1646,9 +1674,12 @@ export function SideMenu({
                   id="side-menu-events"
                   title={tg.events}
                   folded={isFolded}
+                  // Open to somebody in no group too: theirs is an event with
+                  // no group (OSO-1643). The page asks for verification first.
+                  // Not drawn signed out, as Grupper's "+" is not.
                   action={
-                    (groupsLoading || hasGroups) && (
-                      <CreateLink href="/begivenheder/opret" label={te.createEvent} ready={hasGroups} tone={tone} />
+                    (currentUser || userLoading) && (
+                      <CreateLink href="/begivenheder/opret" label={te.createEvent} ready={!!currentUser} tone={tone} />
                     )
                   }
                 />

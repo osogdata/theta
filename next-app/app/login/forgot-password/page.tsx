@@ -13,7 +13,8 @@ import { AUTH_HEADING, AUTH_INTRO, AuthCard, buttonClass, errorClass } from "@/a
 
 export default function ForgotPasswordPage() {
   const t = useT(m);
-  const stepBack = useStepBack();
+  // Back to the sign-in it came from: `/login` or `/login/log-ind` (2026-12-02).
+  const stepBack = useStepBack(undefined, (before) => before === "/login" || before === "/login/log-ind");
   useTitle(t.forgotPasswordTitle);
   const [login, setLogin] = useState("");
   const [error, setError] = useState<string | null>(null);

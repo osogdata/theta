@@ -32,7 +32,8 @@ import type { ReactNode } from "react";
 const myGroupsQuery = vi.hoisted(() => ({ current: undefined as unknown }));
 // A created event is opened (`router.push`); the address it went to is here.
 const routerPush = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: routerPush }) }));
+const routerReplace = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: routerPush, replace: routerReplace }) }));
 vi.mock("@/lib/hooks/useMyGroups", () => ({ useMyGroups: () => myGroupsQuery.current }));
 // The reader is an admin of both, so either can be a co-organizer (OSO-1488).
 const ADMIN = { status: "active", role: "admin" };
@@ -255,14 +256,52 @@ function openAdvanced() {
   if (toggle?.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
 }
 
-/** The Arrangør (OSO-1488): the group the event belongs to, by name. */
-function chooseArranger(name: string) {
-  const select = screen.getByLabelText("Arrangør *") as HTMLSelectElement;
-  fireEvent.change(select, { target: { value: [...select.options].find((o) => o.text === name)!.value } });
+/** A new event's Arrangør (OSO-1714): the chosen group's name, from its chip, or "". */
+function arrangerName() {
+  const remove = within(screen.getByLabelText("Arrangør *").parentElement!).queryByRole("button", { name: /^Fjern / });
+  return remove?.getAttribute("aria-label")!.slice("Fjern ".length) ?? "";
 }
 
-/** A co-organizing group, picked in Avanceret's group picker. */
+/** An edit's one group search, all its groups, the first the Arrangør: known by its help. */
+const editGroups = () => screen.queryByRole("combobox", { description: /Den første gruppe er arrangør/ });
+
+/** Pick a group in the search `field`, by name. */
+function pickIn(field: HTMLElement, name: string) {
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: name } });
+  const list = document.getElementById(field.getAttribute("aria-controls")!)!;
+  fireEvent.click(within(list).getByRole("option", { name: new RegExp(`^${name}`) }));
+}
+
+/**
+ * The Arrangør (OSO-1488): the group the event belongs to, by name. Searched
+ * for on a new event (OSO-1714); on an edit the first of its one search, so
+ * the groups there are taken off first.
+ */
+function chooseArranger(name: string) {
+  const edit = editGroups();
+  if (edit) {
+    const chips = edit.parentElement!.querySelector("ul");
+    for (const remove of chips ? within(chips).queryAllByRole("button", { name: /^Fjern / }) : []) fireEvent.click(remove);
+    pickIn(edit, name);
+    return;
+  }
+  const field = screen.getByLabelText("Arrangør *");
+  if (arrangerName() === name) return;
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: name } });
+  const list = document.getElementById(field.getAttribute("aria-controls")!)!;
+  fireEvent.click(within(list).getByRole("option", { name: new RegExp(`^${name}`) }));
+  fireEvent.blur(field);
+}
+
+/** A co-organizing group, picked in Avanceret's group picker; on an edit, in its one search. */
 function addCoGroup(name: string) {
+  const edit = editGroups();
+  if (edit) {
+    pickIn(edit, name);
+    return;
+  }
   openAdvanced();
   const search = screen.getByRole("combobox", { name: "Find en gruppe" });
   fireEvent.focus(search);
@@ -1352,6 +1391,7 @@ describe("EventComposer — one part of an event, edited in place (`section`)", 
     isPrivate: true,
     coverUrl: null,
     groups: [{ id: 20, slug: "beta", name: "Beta" }],
+    editors: [],
     can: { manageEditors: false },
   };
   let patched: Record<string, unknown> | null;
@@ -1369,8 +1409,8 @@ describe("EventComposer — one part of an event, edited in place (`section`)", 
     const onClose = vi.fn();
     render(<EventComposer open section="info" editEvent={event as never} onClose={onClose} />, { wrapper });
 
-    // Who organizes it is the groups card's now (OSO-1488).
-    expect(screen.queryByLabelText("Arrangør *")).toBeNull();
+    // Which groups hold it is the organisers' call (OSO-1228): a co-editor has no group search.
+    expect(editGroups()).toBeNull();
     fireEvent.change(screen.getByPlaceholderText("Hvad hedder begivenheden?"), { target: { value: "Årsmøde" } });
     fireEvent.click(screen.getByRole("button", { name: "Gem ændringer" }));
 
@@ -1378,37 +1418,79 @@ describe("EventComposer — one part of an event, edited in place (`section`)", 
     expect(patched).toEqual({ title: "Årsmøde" });
   });
 
-  it("groups: the Arrangør and the co-organizing groups alone, and a save of only them", async () => {
-    const onClose = vi.fn();
-    render(<EventComposer open section="groups" editEvent={event as never} onClose={onClose} />, { wrapper });
+  const organiser = { ...event, can: { manageEditors: true } };
+  function pickGroup(name: string) {
+    const search = editGroups()!;
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: name } });
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Forslag" })).getByRole("option", { name: new RegExp(`^${name}`) }));
+  }
 
-    expect((screen.getByLabelText("Arrangør *") as HTMLSelectElement).value).toBe("20");
-    expect(screen.queryByPlaceholderText("Hvad hedder begivenheden?")).toBeNull();
-    // Beta is the Arrangør, so only Alfa is offered beside it.
-    const search = screen.getByRole("combobox", { name: "Find en gruppe" });
+  it("info: an organiser's groups in ONE search, the Arrangør first, and a save of only them", async () => {
+    const onClose = vi.fn();
+    render(<EventComposer open section="info" editEvent={organiser as never} onClose={onClose} />, { wrapper });
+
+    // No Arrangør select and no second search for the co-organizing groups.
+    expect(screen.queryByRole("combobox", { name: "Find en gruppe" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Beta" })).toBeNull();
+    // Beta is chosen, so only Alfa is offered.
+    const search = editGroups()!;
     fireEvent.focus(search);
     const suggestions = within(screen.getByRole("listbox", { name: "Forslag" }));
-    expect(suggestions.getAllByRole("option")).toEqual([suggestions.getByRole("option", { name: "Alfa" })]);
+    expect(suggestions.getAllByRole("option")).toEqual([suggestions.getByRole("option", { name: /^Alfa/ })]);
     fireEvent.click(screen.getByRole("radio", { name: "Beta" }));
-    addCoGroup("Alfa");
+    pickGroup("Alfa");
     fireEvent.click(screen.getByRole("button", { name: "Gem ændringer" }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(patched).toEqual({ groupIds: [20, 10], hostGroupId: 20 });
   });
 
-  it("groups: an event's group the editor cannot pick keeps its chip, and its place", async () => {
+  it("info: a save does not put back groups changed under the open form", async () => {
     const onClose = vi.fn();
-    const elsewhere = { ...event, groups: [{ id: 20, slug: "beta", name: "Beta" }, { id: 99, slug: "gamma", name: "Gamma" }] };
-    render(<EventComposer open section="groups" editEvent={elsewhere as never} onClose={onClose} />, { wrapper });
+    const { rerender } = render(<EventComposer open section="info" editEvent={organiser as never} onClose={onClose} />, { wrapper });
+    // Somebody else added Alfa meanwhile; the page refetched.
+    const moved = { ...organiser, groups: [{ id: 20, slug: "beta", name: "Beta" }, { id: 10, slug: "alfa", name: "Alfa" }] };
+    rerender(<EventComposer open section="info" editEvent={moved as never} onClose={onClose} />);
+    fireEvent.change(screen.getByPlaceholderText("Hvad hedder begivenheden?"), { target: { value: "Årsmøde" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gem ændringer" }));
 
-    expect(screen.getByText("Gamma")).toBeDefined();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(patched).toEqual({ title: "Årsmøde" });
+  });
+
+  it("info: an event's group the organiser cannot pick keeps its chip, and its place", async () => {
+    const onClose = vi.fn();
+    const elsewhere = { ...organiser, groups: [{ id: 20, slug: "beta", name: "Beta" }, { id: 99, slug: "gamma", name: "Gamma" }] };
+    render(<EventComposer open section="info" editEvent={elsewhere as never} onClose={onClose} />, { wrapper });
+
+    expect(within(editGroups()!.parentElement!).getByText("Gamma")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Fjern Gamma" })).toBeNull();
-    addCoGroup("Alfa");
+    pickGroup("Alfa");
     fireEvent.click(screen.getByRole("button", { name: "Gem ændringer" }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(patched).toMatchObject({ groupIds: [20, 99, 10] });
+  });
+
+  it("info: past the Arrangør only groups the organiser administers, and a group event keeps one", async () => {
+    myGroupsQuery.current = {
+      data: [...LOADED_GROUPS, { id: 30, slug: "gamma", name: "Gamma", privacyLevel: "public_group", requiresApproval: false, allowPublicPosts: true, viewerMembership: { status: "active", role: "member" } }],
+      isPending: false,
+      isLoading: false,
+      isLoadingError: false,
+    };
+    render(<EventComposer open section="info" editEvent={organiser as never} onClose={vi.fn()} />, { wrapper });
+
+    fireEvent.focus(editGroups()!);
+    const gamma = within(screen.getByRole("listbox", { name: "Forslag" })).getByRole("option", { name: /^Gamma/ });
+    expect(gamma).toHaveAttribute("aria-disabled", "true");
+    expect(gamma).toHaveTextContent("Kun grupper, du er admin af.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Fjern Beta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gem ændringer" }));
+    expect(await screen.findByText("Vælg en gruppe som arrangør.")).toBeDefined();
+    expect(patched).toBeNull();
   });
 
   it("cover: saves the cropped picture at once, scoped to a group the event is in", async () => {
@@ -1442,7 +1524,6 @@ describe("EventComposer — one part of an event, edited in place (`section`)", 
  * for the author where it can be, and more groups under Avanceret.
  */
 describe("EventComposer — who organizes a new event", () => {
-  const arranger = () => screen.getByRole("combobox", { name: "Arrangør *" }) as HTMLSelectElement;
   function fillAndSave() {
     fireEvent.change(screen.getByPlaceholderText("Hvad hedder begivenheden?"), {
       target: { value: "Fest" },
@@ -1454,7 +1535,7 @@ describe("EventComposer — who organizes a new event", () => {
   it("starts on the group page's own group, shown as the author until they say otherwise", async () => {
     render(<EventComposer open onClose={() => {}} defaultGroupId={20 as never} />, { wrapper });
 
-    expect(arranger().value).toBe("20");
+    expect(arrangerName()).toBe("Beta");
     expect((screen.getByRole("radio", { name: "Mig" }) as HTMLInputElement).checked).toBe(true);
     // Avanceret starts closed on a new event.
     expect(screen.getByRole("button", { name: "Avanceret" })).toHaveAttribute("aria-expanded", "false");
@@ -1509,7 +1590,7 @@ describe("EventComposer — who organizes a new event", () => {
     addCoGroup("Alfa");
 
     chooseArranger("Gamma");
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Mig" })).toBeNull();
     expect(screen.getByText("Kun admins kan lade gruppen stå som arrangør.")).toBeDefined();
     expect(screen.getByRole("button", { name: "Fjern Alfa" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "Fjern Beta" })).toBeNull();
@@ -1524,7 +1605,7 @@ describe("EventComposer — who organizes a new event", () => {
     };
     render(<EventComposer open onClose={() => {}} />, { wrapper });
 
-    expect(arranger().value).toBe("10");
+    expect(arrangerName()).toBe("Alfa");
     // An untouched form is still untouched: the author chose nothing.
     fireEvent.click(screen.getByRole("button", { name: "Annullér" }));
     expect(screen.queryByText("Kassér begivenheden?")).toBeNull();
@@ -1542,7 +1623,7 @@ describe("EventComposer — who organizes a new event", () => {
       isLoadingError: false,
     };
     const { rerender } = render(<EventComposer open onClose={() => {}} />, { wrapper });
-    expect(arranger().value).toBe("10");
+    expect(arrangerName()).toBe("Alfa");
 
     // A group joined in another tab lands with the next refetch.
     myGroupsQuery.current = {
@@ -1553,7 +1634,7 @@ describe("EventComposer — who organizes a new event", () => {
     };
     rerender(<EventComposer open onClose={() => {}} />);
 
-    expect(arranger().value).toBe("10");
+    expect(arrangerName()).toBe("Alfa");
     fillAndSave();
     await waitFor(() => expect(created).not.toBeNull());
     expect(created).toMatchObject({ groupIds: [10] });
@@ -1566,26 +1647,29 @@ describe("EventComposer — who organizes a new event", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("asks a member of several groups for one, in a select", async () => {
-    render(<EventComposer open onClose={() => {}} />, { wrapper });
+  it("asks a member of several groups for one, in a search (OSO-1714)", async () => {
+    const onClose = vi.fn();
+    render(<EventComposer open onClose={onClose} />, { wrapper });
 
     // Required, and marked so like Navn and Dato.
-    const select = arranger();
-    routerPush.mockClear();
+    const field = screen.getByLabelText("Arrangør *");
+    routerReplace.mockClear();
     fillAndSave();
     // No group yet, and `POST /events` needs one: said under the field, not
     // by a greyed-out button, and nothing is sent.
     expect(screen.getByText("Vælg en gruppe som arrangør.")).toBeDefined();
-    expect(select.getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(select);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field);
     expect(created).toBeNull();
 
-    fireEvent.change(select, { target: { value: "20" } });
+    chooseArranger("Beta");
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
     await waitFor(() => expect(created).not.toBeNull());
     expect(created).toMatchObject({ groupIds: [20] });
-    // And then to the new event, not back where the composer was opened.
-    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/begivenheder/5"));
+    // And then to the new event, not back where the composer was opened:
+    // closing too would be the page's `router.back()`, which wins.
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/begivenheder/5"));
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("names an empty name instead of greying out the button", () => {

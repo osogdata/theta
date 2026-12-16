@@ -1,5 +1,8 @@
 import { sql } from "drizzle-orm";
+import type { Sql } from "postgres";
+import { txSql as transactionSql } from "../db/tx-sql.ts";
 import { db, readDb } from "../db/client.ts";
+import { primaryPosition, ReplicaBehindError } from "../db/position.ts";
 import { withViewer } from "../db/rls.ts";
 import { replicaTransactions } from "../lib/metrics.ts";
 
@@ -21,6 +24,14 @@ export interface Viewer {
   readonly id: number | null;
   /** Platform staff (`users.admin` / `users.moderator`). NOT a group role. */
   readonly isStaff: boolean;
+  /**
+   * A staff account whose session has no recent two-step (OSO-2223, D5):
+   * `isStaff` is false for it, and RLS's `app_is_staff()` must say so too
+   * (`withViewer` writes `app.viewer_staff = 'off'`). Set by `viewerOf` for a
+   * request's principal only: a job's viewer leaves it out, and the database
+   * reads the flags as it always has.
+   */
+  readonly staffMasked?: boolean;
 }
 
 export const ANONYMOUS: Viewer = Object.freeze({ id: null, isStaff: false });
@@ -33,6 +44,26 @@ export interface DataContext {
 }
 
 /**
+ * THE postgres.js HANDLE UNDER `ctx.tx`, for the few statements on a hot poll
+ * path that are written as postgres.js tagged templates instead of Drizzle
+ * (see `unreadNotificationCount`; each says why it is raw).
+ *
+ * IT IS THE TRANSACTION, NOT THE POOL: src/db/tx-sql.ts hands back the client
+ * Drizzle's postgres-js driver keeps for this transaction, and throws for
+ * anything that is not one. So a statement sent on it runs on the one
+ * connection and inside the one transaction `withViewer` ran
+ * `set_config('app.user_id', …, true)` on: the same viewer, the same RLS, the
+ * same snapshot as every Drizzle read in the request.
+ *
+ * Tagged templates on it are prepared: the pools in src/db/client.ts set
+ * `prepare: !transactionPooling`, and postgres.js prepares a tagged template
+ * unless that is false.
+ */
+export function txSql(ctx: DataContext): Sql {
+  return transactionSql(ctx.tx);
+}
+
+/**
  * Open a transaction, pin the RLS viewer to it, and hand a DataContext to the
  * repositories. Every request handler body runs inside exactly one of these
  * (via `request.data()` — see src/auth/plugin.ts).
@@ -41,11 +72,42 @@ export interface DataContext {
  * first statement; see src/db/rls.ts for why that is transaction-local and not
  * session-scoped.
  */
-export function withData<T>(
+export async function withData<T>(
   viewer: Viewer,
   fn: (ctx: DataContext) => Promise<T>,
+  opts: {
+    /** Told the instance's position at the end of the transaction (a read). */
+    onPosition?: (position: string | null) => void;
+    /**
+     * Told the primary's position AFTER the commit (a write, OSO-1924): one
+     * statement more per write, and what makes the client's next read include
+     * it. Only with a read replica, the one thing that could be behind it. A
+     * failure to ask does not fail a write that has committed: the client
+     * simply has no newer position to send.
+     */
+    afterCommitPosition?: (position: string | null) => void;
+  } = {},
 ): Promise<T> {
-  return withViewer(viewer.id, (tx) => fn({ viewer, tx }));
+  const result = await withViewer(
+    viewer.id,
+    (tx) => fn({ viewer, tx }),
+    opts.onPosition
+      ? { onPosition: opts.onPosition, staffMasked: viewer.staffMasked === true }
+      : { staffMasked: viewer.staffMasked === true },
+  );
+  if (opts.afterCommitPosition && readDb) {
+    opts.afterCommitPosition(await primaryPosition().catch(() => null));
+  }
+  return result;
+}
+
+/**
+ * What a request knows about database positions (OSO-1924, src/db/position.ts):
+ * the furthest its client has seen, and where to report the one it is read at.
+ */
+export interface PositionOptions {
+  minPosition?: string | null;
+  onPosition?: (position: string | null) => void;
 }
 
 /**
@@ -64,23 +126,31 @@ export function withData<T>(
  * the whole body runs again on the primary. A body that CATCHES the refusal
  * and carries on has left its transaction aborted, which `verify` turns into
  * 25P02 before commit — same fallback. So does a hot-standby recovery
- * conflict (40001) and a replica that is not there (connection errors). The
+ * conflict (40001, or a 40P01 deadlock with replay) and a replica that is
+ * not there (connection errors). The
  * body may therefore run twice; a GET's must be safe to (it is a GET).
  *
- * REPLICATION LAG: a reader can be a few milliseconds behind the primary. A
- * poll that misses a just-committed write sees it on the next poll; the
- * `?ifChanged=` tokens are built from what the replica returned, so they lag
- * with it rather than lying.
+ * REPLICATION LAG: a replica can be behind the primary, by seconds under
+ * load (launch evening, OSO-1924), and the read pool hands each connection to
+ * any instance, primary included, so two reads in a row can disagree. A client that says how far
+ * it has seen (`minPosition`, src/db/position.ts) is never answered by an
+ * instance behind that: the body runs on the primary instead (`behind`).
+ * A client that says nothing is served as before. The `?ifChanged=` tokens are
+ * built from what the instance returned, so they lag with it rather than lying.
  */
 export async function withReplicaData<T>(
   viewer: Viewer,
   fn: (ctx: DataContext) => Promise<T>,
+  positions: PositionOptions = {},
 ): Promise<T> {
   if (!readDb) return withData(viewer, fn);
   try {
     const result = await withViewer(viewer.id, (tx) => fn({ viewer, tx, onReplica: true }), {
+      staffMasked: viewer.staffMasked === true,
       database: readDb,
       verify: true,
+      minPosition: positions.minPosition ?? null,
+      ...(positions.onPosition ? { onPosition: positions.onPosition } : {}),
     });
     replicaTransactions.inc({ outcome: "replica" });
     return result;
@@ -88,17 +158,32 @@ export async function withReplicaData<T>(
     const reason = replicaFallbackReason(err);
     if (!reason) throw err;
     replicaTransactions.inc({ outcome: reason });
-    return withData(viewer, fn);
+    // The primary's position after the COMMIT, on every fallback: a body that
+    // writes is covered as any write is, and a pure read is covered too.
+    return withData(viewer, fn, positions.onPosition ? { afterCommitPosition: positions.onPosition } : {});
   }
 }
 
 /** Why a replica transaction must be re-run on the primary, or null if it must not. */
-function replicaFallbackReason(err: unknown): "write" | "conflict" | "unavailable" | null {
+function replicaFallbackReason(
+  err: unknown,
+): "behind" | "write" | "conflict" | "deadlock" | "unavailable" | null {
+  if (err instanceof ReplicaBehindError) return "behind";
   for (let e: unknown = err, depth = 0; e != null && depth < 4; depth++) {
     const code = (e as { code?: unknown }).code;
     if (code === "25006" || code === "25P02") return "write";
+    // postgres.js 4.x: COMMIT answered with ROLLBACK. The body caught a
+    // failed statement (on a replica, most likely a write) and went on, so
+    // nothing it did was kept; on the primary it may succeed.
+    if (code === "TRANSACTION_ROLLED_BACK") return "write";
     // 40001: "canceling statement due to conflict with recovery" on a standby.
     if (code === "40001") return "conflict";
+    // 40P01: a deadlock with the standby's WAL replay. Replay takes a
+    // migration's ACCESS EXCLUSIVE locks one table at a time; a read holding
+    // a later one and waiting for an earlier one closes the cycle (Sentry
+    // THETA-APP-9H). Its own outcome, so a deadlock of any other kind on the
+    // read pool still shows in the metric rather than as a recovery conflict.
+    if (code === "40P01") return "deadlock";
     if (
       code === "57P01" || code === "57P02" || code === "57P03" ||
       code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "ECONNRESET" ||
@@ -192,16 +277,29 @@ export async function cancellable<T>(
  * `request.data()` and a write done in another protects nothing.
  */
 /**
- * THE REGISTRY IS EMPTY TODAY. Its only entry was the remote-account
- * subscription cap, and that feature was removed (ruling O-23); the mechanism
- * is kept because the next cap will need it and because
- * `src/http/idempotency.ts` reasons against it. `LockScopeId` is therefore
- * `never` until an entry is added, which is the honest type: with no declared
- * namespace there is no valid call, and adding one line here re-enables the
- * function without weakening the "every caller declares its own namespace"
- * rule above.
+ * THE REGISTRY. Its first entry was the remote-account subscription cap,
+ * removed with that feature (ruling O-23); the per-day group caps
+ * (2026-12-07) are the next. Every caller declares its own namespace here.
  */
-export const LockScope = {} as const satisfies Record<string, number>;
+export const LockScope = {
+  /** The per-day caps on new groups (`POST /groups`, and a Skjult group made listed). */
+  groupCreation: 1,
+  /** Storing a first two-step factor and turning two-step on (OSO-2224): one setup at a time per account. */
+  twoStepSetup: 2,
+  /**
+   * Marking one's own notifications read (Sentry THETA-APP-6Y/7G). Opening a
+   * post sends `{postId}` while the bell sends `{ids}` or `{all}` for the same
+   * rows; two UPDATEs over overlapping rows, each locking in its own scan
+   * order, deadlocked. One at a time per member; members never wait on each other.
+   */
+  notificationReads: 3,
+  /**
+   * The per-day caps on reports (OSO-2216): a post's illegal-content report, a
+   * rule report to a group's moderators, a group report and a DM report. One
+   * scope for all four: only one person's own reports wait on each other.
+   */
+  reports: 4,
+} as const satisfies Record<string, number>;
 
 export type LockScopeId = (typeof LockScope)[keyof typeof LockScope];
 

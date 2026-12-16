@@ -13,9 +13,10 @@ import { useSiteSearch } from "@/lib/hooks/useSiteSearch";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCurrentUser, useMe } from "@/lib/hooks/useCurrentUser";
+import { canHandleReports } from "@/lib/api/session";
 import { useFeedback } from "@/components/FeedbackButton";
-import { useNotifications, useUnreadNotificationCount, useMarkNotificationRead, useMarkAllNotificationsRead, notificationsOf, notificationsKey } from "@/lib/hooks/useNotifications";
-import { useTrimPagesOnClose } from "@/lib/hooks/useTrimPagesOnClose";
+import { useUnreadNotificationCount, useMarkNotificationRead, useMarkAllNotificationsRead } from "@/lib/hooks/useNotifications";
+import { useBellNotifications } from "@/lib/hooks/useBellNotifications";
 import { CountBadge, Dot, UNREAD_ROW_BG, UnreadSlot } from "@/components/UnreadMarker";
 import mu from "@/lib/i18n/messages/cUnread";
 import { useUnreadMessageCount } from "@/lib/hooks/useConversations";
@@ -24,10 +25,11 @@ import { MessagesDropdown } from "@/components/MessagesDropdown";
 import { TimeAgo } from "./TimeAgo";
 import { useLogout } from "@/lib/hooks/useLogout";
 import { Avatar } from "./ui/Avatar";
+import { OrganisationAvatarCorner } from "./OrganisationBadge";
 import { OverlayScrollArea, PANEL_INSET } from "./ui/OverlayScrollArea";
 import { DropdownHeader } from "./ui/DropdownHeader";
-import { HEADER_ICON_NOT_READY_CLASS, headerAvatarButtonClass, headerAvatarRingClass, headerIconClass } from "./ui/headerIcon";
-import { ADMIN_PATH, BellIcon, BulbIcon, INVITE_PATHS, MenuIcon, SearchIcon, MessagesIcon } from "./HeaderIcons";
+import { HEADER_ICON_BUTTON, HEADER_ICON_NOT_READY_CLASS, HEADER_ICON_PLACEHOLDER, headerAvatarButtonClass, headerAvatarRingClass, headerIconClass } from "./ui/headerIcon";
+import { ADMIN_PATH, BOOKMARK_PATH, BellIcon, BulbIcon, FAQ_GLYPH, INVITE_PATHS, MenuIcon, SearchIcon, MessagesIcon } from "./HeaderIcons";
 import { useShownPathname } from "./NavigationPendingContext";
 import { NOT_READY_CLASS, READY_IN_CLASS, READY_TRANSITION_CLASS } from "./ui/notReady";
 import { NotificationFace } from "./NotificationFace";
@@ -42,13 +44,20 @@ import { isStandalonePage } from "@/lib/standalonePages";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cSiteHeader";
 import common from "@/lib/i18n/messages/common";
-import feedbackMessages from "@/lib/i18n/messages/cFeedback";
+import authMessages from "@/lib/i18n/messages/auth";
+import { loginHref, signUpHref } from "@/lib/loginHref";
+import { Button } from "@/components/ui/Button";
+import feedbackFaqMessages from "@/lib/i18n/messages/feedbackFaq";
+import { FEEDBACK_FAQ_PATH } from "@/lib/feedbackFaq";
 import inviterMessages from "@/lib/i18n/messages/inviter";
+import bookmarkMessages from "@/lib/i18n/messages/bookmarks";
 import { SideMenu } from "@/components/SideMenu";
 import { Loader } from "@/components/ui/Loading";
 import searchMessages from "@/lib/i18n/messages/search";
 import { errorText } from "@/lib/errors";
 import { isThetaError } from "@theta/api-client";
+import { ThetaMark } from "./ThetaMark";
+import { SETUP_PATH } from "@/lib/twoStep";
 
 /**
  * Routes that carry their OWN Theta mark and must not get the bar's as well.
@@ -59,8 +68,27 @@ import { isThetaError } from "@theta/api-client";
  * `CenteredCard` — so the bar's small mark above it was the same logo twice.
  * The bar's "Log ind" is no loss either: `InviteLinkClient` already handles
  * the signed-in and the has-an-account reader inside the card.
+ *
+ * EXCEPT AN INVITATION (2026-12-02): with open sign-up, a personal group
+ * invitation, an open group link and a member's personal link stand under the bar, which says who you
+ * are signed in as, or offers "Opret konto" and "Log ind" (`InvitationLanding`).
+ *
+ * And turning two-step on (`SETUP_PATH`), drawn as the sign-in steps are.
  */
-const HIDDEN_PATHS = ["/login", "/adgang", "/tilmelding", "/invitationer", "/u/activate-account", "/u/password-reset"];
+const HIDDEN_PATHS = ["/login", "/adgang", "/tilmelding", "/invitationer", "/u/activate-account", "/u/password-reset", SETUP_PATH];
+
+/**
+ * `/invitationer/{token}`, `/invitationer/link/{token}`, a group conversation's
+ * `/invitationer/samtale/{token}` (OSO-1713) and, since "Inviter en ven"
+ * (2026-12-04), a member's personal link `/invitationer/personlig/{token}`:
+ * an invitation, with the bar.
+ */
+const GROUP_INVITATION = /^\/invitationer\/(?:link\/|samtale\/|personlig\/)?(?!personlig\/|messenger\/|link\/?$|samtale\/?$)[^/]+\/?$/;
+
+/** A guest's "Opret konto" and "Log ind": back to this page, and an invitation's own sign-up on one (`lib/loginHref`). */
+function guestHrefs(pathname: string): { signIn: string; signUp: string } {
+  return { signIn: loginHref(pathname), signUp: signUpHref(pathname) };
+}
 
 /** A row of the avatar menu, and its 16px line icon. */
 const MENU_ROW = "flex items-center gap-3 px-4 py-2.5 text-sm text-foreground hover:bg-muted transition-colors";
@@ -69,6 +97,91 @@ function MenuRowIcon({ children }: { children: React.ReactNode }) {
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-subtle-foreground">
       {children}
     </svg>
+  );
+}
+
+/**
+ * THE FEEDBACK PILL (Figma "New header", 2026-12-09): the bulb with its word,
+ * on the icons' muted fill. 36px tall with 12px text in the header, as tall as
+ * the search field; floating on a phone it is 40px with 14px text and a
+ * shadow, so it reads as lifted off the page beneath it.
+ */
+const FEEDBACK_PILL = "flex shrink-0 items-center justify-center gap-1 h-9 px-2 rounded-full text-xs font-medium [&>svg]:size-4";
+const FEEDBACK_PILL_FLOATING =
+  "flex items-center justify-center gap-1 h-10 px-3 rounded-full text-sm font-medium [&>svg]:size-4 shadow-[0_2px_3px_rgb(0_0_0/0.3),0_6px_10px_4px_rgb(0_0_0/0.15)] forced-colors:border forced-colors:border-[color:ButtonText]";
+
+/**
+ * FEEDBACK'S MENU OF TWO: Ofte stillede spørgsmål, the answers to what is
+ * written most often, first, so they are seen before Giv feedback (the dialog) writes
+ * the same once more. In the header on a computer; `floating` on a phone,
+ * where it opens upwards from the bottom of the screen.
+ */
+function FeedbackMenu({
+  floating = false,
+  className,
+  "data-floating-feedback": floatingMarker,
+}: {
+  floating?: boolean;
+  className?: string;
+  /** Marks the phone's floating one, so the page leaves room for it (globals.css). */
+  "data-floating-feedback"?: boolean;
+}) {
+  const tff = useT(feedbackFaqMessages);
+  const { openFeedback } = useFeedback();
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const ref = useDismissable<HTMLDivElement>(open, () => setOpen(false), { returnFocus: buttonRef });
+  const menuId = floating ? "feedbackmenu-flydende" : "feedbackmenu";
+  return (
+    <div className={cn("relative", className)} ref={ref} data-floating-feedback={floatingMarker || undefined}>
+      <button
+        type="button"
+        ref={buttonRef}
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        className={cn(floating ? FEEDBACK_PILL_FLOATING : FEEDBACK_PILL, headerIconClass(open))}
+      >
+        <BulbIcon />
+        {tff.menu}
+      </button>
+      {open && (
+        <div
+          id={menuId}
+          role="group"
+          aria-label={tff.menu}
+          className={cn(
+            "absolute right-0 w-max max-w-[min(20rem,calc(100vw-6rem))] bg-surface rounded-xl border border-border shadow-lg overflow-hidden z-50",
+            floating ? "bottom-full mb-2" : "top-full mt-1",
+          )}
+        >
+          <Link
+            href={FEEDBACK_FAQ_PATH}
+            onClick={() => setOpen(false)}
+            aria-current={pathname === FEEDBACK_FAQ_PATH ? "page" : undefined}
+            className={MENU_ROW}
+          >
+            <MenuRowIcon>{FAQ_GLYPH}</MenuRowIcon>
+            {tff.title}
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              openFeedback();
+            }}
+            className={`w-full text-left ${MENU_ROW}`}
+          >
+            <MenuRowIcon>
+              <path d="M12 5v14M5 12h14" />
+            </MenuRowIcon>
+            {tff.add}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -86,7 +199,9 @@ export function SiteHeader() {
   const t = useT(m);
   const tu = useT(mu);
   const tc = useT(common);
+  const ta = useT(authMessages);
   const pathname = usePathname();
+  const guest = guestHrefs(pathname);
   const shownPathname = useShownPathname();
   const { data: user, isLoading } = useCurrentUser();
   const unreadCount = useUnreadNotificationCount();
@@ -136,20 +251,18 @@ export function SiteHeader() {
   // anonymous caller, so polling it is five requests a minute that cannot
   // succeed (OSO-575).
   const {
-    data: notifData,
-    hasNextPage: moreNotifications,
-    fetchNextPage: fetchMoreNotifications,
-    isFetchingNextPage: fetchingMoreNotifications,
-  } = useNotifications({ enabled: !!user });
-  const notifications = notificationsOf(notifData);
+    rows: notifications,
+    waiting: findingUnread,
+    hasMore: moreNotifications,
+    fetchingMore: fetchingMoreNotifications,
+    fetchMore: fetchMoreNotifications,
+  } = useBellNotifications({ signedIn: !!user, open: notifOpen, unreadCount });
   // The bell's list pages as it is scrolled (OSO-1448), where it stopped at ten.
   const notifSentinelRef = useInfiniteScrollRef(
     moreNotifications,
-    !!fetchingMoreNotifications,
+    fetchingMoreNotifications,
     fetchMoreNotifications,
   );
-  // Closed, the bell gives back the pages it loaded, so /notifikationer keeps polling.
-  useTrimPagesOnClose(notifOpen, notificationsKey);
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
   /**
@@ -235,10 +348,11 @@ export function SiteHeader() {
 
   const logout = useLogout();
   const { data: me } = useMe();
-  const { openFeedback, feedbackAvailable } = useFeedback();
-  const tf = useT(feedbackMessages);
+  const { feedbackAvailable } = useFeedback();
+  const tff = useT(feedbackFaqMessages);
   const tSearch = useT(searchMessages);
   const ti = useT(inviterMessages);
+  const tb = useT(bookmarkMessages);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchDismissed, setSearchDismissed] = useState(false);
   /**
@@ -360,7 +474,7 @@ export function SiteHeader() {
     clearHighlight();
   }
 
-  if (HIDDEN_PATHS.some((p) => pathname.startsWith(p)) || isComposerRoute(pathname) || isStandalonePage(pathname)) return null;
+  if ((HIDDEN_PATHS.some((p) => pathname.startsWith(p)) && !GROUP_INVITATION.test(pathname)) || isComposerRoute(pathname) || isStandalonePage(pathname)) return null;
 
   async function handleLogout() {
     setDropdownOpen(false);
@@ -427,15 +541,16 @@ export function SiteHeader() {
 
             It is the only Home link, on a phone and a desktop alike — there is
             no house button in the header and no Hjem row in the menu. On a
-            phone it is padded to the same 40px box as the icons beside it. */}
+            phone it is padded to the same 40px box as the icons beside it.
+            A guest (the open invitation pages show the bar signed out) goes
+            to the welcome screen, not into the feed (2026-12-03). */}
         <Link
-          href="/feed"
+          href={user || isLoading ? "/feed" : "/login"}
           className="shrink-0 group flex items-center gap-0 overflow-hidden p-1.5 lg:p-0 native:p-0"
         >
-          <img
-            src="/favicon.png"
+          <ThetaMark
             alt="Theta" // i18n-ignore: product name
-            className="w-7 h-7 shrink-0 dark:invert"
+            className="w-7 h-7 shrink-0"
           />
           <span
             className="text-2xl tracking-tight text-foreground max-w-0 lg:group-hover:max-w-[120px] overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out opacity-0 lg:group-hover:opacity-100 ml-0 lg:group-hover:ml-1.5 native:max-w-[120px] native:opacity-100 native:ml-1.5 native:text-primary"
@@ -470,7 +585,7 @@ export function SiteHeader() {
         >
           {/* The field is this row, so a "Søg i …" pill sits inside it, in
               front of what the reader types; the row shows the focus. */}
-          <div className="flex items-center gap-1.5 pl-3 pr-1 rounded-full bg-muted border border-transparent has-[:focus-visible]:border-violet-300 dark:has-[:focus-visible]:border-violet-600 has-[:focus-visible]:bg-surface transition-colors">
+          <div className="flex items-center gap-1.5 h-9 pl-3 pr-1 rounded-full bg-muted border border-transparent has-[:focus-visible]:border-violet-300 dark:has-[:focus-visible]:border-violet-600 has-[:focus-visible]:bg-surface transition-colors">
             <svg
               className="shrink-0 text-subtle-foreground"
               width="16"
@@ -503,7 +618,7 @@ export function SiteHeader() {
               aria-expanded={searchOpen}
               aria-controls={searchOpen ? "soegeforslag" : undefined}
               aria-activedescendant={searchOpen && activeIndex >= 0 ? optionId(activeIndex) : undefined}
-              className="flex-1 min-w-0 h-auto px-1 py-2 text-sm text-ellipsis bg-transparent dark:text-gray-100 border-0 focus-visible:ring-0 focus:outline-none"
+              className="flex-1 min-w-0 h-auto px-1 py-2 text-xs font-medium text-ellipsis bg-transparent dark:text-gray-100 border-0 focus-visible:ring-0 focus:outline-none"
             />
           </div>
           {searchOpen && (
@@ -566,9 +681,10 @@ export function SiteHeader() {
 
         {/* The live icons replace the dimmed placeholders below as different
             elements, so they fade up from the placeholders' 40% instead. */}
-        {/* Five 40px icons since Giv feedback joined them: on a 320px phone they
-            stand edge to edge, so the last one is not cut off. */}
-        <div className={`flex items-center gap-1 max-[359px]:gap-0 sm:gap-3 shrink-0 ml-auto ${isLoading ? "" : READY_IN_CLASS}`}>
+        {/* 36px circles 10px apart (Figma "New header", 2026-12-09). On a
+            phone Feedback floats at the bottom instead (`FeedbackMenu`), so
+            four fit a 320px screen with room to spare. */}
+        <div className={`flex items-center gap-2.5 shrink-0 ml-auto ${isLoading ? "" : READY_IN_CLASS}`}>
           {isLoading ? (
             /* THE HEADER AS IT WILL BE, WHILE THE SESSION LOADS. Every icon
                in its final box — same element, padding and visibility classes
@@ -576,34 +692,35 @@ export function SiteHeader() {
                profile picture is a grey pulsing circle. Not interactive, and
                hidden from screen readers: there is nothing to press yet. */
             <>
-              <span aria-hidden className={`lg:hidden p-2.5 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
+              <span aria-hidden className={`lg:hidden ${HEADER_ICON_BUTTON} ${HEADER_ICON_PLACEHOLDER}`}>
                 <SearchIcon />
               </span>
-              <span aria-hidden className={`lg:hidden native:hidden relative p-2.5 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
+              <span aria-hidden className={`lg:hidden native:hidden ${HEADER_ICON_BUTTON} ${HEADER_ICON_PLACEHOLDER}`}>
                 <MessagesIcon />
               </span>
+              <span aria-hidden className={`hidden lg:flex native:hidden ${FEEDBACK_PILL} ${HEADER_ICON_PLACEHOLDER}`}>
+                <BulbIcon />
+                {tff.menu}
+              </span>
               <div aria-hidden className="hidden lg:block native:hidden relative">
-                <span className={`relative flex p-2 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
+                <span className={`${HEADER_ICON_BUTTON} ${HEADER_ICON_PLACEHOLDER}`}>
                   <MessagesIcon />
                 </span>
               </div>
-              <span aria-hidden className={`lg:hidden native:hidden relative p-2.5 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
+              <span aria-hidden className={`lg:hidden native:hidden ${HEADER_ICON_BUTTON} ${HEADER_ICON_PLACEHOLDER}`}>
                 <BellIcon />
               </span>
               <div aria-hidden className="hidden lg:block native:hidden relative">
-                <span className={`relative flex p-2 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
+                <span className={`${HEADER_ICON_BUTTON} ${HEADER_ICON_PLACEHOLDER}`}>
                   <BellIcon />
                 </span>
               </div>
-              <span aria-hidden className={`flex native:hidden p-2.5 lg:p-2 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
-                <BulbIcon />
-              </span>
               {/* The face's button, not ready: the same grey as the dimmed
                   icons beside it — their colour (`text-muted-foreground`) as a
                   fill, at their 40%. High contrast would drop the fill, so
                   there it is drawn in GrayText, the icons' "disabled" colour. */}
-              <span aria-hidden className={`native:hidden rounded-full p-1 ${NOT_READY_CLASS}`}>
-                <span className="block w-8 h-8 rounded-full bg-muted-foreground forced-color-adjust-none forced-colors:bg-[color:GrayText]" />
+              <span aria-hidden className={`native:hidden rounded-full ${NOT_READY_CLASS}`}>
+                <span className="block w-9 h-9 rounded-full bg-muted-foreground forced-color-adjust-none forced-colors:bg-[color:GrayText]" />
               </span>
             </>
           ) : user ? (
@@ -611,7 +728,7 @@ export function SiteHeader() {
             <Link
               href={searchScope ? `/soeg?gruppe=${searchScope.id}` : "/soeg"}
               aria-current={pathname === "/soeg" ? "page" : undefined}
-              className={`lg:hidden p-2.5 ${headerIconClass(pathname === "/soeg")} rounded-lg`}
+              className={`lg:hidden ${HEADER_ICON_BUTTON} ${headerIconClass(pathname === "/soeg")}`}
               title={searchScope ? tSearch.scopedTo(searchScope.name) : tc.search}
             >
               <SearchIcon />
@@ -620,7 +737,7 @@ export function SiteHeader() {
             <Link
               href="/beskeder"
               aria-current={pathname.startsWith("/beskeder") ? "page" : undefined}
-              className={`lg:hidden native:hidden relative p-2.5 ${headerIconClass(pathname.startsWith("/beskeder"))} rounded-lg`}
+              className={`lg:hidden native:hidden ${HEADER_ICON_BUTTON} ${headerIconClass(pathname.startsWith("/beskeder"))}`}
               title={t.messages}
               aria-label={messagesLabel}
             >
@@ -628,13 +745,17 @@ export function SiteHeader() {
               <DmBadge count={unreadMessages} className="absolute -top-0.5 -right-0.5" />
             </Link>
 
+            {/* FEEDBACK: a labelled pill first in the row on a computer; on a
+                phone it floats at the bottom right instead (below). */}
+            {feedbackAvailable && <FeedbackMenu className="hidden lg:block native:hidden" />}
+
             <MessagesDropdown unreadMessages={unreadMessages} label={messagesLabel} />
 
             {/* Notification bell — mobile: link, desktop: dropdown */}
             <Link
               href="/notifikationer"
               aria-current={pathname === "/notifikationer" ? "page" : undefined}
-              className={`lg:hidden native:hidden relative p-2.5 ${headerIconClass(pathname === "/notifikationer")} rounded-lg`}
+              className={`lg:hidden native:hidden ${HEADER_ICON_BUTTON} ${headerIconClass(pathname === "/notifikationer")}`}
               title={t.notifications}
               aria-label={notificationsLabel}
             >
@@ -647,7 +768,7 @@ export function SiteHeader() {
                 ref={bellButtonRef}
                 onClick={() => setNotifOpen((prev) => !prev)}
                 aria-expanded={notifOpen}
-                className={`relative p-2 ${headerIconClass(notifOpen)} rounded-lg`}
+                className={`${HEADER_ICON_BUTTON} ${headerIconClass(notifOpen)}`}
                 title={t.notifications}
                 aria-label={notificationsLabel}
               >
@@ -668,12 +789,9 @@ export function SiteHeader() {
                    still — and a short list simply ends early. */
                 <div className="absolute right-0 top-full mt-1 w-96 max-h-[calc(100dvh-146px)] flex flex-col bg-surface rounded-xl border border-border shadow-lg z-50 overflow-hidden">
                   {/* THE UNREAD TOTAL, SPELLED OUT (OSO-524, OSO-586).
-                        It is a count of ROWS now, so it is countable from the
-                        list — but this dropdown pages and is ordered by time,
-                        so an older unread row can still sit below its fold.
-                        Saying the number here means the badge is explicable
-                        without the member having to reconcile it against the
-                        few rows this panel has space for. */}
+                        It is a count of ROWS, and the unread rows come first
+                        (`useBellNotifications`), so it is countable from the
+                        top of the list. */}
                   <DropdownHeader
                     title={
                       <>
@@ -698,7 +816,7 @@ export function SiteHeader() {
                   <OverlayScrollArea className="min-h-0 flex-1">
                     {/* Where focus goes after the last row's Slet (`NotificationRowMenu`). */}
                     <div data-notification-list tabIndex={-1} className="outline-none">
-                    {notifications.length === 0 ? (
+                    {notifications.length === 0 && !findingUnread ? (
                       <p className="px-4 py-6 text-sm text-muted-foreground text-center">
                         {t.noNotifications}
                       </p>
@@ -758,7 +876,7 @@ export function SiteHeader() {
                     )}
                     </div>
                     <div ref={notifSentinelRef} className="h-px" />
-                    {fetchingMoreNotifications && (
+                    {(fetchingMoreNotifications || findingUnread) && (
                       <p className="px-4 py-3 text-sm text-muted-foreground text-center">{t.fetching}</p>
                     )}
                   </OverlayScrollArea>
@@ -775,20 +893,6 @@ export function SiteHeader() {
               )}
             </div>
 
-            {/* GIV FEEDBACK: the bulb beside the bell, on every page and at
-                every width — its one door on the web. */}
-            {feedbackAvailable && (
-              <button
-                type="button"
-                onClick={() => openFeedback()}
-                aria-label={tf.giveFeedback}
-                title={tf.giveFeedback}
-                className={`flex native:hidden p-2.5 lg:p-2 ${headerIconClass(false)} rounded-lg`}
-              >
-                <BulbIcon />
-              </button>
-            )}
-
             {/* Inside the app the dock's last tab is the avatar, so this one
                 goes; what only its menu offered moves to the drawer's "Konto"
                 section below (OSO-747). */}
@@ -801,12 +905,13 @@ export function SiteHeader() {
               aria-current={onOwnProfile ? "page" : undefined}
               className={`lg:hidden native:hidden ${headerAvatarButtonClass(onOwnProfile)}`}
             >
-              <span className={headerAvatarRingClass(onOwnProfile)}>
+              <span className={`relative ${headerAvatarRingClass(onOwnProfile)}`}>
                 <Avatar
                   url={resolvedAvatar}
                   name={user.name || user.username}
-                  size="sm"
+                  size="header"
                 />
+                {user.isOrganisation && <OrganisationAvatarCorner />}
               </span>
             </Link>
             <div
@@ -831,12 +936,13 @@ export function SiteHeader() {
                 aria-controls="brugermenu"
                 className={`flex items-center gap-2 ${headerAvatarButtonClass(dropdownOpen)}`}
               >
-                <span className={headerAvatarRingClass(dropdownOpen)}>
+                <span className={`relative ${headerAvatarRingClass(dropdownOpen)}`}>
                   <Avatar
                     url={resolvedAvatar}
                     name={user.name || user.username}
-                    size="sm"
+                    size="header"
                   />
+                  {user.isOrganisation && <OrganisationAvatarCorner />}
                 </span>
               </button>
 
@@ -849,6 +955,10 @@ export function SiteHeader() {
                       <circle cx="12" cy="7" r="4" />
                     </MenuRowIcon>
                     {t.myProfile}
+                  </Link>
+                  <Link href="/gemte" onClick={() => setDropdownOpen(false)} className={MENU_ROW}>
+                    <MenuRowIcon>{BOOKMARK_PATH}</MenuRowIcon>
+                    {tb.title}
                   </Link>
                   {me?.can.invite && (
                     <Link href="/inviter" onClick={() => setDropdownOpen(false)} className={MENU_ROW}>
@@ -866,8 +976,10 @@ export function SiteHeader() {
                   {/* Admin lives here and nowhere else on a computer — the
                       header's shield went (OSO-1014). Giv feedback is the
                       header's bulb, not a row here. */}
-                  {user.admin && (
-                    <Link href="/admin" onClick={() => setDropdownOpen(false)} className={MENU_ROW}>
+                  {/* Locked staff (OSO-2225) keep the row: /admin says how to unlock. */}
+                  {(canHandleReports(me) || user.admin || me?.staffLocked) && (
+                    // A site moderator has Reports and no dashboard.
+                    <Link href={user.admin || me?.staffLocked ? "/admin" : "/admin/reports"} onClick={() => setDropdownOpen(false)} className={MENU_ROW}>
                       <MenuRowIcon>{ADMIN_PATH}</MenuRowIcon>
                       {t.admin}
                     </Link>
@@ -907,17 +1019,30 @@ export function SiteHeader() {
             </div>
             </>
           ) : (
-            <Link
-              href="/login"
-              // Not while the page itself is a login form (a private event's link).
-              className="[body:has([data-login-form])_&]:hidden px-4 py-2 text-sm font-medium bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors"
-            >
-              {tc.signIn}
-            </Link>
+            // Not while the page itself is a login form (a private event's link).
+            <div className="[body:has([data-login-form])_&]:hidden flex items-center gap-1">
+              {/* Open sign-up (2026-12-02): a guest can make an account from the bar. */}
+              <Button asChild size="sm" variant="secondary" className="min-h-8 text-sm">
+                <Link href={guest.signUp}>{ta.createAccount}</Link>
+              </Button>
+              <Button asChild size="sm" className="min-h-8 text-sm">
+                <Link href={guest.signIn}>{tc.signIn}</Link>
+              </Button>
+            </div>
           )}
         </div>
       </div>
     </header>
+
+    {/* FEEDBACK ON A PHONE: floating at the bottom right, over the page, where
+        the header had no room for its label. Outside the header, which slides
+        away on scroll (a transform would carry a fixed child with it).
+        It steps aside for a page's own bar at the bottom, marked
+        `data-bottom-bar` (a conversation's message field, Gem ændringer, the
+        event sign-up bar …), whose buttons sit right where it floats. */}
+    {user && feedbackAvailable && (
+      <FeedbackMenu floating data-floating-feedback className="[body:has([data-bottom-bar])_&]:hidden lg:hidden native:hidden fixed right-5 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-40" />
+    )}
 
     {drawer.mounted && (
       <>
@@ -952,7 +1077,7 @@ export function SiteHeader() {
           tabIndex={-1}
           inert={drawer.closing}
           aria-hidden={drawer.closing || undefined}
-          className={`lg:hidden fixed top-0 h-[calc(100lvh+1px)] left-0 w-76 max-w-[85vw] bg-ground z-[60] shadow-xl flex flex-col pb-[calc(100lvh-100dvh)] transition-[padding] duration-300 ease-out motion-reduce:transition-none outline-none ${drawer.closing ? "animate-slide-out-left" : "animate-slide-in-left"}`}
+          className={`lg:hidden fixed top-0 h-[calc(100lvh+1px)] left-0 w-76 max-w-[85vw] bg-ground z-[60] shadow-xl forced-colors:border-r forced-colors:border-[color:CanvasText] flex flex-col pb-[calc(100lvh-100dvh)] transition-[padding] duration-300 ease-out motion-reduce:transition-none outline-none ${drawer.closing ? "animate-slide-out-left" : "animate-slide-in-left"}`}
         >
           {/* ABOVE the page's own floating things (`z-[60]`, they are `z-50`):
               the "Installer Theta" banner covered Feedback and Om Theta at

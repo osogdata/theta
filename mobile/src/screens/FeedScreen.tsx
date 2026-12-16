@@ -43,6 +43,8 @@ import { KeptPages, visit as visitTab } from "../ui/KeptPages";
 import { LoadFailed } from "../ui/LoadFailed";
 import { FEED_TABS_HEIGHT, FeedTabs, NewsTab, newsOn, type FeedTab } from "../experiments/news/NewsTab";
 import { DOCK_GAP } from "../Dock";
+import { ThetaNewsFeedCard } from "../thetaNews/FeedCard";
+import { useThetaNewsTop } from "../thetaNews/hooks";
 
 
 /** `fetchedAt`: when a network read delivered it, the poll's too. `readAt`: when the list itself was read (a first read, a refresh, the pill). */
@@ -157,6 +159,8 @@ export function FeedScreen() {
     refetchOnWindowFocus: false,
     retry: (n, e) => !isSignedOut(e) && n < 2,
   });
+  // NYHEDER FRA THETA (OSO-2326): the slim card above everything, the welcome posts too, until opened or closed.
+  const thetaTop = useThetaNewsTop();
 
   /**
    * The rows, and which of them may set a card's unread baseline (PostCard.tsx
@@ -258,6 +262,7 @@ export function FeedScreen() {
   const refresh = async () => {
     setRefreshing(true);
     qc.setQueryData<Feed>(key, (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) });
+    void thetaTop.refetch();
     // A new visit only if the fresh list is really there.
     if (!(await q.refetch()).isError) {
       setIncoming(null);
@@ -289,7 +294,7 @@ export function FeedScreen() {
         accessibilityLabel={tm.toTop}
         hitSlop={8}
       >
-        <Image source={wordmark} style={styles.logo} contentFit="contain" />
+        <Image accessibilityIgnoresInvertColors source={wordmark} style={styles.logo} contentFit="contain" />
       </Pressable>
       {/* The feed's order, left of search and drawn as it (Thea, 2026-11-05); on Nyheder there is none. */}
       <View style={styles.pushRight}>
@@ -361,6 +366,8 @@ export function FeedScreen() {
   // The web's banner and one-card slot (FeedPrompts.tsx).
   const prompts = useFeedPrompts(focused, q.data ? entries.length === 0 : undefined);
   const update = useAppUpdate();
+  const newsPost = thetaTop.data?.post ?? null;
+  const newsCard = newsPost ? <ThetaNewsFeedCard post={newsPost} /> : null;
   /**
    * A NEW MEMBER'S WELCOME POSTS stand among the posts at their sign-up (the
    * web's FeedClient): before the first post older than it, by the time the
@@ -387,11 +394,24 @@ export function FeedScreen() {
     body = prompts.asking ? null : prompts.welcomeAt && prompts.profile ? (
       // The cards' gap above the dock too, however tall the screen: Anbefalede grupper never ends on it.
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: shell.dockSpace + DOCK_GAP }}>
+        {newsCard}
         <WelcomePosts t={t} profile={prompts.profile} at={prompts.welcomeAt} />
       </ScrollView>
     ) : prompts.welcome ? (
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: shell.dockSpace + DOCK_GAP }}>
+        {newsCard}
         <WelcomeCard t={t} onDismiss={() => prompts.dismiss("welcome")} />
+      </ScrollView>
+    ) : newsCard ? (
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingBottom: shell.dockSpace + DOCK_GAP }}>
+        {newsCard}
+        <Empty
+          style={styles.state}
+          icon="people-outline"
+          title={tm.emptyTitle}
+          text={tm.emptyText}
+          action={{ label: tm.explore, onPress: () => actions.onOpenPath("/grupper/mine") }}
+        />
       </ScrollView>
     ) : (
       <Empty
@@ -421,6 +441,7 @@ export function FeedScreen() {
         ListHeaderComponent={
           <>
             <HeaderSpace />
+            {newsCard}
             {update && <UpdateCard t={t} stores={update.stores} onDismiss={update.dismiss} />}
             {prompts.nudge && <ProfileNudge t={t} profile={prompts.nudge} verified={prompts.verified} onDismiss={() => prompts.dismiss("profileCard")} />}
           </>
@@ -473,9 +494,9 @@ export function FeedScreen() {
       <View style={[styles.pillWrap, { top: insets.top + 8 }]} pointerEvents="box-none" accessibilityLiveRegion="polite">
         {newCount > 0 && tab === "grupper" && (
           <Animated.View entering={reducedMotion ? undefined : FadeInUp.duration(180)} exiting={reducedMotion ? undefined : FadeOutUp.duration(150)}>
-            <Pressable onPress={reveal} style={[styles.pill, { backgroundColor: t.primary }]} accessibilityRole="button" hitSlop={8}>
-              <Ionicons name="arrow-up" size={15} color={t.primaryText} />
-              <Text style={{ color: t.primaryText, fontWeight: "600", fontSize: 14 }}>{tm.newPosts(newCount)}</Text>
+            <Pressable onPress={reveal} style={[styles.pill, { backgroundColor: t.primarySolid }]} accessibilityRole="button" hitSlop={8}>
+              <Ionicons name="arrow-up" size={15} color={t.onPrimarySolid} />
+              <Text style={{ color: t.onPrimarySolid, fontWeight: "600", fontSize: 14 }}>{tm.newPosts(newCount)}</Text>
             </Pressable>
           </Animated.View>
         )}

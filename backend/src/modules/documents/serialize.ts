@@ -55,6 +55,7 @@ export function serializeDocument(
             avatarUploadId: row.uploaderAvatarUploadId,
             // A bot never uploads a document in v1.
             isBot: false,
+            nameVerified: row.uploaderNameVerified ?? false,
           }),
     /**
      * One level, or `null` for a file that sits loose in the tab (OSO-587).

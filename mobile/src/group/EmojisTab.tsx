@@ -310,7 +310,7 @@ function AddEmoji({ group }: { group: { id: number; slug: string } }) {
           {uploading ? (
             <ActivityIndicator />
           ) : preview ? (
-            <Image source={{ uri: preview }} style={StyleSheet.absoluteFill} contentFit="contain" />
+            <Image accessibilityIgnoresInvertColors source={{ uri: preview }} style={StyleSheet.absoluteFill} contentFit="contain" />
           ) : (
             <Ionicons name="image-outline" size={26} color={t.subtle} />
           )}

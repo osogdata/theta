@@ -1,0 +1,1 @@
+{"date": "2026-12-07", "fikset": ["**Billeder prøver igen, når serveren har travlt** — profilbilleder, gruppebilleder og forsider på begivenheder, der ikke kunne hentes, prøves nu igen efter et par sekunder i stedet for at forsvinde, til man åbnede siden igen."]}

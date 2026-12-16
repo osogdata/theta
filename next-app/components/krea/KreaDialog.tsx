@@ -58,6 +58,7 @@ import {
 import { clearKreaDraft as forgetSheet, dropPhotos, kreaSheet, readDraft, savePhoto, saveScene } from "@/lib/krea/draft";
 import { fetchFile } from "@/lib/api/uploads";
 import { useNoStrayDrops } from "./CoverPickDialog";
+import { browserReadableImage } from "@/lib/heic";
 
 /**
  * KREARUMMET: a cover picture made by hand, for whoever has no photo in the
@@ -128,21 +129,22 @@ export function KreaDialog({
           cover={cover}
           sheet={kreaSheet(draftKey, aspect)}
         />
+        {/* Inside, so it is the dialog's next step (ui/Dialog). */}
+        <ConfirmDialog
+          open={asking}
+          title={t.leaveTitle}
+          description={t.leaveHelp}
+          confirmLabel={t.leave}
+          cancelLabel={t.stay}
+          variant="primary"
+          onConfirm={() => {
+            setAsking(false);
+            underway.current = false;
+            onClose();
+          }}
+          onCancel={() => setAsking(false)}
+        />
       </Dialog>
-      <ConfirmDialog
-        open={asking}
-        title={t.leaveTitle}
-        description={t.leaveHelp}
-        confirmLabel={t.leave}
-        cancelLabel={t.stay}
-        variant="primary"
-        onConfirm={() => {
-          setAsking(false);
-          underway.current = false;
-          onClose();
-        }}
-        onCancel={() => setAsking(false)}
-      />
     </>
   );
 }
@@ -521,7 +523,7 @@ function KreaEditor({
     if (!images.length) return setSaid("loadFailed");
     adding.current = true;
     try {
-      for (const f of images) await addPhoto(f, "keep");
+      for (const f of images) await addPhoto(await browserReadableImage(f).catch(() => f), "keep");
     } finally {
       adding.current = false;
     }

@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { groupBots, users } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
 
@@ -138,6 +139,7 @@ export async function updateGroupBot(
 ): Promise<void> {
   if (patch.name !== undefined) {
     await ctx.tx.update(users).set({ firstName: patch.name }).where(eq(users.id, botUserId));
+    forgetSessionsOf(ctx.tx, botUserId);
   }
   if (patch.personaText !== undefined) {
     await ctx.tx

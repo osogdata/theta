@@ -55,6 +55,18 @@ describe("request log", () => {
     expect(anonymous).not.toHaveProperty("userId");
   });
 
+  /** So a support case or a flow (MitID in the app) can be split by platform. */
+  it("names the app's platform from its User-Agent, and none for a browser", async () => {
+    const as = (ua: string) => app.inject({ method: "GET", url: "/api/v1/me", headers: { ...CLIENT, "user-agent": ua } });
+    await as("Theta-app/1.0.14 (android 35)");
+    await as("Theta-app/1.0.14 (ios 18.2)");
+    await as("Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile Safari/537.36");
+    const [android, ios, browser] = completed();
+    expect(android!.platform).toBe("android");
+    expect(ios!.platform).toBe("ios");
+    expect(browser).not.toHaveProperty("platform");
+  });
+
   it("keeps the logger's query redaction", async () => {
     await app.inject({ method: "GET", url: "/api/v1/places/search?q=Vestergade%2012", headers: CLIENT });
     expect(JSON.stringify(completed())).not.toContain("Vestergade");

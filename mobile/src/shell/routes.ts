@@ -56,6 +56,9 @@ export function nativeRouteFor(webPath: string): string | null {
     if (link) return `/send-link?link=${encodeURIComponent(link)}${among ? `&within=${encodeURIComponent(among)}` : ""}`;
     return group ? `/beskeder/ny?group=${encodeURIComponent(group)}` : "/beskeder/ny";
   }
+  // A group conversation's invite link (OSO-1713): its own join page, on Beskeder's stack.
+  const chatInvite = path.match(/^\/invitationer\/samtale\/([^/]+)\/?$/);
+  if (chatInvite) return `/beskeder/invitation?token=${encodeURIComponent(chatInvite[1])}`;
   const thread = path.match(/^\/beskeder\/(\d+)$/);
   if (thread) return `/beskeder/${thread[1]}`;
 
@@ -75,6 +78,10 @@ export function nativeRouteFor(webPath: string): string | null {
   // screen, which reads an event post by its id as it reads a group's.
   const eventPost = path.match(/^\/begivenheder\/\d+\/opslag\/(\d+)\/?$/);
   if (eventPost) return withComment(`/opslag/${eventPost[1]}`);
+  // NYHEDER FRA THETA (OSO-2326): the index is a screen of its own; an article
+  // (`/om/nyheder/N`) and the changelog (`/om/nyheder/changelog`) stay web.
+  // An old changelog link's day (`#2026-05-04`) is the web's to forward there.
+  if (/^\/om\/nyheder\/?$/.test(path)) return /^\d{4}-\d{2}-\d{2}$/.test(hash) ? null : "/om/nyheder";
   // The rest keep their query: a screen may read it (`/grupper?location=`,
   // `/profil/5?rediger=1`, `/grupper/x/admin/medlemmer?search=`).
   const withQuery = (route: string) => (query ? `${route}?${query}` : route);
@@ -106,16 +113,16 @@ export function nativeRouteFor(webPath: string): string | null {
   if (/^\/grupper\/?$/.test(path)) return withQuery("/udforsk");
   const profile = path.match(/^\/profil\/(\d+)\/?$/);
   if (profile) return withQuery(`/profil/${profile[1]}`);
+  // Ofte stillede spørgsmål, from the bulb's drawer (OSO-1989); the rest of /om stays web, but for Nyheder (above).
+  if (/^\/om\/greatest-feedback\/?$/.test(path)) return "/om/greatest-feedback";
   // The newcomer's welcome screen (OSO-974).
   if (/^\/velkommen\/?$/.test(path)) return "/velkommen";
-  // "Inviter til Theta" (OSO-975) is the app's alone: the web has no page here.
-  if (/^\/inviter\/?$/.test(path)) return "/inviter";
+  // Gemte opslag: the posts you saved, from your own profile.
+  if (/^\/gemte\/?$/.test(path)) return "/gemte";
+  // "Inviter til Theta" (/inviter, /inviter/nyt-link) is the web's alone since
+  // 2026-12-08: Native opens the web page for it.
   // The web's phone pages for what Native has screens of its own (OSO-1532):
-  // its new invite link, Om samtalen, and Anmeld.
-  if (/^\/inviter\/nyt-link\/?$/.test(path)) {
-    const groups = (params.get("grupper") ?? "").split(",").filter((g) => /^\d+$/.test(g));
-    return groups.length ? `/inviter-nyt?grupper=${groups.join(",")}` : "/inviter-nyt";
-  }
+  // Om samtalen and Anmeld.
   const about = path.match(/^\/beskeder\/om\/(\d+)\/?$/);
   if (about) return `/beskeder/om/${about[1]}`;
   if (/^\/anmeld\/?$/.test(path)) {
@@ -127,6 +134,11 @@ export function nativeRouteFor(webPath: string): string | null {
     // A group named alone is the group itself, to Theta's team (OSO-1527).
     if (groupId) return `/rapporter?kind=group&id=${groupId}`;
   }
+  // Totrinsbekræftelse and Aktive sessioner (OSO-2226): native screens beside Konto's, as Skift adgangskode.
+  const security = path.match(/^\/indstillinger\/konto\/(totrinsbekraeftelse|sessioner)\/?$/);
+  if (security) return `/indstillinger/${security[1]}`;
+  // Its setup, the web's own page (an admin page's "Slå totrinsbekræftelse til"): the native steps.
+  if (/^\/indstillinger\/totrinsbekraeftelse\/opsaet\/?$/.test(path)) return "/indstillinger/totrinsbekraeftelse/opsaet";
   const settings = path.match(/^\/indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering))?\/?$/);
   if (settings) return withQuery(`/indstillinger${settings[1] ?? ""}`);
   // Search (OSO-973); a `?q=` is the term, as on the web.
@@ -152,13 +164,13 @@ export function ownLink(url: string | null | undefined): string | null {
 
 /**
  * A group's own pages that are native (spec 2026-09-25 §4.1): the group, its
- * tabs, a document, and the admin area: `admin` its overview, the rest its
+ * tabs (Chat too: the opt-in notice's `/grupper/{id}/chat`), a document, and the admin area: `admin` its overview, the rest its
  * pages (Statistik, Massepost and Bot are the web's, drawn in a native
  * screen: AdminWebPage).
  * Groups: 1 the slug, 2 the rest.
  */
 const GROUP_PAGE =
-  /^\/grupper\/([^/]+)(\/(?:om|begivenheder|medlemmer|medier|dokumenter(?:\/\d+)?|undergrupper|emojis|admin(?:\/(?:anmodninger|moderering|spam|medlemmer|invitationer|indstillinger|faner|gruppechat|undergrupper|statistik|massepost|bot))?))?\/?$/;
+  /^\/grupper\/([^/]+)(\/(?:om|chat|begivenheder|medlemmer|medier|dokumenter(?:\/\d+)?|undergrupper|emojis|admin(?:\/(?:anmodninger|moderering|spam|medlemmer|invitationer|indstillinger|faner|gruppechat|undergrupper|statistik|massepost|bot))?))?\/?$/;
 
 function decode(s: string): string {
   try {
@@ -174,7 +186,7 @@ function isGroupSlug(slug: string): boolean {
 }
 
 /** A group's page in a stack: the routes that draw GroupScreen, whose tabs then switch in place. */
-const GROUP_SCREEN = /^grupper\/\[slug\](?:\/(?:index|om|begivenheder|medier|medlemmer|emojis|undergrupper|dokumenter\/index))?$/;
+const GROUP_SCREEN = /^grupper\/\[slug\](?:\/(?:index|om|chat|begivenheder|medier|medlemmer|emojis|undergrupper|dokumenter\/index))?$/;
 
 /**
  * Whether the screen right under the one keyed `key` is `group`'s page (by
@@ -229,8 +241,8 @@ export function webTabFor(path: string): StackTab {
   if (path.startsWith("/notifikationer")) return "notifikationer";
   if (path.startsWith("/begivenheder")) return "begivenheder";
   if (path.startsWith("/grupper")) return "grupper";
-  // The site administration opens from your own profile (OSO-961).
-  if (path.startsWith("/profil") || path.startsWith("/indstillinger") || path.startsWith("/admin")) return "profil";
+  // The site administration and Gemte opslag open from your own profile (OSO-961).
+  if (path.startsWith("/profil") || path.startsWith("/indstillinger") || path.startsWith("/admin") || path.startsWith("/gemte")) return "profil";
   return "feed";
 }
 
@@ -324,7 +336,7 @@ export function hrefFor(webPath: string): string {
  */
 const GROUP_TABS = String.raw`om|begivenheder|medlemmer|medier|dokumenter(\/\d+)?|undergrupper|emojis|opslag\/\d+`;
 const ADMIN = String.raw`admin(\/(anmodninger|moderering|spam|medlemmer|invitationer|indstillinger|faner|gruppechat|undergrupper|statistik|massepost|bot))?`;
-const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|inviter(\/nyt-link)?|anmeld|beskeder\/om\/\d+|indstillinger\/notifikationer\/[^/]+)\/?$`;
+const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering|konto\/totrinsbekraeftelse|konto\/sessioner|totrinsbekraeftelse\/opsaet))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|gemte|om\/greatest-feedback|om\/nyheder|anmeld|beskeder\/om\/\d+|invitationer\/samtale\/[^/]+|indstillinger\/notifikationer\/[^/]+)\/?$`;
 
 export function takeOverPattern(ownProfile?: string): RegExp {
   // And a page's MitID button: the app runs MitID itself (src/settings/mitid.ts).
@@ -483,7 +495,11 @@ export function onHeldLink(listener: () => void): () => void {
   return () => heldListeners.delete(listener);
 }
 
-/** An invitation's page (`/invitationer/…`): where someone new signs up, in the browser. */
+/**
+ * An invitation's page (`/invitationer/…`): where someone new signs up, in the browser.
+ * A group conversation's (`/invitationer/samtale/…`, OSO-1713) is one too while signed out;
+ * signed in, the app has its own join page for it (`nativeRouteFor`).
+ */
 export const isInvitation = (path: string) => /^\/invitationer\/[^/?#]/.test(path);
 
 /**

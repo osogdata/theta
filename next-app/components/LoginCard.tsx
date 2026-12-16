@@ -4,7 +4,15 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { isThetaError } from "@theta/api-client";
-import { login as sessionLogin, redeemLoginCode, requestLoginCode } from "@/lib/api/session";
+import {
+  login as sessionLogin,
+  passkeySignInOptions,
+  redeemLoginCode,
+  requestLoginCode,
+  signInWithPasskey,
+} from "@/lib/api/session";
+import { autofillSupported, getPasskey } from "@/lib/webauthn";
+import twoStepMessages from "@/lib/i18n/messages/twoStep";
 import { meKey } from "@/lib/hooks/useCurrentUser";
 import { PRIVACY_POLICY_PATH } from "@/lib/privacy";
 import { Input } from "@/components/ui/Input";
@@ -26,6 +34,7 @@ import { useAdoptAccountLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/auth";
 import type { Me } from "@theta/api-client";
 import { codeStillGood, loginCodeKey, type SentCode } from "@/lib/codeStillGood";
+import { useDraft } from "@/lib/hooks/useDraft";
 
 export type LoginStep = "start" | "askCode" | "sent";
 
@@ -53,10 +62,14 @@ const SAVED_LOGIN_SETTLE_MS = 150;
  * THIS card is the caller's: the page follows `?redirect=`, the modal stays
  * where it is and lets the page read again.
  */
+/** How many times the address field asks for a passkey before it stops (each lasts until one is picked). */
+const PASSKEY_ROUNDS = 3;
+
 export function LoginCard({
   heading,
   headingClassName = "text-xl font-semibold text-foreground",
   newHereClassName,
+  newHereHref = "/login/opret-konto",
   onSignedIn,
   onStepChange,
   brand,
@@ -68,6 +81,8 @@ export function LoginCard({
   headingClassName?: string;
   /** Extra classes for "Ny på Theta? Opret konto" — /login leaves it out on a phone, whose pitch already offers it. */
   newHereClassName?: string;
+  /** Where "Ny på Theta? Opret konto" goes: an invitation's own sign-up, from `/login/log-ind` on one. */
+  newHereHref?: string;
   /**
    * After the session exists and `GET /me` has been told to read again.
    * `fullLoad`: the account speaks another language than this page, and its
@@ -84,12 +99,15 @@ export function LoginCard({
   notice?: ReactNode;
 }) {
   const t = useT(m);
+  const tt = useT(twoStepMessages);
   // The page's h1 on /login (its wordmark is not one); a section's h2 inside the event page (WCAG 1.3.1).
   const Heading = framed ? "h2" : "h1";
   const adopt = useAdoptAccountLocale();
   const queryClient = useQueryClient();
   const [step, setStep] = useState<LoginStep>("start");
-  const [email, setEmail] = useState("");
+  // Kept while they read the privacy policy, which opens in this tab (OSO-1923). Never the password.
+  const emailDraft = useDraft("login:email", { session: true });
+  const { value: email, setValue: setEmail } = emailDraft;
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -211,6 +229,7 @@ export function LoginCard({
    * rather than to seed it from here and have two sources.
    */
   async function signedIn(me: Me) {
+    emailDraft.forget();
     /**
      * THE ACCOUNT'S LANGUAGE, BEFORE `GET /me` HEARS IT. Once the re-read
      * brings it, `LocaleSync` reloads the page it is on — this one — and the
@@ -281,6 +300,50 @@ export function LoginCard({
       setLoading(false);
     }
   }
+
+  /**
+   * A PASSKEY IN THE ADDRESS FIELD'S AUTOFILL (OSO-2225 phase B, spec D3):
+   * on the first step, where the browser can, a passkey for Theta is offered
+   * beside the saved addresses (`autocomplete="username webauthn"`), and
+   * picking one signs in, both factors at once. Asked for again after a
+   * failure (a challenge lasts five minutes); dropped when the step changes.
+   */
+  const [passkeyRound, setPasskeyRound] = useState(0);
+  useEffect(() => {
+    // A few rounds at most: a browser or a server that refuses at once must not be asked in a loop.
+    if (step !== "start" || passkeyRound >= PASSKEY_ROUNDS) return;
+    const abort = new AbortController();
+    const again = () => setPasskeyRound((n) => n + 1);
+    void (async () => {
+      if (!(await autofillSupported()) || abort.signal.aborted) return;
+      let credential;
+      try {
+        credential = await getPasskey(await passkeySignInOptions(), { conditional: true, signal: abort.signal });
+      } catch {
+        // Nothing picked (the browser gave up, or the options were refused): nothing to say.
+        if (!abort.signal.aborted) again();
+        return;
+      }
+      try {
+        setError(null);
+        setLoading(true);
+        await signedIn(await signInWithPasskey(credential));
+      } catch (err) {
+        if (abort.signal.aborted) return;
+        setLoading(false);
+        /**
+         * NO SIGNAL API HERE: a 401 is also the answer for a passkey the server
+         * knows (a suspended or closed account, a counter that went back, an
+         * origin it does not take), and `signalUnknownCredential` would have
+         * the passkey manager delete a good one.
+         */
+        setError(isThetaError(err, "rateLimited") ? t.rateLimited : tt.passkeySignInFailed);
+        again();
+      }
+    })();
+    return () => abort.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one ask per step and round; `signedIn` reads the latest props
+  }, [step, passkeyRound]);
 
   const errorLine = error && (
     <p role="alert" className={errorClass}>
@@ -391,7 +454,7 @@ export function LoginCard({
                 {...field}
                 ref={emailRef}
                 type="email"
-                autoComplete="username"
+                autoComplete="username webauthn"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -442,7 +505,7 @@ export function LoginCard({
       {notice}
       {body}
       {step === "start" && (
-        <Link href="/login/opret-konto" className={cn(secondaryButtonClass, "mt-[62px]", newHereClassName)}>
+        <Link href={newHereHref} className={cn(secondaryButtonClass, "mt-[62px]", newHereClassName)}>
           {t.newHere}
         </Link>
       )}

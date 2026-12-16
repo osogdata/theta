@@ -84,22 +84,16 @@ export default defineMessages({
     moveDown: "Asseq ammut nuuguk",
     moveLeft: "Asseq saamimmut nuuguk",
     moveRight: "Asseq talerpimmut nuuguk",
-    squareLeft: "Sukiaq saamimmut nuuguk",
-    squareRight: "Sukiaq talerpimmut nuuguk",
+    squareLeft: "Igalaajusaaraq saamimmut nuuguk",
+    squareRight: "Igalaajusaaraq talerpimmut nuuguk",
     cropFailed: "Asseq qiorneqarsinnaanngilaq",
     cropFailedBody: "Misileeqqigit, imaluunniit asseq alla toqqaruk.",
     // Not yet reviewed in Greenlandic (OSO-1429); the web's cImage.
-    squareHint: "Assip mikisup takutinneqartussap qulaani sukiaq nusuguk.",
+    squareHint: "Igalaajusaaraq assimi mikisumi takutitassaq qulaagut nusuguk.",
     squareLabel: "Asseq mikisoq",
-    squareA11yHint: "Sukiaq nuunniarlugu qummut ammulluunniit nusuguk.",
+    squareA11yHint: "Igalaajusaaraq qummut ammulluunniit pisiguk.",
     squarePreview: "Allattorsimaffimmi ima isikkoqassaaq",
     untitled: "Ateqanngitsoq",
-    // Unreviewed Greenlandic (OSO-1074); the web's showPassword (auth.tsx).
     showPassword: "Isissutissaq takutiguk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "moveDown", "moveLeft", "moveRight", "moveUp", "showPassword", "squareA11yHint", "squareHint",
-    "squareLabel", "squareLeft", "squarePreview", "squareRight", "untitled", "zoomIn", "zoomOut",
-  ],
 });

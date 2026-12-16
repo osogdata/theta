@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { defineMessages } from "../core";
+import { defineMessages, klCase } from "../core";
 
 /**
  * Writing and editing a post: `PostComposer`, `PostEditor`, `RichTextInput`'s
@@ -184,7 +184,7 @@ export default defineMessages({
     photoVideo: "Asseq/video",
     attachFile: "Fili kakkiuguk",
     formatting: "Ilusilersuineq",
-    mentionTrimmed: (name: string) => `Taaneqarneq naatsunngortinneqarpoq: ${name}`,
+    mentionTrimmed: (name: string) => `Taaneqartoq naalisinneqarpoq ${klCase(name, "-mut", "-imut")}`,
     addTitle: "Taaguuseruk",
     title: "Taaguut",
     poll: "Taasineq",
@@ -216,8 +216,8 @@ export default defineMessages({
     link: "Linki",
     linkShortcut: "Linki (Ctrl+K)",
     linkText: "Allagaq",
-    linkUrl: "Linkip adressia",
-    insertLink: "Linki ilanngutiguk",
+    linkUrl: "Linkip allassimanera",
+    insertLink: "Linkimik ilanngussigit",
     linkInvalid: "Allatat linkitut isikkoqanngilaq.",
 
     submitHint: (kbd, mod) => (
@@ -226,10 +226,4 @@ export default defineMessages({
       </>
     ),
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "bulletList", "editAttachments", "editPost", "eventPrompt", "heading", "heldAfterEdit",
-    "insertLink", "link", "linkInvalid", "linkShortcut", "linkUrl", "mentionTrimmed",
-    "newPostInGroup", "numberedList", "titleLabel",
-  ],
 });

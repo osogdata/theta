@@ -1,12 +1,13 @@
 "use client";
 
+import { OrganisationFactsBlock, VouchedByBadges } from "@/components/OrganisationBadge";
 import { VerificationBadge } from "@/components/interop/VerificationBadge";
 import { MessagesIcon } from "@/components/HeaderIcons";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useLogout } from "@/lib/hooks/useLogout";
-import { useMe } from "@/lib/hooks/useCurrentUser";
+import { meKey, useMe } from "@/lib/hooks/useCurrentUser";
 import { isThetaError, type UserProfile } from "@theta/api-client";
 import { thetaApi } from "@/lib/api/theta";
 import { useUpdateMe } from "@/lib/hooks/useProfile";
@@ -17,8 +18,9 @@ import { useUpload } from "@/lib/hooks/useUpload";
 import { Avatar } from "@/components/ui/Avatar";
 import { ImageCropper, croppedFile } from "@/components/ImageCropper";
 import { CoverFlow } from "@/components/krea/CoverFlow";
-import { VerifiedBadge } from "@/components/MitidBadge";
-import { MitidAsk } from "@/components/WelcomePosts";
+import { VerificationBadges } from "@/components/MitidBadge";
+import vn from "@/lib/i18n/messages/verifiedName";
+import { MitidAsk, TwoStepAsk } from "@/components/WelcomePosts";
 import { LocationPicker } from "@/components/LocationPicker";
 import { Input } from "@/components/ui/Input";
 import { SignInToSee } from "@/components/SignInToSee";
@@ -30,19 +32,22 @@ import { ProfileLoading, useKnownPerson } from "@/components/ProfileLoading";
 import { useLoadGate } from "@/components/ui/Loading";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/profile";
+import orgMessages from "@/lib/i18n/messages/organisations";
 import common from "@/lib/i18n/messages/common";
 import strangerMessages from "@/lib/i18n/messages/strangerDms";
 import inviterMessages from "@/lib/i18n/messages/inviter";
+import bookmarkMessages from "@/lib/i18n/messages/bookmarks";
 import headerMessages from "@/lib/i18n/messages/cSiteHeader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EditButton } from "@/components/EditButton";
-import { AdminIcon, InviteIcon } from "@/components/HeaderIcons";
+import { AdminIcon, BookmarkIcon, InviteIcon } from "@/components/HeaderIcons";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { ProfileLinkList, ProfileLinksEditor } from "@/components/ProfileLinks";
 import { GroupInitial } from "@/components/GroupInitial";
 import roleMessages from "@/lib/i18n/messages/cProfile";
 import { linkDrafts, linkProblem, linksBody, linksDiffer, type ProfileLinkDraft } from "@/lib/profileLinks";
 import { NOTICE_MS } from "@/lib/notice";
+import { CoverButton } from "@/components/CoverButton";
 
 /**
  * THE PROFILE PAGE, ON /api/v1 AND ADDRESSED BY ID
@@ -101,10 +106,12 @@ export default function ProfileClient({
   const locale = useLocale();
   const tc = useT(common);
   const ti = useT(inviterMessages);
+  const tb = useT(bookmarkMessages);
   const th = useT(headerMessages);
   const { data: me } = useMe();
   const tr = useT(roleMessages);
   const t = useT(m);
+  const to = useT(orgMessages);
   const ts = useT(strangerMessages);
   const queryClient = useQueryClient();
   const logout = useLogout();
@@ -191,7 +198,7 @@ export default function ProfileClient({
     type: "success" | "error";
     message: string;
   } | null>(null);
-  const [cropperImage, setCropperImage] = useState<string | null>(null);
+  const [cropperImage, setCropperImage] = useState<File | null>(null);
   /** "Skift cover" is pressed: the pick step of `CoverFlow` is showing. */
   const [pickingCover, setPickingCover] = useState(false);
 
@@ -285,6 +292,21 @@ export default function ProfileClient({
   }, [mitidParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateMe = useUpdateMe();
+  /**
+   * A name already given changes once per account, for free
+   * (`Me.nameChangesLeft`, drizzle/0201); with none left the fields are
+   * read-only. Naming an unnamed account is free and always open.
+   */
+  const hasName = me?.firstName != null || me?.lastName != null;
+  /**
+   * A confirmed name ("Navn bekræftet") is words of the legal name: it is
+   * changed under Indstillinger › Verificering, never typed here, and the
+   * server refuses a typed one while it is on.
+   */
+  const nameConfirmed = me?.verifiedName != null;
+  const nameUsedUp = hasName && (me?.nameChangesLeft ?? 1) <= 0;
+  const nameLocked = nameConfirmed || nameUsedUp;
+  const tv = useT(vn);
 
   // Save profile mutation. §1.7: an absent key is untouched, `null` clears.
   const saveProfile = useMutation({
@@ -292,8 +314,13 @@ export default function ProfileClient({
       const linkList = linksBody(links);
       return updateMe.mutateAsync({
         // §1.7: null clears — an emptied field really removes that half.
-        firstName: firstName.trim() === "" ? null : firstName.trim(),
-        lastName: lastName.trim() === "" ? null : lastName.trim(),
+        // Locked: not sent at all, so the rest still saves.
+        ...(nameLocked
+          ? {}
+          : {
+              firstName: firstName.trim() === "" ? null : firstName.trim(),
+              lastName: profile?.organisation || lastName.trim() === "" ? null : lastName.trim(),
+            }),
         bioText: bio,
         baseLocation,
         // Only when edited (`linksDiffer` says why).
@@ -305,11 +332,15 @@ export default function ProfileClient({
       setEditing(false);
       setShowLinkErrors(false);
     },
-    onError: () => {
+    onError: (err) => {
+      const waiting = isThetaError(err, "conflict");
       setToast({
         type: "error",
-        message: t.saveFailed,
+        // The name's 30-day wait says when it ends.
+        message: waiting ? err.message : t.saveFailed,
       });
+      // The wait began elsewhere (another tab, the app): fetch it, so the fields lock.
+      if (waiting) void queryClient.invalidateQueries({ queryKey: meKey });
     },
   });
 
@@ -317,9 +348,8 @@ export default function ProfileClient({
   const handleAvatarFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    setCropperImage(url);
     e.target.value = "";
+    setCropperImage(file);
   };
 
   // The cover, from `CoverFlow`. Rejects when it is not saved, so a karton it
@@ -518,8 +548,8 @@ export default function ProfileClient({
         <div
           className={`px-4 py-3 rounded-xl text-sm font-medium ${
             toast.type === "success"
-              ? "bg-havgroen-50 dark:bg-havgroen-950 border border-havgroen-200 dark:border-havgroen-700 text-havgroen-700 dark:text-havgroen-200"
-              : "bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-300"
+              ? "bg-success-muted border border-havgroen-200 dark:border-havgroen-700 text-success-muted-foreground"
+              : "bg-destructive-muted border border-red-200 dark:border-red-800 text-destructive-muted-foreground"
           }`}
         >
           {toast.message}
@@ -537,7 +567,7 @@ export default function ProfileClient({
           </p>
           <button
             onClick={() => setEditing(true)}
-            className={`flex items-center whitespace-nowrap gap-1.5 px-4 py-2 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} rounded-xl hover:bg-violet-700 transition-colors`}
+            className={`flex items-center whitespace-nowrap gap-1.5 px-4 py-2 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-xl hover:bg-primary-solid-hover transition-colors`}
           >
             {t.editProfile}
           </button>
@@ -557,27 +587,7 @@ export default function ProfileClient({
               `PATCH /me` needs nothing else: no session handle, no second
               condition, no silent no-op when the session has not landed. */}
           {isOwn && (
-            <button
-              type="button"
-              onClick={() => setPickingCover(true)}
-              className="absolute bottom-3 right-3 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-black/55 hover:bg-black/70 rounded-lg backdrop-blur-sm transition-colors"
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                <circle cx="12" cy="13" r="4" />
-              </svg>
-              {t.changeCover}
-            </button>
+            <CoverButton label={t.changeCover} onClick={() => setPickingCover(true)} />
           )}
         </div>
 
@@ -645,6 +655,26 @@ export default function ProfileClient({
           {editing ? (
             <div className="space-y-3 mb-4">
               <div>
+                {profile.organisation ? (
+                  <>
+                {/* An organisation's account: one name, kept as the first name, no last name. */}
+                <div className="max-w-sm">
+                  <label htmlFor="profil-navn" className="block text-xs font-medium text-muted-foreground mb-1">
+                    {to.profileName}
+                  </label>
+                  <Input
+                    id="profil-navn"
+                    type="text"
+                    readOnly={nameLocked}
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-transparent"
+                  />
+                </div>
+                <p className="mt-1 text-xs text-subtle-foreground">{to.profileNameHint}</p>
+                  </>
+                ) : (
+                  <>
                 <div className="flex gap-2 max-w-sm">
                   <div className="flex-1 min-w-0">
                     <label
@@ -658,6 +688,8 @@ export default function ProfileClient({
                       type="text"
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
+                      readOnly={nameLocked}
+                      aria-describedby="profil-navn-hint"
                       className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent"
                     />
                   </div>
@@ -673,13 +705,31 @@ export default function ProfileClient({
                       type="text"
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
+                      readOnly={nameLocked}
+                      aria-describedby="profil-navn-hint"
                       className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent"
                     />
                   </div>
                 </div>
-                <p className="mt-1 text-xs text-subtle-foreground">
-                  {t.realNameHint}
+                <p id="profil-navn-hint" className="mt-1 text-xs text-subtle-foreground">
+                  {nameConfirmed ? (
+                    <>
+                      {tv.nameLockedVerified}{" "}
+                      <Link href="/indstillinger/verificering" className="text-primary underline">
+                        {tv.nameLockedVerifiedLink}
+                      </Link>
+                      .
+                    </>
+                  ) : nameUsedUp ? (
+                    tv.nameChangeUsed
+                  ) : hasName ? (
+                    `${t.realNameHint}. ${tv.nameChangeOnce}`
+                  ) : (
+                    `${t.realNameHint}.`
+                  )}
                 </p>
+                  </>
+                )}
               </div>
               <div>
                 <label htmlFor="profil-om-dig" className="block text-xs font-medium text-muted-foreground mb-1">
@@ -710,7 +760,7 @@ export default function ProfileClient({
                     else saveProfile.mutate();
                   }}
                   disabled={saveProfile.isPending}
-                  className={`px-4 py-2 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} rounded-xl hover:bg-violet-700 transition-colors disabled:opacity-50`}
+                  className={`px-4 py-2 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-xl hover:bg-primary-solid-hover transition-colors disabled:opacity-50`}
                 >
                   {saveProfile.isPending ? t.saving : t.save}
                 </button>
@@ -738,7 +788,11 @@ export default function ProfileClient({
               <h1 className="text-xl font-bold text-foreground">
                 {profile.name}
               </h1>
-              <VerifiedBadge person={profile} mitidLabel={t.verifiedWithMitid} className="mt-1.5" />
+              <VerificationBadges person={profile} className="mt-1.5" />
+              {/* An organisation: what was checked, under the name it chose itself. */}
+              {profile.organisation && <OrganisationFactsBlock facts={profile.organisation} className="mt-1.5" />}
+              {/* Vouched for by an organisation (drizzle/0217): "Verificeret af". */}
+              <VouchedByBadges vouchedBy={profile.vouchedBy} className="mt-1.5" />
               {/* Contracts §6: memberships confirmed by an organisation. */}
               {profile.verificationBadges && profile.verificationBadges.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -816,10 +870,9 @@ export default function ProfileClient({
           )}
 
           {/* The MitID ask (own, unverified profile only): the feed card's box (WelcomePosts' MitidAsk), one look for one question. */}
-          {isOwn && !editing && !profile.mitIdVerifiedAt && !profile.thetaVerifiedAt && (
-            <div className="mt-5">
-              <MitidAsk />
-            </div>
+          {/* An organisation's account never uses MitID: two-step is its ask, until it is verified. */}
+          {isOwn && !editing && (profile.organisation ? !profile.organisation.verified : !profile.mitIdVerifiedAt && !profile.thetaVerifiedAt) && (
+            <div className="mt-5">{profile.organisation ? <TwoStepAsk /> : <MitidAsk />}</div>
           )}
         </div>
       </div>
@@ -868,6 +921,10 @@ export default function ProfileClient({
           computer they are in the header's menu. Log ud is red and asks first. */}
       {isOwn && !editing && (
         <div className="lg:hidden flex flex-col gap-2">
+          <Link href="/gemte" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
+            <BookmarkIcon size={18} />
+            {tb.title}
+          </Link>
           {me?.can.invite && (
             <Link href="/inviter" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
               <InviteIcon size={18} />

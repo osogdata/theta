@@ -175,16 +175,16 @@ describe("dmPushPayload", () => {
 
   it("a reaction in a 1:1 quotes the message it is on, under the person's face", () => {
     const payload = build(dm({ reaction: "👍", message_id: 12, excerpt: "Vi ses på lørdag" }), facts({}));
-    expect(payload).toMatchObject({ title: "Jonas Lund", body: "Reagerede med 👍 på «Vi ses på lørdag»" });
+    expect(payload).toMatchObject({ title: "Jonas Lund", body: "👍 → Vi ses på lørdag" });
     expect(payload.data.comm).toMatchObject({
       kind: "reaction",
       isGroup: false,
-      text: "Reagerede med 👍 på «Vi ses på lørdag»",
+      text: "👍 → Vi ses på lørdag",
       sender: { id: 311, name: "Jonas Lund" },
     });
     // A row written before the quote was stored.
     expect(build(dm({ reaction: "👍" }), facts({})).body).toBe("Reagerede med 👍 på din besked");
-    expect(build(dm({ reaction: "👍", excerpt: "Hej" }), facts({}), "en").body).toBe("Reacted 👍 to “Hej”");
+    expect(build(dm({ reaction: "👍", excerpt: "Hej" }), facts({}), "en").body).toBe("👍 → Hej");
   });
 
   /**
@@ -197,7 +197,7 @@ describe("dmPushPayload", () => {
     const payload = build(dm({ reaction: "😂", message_id: 12, excerpt: "Vi ses på lørdag" }), facts(HAVEHOLDET));
     expect(payload).toMatchObject({
       title: "Haveholdet",
-      body: "Jonas reagerede med 😂 på «Vi ses på lørdag»",
+      body: "Jonas: 😂 → Vi ses på lørdag",
       threadId: "dm-4182",
       mutableContent: true,
     });
@@ -205,15 +205,16 @@ describe("dmPushPayload", () => {
     expect(payload.data.comm).toMatchObject({
       kind: "reaction",
       isGroup: true,
-      text: "Reagerede med 😂 på «Vi ses på lørdag»",
+      text: "😂 → Vi ses på lørdag",
       sender: { id: 311, name: "Jonas Lund" },
     });
     expect(build(dm({ reaction: "😂" }), facts(HAVEHOLDET), "en").body).toBe("Jonas reacted 😂 to your message");
-    // Its Greenlandic is in klPending (OSO-1646): Danish until the translator has read it.
-    expect(build(dm({ reaction: "😂", excerpt: "Aap" }), facts(HAVEHOLDET), "kl").body).toBe("Jonas reagerede med 😂 på «Aap»");
+    expect(build(dm({ reaction: "😂", excerpt: "Aap" }), facts(HAVEHOLDET), "kl").body).toBe("Jonas: 😂 → Aap");
     // A nameless account has no first name to cut its label to.
     const nameless = build(dm({ reaction: "😂" }), facts(HAVEHOLDET, { id: 42, name: null, avatarUploadId: null }), "en");
     expect(nameless.body).toBe("User 42 reacted 😂 to your message");
+    const namelessQuoted = build(dm({ reaction: "😂", excerpt: "Hej" }), facts(HAVEHOLDET, { id: 42, name: null, avatarUploadId: null }), "en");
+    expect(namelessQuoted.body).toBe("User 42: 😂 → Hej");
   });
 
   /**
@@ -228,7 +229,7 @@ describe("dmPushPayload", () => {
     expect(iphone.data.comm).toEqual({
       ...payload.data.comm,
       isGroup: false,
-      text: "Jonas reagerede med 😂 på «Vi ses på lørdag»",
+      text: "Jonas: 😂 → Vi ses på lørdag",
       sender: { id: chatSenderId(4182), name: "Haveholdet", avatar },
     });
     expect(chatSenderId(4182)).toBe(-1_000_000_000_004_182);

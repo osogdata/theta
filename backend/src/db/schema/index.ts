@@ -30,3 +30,8 @@ export * from "./legacy-ids.ts";
 export * from "./interop.ts";
 export * from "./verification.ts";
 export * from "./daily-stats.ts";
+export * from "./feedback-faq.ts";
+export * from "./people-reads.ts";
+export * from "./theta-news.ts";
+export * from "./two-step.ts";
+export * from "./organisations.ts";

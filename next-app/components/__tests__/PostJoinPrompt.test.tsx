@@ -343,7 +343,7 @@ describe("PostJoinPrompt", () => {
     renderPrompt();
 
     expect(screen.getByRole("link", { name: "Log ind" }).getAttribute("href")).toBe(
-      "/login?redirect=%2Fgrupper%2Ftest-group",
+      "/login/log-ind?redirect=%2Fgrupper%2Ftest-group",
     );
   });
 

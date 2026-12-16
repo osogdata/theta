@@ -417,7 +417,7 @@ export function DrawerHost({ onShow }: { onShow: () => void }) {
   const drawer = (
     <GestureHandlerRootView style={StyleSheet.absoluteFill} pointerEvents={going ? "none" : "auto"}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: t.scrim }, backdropStyle]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={tc.close} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityRole="button" accessibilityLabel={tc.close} />
       </Animated.View>
       <Animated.View
         // A new view per opening: its first layout starts the slide, also when the drawer

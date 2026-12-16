@@ -9,6 +9,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   uniqueIndex,
   type AnyPgColumn,
@@ -89,6 +90,24 @@ export const users = pgTable(
     /** Legacy Discourse only: PBKDF2 iteration count. Nulled on rehash. */
     legacyPasswordIterations: integer(),
     passwordChangedAt: ts(),
+    /**
+     * The 30-day name wait of drizzle/0196, replaced by `nameChangesLeft`
+     * (0201). Read and written by nothing; dropped in a later migration.
+     */
+    nameChangedAt: ts(),
+    /**
+     * How many times the person may still change a name they already have
+     * (drizzle/0201): one, for free, per account. `PATCH /me` and re-picking
+     * a confirmed name's words spend it; support gives another on /admin, and
+     * a change's undo link gives it back.
+     */
+    nameChangesLeft: smallint().notNull().default(1),
+    /**
+     * The person shows a confirmed name (drizzle/0199): a row in
+     * `verified_names`, kept in step by trigger. The blue badge's flag, read
+     * wherever a name is; the legal name itself is read only for the profile.
+     */
+    nameVerified: boolean().notNull().default(false),
 
     avatarUploadId: fk().references((): AnyPgColumn => uploads.id, {
       onDelete: "set null",
@@ -112,6 +131,14 @@ export const users = pgTable(
      * bot's configuration.
      */
     isBot: boolean().notNull().default(false),
+
+    /**
+     * An organisation's account, not a person's (drizzle/0216). Explicit, as
+     * `is_bot` is, because it drives behaviour: no DMs either way, not in the
+     * person search, only ever a group's admin, and verified by its
+     * `organisations` row (src/db/verified.ts) instead of by MitID.
+     */
+    isOrganisation: boolean().notNull().default(false),
 
     suspendedAt: ts(),
     suspendedTill: ts(),
@@ -176,6 +203,13 @@ export const users = pgTable(
      * stamped by the migration. See `welcomePending` in data/personal-invites.ts.
      */
     welcomedAt: ts(),
+    /**
+     * "Ikke nu" on the offer to turn on totrinsbekræftelse after sign-in
+     * (drizzle/0208): how often, and when last. `Me.twoStepOffer` shows it
+     * again 30 days after the first, never after the second.
+     */
+    twoStepOfferDismissals: smallint().notNull().default(0),
+    twoStepOfferDismissedAt: ts(),
 
     ...timestamps,
   },
@@ -199,6 +233,7 @@ export const users = pgTable(
     // bot rate limit scan.
     index("users_is_bot_idx").on(t.isBot).where(sql`${t.isBot}`),
     check("users_locale_known", sql`${t.locale} IN ('da', 'en', 'kl')`),
+    check("users_name_changes_left_check", sql`${t.nameChangesLeft} >= 0`),
     check("users_theme_known", sql`${t.theme} IN ('light', 'dark', 'system')`),
     check("users_text_size_known", sql`${t.textSize} IN ('small', 'normal', 'large', 'larger')`),
     check(
@@ -218,7 +253,7 @@ export const users = pgTable(
 /**
  * A MEMBER'S OWN INVITATION LINK ONTO THETA — OSO-454, drizzle/0087 says why
  * it is not a `group_invite_links` row. It brings a person onto the platform
- * and RECOMMENDS `groupIds` (fixed at creation, groups the creator was in);
+ * and RECOMMENDS `groupIds` (groups the creator is in; changeable since 0176);
  * it grants no membership. The token is derived from the id
  * (`personalInviteLinkTokenFor`), so deactivating is `revokedAt`, not a delete.
  * Who came in through it is `users.inviteLinkId`.
@@ -232,6 +267,12 @@ export const personalInviteLinks = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     /** The creator's own note ("til mor"); never shown to anybody else. */
     label: text(),
+    /**
+     * What the person opening the link reads (drizzle/0176), unlike `label`.
+     * Null for none; the holder reads it through
+     * `app_personal_invite_link_message_by_token_hash`, never the table.
+     */
+    message: text(),
     groupIds: bigint({ mode: "number" }).array().notNull().default(sql`'{}'`),
     /**
      * Whether an activation through this link tells its creator (drizzle/0127,
@@ -272,6 +313,24 @@ export const sessions = pgTable(
     lastSeenAt: ts(),
     expiresAt: ts().notNull(),
     revokedAt: ts(),
+    /**
+     * When this session last passed a second factor (sign-in, step-up,
+     * enrolment), OSO-2223. NULL on an account with two-step is a PENDING
+     * session (`src/auth/plugin.ts`).
+     */
+    twoStepAt: ts(),
+    /**
+     * When this session last gave the account's proof (password or mailed
+     * code) to turn two-step on (drizzle/0208). Within 15 minutes of it, or
+     * of signing in, the setup asks no proof again. Written only by an
+     * accepted proof on the setup routes.
+     */
+    setupProvenAt: ts(),
+    /**
+     * Minted for the app (its token went out in the body): the staff gate's
+     * 30 days rather than the web's 7, whichever carrier sends it (OSO-2223).
+     */
+    appSession: boolean().notNull().default(false),
     ...createdAtOnly,
   },
   (t) => [
@@ -314,7 +373,8 @@ export const emailTokens = pgTable(
     /**
      * With a 'signup' `eventId`: the name the form was given, written to the
      * account only at the click — whoever typed it is not proved to own the
-     * address until then.
+     * address until then. On a 'name_undo' token (drizzle/0200): the shown
+     * name before the change, which the undo puts back.
      */
     firstName: text(),
     lastName: text(),
@@ -323,6 +383,12 @@ export const emailTokens = pgTable(
      * request the click makes when the address is not on the list (drizzle/0124).
      */
     eventNote: text(),
+    /**
+     * A 'name_undo' token (drizzle/0201): `users.name_changes_left` before the
+     * change. The undo gives the change back, never beyond this. NULL for
+     * every other token.
+     */
+    prevNameChangesLeft: smallint(),
     confirmedAt: ts(),
     expiresAt: ts().notNull(),
     ...createdAtOnly,
@@ -590,6 +656,8 @@ export const feedbacks = pgTable(
     repliedAt: ts(),
     /** "iOS 26.0 · app 1.4.2" — only when the member ticked to send it (OSO-794). */
     clientInfo: text(),
+    /** When the operator's morning mail covered it (drizzle/0181); NULL until then. */
+    operatorAlertedAt: ts(),
     repliedById: fk().references((): AnyPgColumn => users.id, {
       onDelete: "set null",
     }),

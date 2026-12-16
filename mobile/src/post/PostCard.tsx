@@ -49,13 +49,14 @@
  * sheet — OSO-927), link previews, read marks.
  */
 import { reportable } from "../report/routes";
+import { grouplessEventOf } from "../events/discussion";
 import { useSingleTap } from "../ui/useDoubleTap";
 import { gateBlocks } from "../verification/gate";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "../ui/haptics";
 import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { Alert, PixelRatio, Platform, Pressable, Share, StyleSheet, View } from "react-native";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type Query } from "@tanstack/react-query";
 
 import { showPostTitle } from "../../../next-app/lib/postTitle";
 import { NOTICE_MS } from "../../../next-app/lib/notice";
@@ -80,11 +81,12 @@ import { serverMessage, useComments } from "../comments/hooks";
 import { threadRows, useOwnComments } from "../comments/visibility";
 import { AppCard } from "./AppCard";
 import { EventFeedCard } from "./EventFeedCard";
+import { useReturnFocus } from "../ui/useReturnFocus";
 import { AuthorAvatar, AuthorLine, authorLabel, HiddenChip } from "./Author";
 import { BlockBody, blockImages, bodyLinks, plainText, previewLink, withoutTrailingLink, youtubeId } from "./blocks";
 import { CommentRow } from "./CommentRow";
 import { Fold } from "./Fold";
-import { dropPostEverywhere, LIKE, markSeen, newestStamp, patchPostEverywhere, useReaction, useSelfId } from "./hooks";
+import { bookmarksKey, cancelFetchesHolding, dropPostEverywhere, LIKE, markSeen, newestStamp, patchPostEverywhere, readAgain, useReaction, useSelfId } from "./hooks";
 import { isUnreadComment } from "../../../next-app/lib/unreadBaseline";
 import { isOwnAnonymousPost } from "../../../next-app/lib/ownAnonymousPost";
 import { LinkPreviewCard, useCardShown } from "./LinkPreviewCard";
@@ -103,7 +105,8 @@ import { topLevelCommentCount } from "../../../next-app/lib/thread";
 import m from "../i18n/messages/post";
 import common from "../i18n/messages/common";
 import events from "../i18n/messages/events";
-import { SYSTEM_SAYS_COPIED } from "../ui/Toast";
+import bookmarkMessages from "../i18n/messages/bookmarks";
+import { SYSTEM_SAYS_COPIED, useToast } from "../ui/Toast";
 import { useContentWidth } from "../shell/sides";
 
 type CardMemo = { frozen?: { since: string | null; count: number }; expanded?: boolean; revealed?: ReadonlySet<number>; thread?: boolean };
@@ -169,7 +172,15 @@ export function PostCard(props: PostCardProps) {
 }
 
 function PostCardBody(props: PostCardProps) {
-  const { variant = "feed", showGroup, highlightUnread, showPinned, active: listActive = true, baselineReady = true, memory, onOpenPost, onOpenGroup, onOpenProfile, onOpenPath, onOpenWeb, onEdit, onRemoved } = props;
+  const { variant = "feed", showGroup, highlightUnread, showPinned, active: listActive = true, baselineReady = true, memory, onEdit, onRemoved } = props;
+  // A feed card is one screen-reader element: whatever it opens, closing that
+  // puts VoiceOver back on this card, not at the top of the list (useReturnFocus).
+  const back = useReturnFocus(`post:${props.post.id}`, variant === "feed");
+  const onOpenPost: PostCardProps["onOpenPost"] = (p, o) => (back.leave(), props.onOpenPost(p, o));
+  const onOpenGroup: PostCardProps["onOpenGroup"] = (g) => (back.leave(), props.onOpenGroup(g));
+  const onOpenProfile: PostCardProps["onOpenProfile"] = (id) => (back.leave(), props.onOpenProfile(id));
+  const onOpenPath: PostCardProps["onOpenPath"] = (path) => (back.leave(), props.onOpenPath(path));
+  const onOpenWeb: PostCardProps["onOpenWeb"] = (url) => (back.leave(), props.onOpenWeb(url));
   // On a page KeptPages holds out of sight (the feed's Grupper behind Nyheder, a group's other tab) the
   // card is not on screen, whatever its list last said: that page is frozen, but its context still reaches here.
   const keptShown = useContext(KeptShown);
@@ -181,9 +192,11 @@ function PostCardBody(props: PostCardProps) {
   const tm = useT(m);
   const te = useT(events);
   const tc = useT(common);
+  const tb = useT(bookmarkMessages);
   const api = useApi();
   const qc = useQueryClient();
   const selfId = useSelfId();
+  const appToast = useToast();
 
   // An unhide answers the new `isHidden`/`can`; held until the screen's copy agrees.
   const [local, setLocal] = useState<{ base: CardPost; patch: Partial<CardPost> } | null>(null);
@@ -298,9 +311,6 @@ function PostCardBody(props: PostCardProps) {
 
   const pending = post.publishedAt === null;
   const failed = pending && post.attachments.some((a) => a.status === "failed");
-  // Faded only while it sends; a hidden post says so with its Skjult chip, at
-  // full strength (a faded one was below 4.5:1).
-  const muted = pending && !failed;
   // Reagér's bar, for the "Reagér" in the post's menu to open.
   const likeButton = useRef<LikeButtonHandle>(null);
   const label = authorLabel(post, selfId, locale);
@@ -309,6 +319,8 @@ function PostCardBody(props: PostCardProps) {
   const hasBody = !!text.trim() || blockImages(post.bodyBlocks) > 0 || !!post.bodyBlocks?.some((b) => b.type === "rule");
   const permalink = postPermalink(post);
   const eventPost = !!post.permalink?.startsWith("/begivenheder/");
+  // A groupless event's post (OSO-1643): its group is hidden, never asked for.
+  const groupless = grouplessEventOf(post) !== null;
   const shareUrl = postShareUrl(post);
   // As the web: the YouTube links become a player (and rows, OSO-1520); the card is for the first OTHER link.
   const links = bodyLinks(post);
@@ -390,6 +402,34 @@ function PostCardBody(props: PostCardProps) {
           })
           .catch(() => say(te.muteFailed));
       }
+      case "bookmark":
+      case "unbookmark": {
+        // Gemte opslag: flipped at once on every copy (the list drops an unsaved one), put back if
+        // the server did not take it. The app's toast, not the card's: unsaved on the list, the card goes.
+        // A read under way of a list holding the post (or of the list itself) would bring the old flag
+        // back over the flip: called off, as a reaction's are, and read again once the answer is in.
+        const on = key === "bookmark";
+        const flip = (isBookmarked: boolean) => {
+          setLocal({ base: props.post, patch: { isBookmarked } });
+          patchPostEverywhere(qc, post.id, { isBookmarked });
+        };
+        const stopped = new Set<Query>();
+        void cancelFetchesHolding(qc, post.id, stopped, bookmarksKey);
+        flip(on);
+        appToast(on ? tb.saved : tb.removed);
+        return void api
+          .setBookmarked(post.id, on)
+          .then(async () => {
+            await cancelFetchesHolding(qc, post.id, stopped, bookmarksKey);
+            // A save puts a post in the list that may not be in it yet; an unsave's row is already filtered out.
+            if (on) void qc.invalidateQueries({ queryKey: bookmarksKey });
+          })
+          .catch(() => {
+            flip(!on);
+            appToast(on ? tb.failed : tb.removeFailed);
+          })
+          .finally(() => readAgain(qc, stopped));
+      }
       case "edit":
         return onEdit(post);
       case "addToDocuments":
@@ -401,6 +441,8 @@ function PostCardBody(props: PostCardProps) {
             const patch = { isHidden: data.isHidden, can: data.can };
             setLocal({ base: props.post, patch });
             patchPostEverywhere(qc, post.id, patch);
+            // Off the moderation screen's Skjult tab (`adminKey`), in every group that lists it.
+            qc.invalidateQueries({ queryKey: ["admin"] });
           })
           .catch(() => say(tm.unhideFailed));
       case "pin":
@@ -463,7 +505,9 @@ function PostCardBody(props: PostCardProps) {
       }
       case "flag":
         // Its own page, over this one: the card says "Anmeldt ✓" once it is sent.
-        return openReport({ kind: "post", id: post.id, groupId: post.group.id }, () => {
+        // The group only for its rules, which only its route uses: a groupless event's post (OSO-1643)
+        // goes to Theta alone (`can.flag` false), and its group is hidden.
+        return openReport({ kind: "post", id: post.id, groupId: post.can.flag ? post.group.id : undefined }, () => {
           setFlagged(true);
           say(tm.reported);
         });
@@ -581,11 +625,12 @@ function PostCardBody(props: PostCardProps) {
     <View
       style={[styles.card, groupTab && styles.underTab, variant === "detail" ? { backgroundColor: t.bg } : [styles.inset, { backgroundColor: t.card, borderColor: groupTab ? t.feedEdge : t.cardBorder }]]}
       {...a11y}
+      ref={back.ref}
     >
       {/* The post screen's heading (WCAG 1.3.1), as the web's sr-only h1: most posts have no title, so it is who wrote it, and the title after that. */}
       {variant === "detail" && <HiddenHeading>{tm.postByTitled(label.name, showPostTitle(post) ? post.title : null)}</HiddenHeading>}
-      {groupTab && <GroupTab group={post.group} onPress={() => onOpenGroup(post.group)} dimmed={muted} style={styles.tab} />}
-      <View style={[styles.head, muted && styles.dim]}>
+      {groupTab && <GroupTab group={post.group} onPress={() => onOpenGroup(post.group)} style={styles.tab} />}
+      <View style={styles.head}>
         {post.broadcast?.parent && (
           <Pressable onPress={() => onOpenGroup(post.broadcast!.parent!)} style={[styles.broadcast, { backgroundColor: t.greenBg }]} hitSlop={6} accessibilityRole="link">
             <Ionicons name="megaphone-outline" size={12} color={t.green} />
@@ -659,7 +704,7 @@ function PostCardBody(props: PostCardProps) {
         {hasBody && !onlyTheLink && (
           <Fold long={foldable} lines={FOLD_LINES} expanded={expanded} onToggle={() => setExpanded(!expanded)} fadeTo={variant === "detail" ? t.bg : t.card} t={t}>
             {feed ? (
-              <Pressable onPress={tap(() => onOpenPost(post))} onLongPress={copyBody} delayLongPress={400}>
+              <Pressable onPress={tap(() => onOpenPost(post))} onLongPress={copyBody} delayLongPress={400} accessibilityRole="button" accessibilityHint={tm.opensPost}>
                 {body}
               </Pressable>
             ) : (
@@ -671,7 +716,7 @@ function PostCardBody(props: PostCardProps) {
         {preview && <LinkPreviewCard url={preview} t={t} onOpenPath={onOpenPath} compact={drawn.grid.length + drawn.videos.length + youtubeIds.length > 0} />}
       </View>
 
-      <View style={[styles.media, muted && styles.dim]}>
+      <View style={styles.media}>
         {youtubeIds.length > 0 && <YouTubeList ids={youtubeIds} active={active} t={t} rowsStyle={styles.gutter} />}
         <Attachments attachments={post.attachments} active={active} t={t} edge />
         {/* OSO-1192: a connected app's card, right under the body (the web's place for it). */}
@@ -699,7 +744,7 @@ function PostCardBody(props: PostCardProps) {
         <>
           {/* Reactions only: the comments, or a pinned card's count (OSO-901), are right below. */}
           {/* Always mounted, empty without reactions: the pills animate in and out (OSO-1242). */}
-          <View style={[hasReactions && styles.summary, muted && styles.dim]}>
+          <View style={hasReactions && styles.summary}>
             <ReactionChips counts={summary.counts} t={t} rows={4} onToggle={post.can.react ? toggle : (emoji) => setWho({ emoji })} onWho={(emoji) => setWho({ emoji })} />
           </View>
           {/* ICONS ONLY WHERE A THIRD IS TOO NARROW FOR ITS WORD (Niels,
@@ -710,7 +755,7 @@ function PostCardBody(props: PostCardProps) {
             <LikeButton
               ref={likeButton}
               summary={summary}
-              group={post.group}
+              group={groupless ? null : post.group}
               t={t}
               onPick={toggle}
               disabled={!post.can.react}
@@ -762,7 +807,7 @@ function PostCardBody(props: PostCardProps) {
                     <CommentRow
                       reply={r.reply}
                       comment={r.comment}
-                      group={post.group}
+                      group={groupless ? null : post.group}
                       selfId={selfId}
                       t={t}
                       unread={isUnread(r.comment)}
@@ -799,7 +844,8 @@ function PostCardBody(props: PostCardProps) {
       {!pending && (
         <ShareSheet
           open={sharing}
-          groupSlug={post.group.slug}
+          // Not a groupless event's hidden group (OSO-1643), which 404s to everybody.
+          groupSlug={groupless ? undefined : post.group.slug}
           isPublic={post.isPublic}
           t={t}
           onClose={() => setSharing(false)}
@@ -847,7 +893,6 @@ const styles = StyleSheet.create({
   // In a list, the web's card (PostCard.tsx: rounded-card, border): inset on the
   // grey ground so each post reads as one thing. The post screen fills the width.
   inset: { marginHorizontal: CARD_INSET, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
-  dim: { opacity: 0.6 },
   head: { paddingHorizontal: GUTTER, gap: 8 },
   broadcast: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
   broadcastText: { fontSize: 12, fontWeight: "500" },

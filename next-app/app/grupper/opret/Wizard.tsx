@@ -10,6 +10,7 @@ import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { CHECK, KIND_ICON, TO_END_ICON } from "@/lib/createGroupIcons";
 import { linkParts } from "@/lib/linkParts";
+import { CHOSEN_INVERSE } from "@/components/ui/forcedColors";
 import m from "@/lib/i18n/messages/groupCreate";
 import pinMessages from "@/lib/i18n/messages/cPin";
 import { locationLabel, lookupLocation } from "@/lib/locations";
@@ -462,7 +463,7 @@ function StepControls(props: TopicProps & { id: TopicId }) {
               {/* The tick's room is kept unchosen too, so a pick never rewraps the text. */}
               <span aria-hidden className="flex h-5 w-5 shrink-0">
                 {kind === k && (
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <span className={`flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground ${CHOSEN_INVERSE}`}>
                     <Icon paths={CHECK} size={12} />
                   </span>
                 )}
@@ -622,7 +623,7 @@ function InviteSteps({ group }: { group: Group }) {
   const address = `${window.location.origin}/grupper/${group.slug}`;
   const item = (n: number, title: ReactNode, body: ReactNode, extra?: ReactNode) => (
     <li className="flex gap-3">
-      <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-muted text-sm font-semibold text-primary">
+      <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-muted text-sm font-semibold text-primary [.dark.high-contrast_&]:text-primary-muted-foreground">
         {n}
       </span>
       <div className="min-w-0 flex-1">

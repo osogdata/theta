@@ -14,7 +14,7 @@ describe("GroupSortMenu", () => {
     const trigger = screen.getByRole("button", { name: "Sortér grupper: Anbefalet" });
     expect(screen.queryByRole("menu")).toBeNull();
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Største" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Største" }));
     expect(onChange).toHaveBeenCalledWith("largest");
     expect(screen.queryByRole("menu")).toBeNull();
   });
@@ -22,8 +22,11 @@ describe("GroupSortMenu", () => {
   it("offers Anbefalet, Største, Nyeste and Nærmest, and no Mest aktive (OSO-1430)", () => {
     render(<GroupSortMenu sort="newest" onChange={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Sortér grupper: Nyeste" }));
-    const rows = screen.getAllByRole("menuitem").map((row) => row.textContent);
-    expect(rows).toEqual(["Anbefalet", "Største", "Nyeste", "Nærmest", "Sådan virker Anbefalet"]);
+    const orders = screen.getAllByRole("menuitemcheckbox");
+    expect(orders.map((row) => row.textContent)).toEqual(["Anbefalet", "Største", "Nyeste", "Nærmest", "Kun offentlige grupper"]);
+    // The current order is told to a screen reader, not only by its tick.
+    expect(orders.map((row) => row.getAttribute("aria-checked"))).toEqual(["false", "false", "true", "false", "false"]);
+    expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual(["Sådan virker Anbefalet"]);
     expect(screen.queryByText("Mest aktive")).toBeNull();
   });
 
@@ -94,8 +97,8 @@ describe("GroupSortMenu", () => {
     try {
       render(<GroupSortMenu sort="recommended" onChange={() => {}} />);
       fireEvent.click(screen.getByRole("button", { name: "Sortér grupper: Anbefalet" }));
-      expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual(["Anbefalet", "Største", "Nyeste", "Nærmest"]);
-      expect(screen.queryByRole("menuitemcheckbox")).toBeNull();
+      expect(screen.getAllByRole("menuitemcheckbox").map((row) => row.textContent)).toEqual(["Anbefalet", "Største", "Nyeste", "Nærmest"]);
+      expect(screen.queryByRole("menuitem")).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }

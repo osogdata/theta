@@ -429,14 +429,14 @@ export type Removable = { id: UserId; name: string | null };
  * names. The row only asks; the event page opens the Afvis page
  * (`useOpenRemoveAttendee`).
  */
-export function RemoveAttendeeButton({ user, onPress }: { user: Removable; onPress: () => void }) {
+export function RemoveAttendeeButton({ user, label, onPress }: { user: Removable; /** Its name, when it is not declining (a groupless event's removal, OSO-1643). */ label?: string; onPress: () => void }) {
   const t = useTheme();
   const ta = useT(admin);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={ta.removeAttendee(user.name ?? "")}
+      accessibilityLabel={label ?? ta.removeAttendee(user.name ?? "")}
       style={({ pressed }) => [styles.remove, pressed && { backgroundColor: t.surface }]}
     >
       <Ionicons name="close" size={18} color={t.muted} />

@@ -4,17 +4,23 @@ import type { DataContext } from "../../data/context.ts";
 import {
   authRepo,
   contentRepo,
+  conversationInvitesRepo,
   documentsRepo,
   eventsRepo,
   groupsRepo,
   legacyIdsRepo,
+  thetaNewsRepo,
   usersRepo,
 } from "../../data/index.ts";
+import { appUrl } from "../../modules/mail/templates.ts";
+import thetaNewsMessages from "../../messages/theta-news.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { expandInviteToken } from "../../modules/auth/tokens.ts";
 import { defineRoute, PUBLIC, SIGNED, VIEWER_SCOPED } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
+import { t } from "../../lib/i18n.ts";
+import conversationMessages from "../../messages/conversations.ts";
 import { mediaUrlV1, mediaUrlV1VariantOrNull } from "../../modules/media/sign-url.ts";
 import { COVER_VARIANT } from "../../modules/media/variants.ts";
 import { isPublicTier } from "../../modules/media/tier.ts";
@@ -174,6 +180,7 @@ type Target =
   | { kind: "post"; id: number }
   | { kind: "event"; id: number }
   | { kind: "invite"; token: string }
+  | { kind: "conversationInvite"; token: string }
   | { kind: "document"; id: number }
   | { kind: "profile"; id: number };
 
@@ -238,6 +245,11 @@ export function parseInternalTarget(raw: string): Target | null {
     }
     return null;
   }
+  // /om/nyheder/{id}: an article from Theta (OSO-2326), a post.
+  if (seg[0] === "om" && seg[1] === "nyheder" && seg.length === 3 && /^[1-9][0-9]*$/.test(seg[2]!)) {
+    const id = Number(seg[2]);
+    return Number.isSafeInteger(id) ? { kind: "post", id } : null;
+  }
   // /opslag/{id}
   if (seg[0] === "opslag" && seg[1]) {
     const id = Number(seg[1]);
@@ -265,6 +277,11 @@ export function parseInternalTarget(raw: string): Target | null {
   if (seg[0] === "invitationer" && seg[1] === "link" && seg[2] && seg.length === 3) {
     const token = safeDecode(seg[2]);
     return token === null ? null : { kind: "invite", token };
+  }
+  // /invitationer/samtale/{token}: a group conversation's invite link (OSO-1713).
+  if (seg[0] === "invitationer" && seg[1] === "samtale" && seg[2] && seg.length === 3) {
+    const token = safeDecode(seg[2]);
+    return token === null ? null : { kind: "conversationInvite", token };
   }
   return null;
 }
@@ -295,6 +312,36 @@ function safeDecode(segment: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * AN ARTICLE FROM THETA'S CARD (OSO-2326 v2). Its group is hidden and its
+ * page is not a post's, so it is not the post card (group name, Kommenter):
+ * it is the shape every client already draws for a page on the web, filled
+ * from the database, since fetching our own page would be refused by the
+ * fetcher's own SSRF guard. The headline, the opening of the text, "Nyheder
+ * fra Theta", and the article's first picture, else its drawn link-preview
+ * card (`next-app/app/om/nyheder/[id]/opengraph-image.tsx`) at the site's
+ * own address, never the pasted host's.
+ */
+async function articlePreview(
+  ctx: DataContext,
+  article: { postId: number; headline: string; bodyHtml: string },
+  url: string,
+): Promise<LinkPreview> {
+  const image = (await contentRepo.attachmentsFor(ctx, [article.postId]))
+    .get(article.postId)
+    ?.find((a) => a.kind === "image" && a.status === "ready" && a.extension != null && RASTER_EXTENSIONS.has(a.extension));
+  return {
+    kind: "external",
+    url,
+    title: article.headline,
+    description: excerptFromHtml(article.bodyHtml) ?? null,
+    imageUrl: image
+      ? mediaUrlV1(image.uploadId, "grid", await isPublicTier(ctx, image.uploadId))
+      : appUrl(`/om/nyheder/${article.postId}/opengraph-image`),
+    siteName: t(thetaNewsMessages).siteName,
+  };
 }
 
 export async function linkPreviewRoutes(app: FastifyInstance): Promise<void> {
@@ -407,6 +454,29 @@ export async function linkPreviewRoutes(app: FastifyInstance): Promise<void> {
           };
         }
 
+        if (target.kind === "conversationInvite") {
+          /**
+           * A GROUP CONVERSATION'S INVITE LINK (OSO-1713), ON THE SAME CARD:
+           * `kind: "invite"`, so a client from before it draws "Du er
+           * inviteret til …" with the chat's name ("en gruppesamtale" when it
+           * has none) rather than meeting a kind it does not know. The same
+           * lookup as `GET /conversation-invite-links/token/{token}`, as the
+           * viewer: a link that is dead for them is a plain link. The path
+           * is built here, for the reason above.
+           */
+          const link = await conversationInvitesRepo.resolveByTokenHash(
+            ctx,
+            hashToken(expandInviteToken("conversation-invite-link", target.token)),
+          );
+          if (!link) return null;
+          return {
+            kind: "invite",
+            url: request.query.url,
+            path: `/invitationer/samtale/${encodeURIComponent(target.token)}`,
+            groupName: link.name ?? t(conversationMessages).unnamedGroupConversation,
+          };
+        }
+
         /**
          * A FILE IN A GROUP'S DOCUMENT TAB — OSO-613.
          *
@@ -471,6 +541,8 @@ export async function linkPreviewRoutes(app: FastifyInstance): Promise<void> {
         }
 
         if (target.kind === "post") {
+          const article = await thetaNewsRepo.findThetaNewsArticle(ctx, await currentId(ctx, "posts", target.id));
+          if (article) return await articlePreview(ctx, article, request.query.url);
           const row = await contentRepo.findFeedItem(
             ctx,
             await currentId(ctx, "posts", target.id),
@@ -498,6 +570,7 @@ export async function linkPreviewRoutes(app: FastifyInstance): Promise<void> {
                   name: row.authorName,
                   avatarUploadId: row.authorAvatarUploadId,
                   isBot: row.authorIsBot ?? false,
+                  nameVerified: row.authorNameVerified ?? false,
                 });
           /**
            * THE FIRST PICTURE, OSO-760 — out of the attachments the feed card

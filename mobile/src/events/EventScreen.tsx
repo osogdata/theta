@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import * as Clipboard from "expo-clipboard";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { attendeeCountLabel, formatCount, interestedCountLabel } from "../../../next-app/lib/counts";
 import { THETA_URL } from "../config";
@@ -22,6 +22,7 @@ import { useActionSheet } from "../ui/ActionSheet";
 import { HidingHeader } from "../ui/HidingHeader";
 import { PAGE_HEADER_H, PageHeader } from "../ui/PageHeader";
 import { CoverBack } from "../ui/HeaderBack";
+import { KeepColours } from "../ui/KeepColours";
 import { useConfirm } from "../ui/confirm";
 import { CropModal, pickForCrop, type CropSource } from "../ui/CropModal";
 import { IconButton } from "../ui/IconButton";
@@ -41,6 +42,8 @@ import { addEventToCalendar } from "./calendar";
 import { EventCover, InviteOnlyBadge, PublicBadge } from "./EventCard";
 import { EventAttendanceRequest } from "./EventAttendanceRequest";
 import { RemoveAttendeeButton, useOpenRemoveAttendee } from "./EventRequestsScreen";
+import { RemovedPeople, useRemoveFromEvent } from "./EventRemovals";
+import grouplessMessages from "../i18n/messages/groupless";
 import { attendeesHidden, attendeesRefused, rsvpArea, showInvitedHint } from "./attendance";
 import attendanceMessages from "../../../next-app/lib/i18n/messages/eventAttendance";
 import attendanceAdminMessages from "../../../next-app/lib/i18n/messages/eventAttendanceAdmin";
@@ -53,6 +56,7 @@ import { SYSTEM_SAYS_COPIED, useToast } from "../ui/Toast";
 import { EventNotVisible, JoinGroupsModal } from "./EventMembersOnly";
 import { EventOrganizers } from "./EventOrganizers";
 import { eventWhen } from "./format";
+import { CoverButton } from "../ui/CoverButton";
 import { Feather, Ionicons } from "../ui/icons";
 import { LoadFailed } from "../ui/LoadFailed";
 import { PinMapStill } from "../geo/PinMapStill";
@@ -80,6 +84,7 @@ export function EventScreen({ id }: { id: number }) {
   const ta = useT(attendanceMessages);
   const tad = useT(attendanceAdminMessages);
   const tse = useT(seriesMessages);
+  const tg = useT(grouplessMessages);
   const locale = useLocale();
   const { sayFailed } = useConfirm();
   const sheet = useActionSheet();
@@ -141,7 +146,10 @@ export function EventScreen({ id }: { id: number }) {
   }, [fane, managesAttendance]); // eslint-disable-line react-hooks/exhaustive-deps -- once, on the first answer that says they may
   // "Fjern" on an attendee's row opens the Afvis page about them.
   const removeAttendee = useOpenRemoveAttendee(id);
-  const refreshControl = useRefresh(query.refetch, attendees.refetch);
+  // "Fjern fra begivenheden" on a groupless event (OSO-1643): asked, then done.
+  const removeFromEvent = useRemoveFromEvent(id);
+  // The removed list too (OSO-1643): another organiser may have removed someone.
+  const refreshControl = useRefresh(query.refetch, attendees.refetch, () => qc.invalidateQueries({ queryKey: ["event", id, "removals"] }));
 
   const e = query.data;
   // Nothing for a second, then the loader; the event fades in (`ui/Loading`).
@@ -181,10 +189,11 @@ export function EventScreen({ id }: { id: number }) {
    */
   const saveCover = async (file: Parameters<typeof api.uploadFile>[0], squareAt?: number) => {
     const scope = e.groups.find((g) => myGroups.data?.some((mine) => mine.id === g.id))?.id;
-    if (scope === undefined) return sayFailed(tm.coverUploadFailed);
+    // A groupless event's cover names no group (OSO-1643).
+    if (scope === undefined && !e.groupless) return sayFailed(tm.coverUploadFailed);
     setBusy("cover");
     try {
-      const up = await api.uploadCover(file, { type: "cover", id: scope }, squareAt);
+      const up = await api.uploadCover(file, scope === undefined ? { type: "event_cover" } : { type: "cover", id: scope }, squareAt);
       await api.updateEvent(id, { coverUploadId: up.id as never });
       await query.refetch();
       void qc.invalidateQueries({ queryKey: eventsKey });
@@ -258,23 +267,16 @@ export function EventScreen({ id }: { id: number }) {
       {(scroll) => (
       <ScrollView keyboardShouldPersistTaps="handled" style={{ backgroundColor: t.ground }} contentContainerStyle={[styles.page, { paddingBottom: dockSpace + 12 }]} refreshControl={refreshControl} ref={scroll.ref} onScroll={scroll.onScroll} scrollEventThrottle={scroll.scrollEventThrottle}>
         <View style={[styles.box, { backgroundColor: t.card, borderColor: t.cardBorder }]}>
-        <View>
+        {/* The cover, the ‹ and "Skift cover" on it keep their colours together under Smart Invert. */}
+        <KeepColours style={null}>
           <EventCover uri={e.coverUrl} height={220} />
           {/* Over the cover, or the gradient that stands in for one: the same
               spot always. First, so a screen reader reaches it first. */}
           <CoverBack />
           {e.can.edit && (
-            <Pressable
-              onPress={() => void pickForCrop().then(setCrop, () => sayFailed(tm.imageUnreadable))}
-              disabled={busy === "cover"}
-              accessibilityRole="button"
-              style={styles.coverButton}
-            >
-              {busy === "cover" ? <ActivityIndicator color="#fff" size="small" /> : <Ionicons name="camera-outline" size={15} color="#fff" />}
-              <Text style={{ color: "#fff", fontSize: 13, fontWeight: "500" }}>{tm.changeCover}</Text>
-            </Pressable>
+            <CoverButton label={tm.changeCover} onPress={() => void pickForCrop().then(setCrop, () => sayFailed(tm.imageUnreadable))} busy={busy === "cover"} />
           )}
-        </View>
+        </KeepColours>
         <View style={styles.pad}>
           <View style={styles.titleRow}>
             <View style={{ flex: 1, gap: 6 }}>
@@ -333,6 +335,9 @@ export function EventScreen({ id }: { id: number }) {
               {/* On the list and not answered yet: why the ordinary button is theirs. */}
               {showInvitedHint(e) && <Text style={{ color: t.muted, fontSize: 14, fontWeight: "400" }}>{ta.youAreInvited}</Text>}
             </>
+          ) : area === "removed" ? (
+            // OSO-1643 (D8): taken off a groupless event by its organizers. Said plainly, nothing to press.
+            <Text style={{ color: t.muted, fontSize: 15, fontWeight: "400", flexShrink: 1 }}>{tg.removedFromEvent}</Text>
           ) : area === "join" ? (
             <Pressable
               // Not the first group: the drawer lists them all, and any one of them will do.
@@ -419,8 +424,8 @@ export function EventScreen({ id }: { id: number }) {
           </Block>
         )}
 
-        {/* The groups are the organizers' to change, not a co-editor's (OSO-1228). */}
-        <Block t={t} title={tm.groups} action={e.can.manageEditors ?editButton(tm.editGroups, "groups") : undefined}>
+        {/* The groups are the organizers' to change, not a co-editor's (OSO-1228). A groupless event has none (OSO-1643). */}
+        {!e.groupless && <Block t={t} title={tm.groups} action={e.can.manageEditors ?editButton(tm.editGroups, "groups") : undefined}>
           <View style={styles.chips}>
             {e.groups.map((g) => (
               <Pressable key={g.id} onPress={() => openPath(`/grupper/${encodeURIComponent(g.slug)}`)} accessibilityRole="link" style={[styles.chip, { backgroundColor: t.fill }]}>
@@ -429,7 +434,7 @@ export function EventScreen({ id }: { id: number }) {
               </Pressable>
             ))}
           </View>
-        </Block>
+        </Block>}
 
         {e.can.readDiscussion !== false && <Block t={t} title={tm.attendees}>
           <Segmented
@@ -466,8 +471,11 @@ export function EventScreen({ id }: { id: number }) {
                   {r.user.name}
                 </Text>
               </Pressable>
-              {/* An editor of an invite-only event takes somebody off the list by declining them, as on the web. */}
-              {e.can.manageAttendance === true && r.user.id !== me?.id && <RemoveAttendeeButton user={r.user} onPress={() => removeAttendee(r.user)} />}
+              {/* A groupless event's organizers remove a person from it (OSO-1643), never its creator;
+                  else an editor of an invite-only event takes somebody off the list by declining them, as on the web. */}
+              {e.can.removeAttendees === true
+                ? r.user.id !== me?.id && r.user.id !== e.createdBy?.id && <RemoveAttendeeButton user={r.user} label={tg.removeFromEventOf(r.user.name ?? "")} onPress={() => removeFromEvent(r.user)} />
+                : e.can.manageAttendance === true && r.user.id !== me?.id && <RemoveAttendeeButton user={r.user} onPress={() => removeAttendee(r.user)} />}
             </View>
           ))}
           {!peopleHidden && !attendees.isLoading && !attendees.isError && rows.length === 0 && (
@@ -480,6 +488,8 @@ export function EventScreen({ id }: { id: number }) {
               </Pressable>
             ) : null}
           </PageFooter>}
+          {/* After the list and its "no one yet", so each reads as its own (OSO-1643). */}
+          {e.can.removeAttendees === true && <RemovedPeople eventId={id} onOpenProfile={(userId) => openPath(`/profil/${userId}`)} />}
         </Block>}
 
         <Pressable
@@ -576,7 +586,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: "700" },
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   blockHead: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 36, marginBottom: 8 },
-  coverButton: { position: "absolute", right: 12, bottom: 12, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.55)" },
   map: { height: 160, borderRadius: 12, overflow: "hidden" },
   line: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28 },
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 10 },

@@ -1,6 +1,8 @@
+import { runThetaNewsPublishJob } from "./theta-news-publish.ts";
 import { config } from "../../config.ts";
 import { reportError } from "../../sentry.ts";
 import { runCompleteHeldJob } from "./held-sweep.ts";
+import { runOperatorDigestJob } from "./operator-digest.ts";
 import { runCallSweep } from "./call-sweep.ts";
 import { runVerificationAnnouncementJob } from "./verification-announcement.ts";
 import { syncLinearStates } from "../feedback/linear-sync.ts";
@@ -8,10 +10,13 @@ import { currentLinearClient } from "../feedback/linear.ts";
 import { withData, type DataContext } from "../../data/context.ts";
 import {
   authRepo,
+  bannedIdentitiesRepo,
   botTracesRepo,
+  supportActionsRepo,
   contentRepo,
   dailyStatsRepo,
   discoveryRepo,
+  contentReportsRepo,
   dmsRepo,
   groupCreationRepo,
   signupRequestsRepo,
@@ -21,6 +26,7 @@ import {
   moderationRepo,
   notificationsRepo,
   sessionsRepo,
+  twoStepRepo,
   uploadsRepo,
   verificationsRepo,
 } from "../../data/index.ts";
@@ -59,6 +65,7 @@ import { ALLOWED_SIZES, SQUARE_SIZES } from "../media/variants.ts";
 import { bunnyApi, runBunnySweepJob } from "../uploads/bunny.ts";
 import { runBunnyMigrationJob } from "../uploads/bunny-migration.ts";
 import { runTusSweepJob } from "../uploads/tus.ts";
+import { runAudioWaveJob } from "../uploads/audioWave.ts";
 import { sourceKey, uploadStore } from "../uploads/store.ts";
 import { VIDEO_EXTENSIONS } from "../../lib/mime.ts";
 import {
@@ -116,7 +123,7 @@ import {
 import { holdKeyOf } from "./push-hold.ts";
 import { pushAllowedNow } from "./service.ts";
 import { groupPath } from "../groups/path.ts";
-import { enqueue, enqueueInTx, QUEUES, type QueueName } from "./queue.ts";
+import { enqueue, enqueueInTx, enqueueMany, QUEUES, type QueueName } from "./queue.ts";
 import { BELL_TYPE_IDS, NOTIFICATION_TYPES, RSVP_FOLLOWING_EVENT_TYPE_IDS } from "./types.ts";
 import { sendWebPush } from "./webpush.ts";
 import { runAppWebhookJob } from "../interop/apps/events.ts";
@@ -779,15 +786,24 @@ export async function runEmailJob(
   data: { userId: number },
 ): Promise<EmailJobResult> {
   const nothing: EmailJobResult = { queued: 0, mailed: 0, dropped: 0 };
+  // This run is active, so its own job does not hold the member's slot; a job
+  // already waiting for the member does, and may be queued for later (a
+  // notification since this run's take waits an hour). `pullEarlier` moves
+  // that one up instead, so a one-minute retry stays a one-minute retry.
   const comeBackIn = (seconds: number) =>
-    enqueue(QUEUES.email, { userId: data.userId }, { startAfterSeconds: seconds });
+    enqueue(QUEUES.emailFlush, { userId: data.userId }, { startAfterSeconds: seconds, pullEarlier: true });
 
-  const { taken: batch, gaveUp } = await notificationsRepo.withSystemData((ctx) =>
+  const { taken: batch, gaveUp, nextDueInSeconds } = await notificationsRepo.withSystemData((ctx) =>
     notificationsRepo.takeEmailBatchForJob(ctx, data.userId, EMAIL_DELAY_MINUTES),
   );
   // Reported here, after the take has committed the close.
   if (gaveUp) reportEmailBatchGivenUp(gaveUp.batchId, data.userId, gaveUp.reason);
-  if (batch == null) return nothing;
+  if (batch == null) {
+    // Rows queued while this run was waiting had their own sends dropped for
+    // it, and none is due yet: the run that sends them is this one's to queue.
+    if (nextDueInSeconds != null) await comeBackIn(nextDueInSeconds + 5);
+    return nothing;
+  }
   if ("busyForSeconds" in batch) {
     // Another run holds the member's bundle, or its next attempt is not due.
     // Usually somebody is already coming for it; if that somebody died, the
@@ -798,8 +814,9 @@ export async function runEmailJob(
   // This run may have been the only job of something queued since the bundle
   // was first taken, and it is spending itself on the bundle: one comes back
   // for the rest, an hour after this mail at the earliest.
-  // Best effort: failing it must not cost the bundle this attempt, and those
-  // rows are usually covered by their own jobs anyway.
+  // Best effort: failing it must not cost the bundle this attempt. Those rows
+  // are then picked up after the member's next notification, whose send finds
+  // no job waiting.
   if (batch.leavesQueued) {
     await comeBackIn(EMAIL_DELAY_MINUTES * 60).catch((error) => {
       // eslint-disable-next-line no-console
@@ -896,6 +913,26 @@ export async function runEmailJob(
   return { queued, mailed: sent ? 1 : 0, dropped: queued - kept };
 }
 
+/** How far back the sweep looks; see `overdueEmailMembersForJob`. */
+export const EMAIL_FLUSH_SWEEP_HOURS = 6;
+
+/**
+ * Queue a flush, due now, for every member whose queued rows are past their
+ * hour and have no flush coming. The window comment in service.ts says how a
+ * flush can go missing; this finds it within ten minutes.
+ */
+export async function runEmailFlushSweepJob(): Promise<{ members: number }> {
+  const members = await notificationsRepo.withSystemData((ctx) =>
+    notificationsRepo.overdueEmailMembersForJob(ctx, EMAIL_DELAY_MINUTES, EMAIL_FLUSH_SWEEP_HOURS),
+  );
+  // Sorted for the same reason `scheduleEmailFlush` sorts. A member with a
+  // later job waiting (a notification since the lost one) has it moved up:
+  // the lost row is due now, not when that one would have run.
+  members.sort((a, b) => a - b);
+  await enqueueMany(QUEUES.emailFlush, members.map((userId) => ({ userId })), { pullEarlier: true });
+  return { members: members.length };
+}
+
 /**
  * A bundle given up unsent is said out loud, once: a log line and an error
  * report. Ids only, never an address. `cause` is what threw, when something
@@ -907,7 +944,7 @@ function reportEmailBatchGivenUp(batchId: number, userId: number, reason: string
   if (cause === undefined) console.error(line);
   // eslint-disable-next-line no-console
   else console.error(line, cause);
-  reportError(cause ?? new Error(line), { where: `job:${QUEUES.email}` });
+  reportError(cause ?? new Error(line), { where: `job:${QUEUES.emailFlush}` });
 }
 
 /**
@@ -1825,9 +1862,11 @@ export async function runExpireTempBansJob(
 }
 
 /**
- * `theta.feedback-linear-sync`, every 15 minutes: the admin's sync, over
- * every open linked row, on the BYPASSRLS connection. Nothing to do on a
- * deployment without a Linear key.
+ * `theta.feedback-linear-sync`, hourly: the admin's sync, over every open
+ * linked row, on the BYPASSRLS connection. Nothing to do on a deployment
+ * without a Linear key. Pages of 1000 rows, because Linear is asked once per
+ * page per 100 distinct issues (`issueStates`): on prod in 2026-12, 4,499
+ * rows on 543 issues made about ten requests a run.
  */
 export async function runFeedbackLinearSyncJob(): Promise<{ checked: number; moved: number; skipped: number }> {
   const client = currentLinearClient();
@@ -1837,7 +1876,7 @@ export async function runFeedbackLinearSyncJob(): Promise<{ checked: number; mov
   let afterId: number | null = null;
   for (;;) {
     const page = await notificationsRepo.withSystemData((ctx) =>
-      discoveryRepo.feedbacksAwaitingLinearSyncPage(ctx, { limit: 100, afterId }),
+      discoveryRepo.feedbacksAwaitingLinearSyncPage(ctx, { limit: 1000, afterId }),
     );
     const result = await syncLinearStates({
       candidates: page.rows,
@@ -2125,6 +2164,9 @@ export async function runRepairUnpublishedJob(): Promise<{ published: number }> 
  */
 const LOGIN_DATA_RETENTION_DAYS = 30;
 
+/** `security_events` (OSO-2223, spec D10): who changed an account's two-step, and staff acts on it. */
+const SECURITY_EVENT_RETENTION_DAYS = 365;
+
 /**
  * How long a report keeps its copy of what it reported (OSO-699) — the
  * flag's copy of a post, and a DM report's frozen messages. Measured from
@@ -2203,6 +2245,7 @@ export async function runPurgeExpiredDataJob(
   idempotencyKeys: number;
   flagSnapshots: number;
   dmReportSnapshots: number;
+  contentReportSnapshots: number;
   uploadsStamped: number;
   uploadsReaped: number;
   filesDeleted: number;
@@ -2215,6 +2258,11 @@ export async function runPurgeExpiredDataJob(
   eventInvitees: number;
   botTraces: number;
   emailBatches: number;
+  securityEvents: number;
+  mitidBindings: number;
+  carriedBans: number;
+  suspensionBans: number;
+  twoStepChallenges: number;
 }> {
   const inviteeCutoff = new Date(now.getTime() - EVENT_INVITEE_RETENTION_DAYS * 86_400_000);
   const cutoff = new Date(now.getTime() - LOGIN_DATA_RETENTION_DAYS * 86_400_000);
@@ -2251,6 +2299,9 @@ export async function runPurgeExpiredDataJob(
     dmReportSnapshots: await drain((ctx) =>
       dmsRepo.clearClosedReportSnapshotsForJob(ctx, reportCutoff, batchSize),
     ),
+    contentReportSnapshots: await drain((ctx) =>
+      contentReportsRepo.clearClosedSnapshotsForJob(ctx, reportCutoff, batchSize),
+    ),
     // Before the reaper: a deleted feedback's voice memo and images become
     // unreferenced here, and the reaper stamps them in this same run.
     feedbacks: await drain((ctx) =>
@@ -2284,6 +2335,34 @@ export async function runPurgeExpiredDataJob(
         new Date(now.getTime() - notificationsRepo.EMAIL_BATCH_RETENTION_DAYS * 86_400_000),
         batchSize,
       ),
+    ),
+    // OSO-2223 (D10): the security log is kept a year.
+    securityEvents: await drain((ctx) =>
+      twoStepRepo.deleteOldSecurityEventsForJob(
+        ctx,
+        new Date(now.getTime() - SECURITY_EVENT_RETENTION_DAYS * 86_400_000),
+        batchSize,
+      ),
+    ),
+    // drizzle/0196, 0201: a MitID identity unbound 30 days ago is forgotten, and may verify a new account.
+    mitidBindings: await drain((ctx) =>
+      supportActionsRepo.deleteUnboundMitidBindingsForJob(
+        ctx,
+        new Date(now.getTime() - supportActionsRepo.MITID_BINDING_KEPT_DAYS * 86_400_000),
+        batchSize,
+      ),
+    ),
+    // drizzle/0202: a timed group ban kept past its account's own deletion ends.
+    carriedBans: await drain((ctx) =>
+      bannedIdentitiesRepo.deleteEndedCarriedBansForJob(ctx, now, batchSize),
+    ),
+    // drizzle/0187, 0211: a staff suspension's barred identities, once it has ended by time.
+    suspensionBans: await drain((ctx) =>
+      bannedIdentitiesRepo.deleteEndedSuspensionBansForJob(ctx, now, batchSize),
+    ),
+    // OSO-2224: WebAuthn challenges nobody answered within their 5 minutes.
+    twoStepChallenges: await drain((ctx) =>
+      twoStepRepo.deleteExpiredChallengesForJob(ctx, now, batchSize),
     ),
   };
 
@@ -2423,8 +2502,9 @@ export const SCHEDULES: { queue: QueueName; cron: string }[] = [
   { queue: QUEUES.eventReminder, cron: "*/15 * * * *" },
   { queue: QUEUES.expireTempBans, cron: "5 * * * *" },
   // So a fix done in Linear shows up in "Fikset – mangler svar" without
-  // anybody pressing "Synkronisér".
-  { queue: QUEUES.feedbackLinearSync, cron: "*/15 * * * *" },
+  // anybody pressing "Synkronisér". Hourly, not every 15 minutes: the
+  // 15-minute pass read one issue per request and hit Linear's rate limit.
+  { queue: QUEUES.feedbackLinearSync, cron: "7 * * * *" },
   { queue: QUEUES.memberSnapshot, cron: "30 3 1 * *" },
   /**
    * 00:05 for the day just ended, so its content counts are complete. The
@@ -2443,6 +2523,13 @@ export const SCHEDULES: { queue: QueueName; cron: string }[] = [
    * definition of stuck.
    */
   { queue: QUEUES.reapStuckUploads, cron: "*/5 * * * *" },
+  { queue: QUEUES.emailFlushSweep, cron: "*/10 * * * *" },
+  /**
+   * EVERY MINUTE: a sound clip just posted gets its own wave about as soon as
+   * anybody plays it. A run with nothing to measure is one indexed query
+   * (`uploads_wave_pending_idx`).
+   */
+  { queue: QUEUES.audioWave, cron: "* * * * *" },
   /**
    * HOURLY, AT TWENTY PAST — nyhedsfeed.
    *
@@ -2465,6 +2552,12 @@ export const SCHEDULES: { queue: QueueName; cron: string }[] = [
   { queue: QUEUES.completeHeld, cron: "*/10 * * * *" },
   // OSO-1655: pg-boss's finest resolution; a ring lasts 60 s (spec §5.1).
   { queue: QUEUES.callSweep, cron: "* * * * *" },
+  // Monday to Friday at 08:30, in THETA_LOCAL_TIME_ZONE like every schedule
+  // here: what came in since the last one, in one mail.
+  { queue: QUEUES.operatorDigest, cron: "30 8 * * 1-5" },
+  // OSO-2326: a scheduled post goes out within a minute of its time. A tick
+  // with nothing due is one indexed query (`theta_news_posts_unpushed_idx`).
+  { queue: QUEUES.thetaNewsPublish, cron: "* * * * *" },
 ];
 
 /** The handler for each queue, by name. Exported so a test can drive them. */
@@ -2477,10 +2570,12 @@ export const HANDLERS: Record<
   [QUEUES.pushSummarySend]: (data) =>
     runPushSummarySendJob(data as unknown as PushSummarySendJobData),
   [QUEUES.badgeSync]: (data) => runBadgeSyncJob(data as unknown as { userId: number }),
-  [QUEUES.email]: (data) => runEmailJob(data as unknown as { userId: number }),
+  [QUEUES.emailFlush]: (data) => runEmailJob(data as unknown as { userId: number }),
+  [QUEUES.emailFlushSweep]: () => runEmailFlushSweepJob(),
   [QUEUES.mail]: (data) => runMailJob(data),
   [QUEUES.digest]: () => runDigestJob(),
   [QUEUES.eventReminder]: () => runEventReminderJob(),
+  [QUEUES.thetaNewsPublish]: () => runThetaNewsPublishJob(),
   [QUEUES.expireTempBans]: () => runExpireTempBansJob(),
   [QUEUES.feedbackLinearSync]: () => runFeedbackLinearSyncJob(),
   [QUEUES.memberSnapshot]: () => runMemberSnapshotJob(),
@@ -2497,6 +2592,8 @@ export const HANDLERS: Record<
    * after that request's transaction commits — never cron'd.
    */
   [QUEUES.transcode]: (data) => runTranscodeJob(data),
+  /** Sound clips' waves: a subprocess (ffmpeg) per clip, a few clips a run. */
+  [QUEUES.audioWave]: () => runAudioWaveJob(),
   /** OSO-1450 stage 4. Worked only by its own worker (`DEDICATED_QUEUES`). */
   [QUEUES.bunnyMigration]: (data) => runBunnyMigrationJob(data),
   /**
@@ -2545,4 +2642,5 @@ export const HANDLERS: Record<
   [QUEUES.verificationAnnouncement]: (data) => runVerificationAnnouncementJob(data),
   [QUEUES.completeHeld]: () => runCompleteHeldJob(),
   [QUEUES.callSweep]: () => runCallSweep(),
+  [QUEUES.operatorDigest]: () => runOperatorDigestJob(),
 };

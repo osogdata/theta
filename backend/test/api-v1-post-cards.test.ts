@@ -12,6 +12,7 @@ import {
   createMembership,
   createPost,
   createUser,
+  joinAs,
   uniq,
   type SeededGroup,
   type SeededUser,
@@ -80,10 +81,13 @@ async function groupWithChat(
   for (const m of members) await createMembership(m.id, g.id);
   const res = await send("PUT", `/api/v1/groups/${g.id}/chat`, boss);
   expect(res.statusCode).toBe(200);
+  const chatId = res.json().data.conversationId as number;
+  // Seats are opt-in (drizzle/0193): each member joins.
+  for (const m of members) await joinAs(m, chatId);
   if (opts.share !== false) {
     await updateGroupRow(g.id, { share_posts_in_chat: true, share_events_in_chat: true });
   }
-  return { group: g, chatId: res.json().data.conversationId as number };
+  return { group: g, chatId };
 }
 
 async function post(g: SeededGroup, author: SeededUser, body: Record<string, unknown> = {}): Promise<number> {

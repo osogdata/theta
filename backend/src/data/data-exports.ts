@@ -385,7 +385,7 @@ export async function collectDataExportForJob(
        WHERE f.user_id = ${userId} ORDER BY lower(g.name)`),
     "opslag.json": await all(sql`
       SELECT jsonb_build_object(
-               'id', p.id, 'group', g.name, 'title', p.title, 'body', p.body_raw,
+               'id', p.id, 'group', CASE WHEN g.system_role IS NULL THEN g.name END, 'title', p.title, 'body', p.body_raw,
                'anonymous', p.is_anonymous, 'createdAt', p.created_at, 'publishedAt', p.published_at,
                'editedAt', p.edited_at, 'deletedAt', p.deleted_at, 'hiddenAt', p.hidden_at,
                -- Each picture's description is the member's own words too (OSO-1339).
@@ -393,10 +393,12 @@ export async function collectDataExportForJob(
                                         'file', a.upload_id, 'description', a.alt_text) ORDER BY a.position), '[]')
                                  FROM post_attachments a WHERE a.post_id = p.id)) AS row
         FROM posts p LEFT JOIN groups g ON g.id = p.group_id
+       -- OSO-1643: a groupless event's discussion names no group (the host
+       -- group is the platform's, never a member's); \`group\` is null there.
        WHERE p.author_id = ${userId} AND p.parent_id IS NULL ORDER BY p.created_at`),
     "kommentarer.json": await all(sql`
       SELECT jsonb_build_object(
-               'id', p.id, 'inReplyTo', p.parent_id, 'group', g.name, 'body', p.body_raw,
+               'id', p.id, 'inReplyTo', p.parent_id, 'group', CASE WHEN g.system_role IS NULL THEN g.name END, 'body', p.body_raw,
                'createdAt', p.created_at, 'editedAt', p.edited_at, 'deletedAt', p.deleted_at,
                -- Each picture's description is the member's own words too (OSO-1339).
                'attachments', (SELECT coalesce(jsonb_agg(jsonb_build_object(

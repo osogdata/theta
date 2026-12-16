@@ -173,6 +173,19 @@ export async function createMembership(
             ${overrides.role ?? "member"})`;
 }
 
+/**
+ * `user` joins the group chat `conversationId` — `app_join_group_chat`
+ * (drizzle/0193), as they would from the chat's tab. Since 0193 nothing else
+ * seats a member but the chat's creator, so a fixture that needs seated
+ * members calls this for each.
+ */
+export async function joinAs(user: { id: number }, conversationId: number): Promise<void> {
+  await admin.begin(async (tx) => {
+    await tx`SELECT set_config('app.user_id', ${String(user.id)}, true)`;
+    await tx`SELECT app_join_group_chat(${conversationId})`;
+  });
+}
+
 export async function createPost(input: {
   groupId: number;
   authorId: number;
@@ -220,6 +233,31 @@ export async function truncateAll(): Promise<void> {
   if (rows.length === 0) return;
   const tables = rows.map((r) => r.name).join(", ");
   await admin.unsafe(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`);
+}
+
+/**
+ * OSO-1643: the event host group drizzle/0178 creates, which `truncateAll`
+ * empties with every other row. A file that makes groupless events puts it
+ * back, as production has it. Its id is random, as in production.
+ */
+export async function ensureEventHostGroup(): Promise<number> {
+  const rows = await admin<{ id: number }[]>`
+    INSERT INTO groups (name, privacy_level, allow_anonymous_posts, allow_public_posts, custom_emojis_enabled, system_role)
+    SELECT 'Begivenheder uden gruppe', 'secret_group', false, false, false, 'event_host'
+     WHERE NOT EXISTS (SELECT 1 FROM groups WHERE system_role = 'event_host')`;
+  void rows;
+  const [host] = await admin<{ id: number }[]>`SELECT id FROM groups WHERE system_role = 'event_host'`;
+  return Number(host!.id);
+}
+
+/** OSO-2326: the "Nyheder fra Theta" system group, put back as `ensureEventHostGroup` puts its own. */
+export async function ensureThetaNewsGroup(): Promise<number> {
+  await admin`
+    INSERT INTO groups (name, privacy_level, allow_anonymous_posts, allow_public_posts, custom_emojis_enabled, system_role)
+    SELECT 'Nyheder fra Theta', 'secret_group', false, false, false, 'theta_news'
+     WHERE NOT EXISTS (SELECT 1 FROM groups WHERE system_role = 'theta_news')`;
+  const [group] = await admin<{ id: number }[]>`SELECT id FROM groups WHERE system_role = 'theta_news'`;
+  return Number(group!.id);
 }
 
 export async function closeFactories(): Promise<void> {

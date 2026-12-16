@@ -1,6 +1,6 @@
 import { isSealed, openField, sealField } from "../../crypto/dm/cipher.ts";
 import { DmKeysUnavailableError, DmOpenError } from "../../crypto/dm/errors.ts";
-import { conversationKeys, ensureConversationKey } from "../../crypto/dm/keys.ts";
+import { conversationKeys, ensureConversationKey, unwrapKeys } from "../../crypto/dm/keys.ts";
 import { dmMetrics } from "../../crypto/dm/metrics.ts";
 import type { DataContext } from "../../data/context.ts";
 import type { Block } from "../../lib/body-blocks.ts";
@@ -283,4 +283,18 @@ export async function openStoredResponse(
   } catch {
     throw new DmKeysUnavailableError(`idempotent replay for conversation ${conversationId} does not open`);
   }
+}
+
+/**
+ * A sealed name handed over WITH its wrapped key (OSO-1713): what a definer
+ * function answers to somebody who holds no seat and so cannot read the key
+ * row themselves. A name that will not open is no name.
+ */
+export async function openSealedName(
+  conversationId: number,
+  sealed: string | null,
+  wrapped: string | null,
+): Promise<string | null> {
+  if (sealed == null || wrapped == null) return null;
+  return openName((await unwrapKeys([wrapped])).get(wrapped), conversationId, sealed);
 }

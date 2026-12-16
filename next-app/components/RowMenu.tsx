@@ -29,3 +29,19 @@ export function RowMenu(props: Omit<ActionMenuProps, "size" | "triggerContent" |
     />
   );
 }
+
+/**
+ * A ROW'S ⋯ WHOSE ACTION TAKES THE ROW, AND THE ⋯ WITH IT: focus goes on to
+ * the next row's ⋯ (the one before it on the last row, the list itself when
+ * it was the only one), not to the page. `row` is the element round this
+ * row's ⋯, marked `menu`; the list round them all is marked `list` and
+ * focusable (`tabIndex={-1}`).
+ */
+export function focusAfterRow(row: HTMLElement | null, list: string, menu: string) {
+  const within = row?.closest<HTMLElement>(list);
+  if (!row || !within) return;
+  const menus = Array.from(within.querySelectorAll<HTMLElement>(menu));
+  const at = menus.indexOf(row);
+  const next = menus[at + 1] ?? menus[at - 1];
+  (next?.querySelector<HTMLElement>('button[aria-haspopup="menu"]') ?? within).focus();
+}

@@ -459,6 +459,8 @@ export function useEventSignup(id: number) {
       joinGroup: boolean;
       /** Invite-only: goes with the request the redeem makes for an unlisted address. */
       note?: string | null;
+      /** "Jeg er fyldt 18 år", for somebody who may be new. */
+      confirmedAdult?: true;
     }) =>
       thetaApi.http
         .POST("/events/{id}/signups", { params: { path: { id } }, body })

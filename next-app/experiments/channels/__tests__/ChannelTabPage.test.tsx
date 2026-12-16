@@ -22,7 +22,11 @@ vi.mock("@/lib/hooks/useMembers", () => ({
   useUpdateMembership: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/components/FavouriteStar", () => ({ FavouriteStar: () => <span data-testid="star" /> }));
-vi.mock("@/components/GroupNotificationBell", () => ({ GroupNotificationBell: () => <span data-testid="bell" /> }));
+vi.mock("@/components/GroupNotificationBell", () => ({
+  GroupNotificationBell: () => <span data-testid="bell" />,
+  GroupNotificationsDialog: () => null,
+  GROUP_ICON_BUTTON: "",
+}));
 vi.mock("@/components/GroupHeader", async (orig) => ({
   ...(await orig<typeof import("@/components/GroupHeader")>()),
   GroupHeader: () => <div data-testid="group-header" />,

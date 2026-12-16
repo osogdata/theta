@@ -1,16 +1,23 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { withData, withReplicaData, type DataContext, type Viewer } from "../data/context.ts";
+import { laterPosition, parsePosition, POSITION_HEADER } from "../db/position.ts";
 import type { VerificationMethod } from "../data/identity-verification.ts";
 import { notSignedIn } from "../http/errors.ts";
 import { verifyClientHeader } from "../http/client-header.ts";
 import { isAppApiPath } from "../modules/interop/oidc/app-token.ts";
 import { isOidcProviderRoute } from "../modules/interop/oidc/provider.ts";
 import { VERIFICATION_HOOK_ROUTE } from "../routes/hooks-verification.ts";
+import { Problem } from "../http/problems.ts";
+import { t } from "../lib/i18n.ts";
+import twoStepMessages from "../messages/two-step.ts";
 import {
+  isAppWithoutTwoStep,
+  isPending,
   resolveSession,
   viewerOf,
   type AuthUser,
   type SessionCarrier,
+  type TwoStepFacts,
 } from "./session.ts";
 
 /**
@@ -57,7 +64,7 @@ declare module "fastify" {
      * `POST /me/password` revokes every session EXCEPT this one. Both need the
      * id, and neither is answerable from a user record.
      */
-    authSession: { id: number; carrier: SessionCarrier } | null;
+    authSession: { id: number; carrier: SessionCarrier; twoStep: TwoStepFacts } | null;
     /**
      * How the account this request arrived as is verified: MitID, "Verificeret
      * af Theta", a bot, or `null` (OSO-1577). Read by the write gate in
@@ -69,6 +76,13 @@ declare module "fastify" {
     optionalUser(): AuthUser | null;
     requireUser(): AuthUser;
     data<T>(fn: (ctx: DataContext) => Promise<T>): Promise<T>;
+    /**
+     * The database position this request's reads and writes reached
+     * (OSO-1924, src/db/position.ts), sent back as `X-Theta-Position` by
+     * the onSend hook below, on every reply. `null` until `data()` has run, and always without a
+     * read replica.
+     */
+    dbPosition: string | null;
   }
 }
 
@@ -87,6 +101,7 @@ export const installAuth = async (app: FastifyInstance): Promise<void> => {
   app.decorateRequest("authUser", null);
   app.decorateRequest("authSession", null);
   app.decorateRequest("authVerification", null);
+  app.decorateRequest("dbPosition", null);
 
   /**
    * `viewer` is DERIVED from `authUser`, not stored alongside it.
@@ -121,12 +136,30 @@ export const installAuth = async (app: FastifyInstance): Promise<void> => {
       // A GET's body reads from the replica when one is configured; it falls
       // back to the primary by itself if it turns out to write
       // (src/data/context.ts `withReplicaData`).
+      const note = (position: string | null) => {
+        this.dbPosition = laterPosition(this.dbPosition, position);
+      };
       if (this.method === "GET" || this.method === "HEAD") {
-        return withReplicaData(this.viewer, fn);
+        // Never from an instance behind what this client has already seen.
+        return withReplicaData(this.viewer, fn, {
+          minPosition: parsePosition(this.headers[POSITION_HEADER]),
+          onPosition: note,
+        });
       }
-      return withData(this.viewer, fn);
+      return withData(this.viewer, fn, { afterCommitPosition: note });
     },
   );
+
+  /**
+   * OSO-1924: how far the database had got for this answer (src/db/position.ts),
+   * on EVERY reply that ran `data()`: a 204 delete, a byte route and an error
+   * after a write included, not only the envelopes `defineRoute` builds. A
+   * delete without it would let the next poll bring the deleted row back.
+   */
+  app.addHook("onSend", async (request, reply, payload) => {
+    if (request.dbPosition) void reply.header(POSITION_HEADER, request.dbPosition);
+    return payload;
+  });
 
   app.addHook("onRequest", async (request) => {
     /**
@@ -142,8 +175,42 @@ export const installAuth = async (app: FastifyInstance): Promise<void> => {
     request.authUser = resolved?.user ?? null;
     request.authVerification = resolved?.verification ?? null;
     request.authSession = resolved
-      ? { id: resolved.sessionId, carrier: resolved.carrier }
+      ? { id: resolved.sessionId, carrier: resolved.carrier, twoStep: resolved.twoStep }
       : null;
+
+    /**
+     * THE PENDING GATE (OSO-2223, D4). A session of a two-step account that
+     * has not passed a factor:
+     *   - is itself on the routes that declare `twoStepPending: "allowed"`
+     *     (`defineRoute`): the two-step routes and signing out;
+     *   - is ANONYMOUS on the routes that declare `"anonymous"` (signing in
+     *     again, whose new session replaces this one's cookie) and on every
+     *     safe read that is public anyway (`GET /meta`, a public group list,
+     *     `/health`, `/uploads/*`): the page around the two-step screen
+     *     renders, and nothing the account holds is read;
+     *   - and answers `403 twoStepRequired` EVERYWHERE ELSE, a route added
+     *     tomorrow included, which the clients read as "show the two-step
+     *     screen". Here, once: every way to mint a session (`startSession`)
+     *     lands in this state with no code of its own.
+     */
+    if (resolved && isPending(resolved.twoStep)) {
+      const routeConfig = request.routeOptions.config;
+      const rule = routeConfig?.thetaTwoStepPending;
+      const safe = request.method === "GET" || request.method === "HEAD";
+      const visibility = routeConfig?.thetaVisibility;
+      if (rule === "allowed") {
+        // As resolved.
+      } else if (rule === "anonymous" || (safe && (visibility === undefined || visibility.kind === "public"))) {
+        request.authUser = null;
+        request.authVerification = null;
+        request.authSession = null;
+      } else {
+        throw new Problem(
+          "twoStepRequired",
+          isAppWithoutTwoStep(request) ? { message: t(twoStepMessages).appUpdateRequired } : {},
+        );
+      }
+    }
   });
 
   app.addHook("onRequest", async (request) => {

@@ -1,4 +1,4 @@
-import { defineMessages } from "../core";
+import { defineMessages, klCase } from "../core";
 
 /** `SideMenu` — the desktop left menu. Its other words are the ones the pages it links to already use. */
 export default defineMessages({
@@ -47,13 +47,11 @@ export default defineMessages({
     moved: (name, place, of) => `${name} moved to place ${place} of ${of}`,
   },
   kl: {
-    // Unreviewed Greenlandic (OSO-1505): qaaqqusissut (glossary), connect.ts's Akuersigit / Itigartiguk.
-    invitationTo: (name) => `Qaaqqusissut uunga: ${name}`,
+    invitationTo: (name) => `${klCase(name, "-mut", "-imut")} qaaqqusissut`,
     acceptInvite: "Akueriuk",
     declineInvite: "Itigartiguk",
     inviteFailed: "Iluatsinngilaq. Misileeqqigit.",
     mainMenu: "Menu pingaarneq",
-    // Unreviewed Greenlandic (OSO-1054); "Eqimattat misissukkit" is feed.tsx's exploreGroups.
     allGroups: "Eqimattat misissukkit",
     allEvents: "Pisussat misissukkit",
     admin: "Aqutsineq",
@@ -70,8 +68,4 @@ export default defineMessages({
     moveBottom: "Allermut nuuguk",
     moved: (name, place, of) => `${name} nuunneqarpoq: ${place}/${of}`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "acceptInvite", "invitationTo",
-  ],
 });

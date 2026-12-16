@@ -7,6 +7,7 @@ import { Platform, Pressable, StyleSheet, View, useColorScheme, type LayoutChang
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { useT } from "./i18n";
+import { useLook } from "./settings/appearance";
 import m from "./i18n/messages/shell";
 import { lastDockCounts, sayRise } from "./shell/dockCounts";
 import type { Tab, TabKey } from "./tabs";
@@ -24,10 +25,13 @@ export const DOCK_HEIGHT = 60;
  */
 const PILL = Platform.OS === "ios";
 /**
- * iOS's tab bars switch the moment a finger lands, not when it lifts; so does
- * ours there. Android's bottom bars switch on release, and so does ours.
+ * iOS's own tab bars switch the moment a finger lands. Ours opens the tab when
+ * the finger lifts, on both platforms (WCAG 2.5.2: a finger that lands on the
+ * wrong tab can slide off and nothing happens). On iOS the highlight still
+ * moves to the tab as the finger lands, the feel of the system's bars, and
+ * goes back if the finger slides off instead.
  */
-const ON_TOUCH_DOWN = Platform.OS === "ios";
+const SLIDE_ON_TOUCH = Platform.OS === "ios";
 /** The pill's gap to the screen's sides, and its least gap to the bottom. */
 const PILL_MARGIN = 16;
 /** How far the pill sits into the home indicator's strip. */
@@ -84,7 +88,9 @@ type Props = {
  */
 
 export function Dock({ tabs, active, badges, who, avatarUrl, offline = false, bottomInset, onPress }: Props) {
-  const scheme = useColorScheme() === "dark" ? dark : light;
+  const isDark = useColorScheme() === "dark";
+  const contrast = useLook().contrast;
+  const scheme = isDark ? (contrast ? darkContrast : dark) : contrast ? lightContrast : light;
   const t = useT(m);
   // An opaque violet-50 pill on glass reads as a sticker; let it tint instead.
   const c = GLASS ? { ...scheme, activeBg: scheme.activeBgGlass } : scheme;
@@ -117,10 +123,20 @@ export function Dock({ tabs, active, badges, who, avatarUrl, offline = false, bo
   }, [badgeKey, who, t]);
   // The highlight sets off on the UI thread first, so it moves while React
   // is still drawing the tab it is going to.
+  const chose = useRef(false);
+  const activeIndex = tabs.findIndex((tab) => tab.key === active);
   const choose = (i: number) => {
+    chose.current = true;
     slide.to(i);
     onPress(tabs[i].key);
   };
+  // A press that ended without choosing (the finger slid off): the highlight back
+  // on the open tab. After the frame, so a press that does choose is seen first.
+  const released = () =>
+    requestAnimationFrame(() => {
+      if (!chose.current) slide.to(activeIndex);
+      chose.current = false;
+    });
 
   return (
     <View
@@ -139,8 +155,9 @@ export function Dock({ tabs, active, badges, who, avatarUrl, offline = false, bo
               accessibilityRole="tab"
               accessibilityLabel={cloud ? t.tabOffline(t.tab(tab.key)) : count > 0 ? t.tabUnread(t.tab(tab.key), count) : t.tab(tab.key)}
               accessibilityState={{ selected: isActive }}
-              onPressIn={ON_TOUCH_DOWN ? () => choose(i) : undefined}
-              onPress={ON_TOUCH_DOWN ? undefined : () => choose(i)}
+              onPressIn={SLIDE_ON_TOUCH ? () => slide.to(i) : undefined}
+              onPressOut={SLIDE_ON_TOUCH ? released : undefined}
+              onPress={() => choose(i)}
               style={styles.item}
               hitSlop={4}
             >
@@ -154,11 +171,12 @@ export function Dock({ tabs, active, badges, who, avatarUrl, offline = false, bo
                     importantForAccessibility="no"
                   />
                 ) : tab.key === "profil" && avatarUrl ? (
-                  <Image
-                    source={{ uri: avatarUrl }}
-                    style={[styles.avatar, isActive && { borderColor: c.active, borderWidth: 2 }]}
-                    contentFit="cover"
-                  />
+                  // The ring is the dock's colour, drawn over the photo's edge but
+                  // outside the photo Smart Invert keeps (ui/KeepColours); the photo stays 32pt.
+                  <View style={styles.avatar}>
+                    <Image accessibilityIgnoresInvertColors source={{ uri: avatarUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                    {isActive && <View style={[styles.avatarRing, { borderColor: c.active }]} />}
+                  </View>
                 ) : tab.messages ? (
                   <MessagesIcon size={24} color={isActive ? c.active : c.icon} />
                 ) : tab.feather ? (
@@ -288,17 +306,17 @@ type Palette = {
 // Lys (Thea, 2026-10-08: "make the live menu white … with a shadow above;
 // same icon color and highlighting as web mobile"): a white bar lifted off
 // the page by a soft shadow, no line; the web header's icons — gray-700
-// (`--muted-foreground`), the chosen one violet-600 on violet-50
-// (`headerIconClass`, 6.0:1). Mørk likewise the web's dark header (Thea,
+// (`--muted-foreground`), the chosen one violet-700 on violet-50
+// (`headerIconClass`, 7:1). Mørk likewise the web's dark header (Thea,
 // 2026-10-08): gray-900 under a gray-700 line, gray-300 icons, the chosen one
-// violet-400 on violet-950. Her earlier picks (F, J, R5-Va) are in git history.
+// violet-300 on violet-950. Her earlier picks (F, J, R5-Va) are in git history.
 const light: Palette = {
   surface: "#ffffff",
   shadow: "0px -2px 12px rgba(17, 24, 39, 0.08)",
   pillShadow: "0px 4px 16px rgba(17, 24, 39, 0.14)",
   border: "transparent",
   icon: "#374151", // gray-700
-  active: "#6e31ff", // violet-600, the web's --primary
+  active: "#5d17e0", // violet-700, the web's --primary: the count's white on it 7.9:1
   onActive: "#ffffff",
   activeBg: "#f1f1fe", // violet-50, the web's --primary-muted
   activeBgGlass: "#f1f1fe",
@@ -308,12 +326,33 @@ const dark: Palette = {
   surface: "#111827", // gray-900, the web's dark --surface (its header)
   border: "#374151", // gray-700, the web's dark --border: the header's line
   icon: "#d1d5db", // gray-300, the web's dark --muted-foreground
-  active: "#a783ff", // violet-400, the web's dark --primary
+  active: "#b4affe", // violet-300, the web's dark --primary: gray-950 on it 10:1
   onActive: "#030712", // gray-950, the web's dark --primary-foreground
   // The chosen icon on the web's dark --primary-muted (violet-950, 5.4:1),
   // as its header does: a filled shape, not a colour alone.
   activeBg: "#27046a",
   activeBgGlass: "#27046a",
+};
+
+// Høj kontrast, as the web header's (globals.css .high-contrast, headerIconClass):
+// the icons in the one ink; the chosen one violet-800 on violet-100 (8.3:1) in
+// light and the pale violet ink on violet-900 (9.3:1) in dark. The count is
+// white on violet-800 (10.3:1) in light, gray-950 on the pale violet in dark.
+const lightContrast: Palette = {
+  ...light,
+  icon: "#000000",
+  active: "#3c04c8",
+  activeBg: "#e6e5ff",
+  activeBgGlass: "#e6e5ff",
+};
+
+const darkContrast: Palette = {
+  ...dark,
+  border: "#9ca3af", // gray-400, the web's dark Høj kontrast --border
+  icon: "#ffffff",
+  active: "#e6e5ff",
+  activeBg: "#40189d",
+  activeBgGlass: "#40189d",
 };
 
 const styles = StyleSheet.create({
@@ -378,6 +417,16 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
+    overflow: "hidden",
+  },
+  avatarRing: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 16,
+    borderWidth: 2,
   },
   badge: {
     position: "absolute",

@@ -7,6 +7,7 @@ import { messageText, separatorLabel, timeAgo } from "../dm/format";
 import { ReactionSheet } from "../dm/ReactionSheet";
 import type { Theme } from "../ui/theme";
 import { Text } from "../ui/Text";
+import { UnreadDot } from "../ui/UnreadDot";
 import { ReplyIcon, SmilePlusIcon } from "../ui/icons";
 import { AuthorAvatar, AuthorLine, authorLabel, HiddenChip } from "./Author";
 import { BlockBody, bodyLinks, plainText, previewLink, youtubeId, type BodyLinks } from "./blocks";
@@ -48,13 +49,13 @@ const FOLD_CHARS = 300;
 
 export type CommentRowProps = BodyLinks & {
   comment: CardComment;
-  /** The post's group: its custom emoji are in the reaction picker. */
-  group: GroupSummary;
+  /** The post's group: its custom emoji are in the reaction picker; none for a groupless event's post (OSO-1643). */
+  group: GroupSummary | null;
   selfId: number | null;
   t: Theme;
-  /** Lit: new since the reader's last visit, or what a notification points at. */
+  /** Lit: new since the reader's last visit, or what a notification points at. Both get the tint and the dot. */
   unread?: boolean;
-  /** Lit because it is new, not only because a notification points at it: says "Ny". Defaults to `unread`. */
+  /** Lit because it is new, not only because a notification points at it: a screen reader hears "Ny". Defaults to `unread`. */
   isNew?: boolean;
   /** The post screen: selectable text. The feed preview: a tap opens the post. */
   selectable?: boolean;
@@ -99,6 +100,8 @@ export function CommentRow({ comment: c, group, selfId, t, unread, isNew = unrea
   // "Forfatter til opslaget" (OSO-1663): said with the name, as it is drawn beside it.
   const name = c.byAnonymousPostAuthor ? `${label.name}, ${ta.postAuthor}` : label.name;
   const pending = c.publishedAt === null;
+  // Waiting for its video, said in words (the web's line, OSO-1698): the row is drawn at full strength.
+  const failed = pending && c.attachments.some((a) => a.status === "failed");
   const hasReactions = summary.counts.some((r) => r.count > 0);
   const { react: canReact, reply: canReply } = rowCan(c, !!onReply);
   // The post's rule (OSO-898), as the web draws it under every comment, in the feed's preview and the thread
@@ -118,7 +121,7 @@ export function CommentRow({ comment: c, group, selfId, t, unread, isNew = unrea
 
   const tap = useSingleTap();
   return (
-    <View style={[styles.row, pending && styles.dim]}>
+    <View style={styles.row}>
       {!removed && <AuthorAvatar anon={label.anon} user={c.author} size={reply ? REPLY_AVATAR : 32} t={t} app={label.app} onPress={c.author && !label.anon ? () => onOpenProfile(c.author!.id) : undefined} />}
       <View style={styles.main}>
         <View style={styles.bubbleBox}>
@@ -131,6 +134,8 @@ export function CommentRow({ comment: c, group, selfId, t, unread, isNew = unrea
             // One element in the feed preview (it opens the post); on the post
             // screen VoiceOver walks into the body, so its links are reachable.
             accessible={!!onPress}
+            accessibilityRole={onPress ? "button" : undefined}
+            accessibilityHint={onPress ? tm.opensPost : undefined}
             // New to the reader: the web's highlight, the tint alone; with no
             // colour or more contrast it gets an edge in the text's colour.
             style={[styles.bubble, { backgroundColor: unread ? t.highlight : t.fill }, unread && edge && [styles.edge, { borderColor: t.text }]]}
@@ -144,19 +149,13 @@ export function CommentRow({ comment: c, group, selfId, t, unread, isNew = unrea
                   <View style={styles.name}>
                     <AuthorLine label={label} author={c.author} affiliation={c.authorAffiliation} t={t} size={13} onOpenProfile={onOpenProfile} onOpenGroup={onOpenGroup} viaApp={c.viaApp} kind="comment" postAuthor={c.byAnonymousPostAuthor === true} />
                   </View>
-                  {/* The word for "new", where the tint cannot say it. */}
-                  {isNew && edge && (
-                    <Text style={[styles.newChip, { color: t.text, borderColor: t.text }]} maxFontSizeMultiplier={CHROME_SCALE}>
-                      {tm.newComment}
-                    </Text>
-                  )}
                 </View>
                 {!!replyToName && (
                   <Text style={[styles.replyTo, { color: t.primary, backgroundColor: t.primaryMuted }]} maxFontSizeMultiplier={CHROME_SCALE}>
                     @{replyToName}
                   </Text>
                 )}
-                <Fold long={commentText(c).length > FOLD_CHARS} lines={FOLD_LINES} expanded={expanded} onToggle={() => setExpanded(!expanded)} fadeTo={unread ? t.highlight : t.fill} t={t}>
+                <Fold long={commentText(c).length > FOLD_CHARS} lines={FOLD_LINES} expanded={expanded} onToggle={() => setExpanded(!expanded)} fadeTo={unread ? t.highlight : t.fill} tinted={unread} t={t}>
                   <BlockBody blocks={c.bodyBlocks} fallback={messageText({ bodyHtml: c.bodyHtml, bodyMarkdown: null })} t={t} links={{ onOpenPath, onOpenProfile }} selectable={selectable} hideLink={hideLink} />
                 </Fold>
               </>
@@ -184,11 +183,24 @@ export function CommentRow({ comment: c, group, selfId, t, unread, isNew = unrea
         )}
         {!removed && (
           <View style={[styles.actions, !(canReact || canReply || hasReactions) && styles.actionsBare]}>
-            <Text style={[styles.meta, { color: t.subtle }]} maxFontSizeMultiplier={CHROME_SCALE}>
-              {timeAgo(c.createdAt, locale)}
-              {c.editedAt ? tm.editedSuffix : ""}
-            </Text>
+            {/* Wherever the tint is, a dot by the time, so it is not colour alone (WCAG 1.4.1). */}
+            <View style={styles.when}>
+              {unread && <UnreadDot unread color={t.newDot} size={8} />}
+              <Text style={[styles.meta, { color: t.subtle }]} maxFontSizeMultiplier={CHROME_SCALE}>
+                {timeAgo(c.createdAt, locale)}
+                {c.editedAt ? tm.editedSuffix : ""}
+              </Text>
+            </View>
             {c.isHidden && <HiddenChip t={t} />}
+            {pending && (
+              <Text style={[styles.meta, styles.pending, { color: failed ? t.danger : t.subtle }]} maxFontSizeMultiplier={CHROME_SCALE}>
+                {!failed
+                  ? tm.publishedWhenVideoReady
+                  : !commentText(c).trim() && c.attachments.every((a) => a.kind === "video" && a.status === "failed")
+                    ? tm.commentVideoFailedOnly
+                    : tm.commentVideoFailedRemove}
+              </Text>
+            )}
             {canReact && (
               <LikeButton summary={summary} group={group} t={t} onPick={toggle} style={styles.tight}>
                 <View style={styles.action}>
@@ -240,7 +252,6 @@ const MORE_SLOP = { top: NAME_TOP, bottom: 8, left: 6, right: NAME_SIDE };
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
-  dim: { opacity: 0.6 },
   main: { flex: 1, minWidth: 0, alignItems: "flex-start" },
   bubbleBox: { maxWidth: "100%", position: "relative" },
   // OSO-954 trimmed the sides from 12: every pixel of a phone's width is the text's.
@@ -252,7 +263,6 @@ const styles = StyleSheet.create({
   // On the name's line (`nameH`), level with it as a post's ⋮ is with its author, so it never lies over the text below it.
   more: { position: "absolute", top: NAME_TOP, right: 0, width: MORE_W },
   name: { flexShrink: 1 },
-  newChip: { fontSize: 11, fontWeight: "600", lineHeight: 15, borderWidth: 1, borderRadius: 999, paddingHorizontal: 6, overflow: "hidden" },
   // `main` sizes its children to their content; a card, player or the media take the column's width, up to the web's frame.
   embed: { marginTop: 6, alignSelf: "stretch", maxWidth: 400 },
   video: { maxWidth: 360, borderRadius: 8, overflow: "hidden" },
@@ -266,6 +276,10 @@ const styles = StyleSheet.create({
   // A row with no target and no pills over it (pending, or no way to react or reply): just the time, pulled up as before.
   actionsBare: { marginVertical: -6 },
   meta: { fontSize: 12 },
+  // The pending line wraps under the time when it does not fit beside it.
+  pending: { flexShrink: 1 },
+  // The time and its new-dot, closer than the row's 14 gap between buttons.
+  when: { flexDirection: "row", alignItems: "center", gap: 6 },
   action: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44 },
   tight: { marginVertical: -7 },
   actionText: { fontSize: 13, fontWeight: "600" },

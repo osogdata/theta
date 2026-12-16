@@ -3,22 +3,27 @@ import { useCallback, useEffect, useState } from "react";
 /**
  * Auto-save a text draft to localStorage, keyed by `scope`. Hydrates the saved
  * value on mount, persists on every change, and removes the entry when the text
- * is cleared. Pass `null` as the scope to disable persistence (state-only).
+ * is cleared. `initial` is the value when nothing is saved. Pass `null` as
+ * the scope to disable persistence (state-only).
+ *
+ * `session` keeps it in sessionStorage instead: kept while the tab is open,
+ * through a reload and a trip to another page, and gone when the tab closes.
+ * For what a stranger types on a shared computer (`useSignupDraft`).
  *
  * Scope examples: `post:my-group-slug`, `comment:123`, `comment:123:45`.
  */
-export function useDraft(scope: string | null) {
+export function useDraft(scope: string | null, { session = false, initial = "" }: { session?: boolean; initial?: string } = {}) {
   const storageKey = scope ? `${DRAFT_PREFIX}${scope}` : null;
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(initial);
   // Tracks which key the current `value` was hydrated from, so the persist
   // effect doesn't fire (and wipe the saved draft) before hydration completes.
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (!storageKey) return;
-    let saved = "";
+    let saved = initial;
     try {
-      saved = localStorage.getItem(storageKey) ?? "";
+      saved = storeOf(session).getItem(storageKey) ?? initial;
     } catch {
       // localStorage unavailable (SSR, privacy mode) — fall back to empty.
     }
@@ -27,17 +32,20 @@ export function useDraft(scope: string | null) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setValue(saved);
     setHydratedKey(storageKey);
-  }, [storageKey]);
+    // `initial` is read once per key, as `useState`'s is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey, session]);
 
   useEffect(() => {
     if (!storageKey || hydratedKey !== storageKey) return;
     try {
-      if (value) localStorage.setItem(storageKey, value);
-      else localStorage.removeItem(storageKey);
+      // `initial` is a guess, not something typed: it is never saved for another form to show.
+      if (value && value !== initial) storeOf(session).setItem(storageKey, value);
+      else storeOf(session).removeItem(storageKey);
     } catch {
       // Ignore write failures (quota, privacy mode).
     }
-  }, [storageKey, hydratedKey, value]);
+  }, [storageKey, hydratedKey, value, session, initial]);
 
   /**
    * Drop the SAVED draft and leave `value` alone — for a form that is leaving
@@ -46,11 +54,11 @@ export function useDraft(scope: string | null) {
   const forget = useCallback(() => {
     if (!storageKey) return;
     try {
-      localStorage.removeItem(storageKey);
+      storeOf(session).removeItem(storageKey);
     } catch {
       // Ignore.
     }
-  }, [storageKey]);
+  }, [storageKey, session]);
 
   const clear = useCallback(() => {
     setValue("");
@@ -69,6 +77,10 @@ export function useDraft(scope: string | null) {
   return { value, setValue, clear, forget, hydrated };
 }
 
+function storeOf(session: boolean): Storage {
+  return session ? sessionStorage : localStorage;
+}
+
 export const DRAFT_PREFIX = "theta:draft:";
 
 /** Whose the saved drafts are: a user id, outside `DRAFT_PREFIX`'s keys. */
@@ -82,15 +94,28 @@ const DRAFT_OWNER_KEY = "theta:draft-owner";
  */
 export function clearDrafts(): void {
   try {
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(DRAFT_PREFIX)) localStorage.removeItem(key);
-    }
+    dropKeys(localStorage, DRAFT_PREFIX);
+    dropKeys(sessionStorage, DRAFT_PREFIX);
     localStorage.removeItem(DRAFT_OWNER_KEY);
   } catch {
     // Ignore (privacy mode): there is nothing stored to leak.
   }
 }
+
+/** Every key in `store` that starts with `prefix`, removed. */
+function dropKeys(store: Storage, prefix: string): void {
+  for (let i = store.length - 1; i >= 0; i--) {
+    const key = store.key(i);
+    if (key?.startsWith(prefix)) store.removeItem(key);
+  }
+}
+
+/**
+ * The forms of someone not signed in (`useSignupDraft`, the login's address):
+ * once anyone is signed in, in whatever way (a mailed link in another tab,
+ * MitID), they are not kept for the next person at this computer (OSO-1923).
+ */
+const SIGNED_OUT_SCOPES = ["signup:", "login:"];
 
 /**
  * `userId` is the one signed in (from `GET /me`): the saved drafts are theirs
@@ -100,6 +125,7 @@ export function clearDrafts(): void {
  */
 export function claimDrafts(userId: number): void {
   try {
+    for (const scope of SIGNED_OUT_SCOPES) dropKeys(sessionStorage, `${DRAFT_PREFIX}${scope}`);
     const owner = localStorage.getItem(DRAFT_OWNER_KEY);
     if (owner === String(userId)) return;
     if (owner !== null) clearDrafts();

@@ -72,12 +72,8 @@ export default defineMessages({
     discussionFailed: "Oqallinneq aaneqarsinnaanngilaq.",
     noCommentsYet: "Suli oqaaseqaateqanngilaq - siulliugit!",
     noEventPostsYet: "Suli allagarsiussaqanngilaq - siulliugit!",
-    talkIsForParticipants: "Oqallinneq eqimattap ilaasortaanut peqataasunullu atorneqarpoq.",
+    talkIsForParticipants: "Oqaloqatigiinneq eqimattami ilaasortanut peqataasunullu naatsorsuussaavoq.",
     sendEventPost: "Allagarsiussaq nassiuguk",
     eventPostFailed: "Allagarsiussaq nassiunneqarsinnaanngilaq. Misileeqqigit.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "talkIsForParticipants", "toTop",
-  ],
 });

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CenteredCard } from "@/components/CenteredCard";
 import { RecommendedGroups } from "@/components/RecommendedGroups";
 import { GetTheApp } from "@/components/GetTheApp";
@@ -11,13 +12,17 @@ import { useTitle } from "@/lib/hooks/useTitle";
 import { useMarkWelcomedOnShow, useWelcome } from "@/lib/hooks/useWelcome";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/welcome";
-import { MitidButton } from "@/components/MitidButton";
+import { MitidChoice } from "@/components/MitidChoice";
 import { VerificationRequestForm, formatRuleDate } from "@/components/VerificationSheet";
 import { VerificationWhy } from "@/components/VerificationWhy";
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
 import { useMyVerification, useVerificationGate } from "@/lib/hooks/useVerification";
 import gate from "@/lib/i18n/messages/verificationGate";
+import dmInvite from "@/lib/i18n/messages/dmInvite";
 import explained from "@/lib/i18n/messages/verificationExplained";
+import { TwoStepOffer } from "@/components/TwoStepOffer";
+import { twoStepOffered } from "@/lib/api/twoStep";
+import { useMe } from "@/lib/hooks/useCurrentUser";
 
 /**
  * THE WELCOME SCREEN — OSO-974, spec 2026-10-09 §2.
@@ -33,6 +38,10 @@ import explained from "@/lib/i18n/messages/verificationExplained";
  * is (`useMarkWelcomedOnShow`), so a join here, or coming back from a group
  * page, must not make it vanish or empty under the newcomer: the content is
  * read once and kept (`useWelcome`), and each group row changes in place.
+ *
+ * LAST, "BESKYT DIN KONTO" (decision 7): for an account `Me.twoStepOffer`
+ * names (verified with MitID, so after the MitID card), "Fortsæt" offers
+ * two-step before the feed; "Spring over" puts it off as "Ikke nu" does.
  *
  * The app has its own native screen at the same path (mobile/src/welcome).
  */
@@ -63,6 +72,19 @@ export default function WelcomePage() {
   // the mail and the page before promised the group.
   const { data: mine } = useMyVerification(!!rule?.enforced && !rule.isVerified);
   const keptGroups = (mine?.heldJoins ?? []).map((held) => held.group.name);
+  // OSO-1713: so is the group conversation an invitation link led here for.
+  const ti = useT(dmInvite);
+  const keptChats = (mine?.heldConversationJoins ?? []).map((held) => held.conversation.name ?? ti.aGroupChat);
+  const { data: me } = useMe();
+  const router = useRouter();
+  const [offering, setOffering] = useState(false);
+  if (offering) {
+    return (
+      <CenteredCard>
+        <TwoStepOffer welcome next="/feed" onSkipped={() => router.push("/feed")} />
+      </CenteredCard>
+    );
+  }
   if (rule?.requiredFrom && !rule.isVerified && !lookingAround) {
     return (
       <CenteredCard>
@@ -73,8 +95,13 @@ export default function WelcomePage() {
         {keptGroups.length > 0 && (
           <p className="text-sm text-foreground mb-6">{tg.signupKept(new Intl.ListFormat(locale, { type: "conjunction" }).format(keptGroups))}</p>
         )}
+        {keptChats.length > 0 && (
+          <p className="text-sm text-foreground mb-6">
+            {ti.signupKeptConversations(new Intl.ListFormat(locale, { type: "conjunction" }).format(keptChats), keptChats.length)}
+          </p>
+        )}
         <p className="text-sm text-muted-foreground mb-6">{tg.mitidPromise}</p>
-        <MitidButton returnTo="/velkommen" />
+        <MitidChoice returnTo="/velkommen" />
         <div className="mt-3 flex flex-col gap-2">
           <Button type="button" variant="outline" onClick={() => setLookingAround(true)}>
             {tg.lookAroundFirst}
@@ -130,9 +157,15 @@ export default function WelcomePage() {
         </div>
       </section>
 
-      <Button asChild className="w-full">
-        <Link href="/feed">{t.continue}</Link>
-      </Button>
+      {twoStepOffered(me) ? (
+        <Button type="button" className="w-full" onClick={() => setOffering(true)}>
+          {t.continue}
+        </Button>
+      ) : (
+        <Button asChild className="w-full">
+          <Link href="/feed">{t.continue}</Link>
+        </Button>
+      )}
 
       <GetTheApp heading="h2" />
     </CenteredCard>
