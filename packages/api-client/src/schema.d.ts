@@ -62079,6 +62079,8 @@ export interface components {
             lng: number;
             /** @enum {string} */
             source: "event" | "group";
+            groupId: EntityId<"group"> | null;
+            groupName: string | null;
         };
         Event: {
             id: EntityId<"event">;
