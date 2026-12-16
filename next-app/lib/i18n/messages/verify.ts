@@ -14,8 +14,8 @@ export default defineMessages({
     rateLimited: "For mange forsøg. Vent et øjeblik og prøv igen.",
     aborted: "Du afbrød verificeringen.",
     mitidUnavailable: "MitID kunne ikke indlæses. Vent et øjeblik og prøv igen.",
-    noStorage:
-      "Din browser blokerer de data, som MitID-login har brug for. Tillad data fra websteder for app.theta.dk i browserens indstillinger, eller brug en anden browser, og prøv igen.",
+    noStorage: (host: string) =>
+      `Din browser blokerer de data, som MitID-login har brug for. Tillad cookies og webstedsdata for ${host} i browserens indstillinger, eller brug en anden browser, og prøv igen.`,
     unexpected: "Der opstod en uventet fejl. Prøv igen eller kontakt support.",
     failed: "Verificering mislykkedes",
     tryAgain: "Prøv igen",
@@ -34,8 +34,8 @@ export default defineMessages({
     rateLimited: "Too many attempts. Wait a moment and try again.",
     aborted: "You cancelled the verification.",
     mitidUnavailable: "MitID couldn't be loaded. Wait a moment and try again.",
-    noStorage:
-      "Your browser blocks the data that signing in with MitID needs. Allow site data for app.theta.dk in your browser's settings, or use another browser, and try again.",
+    noStorage: (host: string) =>
+      `Your browser blocks the data that signing in with MitID needs. Allow cookies and site data for ${host} in your browser's settings, or use another browser, and try again.`,
     unexpected: "An unexpected error occurred. Try again or contact support.",
     failed: "Verification failed",
     tryAgain: "Try again",
@@ -54,8 +54,8 @@ export default defineMessages({
     rateLimited: "Misileraanerit amerlavallaarput. Sivikitsumik utaqqigit misileeqqillutillu.",
     aborted: "Uppernarsaaneq unitsippat.",
     mitidUnavailable: "MitID ammarneqarsinnaanngilaq. Sivikitsumik utaqqigit misileeqqillutillu.",
-    noStorage:
-      "Din browser blokerer de data, som MitID-login har brug for. Tillad data fra websteder for app.theta.dk i browserens indstillinger, eller brug en anden browser, og prøv igen.",
+    noStorage: (host: string) =>
+      `Din browser blokerer de data, som MitID-login har brug for. Tillad cookies og webstedsdata for ${host} i browserens indstillinger, eller brug en anden browser, og prøv igen.`,
     unexpected: "Kukkuneq ilimaginngisaq pivoq. Misileeqqigit imaluunniit ikiuummut saaffiginnigit.",
     failed: "Uppernarsaaneq iluatsinngilaq",
     tryAgain: "Misileeqqigit",

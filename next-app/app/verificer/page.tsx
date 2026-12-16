@@ -89,6 +89,7 @@ export default function VerificerPage() {
 function VerificationFlow() {
   const { result, loginWithRedirect } = useCriiptoVerify();
   const queryClient = useQueryClient();
+  const t = useT(m);
   // Rendered only on the client (`origin` is set first), so `window` is there.
   const [noStorage] = useState(() => tabStorage() === null);
   const [status, setStatus] = useState<Status>("loading");
@@ -326,7 +327,21 @@ function VerificationFlow() {
     }
   }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (noStorage) return <ErrorState reason="no_storage" serverMessage={null} returnTo={returnTo} />;
+  if (noStorage) {
+    // The URL is all that holds the purpose (`?formaal=`, `?navn=`) and `?return=`
+    // here, so "Prøv igen" keeps it, without an old MitID answer.
+    const search = new URLSearchParams(window.location.search);
+    for (const key of ["code", "state", "error", "error_description"]) search.delete(key);
+    const kept = search.toString();
+    return (
+      <ErrorState
+        reason="no_storage"
+        serverMessage={t.noStorage(window.location.host)}
+        returnTo={returnTo}
+        retryHref={kept ? `${window.location.pathname}?${kept}` : window.location.pathname}
+      />
+    );
+  }
   if (resetOutcome) return <TwoStepResetState outcome={resetOutcome} returnTo={returnTo} />;
   if (status === "success" && nameOffer) {
     return <NameStep offer={nameOffer} onDone={() => setNameOffer(null)} />;
@@ -465,10 +480,11 @@ function SuccessState({
  * is how a MitID outage would show.
  *
  * `no_storage` is ours: the browser gives the page no sessionStorage, so MitID
- * is never started (`tabStorage`). The member's own setting, so not reported.
+ * is never started (`tabStorage`). Its sentence names the host, so the flow
+ * passes it in as `serverMessage`. The member's own setting, so not reported.
  */
-type BrokerReason = "user_aborted" | "server_error" | "temporarily_unavailable" | "name_refused" | "no_storage";
-const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, keyof (typeof m)["da"]>> = {
+type BrokerReason = "user_aborted" | "server_error" | "temporarily_unavailable" | "name_refused";
+const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, Exclude<keyof (typeof m)["da"], "noStorage">>> = {
   cprAlreadyBound: "cprAlreadyBound",
   validationFailed: "notConfirmed",
   badRequest: "notConfirmed",
@@ -477,7 +493,6 @@ const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, keyof (typeof 
   user_aborted: "aborted",
   server_error: "mitidUnavailable",
   temporarily_unavailable: "mitidUnavailable",
-  no_storage: "noStorage",
 };
 
 /**
@@ -505,7 +520,7 @@ function ErrorState({
   reason: string | null;
   serverMessage: string | null;
   returnTo: string;
-  /** "Prøv igen" for MitID for the name, which keeps its purpose. */
+  /** "Prøv igen" that keeps the purpose: MitID for the name, or the URL when there is no storage. */
   retryHref?: string;
 }) {
   const t = useT(m);

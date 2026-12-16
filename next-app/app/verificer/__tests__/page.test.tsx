@@ -347,10 +347,28 @@ describe("/verificer, with site storage turned off", () => {
       renderPage();
       expect(await screen.findByRole("heading", { name: "Verificering mislykkedes" })).toBeTruthy();
       expect(screen.getByText(/Din browser blokerer de data, som MitID-login har brug for/)).toBeTruthy();
+      expect(screen.getByText(new RegExp(`Tillad cookies og webstedsdata for ${window.location.host} `))).toBeTruthy();
       expect(screen.getByRole("link", { name: "Afbryd" }).getAttribute("href")).toBe("/grupper/haven");
       expect(loginWithRedirect).not.toHaveBeenCalled();
       expect(captureMessage).not.toHaveBeenCalled();
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("tries again with the purpose and return the URL carried, and without an old MitID answer", async () => {
+    vi.stubGlobal("sessionStorage", null);
+    const original = window.location;
+    try {
+      result = null;
+      window.history.replaceState(null, "", "/verificer?formaal=nulstil-totrin&return=%2Fgrupper%2Fhaven&code=c&state=s");
+      renderPage();
+      const retry = await screen.findByRole("button", { name: "Prøv igen" });
+      Object.defineProperty(window, "location", { configurable: true, value: { href: original.href } });
+      fireEvent.click(retry);
+      expect(window.location.href).toBe("/verificer?formaal=nulstil-totrin&return=%2Fgrupper%2Fhaven");
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: original });
       vi.unstubAllGlobals();
     }
   });
