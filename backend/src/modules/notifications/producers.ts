@@ -1170,13 +1170,14 @@ export async function notifyMembershipSuspensionEnded(
 /**
  * Theta's team closed somebody's report of a group (OSO-1527). The reporter
  * hears that it was looked at, and nothing else: no actor (which staff member
- * is not theirs to know, as `notifyMembershipSuspended`), no verdict, no note.
+ * is not theirs to know, as `notifyMembershipSuspended`), no verdict, no note;
+ * only the `reply` the staff wrote for them, if any.
  * The name is the report's, read by the staff queue, so a group the closing
  * admin cannot list still names itself.
  */
 export async function notifyGroupReportResolved(
   ctx: DataContext,
-  input: { userId: number; groupId: number; groupName: string | null },
+  input: { userId: number; groupId: number; groupName: string | null; reply: string | null },
 ): Promise<void> {
   await notify(ctx, {
     userId: input.userId,
@@ -1184,7 +1185,7 @@ export async function notifyGroupReportResolved(
     notificationType: NOTIFICATION_TYPES.groupReportResolved,
     groupId: input.groupId,
     bellOnly: true,
-    data: { ...(input.groupName ? { group: input.groupName } : {}), group_id: input.groupId },
+    data: { ...(input.groupName ? { group: input.groupName } : {}), group_id: input.groupId, ...(input.reply ? { reply: input.reply } : {}) },
   });
 }
 
@@ -1268,10 +1269,10 @@ export async function notifyGroupContentRemovedByTheta(
   });
 }
 
-/** To a reporter: Theta removed what they reported, or did not. Never the note. */
+/** To a reporter: Theta removed what they reported, or did not. Never the note, only a `reply` written for them. */
 export async function notifyContentReportResolved(
   ctx: DataContext,
-  input: { userId: number; groupId: number; groupName: string | null; isComment: boolean; removed: boolean },
+  input: { userId: number; groupId: number; groupName: string | null; isComment: boolean; removed: boolean; reply: string | null },
 ): Promise<void> {
   await notify(ctx, {
     userId: input.userId,
@@ -1284,6 +1285,7 @@ export async function notifyContentReportResolved(
       group_id: input.groupId,
       is_comment: input.isComment,
       outcome: input.removed ? "removed" : "dismissed",
+      ...(input.reply ? { reply: input.reply } : {}),
     },
   });
 }

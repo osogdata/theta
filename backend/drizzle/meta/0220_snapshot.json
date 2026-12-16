@@ -1,6 +1,6 @@
 {
-  "id": "a1601586-53a4-46f0-94f4-99b99467e82f",
-  "prevId": "ba060174-cb2a-4143-85d7-4917f13f52d8",
+  "id": "ba060174-cb2a-4143-85d7-4917f13f52d8",
+  "prevId": "5a11a466-7236-4fb0-9140-c4cb7a837158",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1906,6 +1906,12 @@
         },
         "note": {
           "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reply": {
+          "name": "reply",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -4589,26 +4595,7 @@
           "name": "email",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invited_by_id": {
-          "name": "invited_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stranger": {
-          "name": "stranger",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -4654,63 +4641,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "event_invitees_event_id_user_id_key": {
-          "name": "event_invitees_event_id_user_id_key",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "event_invitees_user_id_idx": {
-          "name": "event_invitees_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "event_invitees_invited_by_id_created_at_idx": {
-          "name": "event_invitees_invited_by_id_created_at_idx",
-          "columns": [
-            {
-              "expression": "invited_by_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -4726,43 +4656,12 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "event_invitees_user_id_users_id_fk": {
-          "name": "event_invitees_user_id_users_id_fk",
-          "tableFrom": "event_invitees",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_invitees_invited_by_id_users_id_fk": {
-          "name": "event_invitees_invited_by_id_users_id_fk",
-          "tableFrom": "event_invitees",
-          "tableTo": "users",
-          "columnsFrom": [
-            "invited_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "event_invitees_email_or_user": {
-          "name": "event_invitees_email_or_user",
-          "value": "num_nonnulls(\"event_invitees\".\"email\", \"event_invitees\".\"user_id\") = 1"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.event_mutes": {
@@ -7522,6 +7421,12 @@
         },
         "note": {
           "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reply": {
+          "name": "reply",
           "type": "text",
           "primaryKey": false,
           "notNull": false

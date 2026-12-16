@@ -245,6 +245,7 @@ export function renderNotification(input: RenderInput): RenderedNotification {
   const eventTitle = str(d["event_title"]);
   const reaction = str(d["reaction"]);
   const reviewNote = str(d["review_note"]);
+  const reply = str(d["reply"]);
   /**
    * The cited group rule (OSO-648), as SNAPSHOTTED at verdict time — the
    * producer stored the words on purpose, so this sentence keeps saying what
@@ -343,7 +344,7 @@ export function renderNotification(input: RenderInput): RenderedNotification {
 
     case "groupReportResolved":
       set("groupName", groupName);
-      text = m.groupReportResolved(groupName);
+      text = m.groupReportResolved(groupName) + (reply ? m.replyFromTheta(reply) : "");
       break;
 
     /**
@@ -382,7 +383,10 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       set("groupName", named);
       set("isComment", storedIsComment);
       set("outcome", removed ? "removed" : "dismissed");
-      text = removed ? m.contentReportRemoved(storedIsComment, named) : m.contentReportDismissed(storedIsComment, named);
+      // A reply takes the place of the standing advice.
+      text = removed
+        ? m.contentReportRemoved(storedIsComment, named)
+        : m.contentReportDismissed(storedIsComment, named, !reply) + (reply ? m.replyFromTheta(reply) : "");
       break;
     }
     // drizzle/0194: the seat the opt-in cleanup took.

@@ -18,11 +18,11 @@ import { t } from "../../lib/i18n.ts";
 import conversationMessages from "../../messages/conversations.ts";
 import groupMessages from "../../messages/groups.ts";
 import { notifyGroupReportResolved } from "../../modules/notifications/producers.ts";
-import { ResolveDmReportBodySchema } from "../../schemas/dms.ts";
 import {
   AdminGroupReportSchema,
   CreateGroupReportBodySchema,
   GroupReportReceiptSchema,
+  ResolveGroupReportBodySchema,
   type AdminGroupReport,
 } from "../../schemas/group-reports.ts";
 
@@ -167,8 +167,9 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
       "Theta's staff, site moderators included (OSO-1527). `pending` is not accepted, a closed " +
       "report is `409 conflict`, and the note is capped at 500 characters. " +
       "The reporter gets a bell row saying the team has looked at it; not " +
-      "which verdict, not who, not the note.",
-    schema: { params: IdParams, body: ResolveDmReportBodySchema },
+      "which verdict, not who, not the note. A dismissal may carry a `reply` " +
+      "(at most 300 characters), which is sent in that row.",
+    schema: { params: IdParams, body: ResolveGroupReportBodySchema },
     response: { data: AdminGroupReportSchema },
     handler: async (request) => {
       const user = request.optionalUser();
@@ -180,6 +181,7 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
           if (!existing) throw new Problem("notFound");
           const closed = () => new Problem("conflict", { message: t(conversationMessages).reportAlreadyResolved });
           if (existing.status !== "pending") throw closed();
+          const reply = (request.body.reply ?? "").trim() || null;
           // Conditional on still pending: of two staff closing it at once, the second is the 409.
           const resolved = await groupReportsRepo.resolveReport(
             ctx,
@@ -187,12 +189,14 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
             user.id,
             request.body.status,
             (request.body.note ?? "").trim().slice(0, 500) || null,
+            reply,
           );
           if (!resolved) throw closed();
           await notifyGroupReportResolved(ctx, {
             userId: existing.reportedById,
             groupId: existing.groupId,
             groupName: existing.groupName,
+            reply,
           });
           const updated = await groupReportsRepo.findReport(ctx, existing.id);
           if (!updated) throw new Problem("internalError");
@@ -222,6 +226,7 @@ async function serialize(ctx: DataContext, rows: GroupReportRow[]): Promise<Admi
     handledBy: person(row.handledById),
     handledAt: row.handledAt?.toISOString() ?? null,
     note: row.note,
+    reply: row.reply,
     can: { resolve: row.status === "pending" },
   }));
 }

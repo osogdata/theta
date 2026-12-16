@@ -221,6 +221,35 @@ describe("Afvis", () => {
   });
 });
 
+describe("a reply to the reporters", () => {
+  it("goes to each of them with a dismissal, in place of the advice, and the note does not", async () => {
+    const { postId, reportId } = await reported();
+    expect((await req("POST", `/posts/${postId}/reports`, reporterB, { category: "threats" })).statusCode).toBe(201);
+    const res = await req("POST", `/admin/content-reports/${reportId}/dismiss`, staff, {
+      note: "Kun internt",
+      reply: "Det er en vits, ikke en trussel.",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(dataOf(res)).toMatchObject({ note: "Kun internt", reply: "Det er en vits, ikke en trussel." });
+    for (const who of [reporterA, reporterB]) {
+      const bell = await req("GET", "/notifications", who);
+      const texts = dataOf(bell).map((n: { text: string }) => n.text);
+      expect(texts).toContain(
+        `Theta har set på din anmeldelse af et opslag i ${group.name} og fjerner det ikke. Svar fra Theta: Det er en vits, ikke en trussel.`,
+      );
+      expect(bell.body).not.toContain("Kun internt");
+    }
+  });
+
+  it("is refused with a removal, and over 300 characters", async () => {
+    const { reportId } = await reported();
+    const hide = await req("POST", `/admin/content-reports/${reportId}/hide`, staff, { reply: "Tak" });
+    expect([400, 422]).toContain(hide.statusCode);
+    const long = await req("POST", `/admin/content-reports/${reportId}/dismiss`, staff, { reply: "a".repeat(301) });
+    expect(long.statusCode).toBe(422);
+  });
+});
+
 describe("who may", () => {
   it("is the staff's alone", async () => {
     const { reportId } = await reported();

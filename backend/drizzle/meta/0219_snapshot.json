@@ -1,5 +1,5 @@
 {
-  "id": "ba060174-cb2a-4143-85d7-4917f13f52d8",
+  "id": "5a11a466-7236-4fb0-9140-c4cb7a837158",
   "prevId": "56585a3d-0d60-40f2-bb71-65a71adf45f6",
   "version": "7",
   "dialect": "postgresql",
@@ -1605,214 +1605,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.contact_requests": {
-      "name": "contact_requests",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_public_id('contact_requests'::regclass)"
-        },
-        "from_user_id": {
-          "name": "from_user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "to_user_id": {
-          "name": "to_user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "declined_at": {
-          "name": "declined_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "withdrawn_at": {
-          "name": "withdrawn_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "contact_requests_from_user_id_to_user_id_key": {
-          "name": "contact_requests_from_user_id_to_user_id_key",
-          "columns": [
-            {
-              "expression": "from_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "to_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "contact_requests_to_user_id_idx": {
-          "name": "contact_requests_to_user_id_idx",
-          "columns": [
-            {
-              "expression": "to_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "contact_requests_from_user_id_users_id_fk": {
-          "name": "contact_requests_from_user_id_users_id_fk",
-          "tableFrom": "contact_requests",
-          "tableTo": "users",
-          "columnsFrom": [
-            "from_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "contact_requests_to_user_id_users_id_fk": {
-          "name": "contact_requests_to_user_id_users_id_fk",
-          "tableFrom": "contact_requests",
-          "tableTo": "users",
-          "columnsFrom": [
-            "to_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "contact_requests_not_self": {
-          "name": "contact_requests_not_self",
-          "value": "\"contact_requests\".\"from_user_id\" <> \"contact_requests\".\"to_user_id\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.contacts": {
-      "name": "contacts",
-      "schema": "",
-      "columns": {
-        "user_a_id": {
-          "name": "user_a_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_b_id": {
-          "name": "user_b_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "contacts_user_b_id_idx": {
-          "name": "contacts_user_b_id_idx",
-          "columns": [
-            {
-              "expression": "user_b_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "contacts_user_a_id_users_id_fk": {
-          "name": "contacts_user_a_id_users_id_fk",
-          "tableFrom": "contacts",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_a_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "contacts_user_b_id_users_id_fk": {
-          "name": "contacts_user_b_id_users_id_fk",
-          "tableFrom": "contacts",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_b_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "contacts_pkey": {
-          "name": "contacts_pkey",
-          "columns": [
-            "user_a_id",
-            "user_b_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "contacts_ordered": {
-          "name": "contacts_ordered",
-          "value": "\"contacts\".\"user_a_id\" < \"contacts\".\"user_b_id\""
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.content_reports": {
       "name": "content_reports",
       "schema": "",
@@ -1906,6 +1698,12 @@
         },
         "note": {
           "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reply": {
+          "name": "reply",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -7415,6 +7213,12 @@
         },
         "note": {
           "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reply": {
+          "name": "reply",
           "type": "text",
           "primaryKey": false,
           "notNull": false

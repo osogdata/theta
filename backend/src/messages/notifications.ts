@@ -94,10 +94,14 @@ export default defineMessages({
     /** OSO-1595: to each reporter. Never the staff's note. */
     contentReportRemoved: (isComment: boolean, group: string | null) =>
       `Theta har fjernet ${isComment ? "den kommentar" : "det opslag"}, du anmeldte` + (group ? ` i ${group}` : ""),
-    contentReportDismissed: (isComment: boolean, group: string | null) =>
+    /** `advice`: where else to report it, when Theta wrote no reply. */
+    contentReportDismissed: (isComment: boolean, group: string | null, advice: boolean) =>
       `Theta har set på din anmeldelse af ${isComment ? "en kommentar" : "et opslag"}` +
       (group ? ` i ${group}` : "") +
-      " og fjerner det ikke. Bryder det gruppens regler, kan du anmelde det til gruppens admins",
+      " og fjerner det ikke" +
+      (advice ? ". Bryder det gruppens regler, kan du anmelde det til gruppens admins" : ""),
+    /** After either receipt: the staff's own words to the reporter. */
+    replyFromTheta: (reply: string) => `. Svar fra Theta: ${reply}`,
     /** The report form's own names for the six categories (OSO-1594). */
     illegalCategory: (category: string) =>
       ({
@@ -300,10 +304,12 @@ export default defineMessages({
       (note ? `. Note from Theta: ${note}` : ""),
     contentReportRemoved: (isComment, group) =>
       `Theta has removed the ${isComment ? "comment" : "post"} you reported` + (group ? ` in ${group}` : ""),
-    contentReportDismissed: (isComment, group) =>
+    contentReportDismissed: (isComment, group, advice) =>
       `Theta has looked at your report of ${isComment ? "a comment" : "a post"}` +
       (group ? ` in ${group}` : "") +
-      " and is not removing it. If it breaks the group's rules, you can report it to the group's admins",
+      " and is not removing it" +
+      (advice ? ". If it breaks the group's rules, you can report it to the group's admins" : ""),
+    replyFromTheta: (reply) => `. Reply from Theta: ${reply}`,
     illegalCategory: (category) =>
       ({
         threats: "Threats or violence",
@@ -460,11 +466,12 @@ export default defineMessages({
       (note ? `. Theta-p oqaaseqaataa: ${note}` : ""),
     contentReportRemoved: (isComment, group) =>
       `Theta-p ${isComment ? "oqaaseqaat" : "allagarsiussaq"} ` + (group ? `${klIn(group)} ` : "") + "nalunaarutigisat peerpaa",
-    contentReportDismissed: (isComment, group) =>
+    contentReportDismissed: (isComment, group, advice) =>
       `Theta-p ${isComment ? "oqaaseqaammik" : "allagarsiussamik"} ` +
       (group ? `${klIn(group)} ` : "") +
-      `nalunaarutiginninnerit misissorpaa, ${isComment ? "oqaaseqaalli" : "allagarsiussarli"} peerneqassanngilaq. ` +
-      "Eqimattap malittarisassaanik unioqqutitsippat eqimattap aqutsisuinut nalunaarutigisinnaavat",
+      `nalunaarutiginninnerit misissorpaa, ${isComment ? "oqaaseqaalli" : "allagarsiussarli"} peerneqassanngilaq` +
+      (advice ? ". Eqimattap malittarisassaanik unioqqutitsippat eqimattap aqutsisuinut nalunaarutigisinnaavat" : ""),
+    replyFromTheta: (reply) => `. Theta-p akissutaa: ${reply}`,
     // The web's reviewed illegalReport.category.
     illegalCategory: (category) =>
       ({
@@ -661,7 +668,7 @@ export default defineMessages({
     "eventPost", "eventSeriesCreated", "seriesWhen",
     "postShared",
     "contentRemovedByTheta", "contentReportDismissed", "contentReportRemoved", "groupContentRemovedByTheta", "illegalCategory",
-    "groupChatOptIn",
+    "groupChatOptIn", "replyFromTheta",
     "contactRequest", "contactAccepted",
     "eventInvitation",
   ],

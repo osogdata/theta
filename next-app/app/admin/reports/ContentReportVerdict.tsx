@@ -7,6 +7,7 @@ import { decideContentReport, type AdminReportedContent, type StaffVerdictAction
 import { Button, SUCCESS_BUTTON } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Textarea } from "@/components/ui/Textarea";
+import { ReporterReply } from "@/components/ReporterReply";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/staffVerdicts";
 
@@ -15,7 +16,8 @@ import m from "@/lib/i18n/messages/staffVerdicts";
  * card on `/admin/reports`: Skjul / Slet / Afvis while a report on it is open,
  * or "Vis igen" on content Theta hid. Each asks first, with a note: on Skjul
  * and Slet it goes to the author and the group's admins, on Afvis to nobody,
- * never to the reporters, and the field says which. A verdict
+ * never to the reporters, and the field says which. Afvis has a
+ * second field, a reply that does go to the reporters. A verdict
  * acts on the content, so it closes every open report on it; it is sent with
  * the newest open report's id (the newest report's, for "Vis igen").
  */
@@ -24,6 +26,7 @@ export function ContentReportVerdict({ item }: { item: AdminReportedContent }) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState<StaffVerdictAction | null>(null);
   const [note, setNote] = useState("");
+  const [reply, setReply] = useState("");
   const [error, setError] = useState<string | null>(null);
   const what = item.kind === "comment" ? t.theComment : t.thePost;
   const openReport = item.reports.find((r) => r.status === "pending");
@@ -31,10 +34,11 @@ export function ContentReportVerdict({ item }: { item: AdminReportedContent }) {
 
   const decide = useMutation({
     mutationFn: (action: StaffVerdictAction) =>
-      decideContentReport(reportId!, action, action === "unhide" ? null : note.trim() || null),
+      decideContentReport(reportId!, action, action === "unhide" ? null : note.trim() || null, reply.trim() || null),
     onSuccess: () => {
       setAsking(null);
       setNote("");
+      setReply("");
       void queryClient.invalidateQueries({ queryKey: STAFF_CONTENT_REPORTS_KEY });
     },
     onError: () => setError(t.failed),
@@ -43,6 +47,7 @@ export function ContentReportVerdict({ item }: { item: AdminReportedContent }) {
   const ask = (action: StaffVerdictAction) => {
     setError(null);
     setNote("");
+    setReply("");
     setAsking(action);
   };
 
@@ -114,6 +119,9 @@ export function ContentReportVerdict({ item }: { item: AdminReportedContent }) {
               {asking === "dismiss" ? t.noteHintDismiss : t.noteHint}
             </p>
           </>
+        )}
+        {asking === "dismiss" && (
+          <ReporterReply id={`verdict-reply-${item.postId}`} value={reply} onChange={setReply} />
         )}
         {error && (
           <p role="alert" className="text-xs text-destructive">
