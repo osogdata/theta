@@ -281,6 +281,10 @@ export const EventMapPointSchema = z
     lng: z.number(),
     /** `event`: the event's own pin. `group`: its host group's, standing in for one. */
     source: z.enum(["event", "group"]),
+    /** `group`: the host group whose pin placed the event. `null` when `source` is `event`. */
+    groupId: entityId("group").nullable(),
+    /** That group's name. `null` when `source` is `event`. */
+    groupName: z.string().nullable(),
   })
   .meta({ id: "EventMapPoint" });
 

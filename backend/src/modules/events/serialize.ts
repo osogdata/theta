@@ -120,9 +120,12 @@ export function serializeViewerRequest(
 /** OSO-2357 (decision 4): the event's own pin, else the host group's the row carries. */
 function mapPoint(row: EventRow<"discussionPage">): Event["mapPoint"] {
   if (row.locationLat != null && row.locationLng != null) {
-    return { lat: row.locationLat, lng: row.locationLng, source: "event" };
+    return { lat: row.locationLat, lng: row.locationLng, source: "event", groupId: null, groupName: null };
   }
-  return row.groupPin ? { ...row.groupPin, source: "group" } : null;
+  const pin = row.groupPin;
+  return pin
+    ? { lat: pin.lat, lng: pin.lng, source: "group", groupId: pin.groupId, groupName: pin.groupName }
+    : null;
 }
 
 export function serializeEvent(

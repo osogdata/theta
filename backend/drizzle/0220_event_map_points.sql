@@ -23,18 +23,32 @@
 -- list's time window ([p_from, p_to), NULL unbounded), so they do not grow
 -- with the history of a group's events.
 --
--- `app_event_group_pin` and `app_user_mine_event_ids` are per USER, with
--- 0184's guard: as theta_app the user must be the session's own, or NULL.
+-- WHO MAY ASK WHAT. `app_event_group_pin` and `app_user_mine_event_ids` are
+-- per USER, with 0184's guard: as theta_app the user must be the session's
+-- own, or NULL. `app_event_ids_near` and `app_event_ids_unplaced` take no
+-- user and have no guard, and that is accepted: they answer ids only, never
+-- a title, a time or a place, and the one caller is the list's own WHERE
+-- clause, which drops every id `eventFindable` does not admit before
+-- anything is read from the row. Narrowed anyway where it costs nothing:
+-- the group arm of `app_event_ids_near` reads only a group whose pin could
+-- place an event for the session's viewer (not Skjult, or one they are an
+-- effective member of), and `app_event_ids_unplaced` reads groups only to
+-- rule events OUT, through pins everybody sees.
 --
--- Expand-only: new functions the previous build never calls.
+-- Expand-only: new functions the previous build never calls. Each is dropped
+-- first, so the file can be applied again by hand where an earlier draft of
+-- it ran (a review build on stage) and a RETURNS shape has since changed.
 
-CREATE OR REPLACE FUNCTION app_event_group_pin(
+DROP FUNCTION IF EXISTS app_event_group_pin(bigint, bigint, bigint);--> statement-breakpoint
+-- The group, its name and its pin: `Event.mapPoint` names the co-host that
+-- placed the event.
+CREATE FUNCTION app_event_group_pin(
   p_event_id bigint, p_host_group_id bigint, p_user_id bigint
-) RETURNS TABLE (lat double precision, lng double precision)
+) RETURNS TABLE (group_id bigint, name text, lat double precision, lng double precision)
   LANGUAGE sql STABLE SECURITY DEFINER PARALLEL SAFE
   SET search_path = public, pg_temp
 AS $$
-  SELECT g.location_lat, g.location_lng
+  SELECT g.id, g.name, g.location_lat, g.location_lng
     FROM event_groups eg
     JOIN groups g ON g.id = eg.group_id
    WHERE eg.event_id = p_event_id
@@ -56,9 +70,10 @@ REVOKE ALL ON FUNCTION app_event_group_pin(bigint, bigint, bigint) FROM PUBLIC;-
 GRANT EXECUTE ON FUNCTION app_event_group_pin(bigint, bigint, bigint) TO theta_app;--> statement-breakpoint
 
 -- Live events starting in the window whose own pin is in the box, or that
--- have no pin and are in a live pinned group inside the box: every event a
--- place search could find, whoever asks.
-CREATE OR REPLACE FUNCTION app_event_ids_near(
+-- have no pin and are in a live pinned group inside the box whose pin the
+-- session's viewer could be shown: every event a place search could find.
+DROP FUNCTION IF EXISTS app_event_ids_near(double precision, double precision, double precision, double precision, timestamptz, timestamptz);--> statement-breakpoint
+CREATE FUNCTION app_event_ids_near(
   p_min_lat double precision, p_max_lat double precision,
   p_min_lng double precision, p_max_lng double precision,
   p_from timestamptz, p_to timestamptz
@@ -81,6 +96,11 @@ AS $$
    WHERE g.location_lat BETWEEN p_min_lat AND p_max_lat
      AND g.location_lng BETWEEN p_min_lng AND p_max_lng
      AND g.deleted_at IS NULL
+     AND (g.privacy_level <> 'secret_group'
+          OR EXISTS (SELECT 1 FROM effective_memberships em
+                      WHERE em.group_id = g.id
+                        AND em.user_id = nullif(current_setting('app.user_id', true), '')::bigint
+                        AND em.is_content_visible))
      AND e.deleted_at IS NULL
      AND e.location_lat IS NULL
      AND (p_from IS NULL OR e.starts_at >= p_from)
@@ -93,7 +113,8 @@ GRANT EXECUTE ON FUNCTION app_event_ids_near(double precision, double precision,
 -- pinned group whose pin EVERYBODY sees on /grupper (not Skjult, top-level or
 -- open: `groupListed`'s viewer-free arm). An event in such a group has a map
 -- point for every viewer, so this is every event that can be "uden sted".
-CREATE OR REPLACE FUNCTION app_event_ids_unplaced(p_from timestamptz, p_to timestamptz)
+DROP FUNCTION IF EXISTS app_event_ids_unplaced(timestamptz, timestamptz);--> statement-breakpoint
+CREATE FUNCTION app_event_ids_unplaced(p_from timestamptz, p_to timestamptz)
   RETURNS SETOF bigint
   LANGUAGE sql STABLE SECURITY DEFINER PARALLEL SAFE ROWS 2000
   SET search_path = public, pg_temp
@@ -119,7 +140,8 @@ GRANT EXECUTE ON FUNCTION app_event_ids_unplaced(timestamptz, timestamptz) TO th
 -- `whose=mine`'s arms (src/data/events.ts#mineBy) as a set: live events in
 -- the window the user created, answered going or interested to, co-organizes,
 -- is invited to, or that are in a group they are an effective member of.
-CREATE OR REPLACE FUNCTION app_user_mine_event_ids(p_user_id bigint, p_from timestamptz, p_to timestamptz)
+DROP FUNCTION IF EXISTS app_user_mine_event_ids(bigint, timestamptz, timestamptz);--> statement-breakpoint
+CREATE FUNCTION app_user_mine_event_ids(p_user_id bigint, p_from timestamptz, p_to timestamptz)
   RETURNS SETOF bigint
   LANGUAGE sql STABLE SECURITY DEFINER PARALLEL SAFE ROWS 200
   SET search_path = public, pg_temp
