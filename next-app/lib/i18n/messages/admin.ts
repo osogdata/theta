@@ -62,6 +62,9 @@ export default defineMessages({
     messengerImport: "Messenger-import",
     messengerImportIntro:
       "Lader gruppens administratorer hente en gruppechat fra Facebook Messenger ind i gruppens chat — én gang, mens chatten er tom. Slår den fra, forsvinder import-siden; chatten og det importerede bliver.",
+    bobFeature: "Bob",
+    bobFeatureIntro:
+      "En lille fetaost, der bor nederst på gruppens kort. Slår den til, får gruppens administratorer en kontakt under Indstillinger; Bob viser sig først, når de tænder for ham.",
     turnOff: "Slå fra",
     turnOn: "Slå til",
 
@@ -223,6 +226,9 @@ export default defineMessages({
     messengerImport: "Messenger import",
     messengerImportIntro:
       "Lets the group's admins bring a group chat from Facebook Messenger into the group's chat — once, while the chat is empty. Turn it off and the import page disappears; the chat and what was imported stay.",
+    bobFeature: "Bob",
+    bobFeatureIntro:
+      "A little cube of feta who lives at the bottom of the group's card. Turn it on and the group's admins get a switch under Settings; Bob only shows once they switch him on.",
     turnOff: "Turn off",
     turnOn: "Turn on",
 
@@ -384,6 +390,9 @@ export default defineMessages({
     messengerImport: "Messenger import",
     messengerImportIntro:
       "Lets the group's admins bring a group chat from Facebook Messenger into the group's chat — once, while the chat is empty. Turn it off and the import page disappears; the chat and what was imported stay.",
+    bobFeature: "Bob",
+    bobFeatureIntro:
+      "A little cube of feta who lives at the bottom of the group's card. Turn it on and the group's admins get a switch under Settings; Bob only shows once they switch him on.",
     turnOff: "Qamikkiuk",
     turnOn: "Ikikkiuk",
 
@@ -551,5 +560,8 @@ export default defineMessages({
     "deleting",
     "deleted",
     "deletePreviewFailed",
+    // Bob (experiment `bob`): Greenlandic not yet reviewed.
+    "bobFeature",
+    "bobFeatureIntro",
   ],
 });

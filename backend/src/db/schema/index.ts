@@ -13,6 +13,7 @@ export * from "./groups.ts";
 export * from "./bots.ts";
 export * from "./bot-traces.ts";
 export * from "./group-features.ts";
+export * from "./bob.ts";
 export * from "./user-features.ts";
 export * from "./access.ts";
 export * from "./broadcasts.ts";

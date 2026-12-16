@@ -11,7 +11,7 @@ import type { DataContext } from "./context.ts";
  * here; retiring one is deleting the line and the rows
  * (`DELETE FROM group_features WHERE feature = '…'`), never a migration.
  */
-export const GROUP_FEATURES = ["group_bots", "messenger_import"] as const;
+export const GROUP_FEATURES = ["group_bots", "messenger_import", "bob"] as const;
 export type GroupFeature = (typeof GROUP_FEATURES)[number];
 
 /**
