@@ -3,6 +3,7 @@ import { z } from "zod";
 import { hashToken } from "../../auth/tokens.ts";
 import { isKnownKeyId } from "../../crypto/keys.ts";
 import { contactsRepo, notificationsRepo, personalInvitesRepo, usersRepo, type DataContext } from "../../data/index.ts";
+import { syncBadge } from "../../modules/notifications/badge-sync.ts";
 import { AUTHENTICATED, defineRoute, PUBLIC } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -392,7 +393,7 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
     handler: async (request) => {
       const viewer = request.optionalUser();
       if (!viewer) throw new Problem("unauthenticated");
-      await request.data(async (ctx) => {
+      const read = await request.data(async (ctx) => {
         const hash = hashToken(expandInviteToken("personal-invite-link", request.params.token));
         const target = await personalInvitesRepo.findLiveLinkByTokenHash(ctx, hash);
         if (!target) throw new Problem("notFound");
@@ -400,11 +401,12 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
           throw new Problem("validationFailed", { message: t(userMessages).cannotContactSelf });
         }
         await contactsRepo.lockPair(ctx, viewer.id, target.creatorId);
-        if (await contactsRepo.makeContact(ctx, viewer.id, target.creatorId, "link")) {
-          // Their waiting request, if any, is answered too: read its bell row.
-          await notificationsRepo.markContactRequestNotificationsRead(ctx, target.creatorId);
-        }
+        if (!(await contactsRepo.makeContact(ctx, viewer.id, target.creatorId, "link"))) return 0;
+        // Their waiting request, if any, is answered too: read its bell rows.
+        return (await notificationsRepo.markContactRequestNotificationsRead(ctx, target.creatorId)).length;
       });
+      // After commit, so the phones' badge (and Android's tray) follow the read.
+      if (read > 0) await syncBadge(viewer.id);
     },
   });
 }

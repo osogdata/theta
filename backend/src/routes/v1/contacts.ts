@@ -5,6 +5,7 @@ import { AUTHENTICATED, defineRoute } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
 import { t } from "../../lib/i18n.ts";
+import { syncBadge } from "../../modules/notifications/badge-sync.ts";
 import { notifyContactAccepted, notifyContactRequest } from "../../modules/notifications/producers.ts";
 import {
   ContactRelationSchema,
@@ -106,7 +107,10 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
       if (targetId === viewer) {
         throw new Problem("validationFailed", { message: t(userMessages).cannotContactSelf });
       }
-      return ok(await request.data((ctx) => addContact(ctx, viewer, targetId)));
+      const out = await request.data((ctx) => addContact(ctx, viewer, targetId));
+      // Accepting their waiting request read its bell rows: the phones' badge follows.
+      if (out.state === "contact") await syncBadge(viewer);
+      return ok(out);
     },
   });
 
@@ -132,6 +136,7 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
         if (!live || live.id !== row.id || live.declinedAt || live.withdrawnAt) throw new Problem("notFound");
         return accept(ctx, viewer, row.fromUserId);
       });
+      if (out.state === "contact") await syncBadge(viewer);
       return ok(out);
     },
   });
@@ -149,11 +154,12 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
     response: { noContent: true },
     handler: async (request) => {
       const viewer = viewerOf(request);
-      await request.data(async (ctx) => {
+      const read = await request.data(async (ctx) => {
         const fromUserId = await contactsRepo.declineRequest(ctx, viewer, request.params.id);
         if (fromUserId == null) throw new Problem("notFound");
-        await notificationsRepo.markContactRequestNotificationsRead(ctx, fromUserId);
+        return (await notificationsRepo.markContactRequestNotificationsRead(ctx, fromUserId)).length;
       });
+      if (read > 0) await syncBadge(viewer);
     },
   });
 

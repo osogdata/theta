@@ -12,6 +12,7 @@ import {
   type SeededUser,
 } from "./factories.ts";
 import { signIn } from "./groups-factories.ts";
+import { jobQueue, QUEUES, RecordingQueue, setJobQueue } from "../src/modules/notifications/queue.ts";
 
 /**
  * KONTAKTER — OSO-2339. One `describe` per promise the backend makes:
@@ -187,6 +188,35 @@ describe("2. accepting", () => {
     const token = (url as string).split("/").pop()!;
     expect((await req("POST", `/personal-invite-links/token/${token}/contact`, ada)).statusCode).toBe(204);
     expect(await unread(ada.id, eve.id)).toBe(0);
+  });
+
+  /** OSO-1442: a request read on the web puts the phones' badge right, whichever way it was answered. */
+  it("asks for the phones' badge sync when answering reads a request", async () => {
+    const tag = uniq("Badge").replace(/[^A-Za-z]/g, "");
+    const [ada, bo, cy, dan] = [
+      await person(`Ada ${tag}`), await person(`Bo ${tag}`), await person(`Cy ${tag}`), await person(`Dan ${tag}`),
+    ];
+    await add(bo, ada);
+    await add(cy, ada);
+    await add(dan, ada);
+    const { url } = dataOf(await req("POST", "/me/contact-link", dan));
+    const token = (url as string).split("/").pop()!;
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      const accepted = await stateOf(ada, bo);
+      expect((await req("POST", `/me/contact-requests/${accepted.requestId}/accept`, ada)).statusCode).toBe(200);
+      const declined = await stateOf(ada, cy);
+      expect((await req("POST", `/me/contact-requests/${declined.requestId}/decline`, ada)).statusCode).toBe(204);
+      expect((await req("POST", `/personal-invite-links/token/${token}/contact`, ada)).statusCode).toBe(204);
+      expect(queue.for(QUEUES.badgeSync)).toEqual([{ userId: ada.id }, { userId: ada.id }, { userId: ada.id }]);
+      // Nothing left to read: the link again moves no badge.
+      expect((await req("POST", `/personal-invite-links/token/${token}/contact`, ada)).statusCode).toBe(204);
+      expect(queue.for(QUEUES.badgeSync)).toHaveLength(3);
+    } finally {
+      setJobQueue(before);
+    }
   });
 });
 
