@@ -103,6 +103,7 @@ export interface AttendanceRequestRow {
   userId: number;
   name: string | null;
   avatarUploadId: number | null;
+  nameVerified: boolean;
   status: "pending" | "declined";
   note: string | null;
   responseMessage: string | null;
@@ -135,6 +136,7 @@ export async function listAttendanceRequestsPage(
     user_id: string | number;
     name: string | null;
     avatar_upload_id: string | number | null;
+    name_verified: boolean;
     status: string;
     request_note: string | null;
     response_message: string | null;
@@ -145,7 +147,7 @@ export async function listAttendanceRequestsPage(
     member_since: string | Date;
     sort_key: string;
   }>(sql`
-    SELECT r.id, r.user_id, u.name, u.avatar_upload_id, r.status::text AS status,
+    SELECT r.id, r.user_id, u.name, u.avatar_upload_id, u.name_verified, r.status::text AS status,
            r.request_note, r.response_message, r.created_at, r.decided_at,
            up.verified_at AS mit_id_verified_at,
            ${thetaVerifiedAtOf(sql`u.id`)} AS theta_verified_at,
@@ -171,6 +173,7 @@ export async function listAttendanceRequestsPage(
       userId: Number(r.user_id),
       name: r.name,
       avatarUploadId: r.avatar_upload_id == null ? null : Number(r.avatar_upload_id),
+      nameVerified: Boolean(r.name_verified),
       status: r.status === "declined" ? "declined" : "pending",
       note: r.request_note,
       responseMessage: r.status === "declined" ? r.response_message : null,

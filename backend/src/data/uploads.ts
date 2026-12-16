@@ -290,6 +290,29 @@ export async function findById(
 }
 
 /**
+ * The upload a valid signed URL names, unless what it was on has been deleted
+ * (drizzle/0215, GHSA-wccx-7mpp-r2gp). The signature says the link was handed
+ * out; it cannot say the file is still there to be handed out. `null` for
+ * both, so the route answers the one 404 it has.
+ */
+export async function findForSignedUrl(
+  ctx: DataContext,
+  id: number,
+): Promise<UploadRow | null> {
+  const rows = await ctx.tx
+    .select(columns)
+    .from(uploads)
+    .where(
+      and(
+        eq(uploads.id, id),
+        sql`CASE WHEN ${uploads.detachedAt} IS NULL THEN true ELSE app_upload_in_use(${uploads.id}) END`,
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
  * Finish a processing upload — the only writer of `status` after the insert.
  *
  * `UPDATE … WHERE id = $1 AND status = 'processing'`, and the boolean is
@@ -683,7 +706,14 @@ export type UploadScope =
    * OSO-1643: a groupless event's cover. Names no subject, like
    * `profile_cover`: the event may not exist yet, and no group is its host.
    */
-  | "event_cover";
+  | "event_cover"
+  /**
+   * OSO-2326: a file for a "Nyheder fra Theta" post (a site admin's) or a
+   * comment under one (any signed-in member's, D6). Names no subject: the
+   * blog's group has no members to ask, and the post may not exist yet.
+   * The post and comment writes then decide whether it may be attached there.
+   */
+  | "theta_news";
 
 /**
  * MAY THIS VIEWER UPLOAD INTO THIS SCOPE?
@@ -721,6 +751,7 @@ export async function canWriteToScope(
     case "feedback":
     case "profile_cover":
     case "event_cover":
+    case "theta_news":
       /**
        * Names no subject, so the only authorization is "is there a viewer" —
        * these three are the uploader's own property and nobody else's.
@@ -793,7 +824,8 @@ export async function canWriteToScope(
  * question about who is asking.
  *
  * THE LIST IS THE CONTRACT, SO ADDING A REFERENCE MEANS ADDING A LINE TO
- * `referencedSql` BELOW — the reaper deletes whatever it does not name.
+ * `referencedSql` BELOW — the reaper deletes whatever it does not name — and
+ * one to `app_upload_in_use` (drizzle/0215), which the signed media route asks.
  * `feedbacks.voice_upload_id` and `feedback_uploads.upload_id` (drizzle/0019)
  * were the proof: both foreign keys were added with NO `ON DELETE` clause —
  * deliberately, so a reaper's DELETE is REFUSED rather than nulling a
@@ -838,9 +870,9 @@ export async function isReferenced(
  *
  * THE LAST TWO ARE NOT FOREIGN KEYS. `feedbacks.voice_url` / `image_urls` are
  * the pre-0019 feedback attachments, bare `/uploads/…` paths the admin triage
- * screen still opens (src/modules/feedback/serialize-admin.ts). Feedback is
- * kept when its author's account is deleted (only `user_id` is nulled), so a
- * file one of those rows names is referenced like any other.
+ * screen still opens (src/modules/feedback/serialize-admin.ts), so a file one
+ * of those rows names is referenced like any other. Deleting an account
+ * deletes its feedback (drizzle/0210), which frees its files for the reaper.
  */
 const referencedSql = sql`(
      EXISTS (SELECT 1 FROM users ref WHERE ref.avatar_upload_id = u.id)

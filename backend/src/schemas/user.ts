@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VerifiedNameBadgeSchema, VerifiedNameSchema } from "./verified-names.ts";
 import { MeVerificationSchema } from "./verification-policy.ts";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
@@ -109,6 +110,21 @@ export const UserSummarySchema = z
      * rather than joining a column nothing needs yet. Drives the AI badge.
      */
     isBot: z.boolean(),
+    /**
+     * The person shows a confirmed name ("Navn bekræftet", drizzle/0199):
+     * words of a legal name checked against MitID or an ID. `users.name_verified`,
+     * threaded through every reader that names a person. Drives the blue badge.
+     * The legal name itself is only on the owner's own `Me.verifiedName`.
+     */
+    nameVerified: z.boolean(),
+    /**
+     * An organisation's account (drizzle/0216), threaded like `isBot` through
+     * the readers that name an author (posts, comments) and the shared
+     * summary reader. Present only when TRUE: absent reads as a person, so
+     * every summary that predates it keeps its shape. Drives the organisation
+     * badge beside the name.
+     */
+    isOrganisation: z.boolean().optional(),
   })
   .meta({ id: "UserSummary" });
 
@@ -189,6 +205,12 @@ export const MeCapabilitiesSchema = z
      */
     administerSite: z.boolean(),
     /**
+     * May work Theta's report queues on `/admin/reports`: site admins and site
+     * moderators. The `staff` guard those routes carry, and for a moderator the
+     * only part of `/admin` there is.
+     */
+    handleReports: z.boolean(),
+    /**
      * May make personal invitation links onto Theta (OSO-454) — every member,
      * until a Theta admin switches "Kan invitere" off. `POST /me/invite-links`
      * enforces exactly this.
@@ -254,6 +276,11 @@ export const TextSizeSchema = z.enum(TEXT_SIZES).meta({ id: "TextSize" });
 /** An experiment a site admin can grant to one person (`data/user-features.ts`). */
 export const UserFeatureSchema = z.enum(USER_FEATURES).meta({ id: "UserFeature" });
 
+/** "Verificeret af <organisation>" (drizzle/0217): `id` is the organisation's account, for its profile. */
+export const VouchedBySchema = z
+  .object({ id: entityId("user"), name: z.string() })
+  .meta({ id: "VouchedBy" });
+
 /**
  * O-21: `username` IS NOT ON `Me` EITHER. It was the one place a client could
  * still have learned its own handle, and a field that exists on exactly one
@@ -273,6 +300,21 @@ export const MeSchema = z
      */
     firstName: z.string().nullable(),
     lastName: z.string().nullable(),
+    /**
+     * How many more times the person may change a name they already have
+     * (drizzle/0201): one per account. `0`: `PATCH /me` with another name,
+     * and picking other words of a confirmed name, are `422` until support
+     * gives another. Naming an unnamed account, and turning a confirmed name
+     * on or off, are free.
+     */
+    nameChangesLeft: z.number().int(),
+    /**
+     * "Navn bekræftet" (drizzle/0199): the legal name the shown name is
+     * picked from, and whose ID it was checked against. `null` when off;
+     * while on, `firstName`/`lastName` change only through
+     * `PUT /me/verified-name`.
+     */
+    verifiedName: VerifiedNameSchema.nullable(),
     email: z.string(),
     /**
      * Whether the account has a password (OSO-1081). An event sign-up makes
@@ -347,6 +389,57 @@ export const MeSchema = z
      * false is the announcement: nothing is refused yet.
      */
     verification: MeVerificationSchema,
+    /**
+     * OSO-2223 (D5): why this staff account's powers are off on this
+     * session, or `null`. `enrol`: the account has no two-step ("Opsæt
+     * totrinsbekræftelse for at bruge personaleværktøjerne"). `verify`: the
+     * session has not passed it within 7 days on the web, 30 in the app
+     * ("Bekræft igen"). While it is set, `can.administerSite` is false and
+     * every staff route refuses, exactly as for a member.
+     */
+    staffLocked: z.enum(["enrol", "verify"]).nullable(),
+    /**
+     * Offer to turn on totrinsbekræftelse, as a step right after sign-in
+     * (and last in the welcome): two-step is open to members
+     * (`THETA_TWO_STEP_FROM`), the account has none, it is verified with
+     * MitID, and "Ikke nu" (`POST /me/two-step/offer/dismiss`) was pressed
+     * at most once, 30 days ago or more. Shown once per sign-in; false on a
+     * session waiting for two-step.
+     */
+    twoStepOffer: z.boolean(),
+    /**
+     * Signed in AS an organisation (drizzle/0216), or `null` for a person.
+     * `needsTwoStep`: it may not write until it sets two-step up
+     * ("Slå totrinsbekræftelse til for at skrive som organisationen").
+     * `ownerActive`: false while nobody verified stands behind it, which also
+     * keeps it read-only. OPTIONAL on the wire for the fixtures that predate it.
+     */
+    organisation: z
+      .object({
+        id: entityId("organisation"),
+        officialName: z.string(),
+        cvr: z.string().nullable(),
+        needsTwoStep: z.boolean(),
+        ownerActive: z.boolean(),
+      })
+      .nullable()
+      .optional(),
+    /**
+     * OSO-2344 (drizzle/0217): the organisations that vouch for this person.
+     * With no MitID or Theta verification, `verification` reads verified with
+     * no method, and the vouch counts only in the groups these organisations
+     * run; everywhere else a write is `403 organisationScopeOnly`. OPTIONAL
+     * on the wire, as every field after `organisation`.
+     */
+    vouchedBy: z.array(VouchedBySchema).optional(),
+    /** The organisations this person may vouch for ("Kan verificere"): the way to its page. */
+    vouching: z
+      .array(z.object({ organisationId: entityId("organisation"), name: z.string() }))
+      .optional(),
+    /** Organisations that offered this person "Kan verificere", waiting for their answer. */
+    vouchingOffers: z
+      .array(z.object({ organisationId: entityId("organisation"), name: z.string() }))
+      .optional(),
   })
   .meta({ id: "Me" });
 
@@ -497,6 +590,23 @@ export const ProfileLinkSchema = z
   })
   .meta({ id: "ProfileLink" });
 
+export const OrganisationMethodSchema = z.enum(["mitidErhverv", "theta"]).meta({ id: "OrganisationMethod" });
+
+/**
+ * What everybody may know about the organisation behind an account: the
+ * registered name and CVR number (both public in the CVR register) and how
+ * Theta knows. On the profile and the hover card.
+ */
+export const OrganisationFactsSchema = z
+  .object({
+    officialName: z.string(),
+    cvr: z.string().nullable(),
+    verifiedBy: OrganisationMethodSchema,
+    /** False while it may not write: no two-step yet, or its owner is gone. */
+    verified: z.boolean(),
+  })
+  .meta({ id: "OrganisationFacts" });
+
 export const UserProfileSchema = z
   .object({
     id: entityId("user"),
@@ -529,6 +639,12 @@ export const UserProfileSchema = z
      * A client shows the MitID badge when `mitIdVerifiedAt` is set too.
      */
     thetaVerifiedAt: timestamp().nullable(),
+    /**
+     * "Navn bekræftet" (drizzle/0199): whose check the shown name stands on
+     * (MitID or Theta). `null` when off. NOT the legal name: that is the
+     * owner's alone (`Me.verifiedName`).
+     */
+    verifiedName: VerifiedNameBadgeSchema.nullable(),
     /**
      * Contracts §6: the person's badges from external verifications, one per
      * provider that names a badge claim. Empty with `THETA_INTEROP` off;
@@ -568,6 +684,16 @@ export const UserProfileSchema = z
     can: UserProfileCapabilitiesSchema,
     /** A group's bot, not a person — `users.is_bot`. Drives the AI badge here too (see `UserSummarySchema`). */
     isBot: z.boolean(),
+    /**
+     * The organisation behind the account (drizzle/0216), or null for a
+     * person. OPTIONAL on the wire so fixtures that predate it still match.
+     */
+    organisation: OrganisationFactsSchema.nullable().optional(),
+    /**
+     * The organisations that vouch for this person (drizzle/0217, OSO-2344):
+     * "Verificeret af <organisation>". OPTIONAL on the wire.
+     */
+    vouchedBy: z.array(VouchedBySchema).optional(),
   })
   .meta({ id: "UserProfile" });
 

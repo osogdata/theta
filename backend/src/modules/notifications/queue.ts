@@ -210,6 +210,11 @@ export const QUEUES = {
    * Weekdays at 08:30.
    */
   operatorDigest: "theta.operator-digest",
+  /**
+   * Push each "Nyheder fra Theta" post whose time has come, once, to the
+   * members who said yes (OSO-2326) — `theta-news-publish.ts`. Every minute.
+   */
+  thetaNewsPublish: "theta.theta-news-publish",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];

@@ -1088,7 +1088,7 @@ describe("direct-message push", () => {
         .flatMap((c) => JSON.parse(String(c.body)) as Record<string, unknown>[])
         .map((m) => [m.to, m]),
     );
-    const body = "Jonas reagerede med 😂 på «Hvem tager frø med?»";
+    const body = "Jonas: 😂 → Hvem tager frø med?";
     expect(byToken.get("ExponentPushToken[ios]")).toMatchObject({
       title: "Haveholdet",
       body,
@@ -1112,7 +1112,7 @@ describe("direct-message push", () => {
           comm: {
             kind: "reaction",
             isGroup: true,
-            text: "Reagerede med 😂 på «Hvem tager frø med?»",
+            text: "😂 → Hvem tager frø med?",
             sender: { id: jonas.id, name: "Jonas Lund" },
           },
         },

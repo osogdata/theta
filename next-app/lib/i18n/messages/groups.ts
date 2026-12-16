@@ -57,6 +57,12 @@ export default defineMessages({
 
     // tabs
     membersTitle: (group: string) => `Medlemmer — ${group}`,
+    /** The group's Chat tab (group chat opt-in). */
+    groupChatTitle: (group: string) => `Chat — ${group}`,
+    groupChatNone: "Gruppen har ingen chat.",
+    groupChatTurnOn: "Slå gruppechatten til",
+    groupChatMembersOnly: "Gruppens chat er kun for medlemmer.",
+    groupChatFailed: "Chatten kunne ikke hentes.",
     eventsTitle: (group: string) => `Begivenheder — ${group}`,
     galleryTitle: (group: string) => `Galleri — ${group}`,
     aboutTitle: (group: string) => `Om — ${group}`,
@@ -152,6 +158,11 @@ export default defineMessages({
     privacySecret: "Hidden",
 
     membersTitle: (group) => `Members — ${group}`,
+    groupChatTitle: (group) => `Chat — ${group}`,
+    groupChatNone: "The group has no chat.",
+    groupChatTurnOn: "Turn on the group chat",
+    groupChatMembersOnly: "The group's chat is for members only.",
+    groupChatFailed: "Couldn't load the chat.",
     eventsTitle: (group) => `Events — ${group}`,
     galleryTitle: (group) => `Gallery — ${group}`,
     aboutTitle: (group) => `About — ${group}`,
@@ -249,6 +260,11 @@ export default defineMessages({
 
     // tabs
     membersTitle: (group) => `Ilaasortat — ${group}`,
+    groupChatTitle: (group) => `Oqaloqatigiinneq — ${group}`,
+    groupChatNone: "Eqimattami oqaloqatigiinneqanngilaq.",
+    groupChatTurnOn: "Eqimattami oqaloqatigiinneq ikiguk",
+    groupChatMembersOnly: "Eqimattami oqaloqatigiinneq ilaasortanut kisimi.",
+    groupChatFailed: "Oqaloqatigiinneq aaneqarsinnaanngilaq.",
     eventsTitle: (group) => `Pisussat — ${group}`,
     galleryTitle: (group) => `Assit — ${group}`,
     aboutTitle: (group) => `Pillugu — ${group}`,
@@ -296,5 +312,7 @@ export default defineMessages({
     backToDiscussion: "Oqallinneq",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["grid"],
+  klPending: [
+    "groupChatFailed", "groupChatMembersOnly", "groupChatNone", "groupChatTitle", "groupChatTurnOn", "grid",
+  ],
 });

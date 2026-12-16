@@ -23,8 +23,9 @@ export default defineMessages({
     noRecipient: "Vælg mindst én modtager",
     noPostParticipants: "Der er ingen andre i opslaget, du kan skrive til",
     acceptBeforeAdding: "Accepter samtalen, før du tilføjer deltagere",
+    oneToOneStartsGroup: "Der kan ikke tilføjes flere til en samtale mellem to. Start en gruppe i stedet.",
     onlyGroupsNamed: "Kun samtaler med flere deltagere kan få et navn",
-    groupChatCannotBeLeft: "Gruppechatten følger medlemskabet. Du kan slå lyden fra i stedet.",
+    notAGroupChat: "Du kan kun deltage i en gruppes chat.",
     selfCannotBeLeft: "Dine noter til dig selv kan ikke forlades.",
     /** OSO-1713: the invite link and "Fjern fra samtalen". */
     inviteLinkOnlyGroups: "Kun gruppesamtaler kan have et invitationslink",
@@ -48,6 +49,7 @@ export default defineMessages({
     attachmentNotHere:
       "Filen findes ikke, tilhører en anden bruger eller blev uploadet et andet sted.",
     noBody: "Skriv en besked",
+    bodyTooLong: (n: number) => `Beskeden kan højst være ${n.toLocaleString("da-DK")} tegn.`,
     cannotMarkUnread: "Den besked kan ikke markeres som ulæst.",
     deleteOwnOnly: "Du kan kun slette dine egne beskeder.",
     editOwnOnly: "Du kan kun redigere dine egne beskeder.",
@@ -84,8 +86,9 @@ export default defineMessages({
     noRecipient: "Choose at least one recipient",
     noPostParticipants: "There's nobody else on this post you can write to",
     acceptBeforeAdding: "Accept the conversation before you add participants",
+    oneToOneStartsGroup: "Nobody else can be added to a conversation between two. Start a group instead.",
     onlyGroupsNamed: "Only conversations with several participants can have a name",
-    groupChatCannotBeLeft: "The group chat follows membership. You can mute it instead.",
+    notAGroupChat: "Only a group's chat can be joined.",
     selfCannotBeLeft: "Your notes to yourself can't be left.",
     inviteLinkOnlyGroups: "Only group conversations can have an invite link",
     inviteLinkNotAllowed: "You can't make an invite link for this conversation",
@@ -107,6 +110,7 @@ export default defineMessages({
     attachmentNotHere:
       "The file doesn't exist, belongs to another user or was uploaded somewhere else.",
     noBody: "Write a message",
+    bodyTooLong: (n) => `The message can be at most ${n.toLocaleString("en-GB")} characters.`,
     cannotMarkUnread: "That message can't be marked as unread.",
     deleteOwnOnly: "You can only delete your own messages.",
     editOwnOnly: "You can only edit your own messages.",
@@ -140,9 +144,11 @@ export default defineMessages({
     noPostParticipants: "Allagarsiussami peqataasunik allanik allaffigisinnaasaqanngilatit",
     // English until translated: no guessed Greenlandic (OSO-1630).
     acceptBeforeAdding: "Peqataasunik ilanngussitinnak oqaloqatigiinneq akueriuk",
+    // Unreviewed Greenlandic draft (Start en gruppe); klPending.
+    oneToOneStartsGroup: "Marluinnaat oqaloqatigiinnerannut allanik ilanngussisoqarsinnaanngilaq. Taarsiullugu eqimattamik aallartitsigit.",
     onlyGroupsNamed: "Oqaloqatigiinnerit arlalinnit peqataaffigineqartut kisimik atserneqarsinnaapput",
-    // Not yet reviewed in Greenlandic (OSO-1016 experiment; review: OSO-1031) — Danish until it is.
-    groupChatCannotBeLeft: "Eqimattami oqaloqatigiinnermi ilaasortaasussaavutit. Nipangersissinnaavat.",
+    // Unreviewed Greenlandic (opt-in group chats, 2026-12-08); in klPending.
+    notAGroupChat: "Eqimattap oqaloqatigiiffia kisimi ilanngutiffigineqarsinnaavoq.",
     selfCannotBeLeft: "Allattukkatit qimanneqarsinnaanngillat.",
     // Unreviewed Greenlandic drafts (OSO-1713, round 4): klPending, so readers get the Danish.
     inviteLinkOnlyGroups: "Eqimattami oqaloqatigiinnerit kisimik qaaqqusissummut linkeqarsinnaapput",
@@ -166,6 +172,8 @@ export default defineMessages({
     attachmentNotHere:
       "Fili nassaassaanngilaq, atuisup allap pigaa imaluunniit allap uploadigaraa.",
     noBody: "Oqariartuummik allagit",
+    // Unreviewed draft, after groups' `descriptionTooLong`; klPending.
+    bodyTooLong: (n) => `Oqariartuut naqinnernik ${n} sinnerlugit imaqarsinnaanngilaq.`,
     cannotMarkUnread: "Oqariartuut taanna atuarneqanngitsutut nalunaaqutserneqarsinnaanngilaq.",
     deleteOwnOnly: "Nammineq oqariartuutitit kisiisa peersinnaavatit.",
     editOwnOnly: "Nammineq oqariartuutitit kisiisa aaqqissorsinnaavatit.",
@@ -193,6 +201,7 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "searchTooShort", "cannotRemoveHere", "cannotRemoveSelf", "inviteLinkNotAllowed",
-    "inviteLinkOnlyGroups", "silentGroupNeedsMessage", "unnamedGroupConversation",
+    "inviteLinkOnlyGroups", "silentGroupNeedsMessage", "unnamedGroupConversation", "notAGroupChat",
+    "bodyTooLong", "oneToOneStartsGroup",
   ],
 });

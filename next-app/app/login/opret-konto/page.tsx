@@ -16,20 +16,17 @@ import { useLogout } from "@/lib/hooks/useLogout";
 import { Button } from "@/components/ui/Button";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { SignupPrivacyNote } from "@/components/SignupPrivacyNote";
+import { AdultCheckbox } from "@/components/AdultCheckbox";
 import { useSignupDraft } from "@/lib/hooks/useSignupDraft";
-import { MitidButton } from "@/components/MitidButton";
 import { Input } from "@/components/ui/Input";
 import { Field } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { useAdoptAccountLocale, useLocale, useT } from "@/lib/i18n/client";
+import { useAdoptAccountLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/auth";
 import tree from "@/lib/i18n/messages/cSubGroupTree";
 import { AUTH_HEADING, AUTH_INTRO, AuthCard, buttonClass, errorClass, linkClass } from "@/app/login/AuthCard";
 import { CodeBoxes } from "@/app/login/CodeBoxes";
 import { Loader } from "@/components/ui/Loading";
-import { formatRuleDate } from "@/components/VerificationSheet";
-import { usePlatformMeta } from "@/lib/hooks/usePlatformMeta";
-import gate from "@/lib/i18n/messages/verificationGate";
 import { codeStillGood, loginCodeKey, type SentCode } from "@/lib/codeStillGood";
 import { SUPPORT_EMAIL } from "@/lib/support";
 
@@ -140,10 +137,6 @@ function SignupForm() {
   // the invited address may accept, so that session cannot take this
   // invitation: say so, and offer to sign out here.
   const { data: me, isPending: mePending } = useMe();
-  // The rule as a signed-out page can read it (`GET /meta`).
-  const rule = usePlatformMeta().data?.verification;
-  const tg = useT(gate);
-  const locale = useLocale();
   const logOut = useLogout(null);
 
   // Two halves, stored as such (OSO-430) — no client ever splits a name again.
@@ -153,6 +146,7 @@ function SignupForm() {
   const { value: lastName, setValue: setLastName } = draft.lastName;
   const { value: email, setValue: setEmail } = draft.email;
   const [password, setPassword] = useState("");
+  const [adult, setAdult] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   /** The field the server's refusal is about ("email" when the address is taken): the error goes under it. */
@@ -251,6 +245,8 @@ function SignupForm() {
     // sessionStorage is only there once mounted (the server drew the form): no non-effect form of this.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRequestKey(pending.requestKey);
+    // The box was ticked to reach the code step; Send igen must not ask again.
+    setAdult(true);
     setSentAt(pending.sentAt);
     setNow(Date.now());
     if (window.history.state?.signupStep !== "code") {
@@ -321,6 +317,7 @@ function SignupForm() {
         lastName,
         email,
         password,
+        confirmedAdult: true,
         ...(requestKey ? { request: requestKey } : {}),
       });
       // eslint-disable-next-line react-hooks/purity -- runs from a submit or a press, never during render
@@ -437,6 +434,7 @@ function SignupForm() {
         lastName,
         email: effectiveEmail,
         password,
+        confirmedAdult: true,
         ...(inviteToken ? { inviteToken } : {}),
       });
 
@@ -588,6 +586,8 @@ function SignupForm() {
     );
   }
 
+  // Signed out until the mail is answered (a copied invitation link, OSO-2228):
+  // MitID and the feed need a session, so they come after the activation.
   if (success) {
     return (
       <AuthCard key="sent" back={back}>
@@ -597,26 +597,6 @@ function SignupForm() {
             <p className={`${AUTH_INTRO} mb-6`}>
               {t.confirmationSent(<strong>{effectiveEmail}</strong>)}
             </p>
-            <div className="border-t border-border pt-4 sm:pt-6 mb-4 sm:mb-6">
-              {/* OSO-1577: once verification has a date, this is a step of signing
-                  up and says what it is for. Still theirs to skip. */}
-              <p className={rule?.requiredFrom ? "text-base font-semibold text-foreground mb-1" : "text-sm font-medium text-foreground mb-1"}>
-                {rule?.requiredFrom ? tg.signupTitle : t.verifyIdentity}
-              </p>
-              <p className={rule?.requiredFrom ? "text-sm text-muted-foreground mb-4" : "text-xs text-muted-foreground mb-4"}>
-                {rule?.requiredFrom
-                  ? rule.enforced
-                    ? tg.enforcedBody
-                    : tg.announcedBody(formatRuleDate(rule.requiredFrom, locale))
-                  : t.verifyIdentityIntro}
-              </p>
-              <MitidButton returnTo="/feed" />
-              {rule?.requiredFrom && (
-                <Button asChild variant="ghost" className="mt-2 w-full">
-                  <Link href="/feed">{tg.lookAroundFirst}</Link>
-                </Button>
-              )}
-            </div>
           </AuthCard>
     );
   }
@@ -706,6 +686,7 @@ function SignupForm() {
                 />
               )}
             </Field>
+            <AdultCheckbox checked={adult} onChange={setAdult} />
 
             {error && !onAField && (
               <p role="alert" className={errorClass}>

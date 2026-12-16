@@ -13,6 +13,8 @@ export default defineMessages({
     organizerLocked: "Kun gruppens administratorer kan ændre arrangøren.",
     // OSO-1488: the web form's Arrangør, the group the event belongs to, and who it is shown as.
     organizerRequired: "Arrangør *",
+    /** Under "Redigér begivenhed"'s one group search: which group is the Arrangør. */
+    groupsHelp: "Den første gruppe er arrangør. Flere grupper kan kun være nogle, du er admin af.",
     /** OSO-1385: the button under the Arrangør field that makes a group in place, and its dialog's title. */
     newGroup: "+ Ny gruppe",
     newGroupTitle: "Ny gruppe",
@@ -41,6 +43,7 @@ export default defineMessages({
     noGroup: "No group",
     organizerLocked: "Only the group's admins can change the organiser.",
     organizerRequired: "Organiser *",
+    groupsHelp: "The first group is the organiser. Further groups can only be ones you're an admin of.",
     newGroup: "+ New group",
     newGroupTitle: "New group",
     newGroupUnlisted: "The group was created but can't be chosen yet. It will be chosen as soon as the list has loaded.",
@@ -69,6 +72,7 @@ export default defineMessages({
     organizerLocked: "Eqimattap aqutsisui kisimik aaqqissuussisoq allanngortissinnaavaat.",
     // OSO-1488: judgement, for the next kl review round.
     organizerRequired: "Aaqqissuussisoq *",
+    groupsHelp: "Eqimattaq siulleq aaqqissuussisuuvoq. Eqimattat allat aqutsisuuffigisatit kisiisa ilanngunneqarsinnaapput.",
     newGroup: "+ Eqimattaq nutaaq",
     newGroupTitle: "Eqimattaq nutaaq",
     newGroupUnlisted: "Eqimattaq pilersinneqarpoq, kisianni suli toqqarneqarsinnaanngilaq. Allattorsimaffik aaneqareeruni toqqarneqassaaq.",
@@ -92,7 +96,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "addEditor", "editorFailed", "editors", "editorsHelp", "eventActions", "me", "muteFailed",
+    "addEditor", "editorFailed", "editors", "editorsHelp", "eventActions", "groupsHelp", "me", "muteFailed",
     "muted", "newGroup", "newGroupTitle", "newGroupUnlisted", "noEditors", "noGroup",
     "organizedBy", "organizerLocked", "organizerRequired", "removeEditor", "searchIn",
     "searchMembers", "shownAs", "shownAsHelp", "unmuted",

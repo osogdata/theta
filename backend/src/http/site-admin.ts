@@ -4,11 +4,10 @@ import { canAdministerSite } from "../modules/discovery/capabilities.ts";
 import { Problem } from "./problems.ts";
 
 /**
- * Every `/admin/*` handler's first act. Ruling O-20: the `staff` guard is
+ * The first act of every `/admin/*` handler but the report queues', which are
+ * the `staff` guard's as it stands (drizzle/0218): a site moderator's one job. Ruling O-20: the `staff` guard is
  * `admin || moderator`, the rule is `users.admin` (`canAdministerSite`), so a
  * site moderator gets a 403 here rather than a 500 out of a stat function.
- * Shared by `routes/v1/admin.ts` and the staff DM report queue in
- * `routes/v1/dm-reports.ts` (OSO-1341).
  */
 export function requireSiteAdmin(request: {
   optionalUser(): { admin: boolean; moderator: boolean } | null;

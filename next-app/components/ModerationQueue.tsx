@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { infiniteQueryOptions, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { isThetaError } from "@theta/api-client";
 import {
@@ -674,6 +674,7 @@ function FlagCard({
   // A note already written for this case (kept across a refetch or a tab
   // switch) is shown, never sent unseen.
   const [showNote, setShowNote] = useState(note !== "");
+  const noteHintId = useId();
   /**
    * The rule this card's Skjul/Slet will cite (OSO-648) — seeded from the
    * REPORTER's claim so upholding a report is one click. Local to the card:
@@ -767,14 +768,20 @@ function FlagCard({
             />
           )}
           {showNote && (
-            <Input
-              type="text"
-              value={note}
-              onChange={(e) => onNoteChange(e.target.value)}
-              aria-label={t.noteLabel}
-              placeholder={t.noteOptional}
-              className="w-full text-sm rounded-lg border border-border-strong bg-surface px-3 py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent"
-            />
+            <>
+              <Input
+                type="text"
+                value={note}
+                onChange={(e) => onNoteChange(e.target.value)}
+                aria-label={t.noteLabel}
+                aria-describedby={noteHintId}
+                placeholder={t.noteOptional}
+                className="w-full text-sm rounded-lg border border-border-strong bg-surface px-3 py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent"
+              />
+              <p id={noteHintId} className="text-xs text-subtle-foreground">
+                {t.noteHint}
+              </p>
+            </>
           )}
           {/* The verdicts wrap rather than push the last one out of the card (long words, WCAG 1.4.12). */}
           <div className="flex flex-wrap items-center gap-2">

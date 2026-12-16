@@ -16,6 +16,8 @@ import { HiddenChip } from "./HiddenChip";
 import { EventFeedCard } from "./EventFeedCard";
 import { GroupTab } from "./GroupTab";
 import { BotBadge } from "./BotBadge";
+import { NameBadge } from "./NameBadge";
+import { OrganisationBadge } from "./OrganisationBadge";
 import { BotTranscriptButton } from "./BotTranscriptButton";
 import { TimeAgo, EditedLabel } from "./TimeAgo";
 import { ReactionChips } from "./ReactionChips";
@@ -69,6 +71,7 @@ import { postKey } from "@/lib/hooks/useFeedItem";
 import { groupPostsKey } from "@/lib/hooks/useGroupPage";
 import { homeFeedKey } from "@/lib/hooks/useHomeFeed";
 import { useSetPostMuted } from "@/lib/hooks/useNotificationMutes";
+import { useSetBookmarked } from "@/lib/hooks/useBookmarks";
 import { eventPostsPrefix } from "@/lib/hooks/useEvents";
 import { MENTION_PILL } from "@/lib/mentionPill";
 import { cn } from "./ui/cn";
@@ -284,7 +287,7 @@ function PostCardBody({
     threadParent ? <div className="-ml-11">{node}</div> : node;
   const dock = (node: React.ReactNode) =>
     threadParent ? (
-      <div className="sticky bottom-0 z-10 -ml-11 border-t border-border bg-muted [&_[role=textbox]]:bg-surface">
+      <div data-bottom-bar className="sticky bottom-0 z-10 -ml-11 border-t border-border bg-muted [&_[role=textbox]]:bg-surface">
         {node}
       </div>
     ) : (
@@ -529,6 +532,7 @@ function PostCardBody({
   const showMenu =
     (!!currentUser && variant !== "detail") ||
     canMuteNotifications ||
+    post.isBookmarked ||
     canMessageParticipants ||
     filable.length > 0 ||
     can.edit ||
@@ -645,6 +649,7 @@ function PostCardBody({
         bodyMarkdown: text,
         attachments: commentFiles.uploadIds,
         trayAttachments: tray,
+        mentionLabels: mentionRef.current?.getMentionLabels(),
         isAnonymous: anonymous,
         ownAnonymousPost: ownAnonymous,
       },
@@ -835,6 +840,15 @@ function PostCardBody({
     setMenuError(null);
     postMute.mutate(!post.notificationsMuted, { onError: () => setMenuError(t.notificationsFailed) });
   };
+  /**
+   * "Gem opslag" / "Fjern fra gemte": the label flips in every cached copy at
+   * once and "Gemt" is said (`useSetBookmarked`). A saved post can always be
+   * taken off again; saving is the server's word (`can.bookmark`, the save
+   * route's own predicate). `=== true`: a server from before the field.
+   */
+  const bookmarked = post.isBookmarked ? true : can.bookmark === true ? false : null;
+  const bookmark = useSetBookmarked(post.id);
+  const toggleBookmark = () => bookmark.mutate(!post.isBookmarked);
   const togglePin = async (pin: boolean) => {
     setShowPostMenu(false);
     setMenuError(null);
@@ -1249,6 +1263,10 @@ function PostCardBody({
                 )}
               </ProfileHoverCard>
             )}
+            {!isOwnAnon && !isHiddenAnon && !isRevealedAnon && !byApp && (
+              <NameBadge nameVerified={post.author?.nameVerified} className="-ml-1" />
+            )}
+            {post.author?.isOrganisation && !byApp && <OrganisationBadge className="shrink-0" />}
             {post.author?.isBot && !byApp && (
               <>
                 <BotBadge className="shrink-0" />
@@ -1371,6 +1389,8 @@ function PostCardBody({
               onMakePrivate={() => void togglePublic(false)}
               notificationsMuted={canMuteNotifications ? !!post.notificationsMuted : null}
               onToggleNotifications={toggleNotifications}
+              bookmarked={bookmarked}
+              onToggleBookmark={toggleBookmark}
               canDelete={can.delete}
               onDelete={handleDelete}
               canFlag={report.offered}

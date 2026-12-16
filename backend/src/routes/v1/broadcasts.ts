@@ -21,6 +21,7 @@ import {
   requireIdempotencyKey,
 } from "../../http/idempotency.ts";
 import { Problem } from "../../http/problems.ts";
+import { refuseOutsideVouchScope } from "../../modules/organisations/vouch-scope.ts";
 import { stateHit, stateOfPayload, stateWithMedia } from "../../http/state.ts";
 import { dispatchBroadcast } from "../../modules/discovery/broadcast-job.ts";
 import { canBroadcast } from "../../modules/discovery/capabilities.ts";
@@ -203,6 +204,8 @@ export async function broadcastRoutes(app: FastifyInstance): Promise<void> {
             );
             const wanted = new Set(body.targetGroupIds);
             const targets = subGroups.filter((group) => wanted.has(group.id));
+            // On an organisation's vouch, every group it reaches is one the organisation runs (drizzle/0217).
+            await refuseOutsideVouchScope(request, ctx, "group", targets.map((g) => g.id));
 
             if (targets.length === 0) {
               throw new Problem("validationFailed", {

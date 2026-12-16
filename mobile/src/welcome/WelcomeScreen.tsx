@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { useNavigation } from "expo-router";
+import { useFocusEffect, useNavigation } from "expo-router";
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Pressable, StyleSheet, View } from "react-native";
 import type { components } from "@theta/api-client";
 
@@ -26,6 +26,9 @@ import { Loader } from "../ui/Loading";
 import { heldJoin, isAnnounced, ruleDate } from "../verification/gate";
 import { useHeldJoins } from "../verification/VerificationSheet";
 import verification from "../i18n/messages/verification";
+import twoStepMessages from "../i18n/messages/twoStep";
+import { OfferPage, offerDeclined, SETUP_PATH, useDismissOffer } from "../settings/TwoStepSetup";
+import { LIST_PLACE, VerifyChoice } from "../verification/VerifyChoice";
 
 type RecommendedGroup = components["schemas"]["RecommendedGroup"];
 
@@ -47,8 +50,9 @@ export function WelcomeScreen() {
   const t = useTheme();
   const tm = useT(m);
   const api = useApi();
-  const { me, openPath, dockSpace, mitid } = useShell();
+  const { me, openPath, dockSpace } = useShell();
   const tv = useT(verification);
+  const tt = useT(twoStepMessages);
   const intlTag = useIntlTag();
   // Verification is required from a date (OSO-1577): the first thing a new account is offered, and free to skip.
   const rule = isAnnounced(me?.verification) ? me!.verification! : null;
@@ -63,6 +67,21 @@ export function WelcomeScreen() {
     navigation.setOptions({ title: tm.title });
   }, [navigation, tm]);
 
+  // THE LAST STEP (OSO-2226, decision 7, as the web's /velkommen): on the way to the feed, after the
+  // MitID card, "Beskyt din konto" when the server offers two-step. "Spring over" answers it as "Ikke
+  // nu" does; "Slå … til" opens the setup, and the feed follows when the setup is left.
+  const [lastStep, setLastStep] = useState(false);
+  const toFeedAfterSetup = useRef(false);
+  const dismiss = useDismissOffer();
+  const leave = () => (me?.twoStepOffer && !offerDeclined() ? setLastStep(true) : openPath("/feed"));
+  useFocusEffect(
+    useCallback(() => {
+      if (!toFeedAfterSetup.current) return;
+      toFeedAfterSetup.current = false;
+      openPath("/feed");
+    }, [openPath]),
+  );
+
   // Shown: stamp it, once. Failing is harmless — the next sign-in shows it again.
   const stamped = useRef(false);
   useEffect(() => {
@@ -73,6 +92,24 @@ export function WelcomeScreen() {
 
   const inviter = welcome.data?.inviter ?? null;
   const groups = welcome.data?.groups ?? [];
+
+  if (lastStep) {
+    return (
+      <OfferPage
+        inScreen
+        intro={tt.welcomeOfferIntro}
+        noLabel={tt.skip}
+        onYes={() => {
+          toFeedAfterSetup.current = true;
+          openPath(SETUP_PATH);
+        }}
+        onNo={() => {
+          dismiss();
+          openPath("/feed");
+        }}
+      />
+    );
+  }
 
   return (
     <ListScreen dockSpace={dockSpace}>
@@ -88,10 +125,13 @@ export function WelcomeScreen() {
       </View>
 
       {rule && (
-        <Section title={tv.sheetTitle} footer={rule.enforced ? tv.sheetBody : tv.sheetBodyAnnounced(ruleDate(rule.requiredFrom!, intlTag))}>
-          <ButtonRow label={tv.verifyWithMitid} icon="finger-print-outline" busy={mitid.busy} onPress={() => void mitid.start()} />
+        <Section title={tv.sheetTitle} footer={rule.enforced ? tv.sheetBody : tv.sheetBodyAnnounced(ruleDate(rule.requiredFrom!, intlTag))} />
+      )}
+      {/* With or without the name from MitID, each with what it means. */}
+      {rule && <VerifyChoice style={LIST_PLACE} />}
+      {rule && (
+        <Section>
           <NavRow icon="videocam-outline" label={tv.noMitid} onPress={() => openPath("/indstillinger/verificering")} />
-          <NavRow icon="help-circle-outline" label={tv.whyLink} onPress={() => openPath("/indstillinger/verificering")} />
         </Section>
       )}
       {rule && <MitidTroubleSection />}
@@ -111,7 +151,7 @@ export function WelcomeScreen() {
       </Section>
 
       <Section>
-        <ButtonRow label={rule ? tv.lookAround : tm.continue} onPress={() => openPath("/feed")} />
+        <ButtonRow label={rule ? tv.lookAround : tm.continue} onPress={leave} />
       </Section>
     </ListScreen>
   );

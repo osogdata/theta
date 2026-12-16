@@ -13,8 +13,22 @@
  * exported function in `src/data/` must take a `DataContext` first.)
  */
 const UNIQUE_VIOLATION = "23505";
+const FOREIGN_KEY_VIOLATION = "23503";
 
 export function isUniqueViolation(error: unknown, index: string): boolean {
+  return isNamedViolation(error, UNIQUE_VIOLATION, index);
+}
+
+/**
+ * A FOREIGN KEY VIOLATION (23503) ON ONE NAMED CONSTRAINT, matched as
+ * `isUniqueViolation` matches: a row that went away under a write which
+ * names it, when the caller knows what that means.
+ */
+export function isForeignKeyViolation(error: unknown, constraint: string): boolean {
+  return isNamedViolation(error, FOREIGN_KEY_VIOLATION, constraint);
+}
+
+function isNamedViolation(error: unknown, code: string, name: string): boolean {
   for (let cursor = error, depth = 0; cursor != null && depth < 5; depth += 1) {
     const pg = cursor as {
       code?: unknown;
@@ -24,10 +38,10 @@ export function isUniqueViolation(error: unknown, index: string): boolean {
       cause?: unknown;
     };
     const named =
-      pg.constraint_name === index ||
-      pg.constraint === index ||
-      (typeof pg.message === "string" && pg.message.includes(index));
-    if (pg.code === UNIQUE_VIOLATION && named) return true;
+      pg.constraint_name === name ||
+      pg.constraint === name ||
+      (typeof pg.message === "string" && pg.message.includes(name));
+    if (pg.code === code && named) return true;
     cursor = pg.cause;
   }
   return false;
@@ -48,6 +62,22 @@ export function checkViolationConstraint(error: unknown): string | null | undefi
       const name = pg.constraint_name ?? pg.constraint;
       return typeof name === "string" && name !== "" ? name : null;
     }
+    cursor = pg.cause;
+  }
+  return undefined;
+}
+
+/**
+ * THE SQLSTATE of a Postgres error, from wherever it surfaces — the cause
+ * chain walked as `isUniqueViolation` walks it. `undefined` for anything that
+ * carries none. For a route that maps a function's own `RAISE ... USING
+ * ERRCODE` to its answer (`app_join_group_chat`: 42501, P0002).
+ */
+export function sqlStateOf(error: unknown): string | undefined {
+  for (let cursor = error, depth = 0; cursor != null && depth < 5; depth += 1) {
+    if (typeof cursor !== "object") return undefined;
+    const pg = cursor as { code?: unknown; cause?: unknown };
+    if (typeof pg.code === "string" && /^[0-9A-Z]{5}$/.test(pg.code)) return pg.code;
     cursor = pg.cause;
   }
   return undefined;

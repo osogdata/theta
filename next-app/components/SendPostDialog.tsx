@@ -104,7 +104,7 @@ export function SendPostForm({
   const personName = personNameIn(locale);
   const { data: me } = useMe();
   /** You, for a note to yourself — never among a members-only post's group, as Native's. */
-  const self: UserSummary | undefined = me && !members ? { id: me.id, name: me.name, avatar: me.avatar, isBot: false } : undefined;
+  const self: UserSummary | undefined = me && !members ? { id: me.id, name: me.name, avatar: me.avatar, isBot: false, nameVerified: me.verifiedName != null } : undefined;
   const [to, setToState] = useState<UserSummary[]>([]);
   /** The "+" was pressed: the list stays up to pick several in a row, until every chip is gone (Native's). */
   const [adding, setAdding] = useState(false);
@@ -287,7 +287,7 @@ export function SendPostForm({
         {/* At the foot of the screen, as Native's composer: the message and Send stay
             in reach however long the list. Over the app's dock inside Native. */}
         {!rejoinCard && (
-          <div className="sticky bottom-0 native:bottom-(--native-dock-space) z-10 -mx-4 space-y-2 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div data-bottom-bar className="sticky bottom-0 native:bottom-(--native-dock-space) z-10 -mx-4 space-y-2 border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {messageField}
             {error}
             {sendButton}

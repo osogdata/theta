@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server.ts";
 import { hashToken } from "../src/auth/tokens.ts";
-import { inviteTokenFor, shortInviteToken } from "../src/modules/auth/tokens.ts";
+import { copiedInviteToken, inviteTokenFor, shortInviteToken } from "../src/modules/auth/tokens.ts";
 import {
   admin,
   closeFactories,
@@ -329,6 +329,35 @@ describe("POST /api/v1/groups/{ref}/invites", () => {
     const email = `${uniq("dobbelt")}@example.test`;
     expect((await invite(group.slug, "owner", email)).status).toBe(201);
     expect((await invite(group.slug, "owner", email)).status).toBe(422);
+  });
+
+  it("refuses the second of two invitations of one person at once, as it would a moment later, and writes nothing", async () => {
+    // Sentry THETA-APP-9W: both passed the check, the second insert failed with a 500.
+    const twice = await createUser({ name: uniq("Dobbeltklik") });
+    let raced!: Promise<{ id: number; body: string; status: number }>;
+    await admin.begin(async (tx) => {
+      // The first invitation's row, not yet committed: the second cannot see it.
+      await tx`INSERT INTO memberships (user_id, group_id, status, role)
+               VALUES (${twice.id}, ${group.id}, 'invited', 'member')`;
+      raced = invite(group.slug, "owner", twice.email);
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const [row] = await admin<{ waiting: boolean }[]>`
+          SELECT count(*) > 0 AS waiting FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'
+             AND query ILIKE 'insert into "memberships"%'`;
+        if (row!.waiting) break;
+        if (Date.now() > deadline) throw new Error("the second invitation never waited on the first");
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    });
+
+    const second = await raced;
+    expect(second.status).toBe(422);
+    expect(strip(second.body)).toBe(strip((await invite(group.slug, "owner", twice.email)).body));
+    const left = await admin<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM invites WHERE group_id = ${group.id} AND user_id = ${twice.id}`;
+    expect(left[0]!.n).toBe(0);
   });
 
   it("lets any member of a PUBLIC group invite, and refuses a stranger to a secret group with 404", async () => {
@@ -685,7 +714,9 @@ describe("the id-addressed invite verbs", () => {
     // A new address goes to the invitation's page (2026-12-02), whose
     // "Ny på Theta? Opret konto" opens the form pre-filled by the token.
     expect(url).toContain("/invitationer/");
-    expect(url).toContain(shortInviteToken(made.id, inviteTokenFor(made.id)));
+    // Not the mailed token (OSO-2228): a signup through this one confirms the address by mail.
+    expect(url).toContain(copiedInviteToken(made.id, inviteTokenFor(made.id)));
+    expect(url).not.toContain(shortInviteToken(made.id, inviteTokenFor(made.id)));
 
     // Everyone else: 404, never 403 — invite ids are sequential and walkable.
     for (const who of ["moderator", "member", "stranger"]) {

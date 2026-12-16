@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCustomEmojis, createCustomEmoji, type OwnEmoji } from "@/lib/api/emojis";
 import { useUpload } from "@/lib/hooks/useUpload";
 import { useDismissable } from "@/lib/hooks/useDismissable";
-import { useGrouplessEventId } from "@/lib/hooks/useGrouplessEvent";
+import { useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 import { customEmojisKey, invalidateCustomEmojis } from "@/lib/hooks/useGroupPage";
 import { Input } from "./ui/Input";
 import { EmojiGrid, EmojiNameBar, emojiSearchKeys } from "./EmojiGrid";
@@ -50,13 +50,13 @@ export function EmojiPicker({ groupId, onSelect, canAdd }: EmojiPickerProps) {
   const ref = useDismissable<HTMLDivElement>(popover && !beadsOpen, close);
   const queryClient = useQueryClient();
   const panelRef = useRef<HTMLDivElement>(null);
-  const grouplessEventId = useGrouplessEventId();
+  const hiddenGroup = useHiddenGroup();
 
   const { data } = useQuery({
     queryKey: customEmojisKey(groupId),
     queryFn: () => getCustomEmojis(groupId!),
-    // Not in a groupless event's discussion (OSO-1643): its host group has no emoji.
-    enabled: open && groupId != null && grouplessEventId == null,
+    // Not in a groupless event's discussion (OSO-1643) or under a Nyt post (OSO-2326): a hidden group has no emoji.
+    enabled: open && groupId != null && !hiddenGroup,
   });
 
   const emojis = data?.items ?? [];

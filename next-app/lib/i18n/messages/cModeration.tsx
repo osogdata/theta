@@ -67,6 +67,9 @@ export default defineMessages({
     noteOptional: "Note (valgfrit)",
     /** The note field's name: the placeholder's words, which are gone once you type. */
     noteLabel: "Note",
+    /** Under the note, before a verdict is chosen: who reads it depends on which. */
+    noteHint:
+      "Skjuler eller sletter du, får forfatteren noten. Beholder du, kan kun gruppens administratorer og moderatorer se den.",
     keep: "Behold",
     /** Behold, Skjul or Slet, named by what it rules on (OSO-1339): "Skjul opslaget fra Ida". */
     verdictOn: (verb: string, isComment: boolean, name: string) =>
@@ -144,6 +147,7 @@ export default defineMessages({
     citeRuleOnHideOrDelete: "Cite a rule when hiding or deleting",
     noteOptional: "Note (optional)",
     noteLabel: "Note",
+    noteHint: "If you hide or delete, the author gets the note. If you keep, only the group's admins and moderators can see it.",
     keep: "Keep",
     verdictOn: (verb, isComment, name) => `${verb} the ${isComment ? "comment" : "post"} from ${name}`,
     addNote: "+ Note",
@@ -221,6 +225,8 @@ export default defineMessages({
     citeRuleOnHideOrDelete: "Isertorneqarpat peerneqarpalluunniit malittarisassamut innersuussigit",
     noteOptional: "Nalunaarsugaq (piumagaanni)",
     noteLabel: "Nalunaarsugaq",
+    noteHint:
+      "Isertuukkukku peerukkuluunniit allattup nalunaarsugaq tigussavaa. Tigummiinnarukku eqimattap aqutsisuinit nakkutilliisuinillu kisimi takuneqarsinnaavoq.",
     keep: "Tigummiinnaruk",
     // Unreviewed Greenlandic (OSO-1339): Native's `actOn` pattern, the button's own word first.
     verdictOn: (verb, _isComment, name) => `${verb}: ${name}`,
@@ -244,7 +250,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "hiddenBy", "hiddenByUnknown", "hiddenLoadFailed", "noHiddenPosts", "noteLabel",
+    "hiddenBy", "hiddenByUnknown", "hiddenLoadFailed", "noHiddenPosts", "noteHint", "noteLabel",
     "pictureDescription", "removedGone", "showAgainOn", "verdictOn", "videoDescription",
   ],
 });

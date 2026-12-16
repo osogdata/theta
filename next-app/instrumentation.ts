@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
 
+import { isClientAbort } from "./lib/client-abort";
 import { sharedOptions } from "./lib/sentry-shared";
 
 /**
@@ -34,4 +35,8 @@ export function register(): void {
  * Next's own escape hatch for exactly that, and forwarding it is what makes a
  * broken page report itself.
  */
-export const onRequestError = Sentry.captureRequestError;
+export const onRequestError: typeof Sentry.captureRequestError = (error, request, context) => {
+  // A phone that hung up mid-request (THETA-APP-15): nothing of ours failed.
+  if (isClientAbort(error)) return;
+  return Sentry.captureRequestError(error, request, context);
+};

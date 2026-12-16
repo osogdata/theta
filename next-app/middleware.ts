@@ -5,6 +5,7 @@ import { applyLegacyPlan, planLegacyRedirect } from "./lib/legacyPaths";
 import { resolveLegacyId } from "./lib/api/legacy-ids";
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, isLocale } from "./lib/i18n/core";
 import { followsSchemeRedirect, handoffPage } from "./lib/mitidHandoff";
+import { PAGE_HEADER } from "./lib/twoStep";
 
 /** Routes that don't require authentication. */
 const PUBLIC_PATHS = [
@@ -13,6 +14,11 @@ const PUBLIC_PATHS = [
   "/adgang",
   /** An event sign-up's confirmation link (OSO-785): its reader has no session yet. */
   "/tilmelding",
+  /**
+   * A name change's "Fortryd" link (backend drizzle/0200): pressing it signs
+   * every session of the account out, and its reader may have none.
+   */
+  "/navn/fortryd",
   "/om",
   "/u/activate-account",
   "/u/password-reset",
@@ -51,6 +57,12 @@ const PUBLIC_PATHS = [
   "/invitationer/samtale",
   /** A Messenger name's claim link (OSO-1021): sent to people who are not on Theta yet. */
   "/invitationer/messenger",
+  /**
+   * An organisation's invitation (backend drizzle/0217, OSO-2344): mailed to
+   * people who are mostly not on Theta yet; the page signs them up. Outside
+   * `/invitationer` because the shipped app claims that path.
+   */
+  "/organisationsinvitation",
   /**
    * Group pages (OSO-698, on OSO-695's visibility model). The privacy policy
    * says a public group's posts "kan læses af alle, også uden login", and the
@@ -233,8 +245,9 @@ function isBrowserNavigation(request: NextRequest) {
 async function legacyRedirect(request: NextRequest): Promise<NextResponse | null> {
   const parts = planLegacyRedirect(request.nextUrl.pathname, request.nextUrl.searchParams);
   if (parts.length === 0) return null;
-  const cookie = request.headers.get("cookie");
-  const resolved = await Promise.all(parts.map((p) => resolveLegacyId(p.kind, p.old, cookie)));
+  const resolved = await Promise.all(
+    parts.map((p) => resolveLegacyId(p.kind, p.old, request.headers)),
+  );
   const target = applyLegacyPlan(parts, resolved, request.nextUrl);
   return target ? NextResponse.redirect(target, 308) : null;
 }
@@ -347,7 +360,12 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.next();
+  // A signed-in page load: its server reads send a session that has not passed
+  // two-step to the two-step screen, and this is where it comes back to
+  // (OSO-2225, `lib/api/theta-server.ts`).
+  const headers = new Headers(request.headers);
+  headers.set(PAGE_HEADER, `${pathname}${request.nextUrl.search}`);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {
@@ -377,7 +395,9 @@ export const config = {
      * a page that merely starts with the word.
      *
      * `.well-known/` IS THE APP LINK HANDSHAKE (lib/appLinks.ts). Apple's CDN
-     * refuses a redirect, and the files are the same for every caller.
+     * refuses a redirect, and the files are the same for every caller. It also
+     * serves security.txt (lib/securityTxt.ts), which must reach a signed-out
+     * reader, so keep the whole prefix exempt.
      *
      * `emoji/noto/` ARE THE REACTION FACES (OSO-1293, lib/emoji/noto.ts),
      * which the app fetches with expo-image: a cookieless request with no

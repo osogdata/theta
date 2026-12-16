@@ -32,9 +32,10 @@ import type { GroupListItem as Group } from "./api";
 import { share } from "./share";
 
 /**
- * INVITING TO A GROUP (2026-12-03) — the two ways in, shared by the group
- * page's "Inviter" sheet and Administration › Invitationer, as on the web
- * (next-app/components/GroupInvite.tsx).
+ * INVITING TO A GROUP (2026-12-03) — the two ways in, on Administration ›
+ * Invitationer, as on the web (next-app/components/GroupInvite.tsx). The
+ * open link is also Del link til gruppe's "Inviter til gruppen" sheet
+ * (2026-12-12), which replaced the card's Inviter button.
  *
  * Who may use them is `group.can.invite`: every member of a public group, and
  * in a private or hidden one whoever the group's "Hvem kan invitere" names.
@@ -294,8 +295,9 @@ export function OpenLinkSection({
 }
 
 /**
- * "INVITER TIL GRUPPEN" — what the group page's Inviter button opens, for
- * everybody it is drawn for (`can.invite`), admins included.
+ * "INVITER TIL GRUPPEN" — Del link til gruppe's row for everybody the group
+ * lets invite (`can.invite`), admins included (2026-12-12): the open link
+ * alone. Inviting a person is Administration › Invitationer's.
  */
 export function InviteSheet({ group, open, onClose }: { group: Group; open: boolean; onClose: () => void }) {
   const tw = useT(webAdmin);
@@ -313,7 +315,6 @@ export function InviteSheet({ group, open, onClose }: { group: Group; open: bool
               setQrUrl(u);
             }}
           />
-          <InvitePersonSection slug={group.slug} />
         </ScrollView>
       </Sheet>
       <QrSheet url={qrUrl} name={group.name} onClose={() => setQrUrl(null)} />

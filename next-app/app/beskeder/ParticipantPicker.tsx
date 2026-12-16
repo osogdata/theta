@@ -1,5 +1,6 @@
 "use client";
 
+import { NameBadgeMark } from "@/components/NameBadge";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Input } from "@/components/ui/Input";
@@ -279,6 +280,7 @@ export function ParticipantPicker({
           >
             <Avatar url={user.avatar.small} name={personName(user)} size="sm" />
             <span className="max-w-[160px] truncate">{label(user)}</span>
+            <NameBadgeMark nameVerified={user.nameVerified} />
             <button
               type="button"
               onClick={() => remove(user.id)}
@@ -481,7 +483,11 @@ export function ParticipantPicker({
                       before or after it ("2 fælles grupper", "(dig)") does
                       not shrink, so a narrow screen still shows it. */}
                   <span className="min-w-0">
-                    <TruncatedWithTail className="text-sm text-foreground" {...nameAndMarker(option.user)} />
+                    <TruncatedWithTail
+                      className="text-sm text-foreground"
+                      {...nameAndMarker(option.user)}
+                      mark={<NameBadgeMark nameVerified={option.user.nameVerified} className="ml-1" />}
+                    />
                     {option.user.sharedGroups && (
                       <TruncatedWithTail
                         className="text-xs text-muted-foreground"
@@ -606,16 +612,20 @@ function TruncatedWithTail({
   lead,
   text,
   tail,
+  mark,
 }: {
   className: string;
   lead?: ReactNode;
   text: string;
   tail: string;
+  /** After the name, before the tail: "Navn bekræftet". */
+  mark?: ReactNode;
 }) {
   return (
-    <span className={cn("flex min-w-0", className)}>
+    <span className={cn("flex min-w-0 items-center", className)}>
       {lead}
       <span className="truncate">{text}</span>
+      {mark}
       {tail && <span className="shrink-0 whitespace-pre">{tail}</span>}
     </span>
   );

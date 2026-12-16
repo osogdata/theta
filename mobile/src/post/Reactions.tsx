@@ -52,6 +52,7 @@ export function ReactionChips({
   rows = 1,
   ring,
   onRowWidth,
+  readOnly = false,
 }: {
   counts: Pill[];
   t: Theme;
@@ -64,6 +65,12 @@ export function ReactionChips({
   ring?: string;
   /** The drawn pills' width: a message's (OSO-1632) overlap their bubble only when they fit under it. */
   onRowWidth?: (width: number) => void;
+  /**
+   * Counts only, nothing to tap: a group chat's preview (group chat opt-in),
+   * whose reader may not ask who reacted (`GET /messages/{id}/reactions` is
+   * the seated's) nor react.
+   */
+  readOnly?: boolean;
 }) {
   const tm = useT(m);
   const chips = counts.filter((c) => c.count > 0);
@@ -135,6 +142,11 @@ export function ReactionChips({
         <Animated.View exiting={PILLS_OUT} style={styles.chips} onLayout={onRowWidth && ((e) => onRowWidth(e.nativeEvent.layout.width))}>
           {chips.filter((c) => !kept || kept.has(c.emoji)).map((c) => (
             <Animated.View key={c.emoji} entering={PILL_IN} exiting={PILL_OUT} style={styles.chipLine}>
+              {readOnly ? (
+                <View style={styles.chipTarget} accessible accessibilityRole="text" accessibilityLabel={tm.reactionPill(c.url ? `:${c.emoji}:` : c.emoji, c.count)}>
+                  {face(c)}
+                </View>
+              ) : (
               <Pressable
                 onPress={() => press(c)}
                 style={styles.chipTarget}
@@ -147,6 +159,7 @@ export function ReactionChips({
               >
                 {face(c)}
               </Pressable>
+              )}
             </Animated.View>
           ))}
           {hiddenCount > 0 && (

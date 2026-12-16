@@ -403,6 +403,18 @@ describe("GET /api/v1/notifications", () => {
     expect(me.json().data.badges.unreadNotificationCount).toBe(1);
   });
 
+  // Group chats became opt-in (drizzle/0194): those whose seat was taken are told, once.
+  it("renders the opt-in notice", async () => {
+    await seedNotification({ userId: ada.id, type: NOTIFICATION_TYPES.groupChatOptIn, groupId: publicG.id, data: { conversation_id: 4242 } });
+    const { body } = await bell(ada);
+    expect(body.data).toHaveLength(1);
+    const [row] = body.data;
+    expect(row.notificationType).toBe("group_chat_opt_in");
+    expect(row.template.key).toBe("group_chat_opt_in");
+    expect(row.text).toBe(`Chatten i ${publicG.name} er nu frivillig. Deltag igen, når du vil`);
+    expect(row.href).toBe(`/grupper/${publicG.id}/chat`);
+  });
+
   // OSO-1495: joins through sub-groups collapse per PARENT group.
   it("collapses joins through sub-groups into one row per parent, linking to its members", async () => {
     const sub = { sub_group_id: 77, sub_group_name: "Strikkeklubben" };
@@ -585,6 +597,28 @@ describe("GET /api/v1/notifications", () => {
       await admin`DELETE FROM posts WHERE id = ${hidden}`;
       await admin`DELETE FROM memberships WHERE user_id = ${ada.id} AND group_id = ${privateG.id}`;
       await createMembership(ada.id, privateG.id, { status: "active" });
+    }
+  });
+
+  it("lists no emojis on a deleted post, nor on one still waiting on its transcode", async () => {
+    const gone = await createPost({ groupId: publicG.id, authorId: ada.id, bodyRaw: "Slettet" });
+    const waiting = await createPost({ groupId: publicG.id, authorId: bo.id, bodyRaw: "Video på vej" });
+    const mine = await createPost({ groupId: publicG.id, authorId: ada.id, bodyRaw: "Min egen video" });
+    try {
+      await admin`UPDATE posts SET deleted_at = now() WHERE id = ${gone}`;
+      await admin`UPDATE posts SET published_at = NULL WHERE id IN (${waiting}, ${mine})`;
+      for (const postId of [gone, waiting, mine]) {
+        await admin`INSERT INTO reactions (post_id, user_id, emoji) VALUES (${postId}, ${cecilie.id}, '👍')`;
+        await seedNotification({ userId: ada.id, type: NOTIFICATION_TYPES.reaction, actorId: cecilie.id, groupId: publicG.id, rootPostId: postId, postId });
+      }
+      const { body } = await bell(ada);
+      const of = (postId: number) => body.data.find((r: any) => r.commentId === postId).reactionEmojis;
+      expect(of(gone)).toEqual([]);
+      expect(of(waiting)).toEqual([]);
+      // Her own waiting post is on her own screen.
+      expect(of(mine)).toEqual([{ emoji: "👍", url: null }]);
+    } finally {
+      await admin`DELETE FROM posts WHERE id IN (${gone}, ${waiting}, ${mine})`;
     }
   });
 
@@ -996,6 +1030,42 @@ describe("POST /api/v1/notifications/read", () => {
       payload: { all: true },
     });
     expect(res.statusCode).toBe(401);
+  });
+
+  /**
+   * THETA-APP-6Y/7G: opening a post (`{postId}`) and the bell (`{ids}`,
+   * `{all}`) marked overlapping rows at the same moment and deadlocked. They
+   * now take one lock per member, so every call answers 200 and each row is
+   * marked by exactly one of them.
+   */
+  it("marks overlapping rows from concurrent calls without a deadlock", async () => {
+    const ids: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      ids.push(
+        await seedNotification({
+          userId: ada.id,
+          actorId: bo.id,
+          groupId: publicG.id,
+          rootPostId: rootPost,
+          postId: i % 2 ? commentA : commentB,
+        }),
+      );
+    }
+    const calls = [
+      markRead(ada, { postId: rootPost }),
+      markRead(ada, { ids: [...ids].reverse() }),
+      markRead(ada, { all: true }),
+      markRead(ada, { ids }),
+      markRead(ada, { postId: rootPost }),
+    ];
+    const answers = await Promise.all(calls);
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200, 200, 200]);
+    const marked = answers.flatMap((a) =>
+      (a.body.data.results as { id: number; status: string }[])
+        .filter((r) => r.status === "marked")
+        .map((r) => r.id),
+    );
+    expect([...marked].sort((a, b) => a - b)).toEqual([...ids].sort((a, b) => a - b));
   });
 
   /** OSO-1442: a read on the web puts the iPhone's icon right; a read that moved nothing sends nothing. */
@@ -2611,6 +2681,44 @@ describe("a collapsed row counts an anonymised member as a person", () => {
     expect(after.otherActors.map((u: any) => u.name)).toEqual(["Bo Bendtsen"]);
     expect(after.text).toContain("1 anden");
   });
+
+  /**
+   * Past `NOTIFICATION_GROUP_MEMBER_LIMIT` the fold sees only the newest
+   * members, so a busy post read "Christine, Eva, Winnie og 97 andre" however
+   * many reacted. The row is counted over EVERY member instead — and an
+   * anonymised member is still its own person there, never merged with a
+   * named one by its hidden author.
+   */
+  it("counts every person in a row bigger than the member cap", async () => {
+    const at = (s: number) => new Date(Date.UTC(2026, 7, 20, 9, 0, s)).toISOString();
+    // The two OLDEST members fall outside the newest-104 window.
+    await seedNotification({
+      userId: ada.id, type: NOTIFICATION_TYPES.reply, actorId: stranger.id,
+      rootPostId: rootPost, postId: commentA, createdAt: at(0),
+    });
+    await seedNotification({
+      userId: ada.id, type: NOTIFICATION_TYPES.reply, actorId: bo.id,
+      rootPostId: rootPost, postId: anonPost, createdAt: at(1),
+    });
+    await admin`UPDATE posts SET is_anonymous = true WHERE id = ${anonPost}`;
+    const newer = NOTIFICATION_GROUP_MEMBER_LIMIT + 1;
+    for (let i = 0; i < newer; i += 1) {
+      await seedNotification({
+        userId: ada.id, type: NOTIFICATION_TYPES.reply,
+        actorId: i % 2 === 0 ? bo.id : cecilie.id,
+        rootPostId: rootPost, postId: commentB, createdAt: at(2 + i),
+      });
+    }
+
+    const row = (await bell(ada)).body.data[0];
+    expect(row.notificationCount).toBe(newer + 2);
+    expect(row.groupedIds).toHaveLength(NOTIFICATION_GROUP_MEMBER_LIMIT);
+    // Bo, Cecilie and the stranger by name, and the anonymous reply as a fourth.
+    expect(row.uniqueActorCount).toBe(4);
+    // Bo (newest) and Cecilie are named; the stranger and the anonymous reply
+    // are the rest.
+    expect(row.text).toContain("Bo, Cecilie og 2 andre");
+  });
 });
 
 /**
@@ -2821,9 +2929,9 @@ describe("the cost of one page of the bell", () => {
       expect(fullRows).toHaveBeenCalledTimes(1);
       expect(fullRows.mock.calls[0]?.[1]).toHaveLength(3);
 
-      // The other thirty-three are read two columns wide.
+      // All thirty-six are read a few scalars wide.
       expect(memberActors).toHaveBeenCalledTimes(1);
-      expect(memberActors.mock.calls[0]?.[1]).toHaveLength(33);
+      expect(memberActors.mock.calls[0]?.[1]).toHaveLength(36);
 
       // And names are looked up for the actors that can be RENDERED — the
       // three primaries plus the head of each row's other-actor list — never

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { OverlayScrollArea } from "@/components/ui/OverlayScrollArea";
 import { DropdownHeader } from "@/components/ui/DropdownHeader";
-import { headerIconClass } from "@/components/ui/headerIcon";
+import { HEADER_ICON_BUTTON, headerIconClass } from "@/components/ui/headerIcon";
 import { MessagesIcon, SearchIcon } from "@/components/HeaderIcons";
 import { Input } from "@/components/ui/Input";
 import { TimeAgo } from "@/components/TimeAgo";
@@ -58,7 +58,7 @@ export function MessagesDropdown({ unreadMessages, label }: { unreadMessages: nu
         ref={triggerRef}
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className={`relative p-2 ${headerIconClass(open)} rounded-lg`}
+        className={`${HEADER_ICON_BUTTON} ${headerIconClass(open)}`}
         title={t.messages}
         aria-label={label}
       >
@@ -215,13 +215,15 @@ function MessagesPanel({
           </p>
         )}
 
+        {/* Where focus goes after the last row's "Forlad chatten" (`ConversationRowMenu`). */}
+        <div data-conversation-list tabIndex={-1} className="outline-none">
         {conversations.map((c) => {
           const unread = c.unreadCount > 0 || c.hasUnseenActivity;
           // Never the message text before it has been accepted.
           const preview = c.isRequest
             ? t.requestPreview
             : c.lastMessage
-              ? <LastMessagePreview last={c.lastMessage} isGroup={c.isGroup} />
+              ? <LastMessagePreview last={c.lastMessage} isGroup={c.isGroup} reaction={c.lastReaction} />
               : t.noMessages;
 
           return (
@@ -283,6 +285,7 @@ function MessagesPanel({
             </div>
           );
         })}
+        </div>
 
         <div ref={sentinelRef} className="h-px" />
         {isFetchingNextPage && (

@@ -65,6 +65,25 @@ export const AdminStatsSchema = z
         postCount: z.number().int().nonnegative(),
         commentCount: z.number().int().nonnegative(),
         eventCount: z.number().int().nonnegative(),
+        /** Groups made that day. Not the host group. */
+        groupCount: z.number().int().nonnegative(),
+        /** Direct messages sent that day, counted as `totals.dmMessageCount` is. */
+        dmMessageCount: z.number().int().nonnegative(),
+        /**
+         * The running total at the END of this day: what exists now and was
+         * made on or before it, with the filters `totals` uses. The last
+         * day's figures are therefore `totals`'s, and a deleted row leaves
+         * every day rather than dipping the line on the day it went
+         * (drizzle/0195).
+         */
+        totals: z.object({
+          userCount: z.number().int().nonnegative(),
+          groupCount: z.number().int().nonnegative(),
+          postCount: z.number().int().nonnegative(),
+          commentCount: z.number().int().nonnegative(),
+          eventCount: z.number().int().nonnegative(),
+          dmMessageCount: z.number().int().nonnegative(),
+        }),
       }),
     ),
     /** The newest people, newest first. Bots are not people (0074). */

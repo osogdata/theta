@@ -189,6 +189,28 @@ describe("writing a comment into a seeded, unpolled thread", () => {
     expect(html).not.toContain("<script>");
   });
 
+  it("draws a mention by the name its chip showed, not as its raw id", async () => {
+    server.use(
+      http.get("/api/v1/me", () => HttpResponse.json(me)),
+      http.post("/api/v1/posts/:parent/comments", () => new Promise<never>(() => {})),
+    );
+    const { result } = renderHook(() => useCardWithComposer(ROOT), { wrapper: wrapper() });
+    await ready(result);
+
+    act(() => {
+      result.current.write.mutate({
+        bodyMarkdown: "@[239028854621247] hej",
+        attachments: [],
+        mentionLabels: new Map([["239028854621247", "John Doe"]]),
+      });
+    });
+
+    await waitFor(() => expect(result.current.thread.data).toHaveLength(3));
+    const html = result.current.thread.data!.at(-1)!.bodyHtml;
+    expect(html).toContain('data-user-id="239028854621247">@John Doe</a> hej');
+    expect(html).not.toContain("@[");
+  });
+
   /**
    * OSO-646: A COMMENT IS GUARANTEED VISIBLE TO ITS OWN AUTHOR ON SIGHT.
    *

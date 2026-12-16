@@ -16,6 +16,7 @@ import { TAP_TARGET, type Theme } from "../ui/theme";
 import type { Conversation, GroupSummary } from "./types";
 import { Text } from "../ui/Text";
 import { SearchField } from "../ui/SearchField";
+import { scrollToIndexIfThere } from "../ui/scrollToIndex";
 import { useT } from "../i18n";
 import m from "../i18n/messages/dm";
 
@@ -210,7 +211,7 @@ export function EmojiPickerSheet({
 
   const jump = (key: string) => {
     const index = headerIndex.get(key);
-    if (index !== undefined) list.current?.scrollToIndex({ index, animated: false });
+    if (index !== undefined) scrollToIndexIfThere(list.current, { index, animated: false });
   };
 
   const pick = (c: Cell) => onPick(c.char ? { emoji: c.char, url: null } : { emoji: c.shortcode!, url: c.url ?? null });
