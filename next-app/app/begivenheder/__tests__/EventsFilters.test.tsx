@@ -11,6 +11,7 @@ const session = vi.hoisted(() => ({ data: null as unknown, isLoading: false }));
 const nav = vi.hoisted(() => ({ query: "" }));
 const calls = vi.hoisted(() => ({ list: [] as Record<string, unknown>[], map: [] as Record<string, unknown>[], cal: [] as Record<string, unknown>[] }));
 const page = vi.hoisted(() => ({
+  error: null as unknown,
   value: {
     items: [] as unknown[],
     hasMore: false,
@@ -37,7 +38,9 @@ vi.mock("@/lib/hooks/useEvents", () => ({
   flatEvents: (data: { pages: { items: unknown[] }[] } | undefined) => data?.pages.flatMap((p) => p.items) ?? [],
   useV1Events: (filters: Record<string, unknown>, options: { enabled?: boolean } = {}) => {
     if (options.enabled !== false && !filters.unplaced) calls.list.push(filters);
-    return { data: { pages: [page.value] }, isLoading: false, hasNextPage: false };
+    return page.error
+      ? { data: undefined, isLoading: false, isError: true, error: page.error, refetch: vi.fn() }
+      : { data: { pages: [page.value] }, isLoading: false, hasNextPage: false };
   },
   useV1EventMap: (filters: Record<string, unknown>, options: { enabled?: boolean } = {}) => {
     if (options.enabled !== false) calls.map.push(filters);
@@ -65,6 +68,7 @@ beforeEach(() => {
   calls.cal = [];
   nav.query = "";
   page.value = { ...page.value, origin: null, unplacedCount: null, unplacedMore: false };
+  page.error = null;
   window.history.replaceState(null, "", "/begivenheder");
   Object.assign(session, { data: null, isLoading: false });
 });
@@ -192,6 +196,17 @@ describe("Begivenheder: the filters", () => {
     });
     expect(lastList()).toMatchObject({ place: { lat: 55.676, lng: 12.568 } });
     expect(window.location.search).toBe("?sted=mig");
+  });
+
+  it("a place outside Denmark says so and offers all of Denmark", async () => {
+    const { ThetaError } = await import("@theta/api-client");
+    page.error = new ThetaError({ code: "validationFailed", message: "x", status: 422, fields: [{ path: "lat", code: "tooBig", message: "x" }] } as never);
+    nav.query = "lat=48.85&lng=2.35&sted=Paris";
+    render(<EventsPage />);
+    expect(screen.getByRole("alert").textContent).toMatch(/uden for Danmark/);
+    page.error = null;
+    fireEvent.click(screen.getByRole("button", { name: "Vis hele Danmark" }));
+    expect(lastList()).toMatchObject({ place: null });
   });
 
   it("Kalender takes Mine and the place but not the time chips", () => {

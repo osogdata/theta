@@ -77,7 +77,6 @@ export default defineMessages({
     noneMine: "Se alle begivenheder, eller find en gruppe med noget, du har lyst til.",
     showAllEvents: "Vis alle begivenheder",
     loadingMap: "Indlæser kort...",
-    mapFailed: "Kortet kunne ikke hentes.",
     mapNothing: "Ingen af begivenhederne har et sted at vise på kortet.",
     mapCapped: (n: number) =>
       `Kortet viser de første ${n} begivenheder. Vælg et kortere tidsrum eller en mindre afstand for at se resten.`,
@@ -85,6 +84,8 @@ export default defineMessages({
     chosenPlace: "Det valgte sted",
     eventsHere: (n: number) => `${n} begivenheder`,
     openEvent: "Se begivenheden",
+    loadFailed: "Begivenhederne kunne ikke hentes.",
+    outsideDenmark: "Stedet ligger uden for Danmark. Søg efter en by i Danmark, eller vis hele Danmark.",
 
     // /begivenheder/[id]
     eventTitle: "Begivenhed",
@@ -196,13 +197,14 @@ export default defineMessages({
     noneMine: "See all events, or find a group doing something you like.",
     showAllEvents: "Show all events",
     loadingMap: "Loading map...",
-    mapFailed: "The map could not be loaded.",
     mapNothing: "None of the events has a place to show on the map.",
     mapCapped: (n) => `The map shows the first ${n} events. Choose a shorter time or a smaller distance to see the rest.`,
     mapLabel: "Map of the events",
     chosenPlace: "The chosen place",
     eventsHere: (n) => `${n} events`,
     openEvent: "See the event",
+    loadFailed: "The events could not be loaded.",
+    outsideDenmark: "That place is outside Denmark. Search for a town in Denmark, or show all of Denmark.",
 
     eventTitle: "Event",
     notFound: "The event wasn't found.",
@@ -314,7 +316,6 @@ export default defineMessages({
     noneMine: "Se alle begivenheder, eller find en gruppe med noget, du har lyst til.",
     showAllEvents: "Vis alle begivenheder",
     loadingMap: "Indlæser kort...",
-    mapFailed: "Kortet kunne ikke hentes.",
     mapNothing: "Ingen af begivenhederne har et sted at vise på kortet.",
     mapCapped: (n) =>
       `Kortet viser de første ${n} begivenheder. Vælg et kortere tidsrum eller en mindre afstand for at se resten.`,
@@ -322,6 +323,8 @@ export default defineMessages({
     chosenPlace: "Det valgte sted",
     eventsHere: (n) => `${n} begivenheder`,
     openEvent: "Se begivenheden",
+    loadFailed: "Begivenhederne kunne ikke hentes.",
+    outsideDenmark: "Stedet ligger uden for Danmark. Søg efter en by i Danmark, eller vis hele Danmark.",
 
     eventTitle: "Pisussaq",
     notFound: "Pisussaq nassaarineqanngilaq.",
@@ -400,12 +403,13 @@ export default defineMessages({
     "noneMine",
     "showAllEvents",
     "loadingMap",
-    "mapFailed",
     "mapNothing",
     "mapCapped",
     "mapLabel",
     "chosenPlace",
     "eventsHere",
     "openEvent",
+    "loadFailed",
+    "outsideDenmark",
   ],
 });

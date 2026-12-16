@@ -308,12 +308,6 @@ export function timeWindow(
   }
 }
 
-/** Today in Copenhagen as `YYYY-MM-DD`, for the date fields' starting value. */
-export function copenhagenToday(now: number): string {
-  const { year, month, day } = zonedDate(new Date(now).toISOString(), THETA_TIME_ZONE);
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
 /** Test seam. */
 export function __resetBegivenhederUrl(): void {
   lastWritten = null;

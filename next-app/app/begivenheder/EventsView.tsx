@@ -24,6 +24,8 @@ import { Button } from "@/components/ui/Button";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/events";
 import { Segmented } from "@/components/ui/Segmented";
+import common from "@/lib/i18n/messages/common";
+import { isThetaError } from "@theta/api-client";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
 import { locationLabel } from "@/lib/locations";
@@ -298,16 +300,18 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
               {t.mapCapped(EVENT_MAP_CAP)}
             </p>
           )}
-          <div className="h-[min(600px,70vh)] overflow-hidden rounded-card border border-border">
-            <EventsMap
-              events={mapQuery.data?.events ?? []}
-              origin={placed ? originPoint : null}
-              withinKm={placed ? state.within : null}
-              isLoading={!ready || mapQuery.isLoading}
-              isError={mapQuery.isError}
-              onRetry={() => void mapQuery.refetch()}
-            />
-          </div>
+          {mapQuery.isError ? (
+            <LoadFailed error={mapQuery.error} onRetry={() => void mapQuery.refetch()} onWholeDenmark={() => update({ place: null })} />
+          ) : (
+            <div className="h-[min(600px,70vh)] overflow-hidden rounded-card border border-border">
+              <EventsMap
+                events={mapQuery.data?.events ?? []}
+                origin={placed ? originPoint : null}
+                withinKm={placed ? state.within : null}
+                isLoading={!ready || mapQuery.isLoading}
+              />
+            </div>
+          )}
           {mapQuery.data && mapQuery.data.events.length === 0 && <div className="mt-2">{empty}</div>}
           {unplacedNote}
         </>
@@ -343,11 +347,35 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
             </>
           )}
 
-          {gate.show && events.length === 0 && empty}
+          {gate.show && listQuery.isError && events.length === 0 && (
+            <LoadFailed error={listQuery.error} onRetry={() => void listQuery.refetch()} onWholeDenmark={() => update({ place: null })} />
+          )}
+          {gate.show && !listQuery.isError && events.length === 0 && empty}
           {gate.show && unplacedNote}
         </div>
       )}
     </Card>
+  );
+}
+
+/**
+ * A list that could not be read, and what to do: a place outside Denmark is
+ * the server's 422 on `lat`/`lng` (Nær mig abroad, an old link); anything
+ * else can be tried again.
+ */
+function LoadFailed({ error, onRetry, onWholeDenmark }: { error: unknown; onRetry: () => void; onWholeDenmark: () => void }) {
+  const t = useT(m);
+  const tc = useT(common);
+  const outside = isThetaError(error) && error.status === 422 && error.fields.some((f) => /^(lat|lng)\b/.test(f.path));
+  return (
+    <div role="alert" className="py-12 text-center">
+      <p className="text-sm text-foreground">{outside ? t.outsideDenmark : t.loadFailed}</p>
+      <div className="mt-4 flex justify-center">
+        <Button variant="outline" size="sm" onClick={outside ? onWholeDenmark : onRetry}>
+          {outside ? t.showWholeDenmark : tc.tryAgain}
+        </Button>
+      </div>
+    </div>
   );
 }
 
