@@ -134,7 +134,7 @@ function VerificationFlow() {
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
 
   /**
-   * MITID ERHVERV FOR AN ORGANISATION ACCOUNT (backend drizzle/0215), not a
+   * MITID ERHVERV FOR AN ORGANISATION ACCOUNT (backend drizzle/0216), not a
    * verification of this person: started from Indstillinger → Organisationer
    * with `?formaal=organisation`, remembered for this tab through the trip to
    * MitID as the two-step reset below is. The answer goes back to that page.

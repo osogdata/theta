@@ -734,7 +734,7 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     response: { data: ConversationSchema },
     handler: async (request, reply) => {
       const user = requireUser(request);
-      // An organisation's account (drizzle/0215) is in no direct conversation, not even one to itself or an empty named one.
+      // An organisation's account (drizzle/0216) is in no direct conversation, not even one to itself or an empty named one.
       if (request.optionalUser()?.isOrganisation) throw new Problem("forbidden", { message: t(organisationMessages).noDms });
       const body = request.body;
 

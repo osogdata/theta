@@ -4,7 +4,7 @@ import { GroupSummarySchema } from "./groups.ts";
 import { OrganisationMethodSchema, UserSummarySchema } from "./user.ts";
 
 /**
- * ORGANISATIONSKONTI v1 (drizzle/0215). See src/db/schema/organisations.ts.
+ * ORGANISATIONSKONTI v1 (drizzle/0216). See src/db/schema/organisations.ts.
  */
 
 export { OrganisationFactsSchema, OrganisationMethodSchema } from "./user.ts";

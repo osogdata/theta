@@ -310,7 +310,7 @@ export function userSummary(row: {
    * whose name is confirmed. Every row that names a person selects it.
    */
   nameVerified: boolean;
-  /** `users.is_organisation` where the row carries it (drizzle/0215); left off the wire otherwise. */
+  /** `users.is_organisation` where the row carries it (drizzle/0216); left off the wire otherwise. */
   isOrganisation?: boolean | null | undefined;
 }): {
   id: number;

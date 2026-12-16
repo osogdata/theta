@@ -189,7 +189,10 @@ export function serializeEvent(
             isBot: false,
             nameVerified: row.creatorNameVerified ?? false,
           }),
-    editors: extras.editors.map((e) =>
+    // A group's event names the group alone, so its co-editors are only for
+    // the people who edit it, in the form (OSO-2347). Otherwise they are the
+    // "Arrangeret af" line, the event's byline, shown to whoever reads it.
+    editors: (extras.hostGroup && !can.edit ? [] : extras.editors).map((e) =>
       userSummary({ id: e.userId, name: e.name, avatarUploadId: e.avatarUploadId, isBot: false, nameVerified: e.nameVerified }),
     ),
     hostGroup: extras.hostGroup

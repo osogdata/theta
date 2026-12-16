@@ -118,7 +118,7 @@ export const UserSummarySchema = z
      */
     nameVerified: z.boolean(),
     /**
-     * An organisation's account (drizzle/0215), threaded like `isBot` through
+     * An organisation's account (drizzle/0216), threaded like `isBot` through
      * the readers that name an author (posts, comments) and the shared
      * summary reader. Present only when TRUE: absent reads as a person, so
      * every summary that predates it keeps its shape. Drives the organisation
@@ -397,7 +397,7 @@ export const MeSchema = z
      */
     twoStepOffer: z.boolean(),
     /**
-     * Signed in AS an organisation (drizzle/0215), or `null` for a person.
+     * Signed in AS an organisation (drizzle/0216), or `null` for a person.
      * `needsTwoStep`: it may not write until it sets two-step up
      * ("Slå totrinsbekræftelse til for at skrive som organisationen").
      * `ownerActive`: false while nobody verified stands behind it, which also
@@ -658,7 +658,7 @@ export const UserProfileSchema = z
     /** A group's bot, not a person — `users.is_bot`. Drives the AI badge here too (see `UserSummarySchema`). */
     isBot: z.boolean(),
     /**
-     * The organisation behind the account (drizzle/0215), or null for a
+     * The organisation behind the account (drizzle/0216), or null for a
      * person. OPTIONAL on the wire so fixtures that predate it still match.
      */
     organisation: OrganisationFactsSchema.nullable().optional(),

@@ -80,7 +80,7 @@ export async function verifiedMitidToken(
   }
 
   /**
-   * A MITID ERHVERV LOGIN IS NOT A PERSON'S MITID (drizzle/0215). Its `sub`
+   * A MITID ERHVERV LOGIN IS NOT A PERSON'S MITID (drizzle/0216). Its `sub`
    * is the business identity, which a person must not bind as their own, nor
    * use to reset their two-step. The client asks for a private login; this is
    * the check that it got one. Before the level check: an Erhverv token's

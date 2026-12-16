@@ -183,7 +183,7 @@ export function VerificationSheetHost() {
   useKeptJoinsSync();
   const { data: me } = useMe();
   if (!view) return null;
-  // An organisation's account is verified by two-step and its owner, never MitID (drizzle/0215).
+  // An organisation's account is verified by two-step and its owner, never MitID (drizzle/0216).
   if (me?.organisation) return <OrganisationSheet ownerActive={me.organisation.ownerActive} />;
   // A component of its own, so the "Har du ikke MitID?" step starts over each time the sheet opens.
   return <Sheet held={view === "held"} />;

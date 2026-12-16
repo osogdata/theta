@@ -86,7 +86,7 @@ function useAdminItems(): SectionItem[] {
       ),
     },
     {
-      // Organisationskonti (drizzle/0215): the list, and creating one without MitID Erhverv.
+      // Organisationskonti (drizzle/0216): the list, and creating one without MitID Erhverv.
       href: "/admin/organisationer",
       label: to.adminTitle,
       // A building.

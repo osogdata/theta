@@ -596,7 +596,7 @@ export interface CurrentUser {
   /** A finished URL, not a template. See above. */
   avatar_template: string;
   admin?: boolean;
-  /** Signed in as an organisation's own account (drizzle/0215): the header's avatar wears a building. */
+  /** Signed in as an organisation's own account (drizzle/0216): the header's avatar wears a building. */
   isOrganisation?: boolean;
 }
 
