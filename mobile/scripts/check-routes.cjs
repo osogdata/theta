@@ -377,17 +377,16 @@ assert.strictEqual(r.nativeRouteFor("/invitationer/samtale/a.b-c"), "/beskeder/i
 assert.strictEqual(r.hrefFor("/invitationer/samtale/abc"), "/beskeder/invitation?token=abc");
 assert.strictEqual(r.nativeRouteFor("/invitationer/abc"), null);
 assert.strictEqual(r.nativeRouteFor("/invitationer/personlig/abc"), null);
-// Kontakter (OSO-2341, spec R7): a section of your own profile. /kontakter (a contact request's
-// notification or push, an old link) is the Profil tab's root, scrolled to it; no screen of its own.
-eq(r.rootPageTab("/kontakter"), "profil");
-eq(r.rootPageTab("/kontakter/"), "profil");
-eq(r.rootPageTab("/kontakter/x"), undefined);
+// Kontakter (OSO-2341, spec R10): a sheet over the tabs, as Anmeld, from your own profile's row,
+// a contact request's notification or push and an old link alike.
+eq(r.nativeRouteFor("/kontakter"), "/kontakter");
+eq(r.nativeRouteFor("/kontakter/"), "/kontakter");
 eq(r.nativeRouteFor("/kontakter/x"), null);
-eq(r.targetFor("/kontakter", { tab: "notifikationer", ownProfile: "/profil/12" }), { kind: "root", tab: "profil" });
-eq(r.rootHref("profil", "/kontakter"), "/(tabs)/(profil)/profil?kontakter=1");
-eq(r.rootHref("profil", "/kontakter/"), "/(tabs)/(profil)/profil?kontakter=1");
-eq(r.hrefFor("/kontakter"), "/(tabs)/(profil)/profil?kontakter=1");
-assert(!fs.existsSync("app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/kontakter.tsx"), "Kontakter has no route file: it is the profile's");
+eq(r.rootPageTab("/kontakter"), undefined);
+eq(r.targetFor("/kontakter", { tab: "notifikationer", ownProfile: "/profil/12" }), { kind: "modal", href: "/kontakter" });
+eq(r.hrefFor("/kontakter"), "/kontakter");
+assert(fs.existsSync("app/kontakter.tsx"), "Kontakter's route file, beside the composer's");
+assert(!fs.existsSync("app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/kontakter.tsx"), "Kontakter is a sheet over the tabs, not a tab's page");
 
 // The page's link regex (bridge.ts) says yes exactly where the table does.
 const own = "/profil/12";

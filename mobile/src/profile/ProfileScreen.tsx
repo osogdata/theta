@@ -6,8 +6,8 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import * as Updates from "expo-updates";
 import { useFocusEffect, useLocalSearchParams, useNavigation, useScrollToTop } from "expo-router";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from "react";
-import { AccessibilityInfo, ActivityIndicator, Alert, findNodeHandle, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AccessibilityInfo, ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { PROFILE_COVER_ASPECT } from "../../../next-app/lib/coverAspect";
 import { locationLabel, lookupLocation } from "../../../next-app/lib/locations";
@@ -71,7 +71,7 @@ import { profileKey, useProfile, useUpdateMe } from "./hooks";
 import { GroupTile } from "../groups/GroupTile";
 import { useMessagePerson } from "./useMessagePerson";
 import { ContactButton } from "../contacts/ContactButton";
-import { ContactsSection } from "../contacts/ContactsSection";
+import { ContactsRow } from "../contacts/ContactsScreen";
 import { ShareProfileButton } from "../contacts/ShareProfileButton";
 import { useContactsChanged } from "../contacts/hooks";
 import { serverMessage } from "../comments/hooks";
@@ -101,13 +101,12 @@ const MITID_ERRORS: Record<string, "mitidCprTaken" | "mitidNoCpr"> = {
  * Redigér profil and the MitID card; someone else's, Send besked and a "…"
  * with Kopiér link and Bloker.
  *
- * Your own also has Kontakter under the card (ContactsSection, spec R7).
+ * Your own also has Kontakter's row under the card, which opens its sheet (ContactsRow, spec R10).
  *
  * Arriving by link: `?rediger=1` opens the form, `?welcome=1` shows the
  * welcome, `?mitid=verified|error&reason=` (where the web's MitID flow ends;
  * the app's own runs in src/settings/mitid.ts)
- * says how it went, `?kontakter=1` (`/kontakter`, src/shell/routes.ts
- * `rootHref`) scrolls to Kontakter — each read once, then cleared from the route.
+ * says how it went — each read once, then cleared from the route.
  */
 export function ProfileScreen({ id }: { id: number }) {
   const t = useTheme();
@@ -130,39 +129,13 @@ export function ProfileScreen({ id }: { id: number }) {
   const offline = useOffline();
   const profile = query.data;
   const own = profile?.can.edit ?? false;
-  const params = useLocalSearchParams<{ rediger?: string; welcome?: string; mitid?: string; reason?: string; kontakter?: string }>();
+  const params = useLocalSearchParams<{ rediger?: string; welcome?: string; mitid?: string; reason?: string }>();
   const scroll = useRef<ScrollView>(null);
   useScrollToTop(scroll);
 
   // Editing happens in the card, as on the web's phone — no page of its own.
   const [editing, setEditing] = useState(false);
   const openEdit = () => setEditing(true);
-
-  /**
-   * TO KONTAKTER (`?kontakter=1`): once the section has said where it starts
-   * with its lists drawn (`onReady`, which may come before or after the param;
-   * before them the page is too short to bring its heading to the top),
-   * scrolled to it, once, and the screen reader's focus on its heading. Its
-   * place in the column, so the page's top padding (12) stays above its heading.
-   * While editing the section is gone and its last y stale: the arrival waits
-   * for it to be back and say so again.
-   */
-  const contactsY = useRef<number | null>(null);
-  const contactsHeading = useRef<ComponentRef<typeof Text>>(null);
-  const toContacts = useRef(false);
-  const scrollToContacts = () => {
-    if (!toContacts.current || contactsY.current === null || editing) return;
-    toContacts.current = false;
-    scroll.current?.scrollTo({ y: contactsY.current, animated: true });
-    const node = findNodeHandle(contactsHeading.current);
-    if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
-  };
-  useEffect(() => {
-    if (params.kontakter !== "1") return;
-    toContacts.current = true;
-    scrollToContacts();
-    navigation.setParams({ kontakter: undefined } as never);
-  }, [params.kontakter]);
 
   /**
    * LEAVING THE PROFILE IS "ANNULLÉR". The Profil tab stays mounted under the
@@ -409,17 +382,9 @@ export function ProfileScreen({ id }: { id: number }) {
 
         {!own && <SharedGroups profile={profile} t={t} openPath={openPath} />}
 
-        {/* Kontakter (spec R7): only yours to see, so on your own profile only, under the card. */}
+        {/* Kontakter (spec R10): only yours to see, so on your own profile only, one row under the card. */}
         {/* Not while editing, as the MitID box. */}
-        {own && !editing && (
-          <ContactsSection
-            headingRef={contactsHeading}
-            onReady={(y) => {
-              contactsY.current = y;
-              scrollToContacts();
-            }}
-          />
-        )}
+        {own && !editing && <ContactsRow />}
 
         {/* Under the card, full width, one above the other — as the web's phone profile. */}
         {own && (

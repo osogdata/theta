@@ -119,6 +119,8 @@ export function nativeRouteFor(webPath: string): string | null {
   if (/^\/velkommen\/?$/.test(path)) return "/velkommen";
   // Gemte opslag: the posts you saved, from your own profile.
   if (/^\/gemte\/?$/.test(path)) return "/gemte";
+  // Kontakter (OSO-2341, spec R10): a sheet over the tabs (app/kontakter.tsx), `targetFor`'s "modal".
+  if (/^\/kontakter\/?$/.test(path)) return "/kontakter";
   // "Inviter til Theta" (/inviter, /inviter/nyt-link) is the web's alone since
   // 2026-12-08: Native opens the web page for it.
   // The web's phone pages for what Native has screens of its own (OSO-1532):
@@ -250,13 +252,10 @@ export function webTabFor(path: string): StackTab {
  * The stack tab whose root page `path` is (`/feed`, `/grupper/mine`,
  * `/notifikationer`, and `ownProfile` — the Profil tab's root): that opens as
  * the tab itself, popped to its root, never as a second copy of the screen.
- * `/kontakter` is the Profil tab's root too: Kontakter is a section of your own
- * profile (OSO-2341, spec R7), where a contact request's notification and an
- * old link land, scrolled to it (`rootHref`).
  */
 export function rootPageTab(path: string, ownProfile?: string): StackTab | undefined {
   const p = decode(path.split(/[?#]/)[0]).replace(/(.)\/$/, "$1");
-  if ((ownProfile && p === ownProfile) || p === CONTACTS) return "profil";
+  if (ownProfile && p === ownProfile) return "profil";
   // "Opret begivenhed" (`?opret=1`) is its own screen, not the Begivenheder tab.
   if (p === "/begivenheder" && /[?&]opret=1(?:[&#]|$)/.test(path)) return undefined;
   if (p === FEED_NEWS) return "feed";
@@ -285,7 +284,7 @@ type Target =
   | { kind: "root"; tab: StackTab } // a tab's own root page: the tab itself
   | { kind: "beskeder"; href: string } // the Beskeder tab's stack
   | { kind: "push"; tab: StackTab; route: string } // a fresh screen on a stack
-  | { kind: "modal"; href: string }; // a page over every tab (Anmeld, as the composer)
+  | { kind: "modal"; href: string }; // a page over every tab (Anmeld, Kontakter, as the composer)
 
 /**
  * `tab` is where a pushed screen goes (default: the tab the path belongs to);
@@ -296,22 +295,20 @@ export function targetFor(path: string, o: { ownProfile?: string; tab?: StackTab
   if (root) return { kind: "root", tab: root };
   const native = o.webOnly ? null : nativeRouteFor(path);
   if (native?.startsWith("/beskeder")) return { kind: "beskeder", href: native };
-  if (native?.startsWith("/rapporter")) return { kind: "modal", href: native };
+  if (native?.startsWith("/rapporter") || native === "/kontakter") return { kind: "modal", href: native };
   return { kind: "push", tab: o.tab ?? webTabFor(path), route: native ?? webScreenRoute(path) };
 }
 
 /**
  * A tab's root screen, carrying the query of the root page it was opened as:
  * `/profil/12?mitid=verified` → the Profil root with `mitid=verified`, which
- * the screen reads (and clears) as route params. `/kontakter` → the Profil root
- * with `kontakter=1`, which scrolls to its Kontakter.
+ * the screen reads (and clears) as route params.
  */
 export function rootHref(tab: StackTab, path?: string): string {
   const [page = "", query] = path?.split("#")[0].split("?") ?? [];
   const p = decode(page).replace(/(.)\/$/, "$1");
   const news = tab === "feed" && p === FEED_NEWS ? "tab=nyheder" : undefined;
-  const contacts = tab === "profil" && p === CONTACTS ? "kontakter=1" : undefined;
-  const params = [query, news, contacts].filter(Boolean).join("&");
+  const params = [query, news].filter(Boolean).join("&");
   return stackHref(tab, `/${tab}`) + (params ? `?${params}` : "");
 }
 
@@ -322,9 +319,6 @@ export function rootHref(tab: StackTab, path?: string): string {
  * app's tabs are in the feed's header.
  */
 const FEED_NEWS = "/feed/nyheder";
-
-/** Kontakter's old page: now a section of your own profile (`rootPageTab`). */
-const CONTACTS = "/kontakter";
 
 /**
  * A web path as an href, where there is no shell to ask which tab is in front

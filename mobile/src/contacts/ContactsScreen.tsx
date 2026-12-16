@@ -1,10 +1,10 @@
-import { useFocusEffect, useNavigation } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
+import { router, useNavigation } from "expo-router";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, View } from "react-native";
 
 import { useApi } from "../dm/hooks";
 import type { UserSummary } from "../dm/types";
-import { useOnReturn } from "../group/ui";
+import { useOnReturn, useRefresh } from "../group/ui";
 import { useT } from "../i18n";
 import common from "../i18n/messages/common";
 import m from "../i18n/messages/contacts";
@@ -16,97 +16,119 @@ import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { useConfirm } from "../ui/confirm";
 import { Empty } from "../ui/Empty";
+import { HeaderStart, pullBearing } from "../ui/HeaderButtons";
 import { BadgeCheckIcon, Ionicons } from "../ui/icons";
 import { CARD_INSET, EDGE } from "../ui/layout";
-import { ButtonRow, Section, SectionHeading } from "../ui/List";
+import { ButtonRow, ListScreen, NavRow, Section, SectionHeading } from "../ui/List";
 import { Loader } from "../ui/Loading";
 import { MoreButton } from "../ui/MoreButton";
 import { SearchField } from "../ui/SearchField";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
+import { ToastProvider } from "../ui/Toast";
 import { useContactWrite, useMyContacts } from "./hooks";
 
 /** From this many contacts on, the list has a search over it; fewer are read at a glance. */
 const SEARCH_FROM = 6;
-/**
- * Short, so the own profile's menu under it (Indstillinger … Log ud) stays in reach (spec R9): the
- * contacts drawn before "Vis alle" (a search looks through all of them), the requests before "Vis alle
- * anmodninger". Sendt starts folded into one row.
- */
-const FIRST = 5;
-const FIRST_REQUESTS = 3;
+/** Contacts drawn before "Vis alle". A search looks through all of them (the web's FIRST). */
+const FIRST = 20;
 
 /**
- * KONTAKTER (OSO-2341, spec 2026-12-13-kontakter-design D11 and R7): the
- * section under the card of your own profile, where `/kontakter` (a contact
- * request's notification, an old link) lands (src/shell/routes.ts). Top to
- * bottom: the requests waiting on you (Accepter / Afvis), your contacts A-Å
- * (a row opens the profile; its ⋮ has Send besked and Fjern som kontakt), and
- * "Sendt", your own requests, each with Træk tilbage, folded into one row
- * until it is opened (R9: 3 requests and 5 contacts first). A contact is only ever
- * made by a request accepted (R1). Del din profil is the card's share button,
- * beside Redigér (R8, ShareProfileButton). Nothing at all yet: one line on
- * what contacts are, pointing to that button.
- *
- * Inside the profile's own scroll view, so rows are mapped, not a virtualized
- * list; from SEARCH_FROM contacts on, the search keeps a long list short.
- * Only the reader ever sees any of it: every list is `GET /me/contacts`, the
- * reader's own relations. `onReady`: where it starts, once its lists (or
- * their failure) are drawn and the page below it is as long as it will be,
- * for the profile to scroll to; `headingRef`, for the screen reader's focus there.
+ * KONTAKTER ON YOUR OWN PROFILE (OSO-2341, spec 2026-12-13-kontakter-design R10):
+ * one row under the profile card, "Kontakter" with what there is ("3 kontakter,
+ * 1 anmodning", a badge while requests wait), so the profile's menu under it
+ * stays in reach. It opens the list as a sheet over the profile (`/kontakter`,
+ * app/kontakter.tsx). Read again when the profile comes back to the front: the
+ * sheet closed, a profile's button pressed meanwhile.
  */
-export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number) => void; headingRef?: Ref<ComponentRef<typeof Text>> }) {
+export function ContactsRow() {
+  const tm = useT(m);
+  const { openPath } = useShell();
+  const query = useMyContacts();
+  useOnReturn(() => void query.refetch());
+  const data = query.data;
+  const parts = data ? [data.contacts.length > 0 && tm.contactCount(data.contacts.length), data.incoming.length > 0 && tm.requestCount(data.incoming.length)].filter(Boolean).join(", ") : "";
+  return (
+    // Out to the screen's edge: the section stands at EDGE as on any list screen, the page already did CARD_INSET.
+    <View style={styles.whole}>
+      <Section>
+        <NavRow label={tm.title} hint={data ? parts || tm.noneYet : undefined} badge={data?.incoming.length} onPress={() => openPath("/kontakter")} />
+      </Section>
+    </View>
+  );
+}
+
+/**
+ * KONTAKTER (OSO-2341, spec D11 and R10): the sheet over your own profile,
+ * where its row, a contact request's notification and `/kontakter` lead
+ * (src/shell/routes.ts). Top to bottom: the requests waiting on you (Accepter /
+ * Afvis), your contacts A-Å (a row opens the profile; its ⋮ has Send besked and
+ * Fjern som kontakt), 20 then "Vis alle", with a search over all from
+ * SEARCH_FROM, and "Sendt", your own requests, each with Træk tilbage. A
+ * contact is only ever made by a request accepted (R1). Del din profil is the
+ * profile card's share button (R8). Nothing at all yet: one line on what
+ * contacts are, pointing to that button.
+ *
+ * A modal over the tabs (app/_layout.tsx), so what it opens (a profile, a
+ * conversation) closes it first: the shell opens a path once the tabs are in
+ * front again. Its toasts are its own: on iOS a modal covers the app's.
+ * Only the reader ever sees any of it: every list is `GET /me/contacts`.
+ */
+export function ContactsScreen() {
+  return (
+    <ToastProvider>
+      <ContactsList />
+    </ToastProvider>
+  );
+}
+
+function ContactsList() {
   const tm = useT(m);
   const tc = useT(common);
   const t = useTheme();
   const api = useApi();
+  const navigation = useNavigation();
   const sheet = useActionSheet();
   const { confirm } = useConfirm();
   const { openPath } = useShell();
   const query = useMyContacts();
+  const refresh = useRefresh(() => query.refetch());
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const [allRequests, setAllRequests] = useState(false);
-  const [sentOpen, setSentOpen] = useState(false);
-  // Left, it starts over: no search, the first rows, Sendt folded. Not for a screen pushed on top (a contact's
-  // profile): back from it, the search and "Vis alle" are as they were, as the profile's editor does.
-  const navigation = useNavigation();
-  useFocusEffect(
-    useCallback(() => {
-      const topKey = () => {
-        const s = navigation.getState();
-        return s?.routes[s.index ?? s.routes.length - 1]?.key;
-      };
-      const mine = topKey();
-      return () => {
-        if (topKey() !== mine) return;
-        setSearch("");
-        setShowAll(false);
-        setAllRequests(false);
-        setSentOpen(false);
-      };
-    }, [navigation]),
-  );
   const { busy, run } = useContactWrite();
-  // Read again when the profile comes back to the front (a profile's button pressed meanwhile).
-  useOnReturn(() => void query.refetch());
+
+  const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title: tm.title,
+      headerLeft: () => (
+        <HeaderStart>
+          <Pressable onPress={close} hitSlop={12} accessibilityRole="button" accessibilityLabel={tc.close}>
+            <Ionicons name="close" size={26} color={t.text} style={pullBearing(6)} />
+          </Pressable>
+        </HeaderStart>
+      ),
+    });
+  }, [navigation, t, tm, tc]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Leaves the sheet for `go`: the shell holds a path opened meanwhile until the tabs are in front. */
+  const leave = (go: () => void) => {
+    close();
+    go();
+  };
 
   const data = query.data;
   const nameOf = (u: UserSummary) => u.name ?? tc.unknown;
-  const openProfile = (u: UserSummary) => openPath(`/profil/${u.id}`);
+  const openProfile = (u: UserSummary) => leave(() => openPath(`/profil/${u.id}`));
   const empty = !!data && data.contacts.length === 0 && data.incoming.length === 0 && data.outgoing.length === 0;
   const term = search.trim().toLocaleLowerCase();
   const matching = data ? (term ? data.contacts.filter((c) => nameOf(c.user).toLocaleLowerCase().includes(term)) : data.contacts) : [];
   const shown = term || showAll ? matching : matching.slice(0, FIRST);
-  const incoming = data ? (allRequests ? data.incoming : data.incoming.slice(0, FIRST_REQUESTS)) : [];
-  const loaded = !!data || query.isError;
 
   const revealed = useRevealFocus(showAll);
-  const revealedRequest = useRevealFocus(allRequests);
 
   const contactMenu = (u: UserSummary, message: () => void) =>
     sheet(nameOf(u), [
-      { text: tm.sendMessage, icon: "messages", onPress: message },
+      { text: tm.sendMessage, icon: "messages", onPress: () => leave(message) },
       {
         text: tm.remove,
         icon: "person-remove-outline",
@@ -116,11 +138,7 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
     ]);
 
   return (
-    // Out to the screen's edge: the sections stand at EDGE as on any list screen, the page already did CARD_INSET.
-    <View onLayout={(e) => loaded && onReady?.(e.nativeEvent.layout.y)} style={styles.whole}>
-      <Text ref={headingRef} accessibilityRole="header" style={[styles.heading, { color: t.text }]}>
-        {tm.title}
-      </Text>
+    <ListScreen refreshControl={refresh}>
       {empty && <Empty icon="people-outline" title={tm.emptyTitle} text={tm.emptyText} />}
 
       {!data ? (
@@ -135,14 +153,8 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
         <>
           {data.incoming.length > 0 && (
             <Section title={tm.requests}>
-              {incoming.map((r, i) => (
-                <PersonLine
-                  key={r.id}
-                  user={r.user}
-                  text={tm.wantsYou(nameOf(r.user))}
-                  onOpen={() => openProfile(r.user)}
-                  pressRef={allRequests && i === FIRST_REQUESTS ? revealedRequest : undefined}
-                >
+              {data.incoming.map((r) => (
+                <PersonLine key={r.id} user={r.user} text={tm.wantsYou(nameOf(r.user))} onOpen={() => openProfile(r.user)}>
                   <View style={styles.buttons}>
                     <Button
                       label={tm.accept}
@@ -164,7 +176,6 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
                   </View>
                 </PersonLine>
               ))}
-              {incoming.length < data.incoming.length && <ButtonRow label={tm.showAllRequests(data.incoming.length)} onPress={() => setAllRequests(true)} />}
             </Section>
           )}
 
@@ -189,18 +200,8 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
           )}
 
           {data.outgoing.length > 0 && (
-            <Section>
-              <Pressable
-                onPress={() => setSentOpen(!sentOpen)}
-                accessibilityRole="button"
-                accessibilityLabel={tm.sentLabel(data.outgoing.length)}
-                accessibilityState={{ expanded: sentOpen }}
-                style={({ pressed }) => [styles.fold, pressed && { backgroundColor: t.surface2 }]}
-              >
-                <Text style={[styles.name, styles.foldLabel, { color: t.text }]}>{tm.sentCount(data.outgoing.length)}</Text>
-                <Ionicons name={sentOpen ? "chevron-up" : "chevron-down"} size={20} color={t.muted} />
-              </Pressable>
-              {sentOpen && data.outgoing.map((r) => (
+            <Section title={tm.sent}>
+              {data.outgoing.map((r) => (
                 <PersonLine key={r.id} user={r.user} onOpen={() => openProfile(r.user)}>
                   <View style={styles.buttons}>
                     <Button
@@ -219,7 +220,7 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
           )}
         </>
       )}
-    </View>
+    </ListScreen>
   );
 }
 
@@ -314,8 +315,6 @@ function PersonLine({
 
 const styles = StyleSheet.create({
   whole: { marginHorizontal: -CARD_INSET },
-  // The profile's box titles' size (17, semibold), over the sections' own small headings, at their inset.
-  heading: { fontSize: 17, fontWeight: "600", marginHorizontal: EDGE + 16, marginBottom: 12 },
   search: { marginHorizontal: EDGE, marginBottom: 8 },
   person: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 8 },
   words: { flex: 1, flexDirection: "row", alignItems: "center", gap: 4 },
@@ -328,7 +327,4 @@ const styles = StyleSheet.create({
   row: { paddingRight: 48 },
   menuSlot: { position: "absolute", right: 0, top: 0, bottom: 0, width: 48, justifyContent: "center" },
   menu: { width: 48, minHeight: 48, flex: 1 },
-  // Sendt's fold: a list row's height and inset (List's ButtonRow), the chevron at its end.
-  fold: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 },
-  foldLabel: { flex: 1 },
 });
