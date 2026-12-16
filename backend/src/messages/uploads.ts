@@ -144,8 +144,4 @@ export default defineMessages({
     emojiMustBeImage: "Emoji assiussaaq (PNG, JPG, GIF, WebP).",
     emojiTooLarge: "Asseq emojimut angivallaarpoq. Annerpaamik 2 MB.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "squareAtInvalid",
-  ],
 });

@@ -202,17 +202,17 @@ export default defineMessages({
     // Unreviewed Greenlandic (2026-12-04, OSO-1684): every key from here down to
     // `press` is a new text for the rebuilt page, drafted from existing kl wording.
     description:
-      "Theta suua, kikkut tunuaniinnersut, apeqqutinullu akulikinnerpaamik apeqqutigineqartartunut akissutit.",
+      "Theta suua, kikkut tunuliaqutaappat apeqqutigineqarnerpaasartunullu akissutigut.",
     heading: "Theta pillugu",
 
     platformHeading: "Theta-platformi",
     lastUpdated: (when: string) => `Kingullermik nutarterneqarpoq ${when}`,
     platformMission:
-      "Theta tassaavoq platformi iluanaarniutaanngitsoq demokratiskiusumillu pigineqartoq, peqatigiinnernut digitaliusunut tamanullu ammasumik oqallinnermut atugassaq: sumiiffik profilinik salloqittaatinik algoritminillu atuivallaalersitsisunik peqanngitsoq. Neriuppugut Theta piffissap ingerlanerani big tech-ip platformiinut taartaasinnaassasoq, danskit aaqqissuuffigisartagaattut pingaarnertut.",
+      "Theta tassaavoq platformi iluanaarniutaanngitsoq, digitalikkut ataatsimoorfiusoq tamanullu ammasumik oqallittarfik: profilit salloqittaatit akuuffiginngisaat aamma algoritminik uerinartoqarfiunngitsoq. Neriuppugut Thetap taarsersinnaagai big techs platformit tassaalissasorlu danskit katersuuffiat pingaarneq.",
     platformFeatures:
-      "Theta-mi eqimattani naapittarpugut, tamanut ammasuusinnaasuni, matoqqasuusinnaasuni toqqortaasinnaasuniluunniit, allagarsiussanillu, oqaaseqaatinik allakkianillu siammarterisarluta. Pisussanik pilersitsisarpugut isiginnaarutillu avataani naapittarluta, oqariartuutinillu matoqqasunik imminnut allaffigeqatigiittarpugut. Saqqaata eqimattatit pillugit malinnaatittarpaatit, tigummiinnarniarnak, Theta-milu profilit uppernarsarneqartarnerisa qulakkeerpaa inuit piviusut attaveqarfigigitit.",
-    beta: "Theta suli naammassinngilaq. Maani takusat tassaavoq versioni siulleq. Theta Beta-mik taasarparput. Maanna aningaasaateqarfiit, peqatigiiffiit, digitalikkut kajumissutsiminnik sulisut ilissilu platformimik atuisut tamassi peqatigalusi ineriartorteqqissavarput.",
-    guideLink: "Atuisunut ilitsersuut: Aallartinneq",
+      "Theta-mi eqimattani naapittarpugut, tamanut ammasuusinnaasuni, matoqqasuusinnaasuni toqqortaasinnaasuniluunniit, allagarsiussanillu, oqaaseqaatinik allakkianillu siammarterisarluta. Pisussanik pilersitsisarpugut isiginnaarutillu avataatigut naapittarluta, oqariartuutinillu matoqqasunik immitsinnut allaffigeqatigiittarluta. Eqimattani peqataaffigisanni pisuni saqqaata malinnaatittarpaatit tiguaqqaniarsimaarnianngikkaluarlutit, profilinilu uppernarsaanikkut Thetap ilinnut qulakkeertarpaa inuit ilumoortut attaveqaqatigigitit.",
+    beta: "Theta suli naammassinngilaq. Maani takusatit tassaapput suliat siulliit. Theta Beta-mik taasarparput. Maanna ineriartorteqqissavarput aningaasaateqarfiit, peqatigiiffiit, digitalikkut namminneq kajumissitsiminnik suleqataasut ilissilu tamassi platformimik atuisut peqatigalusi.",
+    guideLink: "Atuisumut ilitsersuut: Imatut aallartissaatit",
     newsLink: "Theta-mik sanaartortunit nutaarsiassat atuakkit",
     privacyLink: "Paasissutissatit qanoq suliarisarnerivut atuaruk",
     termsLink: "Atuinermut piumasaqaatit atuakkit (qallunaatut)",
@@ -222,15 +222,15 @@ export default defineMessages({
     projectOwners:
       "Theta Foreningen Theta-mit pigineqarpoq, tassanilu Røde Kors, Red Barnet aamma DGI siulersuisuni ilaasortaapput. Piginnittut 2028-mi minnerpaamik kattuffinnut 50-inut amerlisinneqassapput.",
     projectStart:
-      "Suliniut Os & Data-mit aallartinneqarpoq, taassumalu ukiuni siullerni Theta aqullugulu ineriartortippaa, CAISA, Det Nationale Center for AI i Samfundet, Københavns Universitet-imiittoq, peqatigalugu. Danmarkimi aningaasaateqarfiit immikkoortoq siulleq, decembari 2026-imit decembari 2028-mut, akilerpaat.",
+      "Suliniut Os & Data-mit aallartinneqarpoq, taassumalu ukiuni siullerni Theta aqullugulu ineriartortippaa, CAISA, Det Nationale Center for AI i Samfundet, Københavns Universitet-imiittoq, peqatigalugit. Danmarkimi aningaasaateqarfiit immikkoortoq siulleq, decembari 2026-mit decembari 2028-mut, akilerpaat.",
     linkDescription: "Suliniutip nassuiaataa atuaruk (qallunaatut)",
-    linkTeam: "Theta-p tunuani sulisut takukkit (qallunaatut)",
-    linkSupport: "Kikkut tapersersuinersut takuuk (qallunaatut)",
-    linkInterop: "Interoperabilitet pillugu atuarnerugit (qallunaatut)",
+    linkTeam: "Thetamik tunuliaqutsiillutik suleqatigiit takukkit (qallunaatut)",
+    linkSupport: "Kikkut tapersersuinersut takukkit (qallunaatut)",
+    linkInterop: "Atorsinnaassutsimut tunngasut atuakkit (qallunaatut)",
 
     faqHeading: "Apeqqutit akulikitsumik apeqqutigineqartartut",
     faqIntro:
-      "Maani apeqqutit amerlanerpaat akissutissarsisinnaavatit: kikkut tunuaniinnersut, qanoq aningaasalersorneqarnersoq, paasissutissatit qanoq suliarisarnerivut, teknikkilu qanoq ataqatigiinnersoq.",
+      "Maana akissutissat amerlanerpaat pissarsiarisinnaavatit: kikkut tunuliaqutaappat, qanoq aningaasalersugaava, qarasaasiatigut paasissutissat ilinnut tunngasut qanoq pisarpat aamma teknikki qanoq ataqatigiissagaava.",
     faqTopics: "Sammisat",
     questionCount: (n) => (n === 1 ? "apeqqut 1" : `apeqqutit ${n}`),
 
@@ -254,7 +254,7 @@ export default defineMessages({
         Theta-mik sanasunut toqqaannartumik apuutissaaq.
       </>
     ),
-    mailUs: "E-mailikkut allaffigitigut:",
+    mailUs: "E-mailikkut allaffigisigut:",
     getStarted: "Aallartigit:",
     guideShort: "Atuisunut ilitsersuut",
     askUsers: "Atuisut aperikkit:",
@@ -294,46 +294,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "description",
-    "platformHeading",
-    "lastUpdated",
-    "platformMission",
-    "platformFeatures",
-    "beta",
-    "guideLink",
-    "newsLink",
-    "getStarted",
-    "guideShort",
-    "privacyLink",
-    "termsLink",
-    "accessibilityLink",
-    "projectHeading",
-    "projectOwners",
-    "projectStart",
-    "linkDescription",
-    "linkTeam",
-    "linkSupport",
-    "linkInterop",
-    "faqHeading",
-    "faqIntro",
-    "faqTopics",
-    "questionCount",
-    "appHeading",
-    "appButton",
-    "versionHeading",
-    "versionWeb",
-    "versionServer",
-    "versionIphone",
-    "versionAndroid",
-    "yourApp",
-    "updated",
-    "whatsNew",
-    "helpHeading",
-    "helpBulb",
-    "mailUs",
-    "askUsers",
-    "press",
-    "newsDescription",
-    "news",
+    "newsLink", "news", "linkInterop",
   ],
 });

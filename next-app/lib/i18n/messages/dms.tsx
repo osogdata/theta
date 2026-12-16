@@ -314,7 +314,7 @@ export default defineMessages({
     searchingMessages: "Oqariartuutini ujaasisoqarpoq…",
     searchFailed: "Oqariartuutini ujaasisoqarsinnaanngilaq",
     messageHits: (n, more) => (more ? `Oqariartuutit ${n} sinnerlugit` : n === 1 ? "Oqariartuut 1" : `Oqariartuutit ${n}`),
-    messageGone: "Oqariartuut piujunnaarpoq",
+    messageGone: "Oqariartuut nassaassaajunnaarsimavoq.",
     showLabel: "Oqaloqatigiinnerit takutikkit",
     noMatches: "Oqaloqatigiinnernik naapertuuttoqanngilaq",
     noUnread: "Oqariartuutinik atuarneqanngitsunik peqanngilaq",
@@ -398,9 +398,9 @@ export default defineMessages({
     loadOlder: "Oqariartuutit pisoqaanerusut aakkit",
     loadNewer: "Oqariartuutit nutaanerusut aakkit",
 
-    replyingTo: (name) => `Akineqartoq: ${name}`,
+    replyingTo: (name) => `${name} akineqarpoq`,
     // Unreviewed Greenlandic (OSO-1698).
-    replyingToSelf: "Akineqartoq: illit nammineq",
+    replyingToSelf: "Imminut akivutit",
     cancelReply: "Akissut unitsiguk",
     // Unreviewed Greenlandic (OSO-1698).
     quoteGone: "Oqariartuut peerneqarpoq",
@@ -424,12 +424,8 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "groupChatFor", "searchNamesLabel", "newGroupChat", "searchLabel", "messageGone", "messageHits", "loadNewer",
-    "searchPeople", "searchFailed", "searchFurther", "searchingMessages", "searchMessages",
-    "replyingTo", "replyingToSelf", "quoteGone", "quoteNoWords", "repliedYouTo", "repliedToYou",
-    "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone", "quoteLabel",
-    "quoteLabelYou",
-    "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "previewEmpty",
-    "joinedGroupChat", "leftGroupChat",
+    "groupChatFor", "joinGroupChat",
+    "joinGroupChatFailed", "joinGroupChatIntro", "previewEmpty", "joinedGroupChat",
+    "leftGroupChat",
   ],
 });

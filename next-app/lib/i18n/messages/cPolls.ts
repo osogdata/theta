@@ -134,8 +134,4 @@ export default defineMessages({
     removeVote: "Taasineq peeruk",
     yourVote: "illit taasinerit",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "yourVote", "chooseOne",
-  ],
 });

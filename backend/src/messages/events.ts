@@ -200,10 +200,6 @@ export default defineMessages({
     // The web's `municipality` (next-app/lib/i18n/messages/format.ts), word for word.
     municipality: (name) => (name === "København" ? "Københavnip kommunia" : `${name} Kommune`),
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "cannotRemoveAttendees", "cannotRemoveAuthor", "editorNotAttendee", "grouplessShape",
-    "groupsRequired", "listedNeedsGroupless", "removedFromEvent",
-    "placeOutsideDenmark", "placeTwice", "nearestNeedsPlace", "unplacedWithPlace",
-  ],
+  // OSO-2357, not yet through a kl review round: shown in Danish (OSO-1646).
+  klPending: ["placeOutsideDenmark", "placeTwice", "nearestNeedsPlace", "unplacedWithPlace"],
 });

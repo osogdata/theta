@@ -18,8 +18,6 @@ export default defineMessages({
     title: "Theta-mut uterit",
     body: "Theta-app-imut uterniarlutit MitID-millu uppernarsaaneq naammassiniarlugu attataasaq tooruk.",
     open: "Theta ammaruk",
-    stuck: "Toorukku pisoqanngila? Taava app.theta.dk-mi browseri alla atorlugu uppernarsarneqarsinnaavutit, soorlu Chrome Firefoxiluunniit.",
+    stuck: "Toorakku susoqanngila? Taava app.theta.dk-mi browseri alla atorlugu uppernarsaasinnaavutit, ass. Chrome iml. Firefox.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["title", "body", "open", "stuck"],
 });

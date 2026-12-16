@@ -130,7 +130,7 @@ export default defineMessages({
     signIn: "Iserit",
     signOut: "Anigit",
     signOutUnconfirmedTitle: "Imaassinnaavoq anisimanngitsutit",
-    signOutUnconfirmed: "Anisimanersutit uppernarsarsinnaanngilarput. Imaassinnaavoq atuuffimmi uaniittutit suli. Sivikitsumik utaqqillutit misileeqqigit.",
+    signOutUnconfirmed: "Anisimanersutit uppernarsarsinnaanngilarput. Imaassinnaavoq uani isersimasutit. Erniinnaq misileeqqikkina.",
     signOutStillUnconfirmed: "Suli iluatsinngilaq.",
 
     languageHeading: "Oqaatsit · Sprog · Language",
@@ -139,6 +139,4 @@ export default defineMessages({
     languageEnglish: "English",
     languageGreenlandic: "Kalaallisut",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["signOutUnconfirmed"],
 });
