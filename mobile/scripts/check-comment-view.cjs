@@ -77,7 +77,7 @@ const chipFor = (reply) => threadRows([c(1, 2), { ...r(11, 1), author: { id: 7 }
 eq(chipFor(tagged(7)), null);
 eq(chipFor(tagged(8)), 11);
 
-// --- the ⋮ menu: Redigér/Anmeld/Kopiér as `can` allows, Slet last ---
+// --- the ⋮ menu: Gem kommentar, Redigér/Anmeld/Kopiér as `can` allows, Slet last ---
 const { commentMenu, rowCan } = require(path.join(out, "mobile/src/comments/menu.js"));
 const keys = (can, filable = false) => commentMenu({ can }, filable).map((a) => a.key);
 const own = { edit: true, delete: true, flag: false };
@@ -86,6 +86,12 @@ eq(keys({ edit: false, delete: false, flag: true }, true), ["addToDocuments", "c
 eq(keys({ edit: false, delete: true, flag: true }), ["copy", "flag", "delete"]);
 // Full rights, Reagér and Svar included: still only the menu's own items.
 eq(keys({ edit: true, delete: true, flag: true, react: true, reply: true }, true), ["edit", "addToDocuments", "copy", "flag", "delete"]);
+// Gem kommentar (OSO-2354) first, where the server takes a save; Fjern fra gemte on a saved one whatever `can` says now.
+const saving = (can, isBookmarked) => commentMenu({ can, isBookmarked }, false).map((a) => a.key);
+eq(saving({ ...own, bookmark: true }, false), ["bookmark", "edit", "copy", "delete"]);
+eq(saving({ ...own, bookmark: false }, false), ["edit", "copy", "delete"]); // an event's discussion, a held comment
+eq(saving({ ...own, bookmark: false }, true), ["unbookmark", "edit", "copy", "delete"]);
+eq(saving({ ...own, bookmark: true }, undefined), ["edit", "copy", "delete"]); // a server from before it
 
 // …and the row shows them by the comment's rights, as CommentRow draws them.
 const may = { react: true, reply: true };

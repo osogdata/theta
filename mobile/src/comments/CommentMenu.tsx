@@ -15,13 +15,15 @@ import { Text } from "../ui/Text";
 import { useT } from "../i18n";
 import m from "../i18n/messages/post";
 import common from "../i18n/messages/common";
+import bookmarkMessages from "../i18n/messages/bookmarks";
+import { useSetBookmarked } from "../post/hooks";
 import { useThreadWrites } from "./hooks";
 import { commentMenu, type MenuKey } from "./menu";
 import { reportable } from "../report/routes";
 
 /**
- * A comment's ⋮ menu, on the post screen and in a card's comment
- * preview (OSO-1134): Kopiér and Slet happen where it was opened, Anmeld on
+ * A comment's ⋮ menu, on the post screen, in a card's comment
+ * preview (OSO-1134) and on Gemte (OSO-2354): Gem kommentar, Kopiér and Slet happen where it was opened, Anmeld on
  * its own page (`openReport`); Redigér is the caller's (`onEdit`), as it needs the post screen's comment box.
  * `open` is for the row's ⋮ (`onMore`); `sheets` goes in the caller's tree.
  */
@@ -32,7 +34,9 @@ export function useCommentMenu<C extends CardComment>({ postId, group, onEdit }:
   const writes = useThreadWrites(postId, null);
   const openReport = useOpenReport();
   const [menuFor, setMenuFor] = useState<C | null | undefined>(undefined);
-  const label: Record<MenuKey, string> = { edit: tc.edit, addToDocuments: tm.menu("addToDocuments"), delete: tc.delete, copy: tc.copy, flag: tc.report };
+  const tb = useT(bookmarkMessages);
+  const setBookmarked = useSetBookmarked();
+  const label: Record<MenuKey, string> = { bookmark: tb.saveComment, unbookmark: tb.unsave, edit: tc.edit, addToDocuments: tm.menu("addToDocuments"), delete: tc.delete, copy: tc.copy, flag: tc.report };
   // OSO-1255: a comment's files go to the documents from here, as a post's do from its "…".
   const [filed, setFiled] = useState<number[]>([]);
   const filing = useAddToDocuments(group?.slug ?? "", (id) => setFiled((ids) => [...ids, id]));
@@ -46,7 +50,8 @@ export function useCommentMenu<C extends CardComment>({ postId, group, onEdit }:
     picked.current = true;
     const c = menuFor;
     setMenuFor(null);
-    if (key === "edit") onEdit(c);
+    if (key === "bookmark" || key === "unbookmark") setBookmarked(c.id, key === "bookmark", "comment");
+    else if (key === "edit") onEdit(c);
     else if (key === "addToDocuments") filing.start(filable(c));
     else if (key === "copy") {
       Clipboard.setStringAsync(commentText(c)).catch(() => {});

@@ -1,6 +1,6 @@
 import { gateBlocksAdding } from "../verification/gate";
 import { partialMatchKey, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Platform } from "react-native";
 
 import { REACTION_EMOJI } from "../../../next-app/lib/reactions";
@@ -17,6 +17,8 @@ import { allowNamedReactions, mayReactNamed } from "../../../next-app/lib/ownAno
 import anonymousAuthor from "../../../next-app/lib/i18n/messages/cAnonymousAuthor";
 import { useT } from "../i18n";
 import { useConfirm } from "../ui/confirm";
+import { useToast } from "../ui/Toast";
+import bookmarkMessages from "../i18n/messages/bookmarks";
 
 type CardEvent = NonNullable<CardPost["event"]>;
 
@@ -183,7 +185,7 @@ function holdsPost(data: unknown, id: number): boolean {
  * among them is not simply lost. A page being added to a list (`fetchMore`) is
  * left alone: it carries posts after this one, and stopping it left the feed
  * at its end with nothing more coming (the web's `readsInFlight`).
- * `also`: a list the write changes that may not hold the post yet (Gemte opslag's, on a save).
+ * `also`: a list the write changes that may not hold the post yet (Gemte's, on a save).
  */
 export async function cancelFetchesHolding(qc: QueryClient, id: number, stopped: Set<Query>, also?: QueryKey) {
   const reads = qc
@@ -229,12 +231,12 @@ export function applyRsvpToCards(
 
 /**
  * Take a deleted or hidden post out of every cached list — the row itself, or
- * the `FeedEntry` around it — so a list that remounts the card from its cache
+ * the `FeedEntry` around it, or Gemte's entry around a comment (OSO-2354) — so a list that remounts the card from its cache
  * does not bring it back. Its own document (the post screen's) is left to
  * that screen (`onRemoved`).
  */
 export function dropPostEverywhere(qc: QueryClient, id: number) {
-  replaceEverywhere(qc, (r) => (isPostRow(r, id) || isPostRow(r.post, id) ? DROP : undefined));
+  replaceEverywhere(qc, (r) => (isPostRow(r, id) || isPostRow(r.post, id) || (r.kind === "comment" && isPostRow(r.comment, id)) ? DROP : undefined));
 }
 
 // ---------------------------------------------------------------------------
@@ -257,8 +259,49 @@ function withToggled(s: ReactionSummary, emoji: string, url: string | null, add:
 
 export const reactorsKey = (id: number) => ["post", "reactors", id] as const;
 
-/** Gemte opslag's list (`GET /me/bookmarks`): read again after a save, so a post saved elsewhere is in it. */
-export const bookmarksKey = ["me", "bookmarks"] as const;
+/** Gemte's list (`GET /me/saved`, one entry per search under it): read again after a save, so what was saved elsewhere is in it. */
+export const savedKey = ["me", "saved"] as const;
+
+/**
+ * SAVE OR UNSAVE A POST OR A COMMENT (OSO-2354): flipped at once on every
+ * cached copy (Gemte's list drops an unsaved one), the app's toast (on Gemte
+ * the card or row goes, so not its own), put back if the server did not take
+ * it. A read under way of a list holding it, or of Gemte's list, would bring
+ * the old flag back over the flip: called off, as a reaction's are, and read
+ * again once the answer is in. `onFlip`: a copy the caches do not reach (a
+ * card's own overlay).
+ */
+export function useSetBookmarked() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const tb = useT(bookmarkMessages);
+  return useCallback(
+    (id: number, on: boolean, kind: "post" | "comment", onFlip?: (isBookmarked: boolean) => void) => {
+      const flip = (isBookmarked: boolean) => {
+        onFlip?.(isBookmarked);
+        patchPostEverywhere(qc, id, { isBookmarked });
+      };
+      const stopped = new Set<Query>();
+      void cancelFetchesHolding(qc, id, stopped, savedKey);
+      flip(on);
+      toast(on ? tb.saved : tb.removed);
+      void api
+        .setBookmarked(id, on)
+        .then(async () => {
+          await cancelFetchesHolding(qc, id, stopped, savedKey);
+          // A save puts in the list what may not be in it yet; an unsave's row is already filtered out.
+          if (on) void qc.invalidateQueries({ queryKey: savedKey });
+        })
+        .catch(() => {
+          flip(!on);
+          toast(kind === "post" ? (on ? tb.failed : tb.removeFailed) : on ? tb.commentFailed : tb.commentRemoveFailed);
+        })
+        .finally(() => readAgain(qc, stopped));
+    },
+    [api, qc, toast, tb],
+  );
+}
 
 /**
  * One post's or comment's reactions, optimistic like the DM thread's. A person

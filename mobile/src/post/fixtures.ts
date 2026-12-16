@@ -810,6 +810,39 @@ function attach(ids: { uploadId: number }[] | undefined): Attachment[] {
   return (ids ?? []).map((a, i) => ({ ...image(`upload-${a.uploadId}`), uploadId: eid<"upload">(a.uploadId), position: i }));
 }
 
+// --- Gemte (OSO-2354) ---------------------------------------------------------------
+/** What Jakob saved, newest first: seeded at the first read (every post and thread is in by then). */
+let saves: { id: number; savedAt: string }[] | null = null;
+const commentById = (id: number) => {
+  const root = rootOf(id);
+  return root === undefined ? undefined : threads.get(root)!.find((c) => c.id === id);
+};
+function seededSaves() {
+  const byText = (text: string) => [...threads.values()].flat().find((c) => plainText(c.bodyBlocks).startsWith(text));
+  const picked = [byText("Godt. Jeg kan tage billeder"), byText("Endelig!"), [...posts.values()].find((x) => x.isAnonymous && x.group.id === HAVE.id), byText("Hvor er det blevet flot")];
+  return picked.filter((x) => !!x).map((x, i) => {
+    x.isBookmarked = true;
+    return { id: x.id, savedAt: ago(10 + i * 90) };
+  });
+}
+
+/** `GET /me/saved` in the server's shape: a post's card, or a comment with its post's id and text start, its group and its link. */
+function savedItems(raw: string) {
+  const q = raw.trim().toLocaleLowerCase("da");
+  saves ??= seededSaves();
+  return saves.flatMap(({ id, savedAt }): components["schemas"]["SavedItem"][] => {
+    const card = posts.get(id);
+    const text = (x: { bodyBlocks: Block[] | null; author: UserSummary | null; isAnonymous: boolean }) =>
+      `${plainText(x.bodyBlocks)} ${x.isAnonymous ? "" : (x.author?.name ?? "")}`.toLocaleLowerCase("da");
+    if (card) return !q || text(card).includes(q) ? [{ kind: "post", savedAt, post: card }] : [];
+    const c = commentById(id);
+    const root = c && posts.get(rootOf(id)!);
+    if (!c || !root || c.state === "removed" || (q && !text(c).includes(q))) return [];
+    const { state: _state, depth: _depth, ...rest } = c;
+    return [{ kind: "comment", savedAt, comment: { ...rest, post: { id: root.id, excerpt: plainText(root.bodyBlocks).replace(/\s+/g, " ").trim().slice(0, 80) || null }, group: root.group, permalink: `${root.permalink}#kommentar-${c.id}` } }];
+  });
+}
+
 // --- search (OSO-973) ----------------------------------------------------------------
 /**
  * `GET /search` over the fixtures, in the server's shape (OSO-499): a name
@@ -962,6 +995,16 @@ export function handlePostRequest({ method, path, query, body }: ApiRequest): Ap
     return ok(row);
   }
   if (method === "POST" && path === "/invite-links/1/link") return ok({ url: "https://app.theta.dk/invitationer/link/fixture" });
+  if (method === "GET" && path === "/me/saved") return ok(savedItems(String(query?.q ?? "")), { page: {} });
+  if ((m = path.match(/^\/posts\/(\d+)\/bookmark$/)) && (method === "PUT" || method === "DELETE")) {
+    const id = +m[1];
+    const target = posts.get(id) ?? commentById(id);
+    if (!target) return notFound();
+    saves = (saves ?? seededSaves()).filter((x) => x.id !== id);
+    if (method === "PUT") saves.unshift({ id, savedAt: new Date().toISOString() });
+    target.isBookmarked = method === "PUT";
+    return { status: 204, body: null };
+  }
   if (method === "GET" && path === "/search") return ok(searchHits(String(query?.q ?? ""), query?.types, query?.inGroup), { page: {} });
   // The directory's count (Udforsk grupper): the groups found, and those of them with no place.
   if (method === "GET" && path === "/group-count") return ok({ total: 847, withoutLocation: 812 });
