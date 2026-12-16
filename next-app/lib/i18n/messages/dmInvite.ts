@@ -1,5 +1,8 @@
 import { defineMessages, klCase } from "../core";
 
+/** `aGroupChat` in Greenlandic: a chat without a name, which `withdrawConversation` inflects whole. */
+const A_GROUP_CHAT_KL = "eqimattami oqaloqatigiinneq";
+
 /**
  * A GROUP CONVERSATION'S INVITATION LINK, AND REMOVING SOMEBODY (OSO-1713):
  * the link part of "Tilføj deltagere", "Fjern fra samtalen", the nobody-picked start on Ny
@@ -164,16 +167,22 @@ export default defineMessages({
     newGroupBody: "Oqaloqatigiinneq aallartiguk linkilu QR-kodiluunniit atorlugu qaaqqukkit. Thetami atuisooreerunik taanna atorlugu peqataaginnassapput. Piumaguit oqaloqatigiinneq atsersinnaavat.",
     newGroupName: "Oqaloqatigiinnerup aqqa (piumagaanni)",
     linkStartsNewChat: (name) =>
-      `Linkip eqimattami oqaloqatigiinneq nutaaq aallartissavaa, illit aamma ${name} peqataaffigisassarsi. Illit aamma ${name} marluullusi oqaloqatigiinnersi matoqqaannassaaq.`,
+      `Linkip aallartippaa illit ${klCase(name, "-lu", "-ilu")} eqimattami nutaamik oqaloqatigiinnissarsi. Illit aamma ${name} marluullusi oqaloqatigiinnersi matoqqaannassaaq.`,
     newGroupCreate: "Pilersiguk qaaqqusillutillu",
     newGroupCreating: "Pilersinneqarpoq…",
     newGroupFailed: "Oqaloqatigiinneq pilersinneqarsinnaanngilaq. Misileeqqigit.",
 
     pageTitle: "Eqimattami oqaloqatigiinnermut qaaqqusissut",
-    aGroupChat: "eqimattami oqaloqatigiinneq",
+    aGroupChat: A_GROUP_CHAT_KL,
     theGroupChat: (name) => `eqimattami oqaloqatigiinneq ${name}`,
     invitedToChat: (inviter, chat) =>
-      `${inviter ? `${klCase(inviter, "-p", "-ip")} qaaqquvaatit` : "Uunga qaaqqusaavutit"}: ${chat ? `eqimattami oqaloqatigiinneq ${chat}` : "eqimattami oqaloqatigiinneq"}`,
+      inviter
+        ? chat
+          ? `${klCase(inviter, "-p", "-ip")} qaaqquvaatit eqimattami ${chat} pillugu oqaloqatigiinnissamut`
+          : `${klCase(inviter, "-p", "-ip")} eqimattami oqaloqatigiinnissamut qaaqquvaatit`
+        : chat
+          ? `${chat} pillugu eqimattami oqaloqatigiinnissamut qaaqqusaavutit`
+          : "Eqimattami oqaloqatigiinnissamut qaaqqusaavutit",
     peopleIn: (n) => (n === 1 ? "Inuk 1 oqaloqatigiinnermi peqataavoq." : `Inuit ${n} oqaloqatigiinnermi peqataapput.`),
     join: "Oqaloqatigiinnermut peqataagit",
     opening: "Oqaloqatigiinneq ammarneqarpoq…",
@@ -186,13 +195,16 @@ export default defineMessages({
 
     heldConversationsIntro: "Uppernarsarneqarniariaruit oqaloqatigiinnernut makkununnga peqataalissaatit:",
     joinedConversations: "Maanna uani peqataavutit:",
-    withdrawConversation: (chat) => `Peqqissimigit: ${chat}, peqataarusunnerit`,
+    // The button's own word first (WCAG 2.5.3); a chat without a name is `aGroupChat`, inflected whole.
+    withdrawConversation: (chat) =>
+      `Peqqissimigit: ${chat === A_GROUP_CHAT_KL ? "eqimattami oqaloqatigiinnermut" : klCase(chat, "-mut", "-imut")} peqataarusunnerit`,
     signupKeptConversations: (chats, n) =>
-      `${chats}: utaqqineqarputit. Uppernarsarneqariaruit ${n === 1 ? "oqaloqatigiinnermut" : "oqaloqatigiinnernut"} peqataalissaatit.`,
+      n === 1
+        ? `${klCase(chats, "-p", "-ip")} utaqqivaatit. Uppernarsarneqarniariaruit oqaloqatigiinnermut peqataalissaatit.`
+        : `${chats}: utaqqineqarputit. Uppernarsarneqarniariaruit oqaloqatigiinnernut peqataalissaatit.`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "invitedToChat", "linkStartsNewChat", "removePerson", "signupKeptConversations",
-    "withdrawConversation",
+    "removePerson",
   ],
 });

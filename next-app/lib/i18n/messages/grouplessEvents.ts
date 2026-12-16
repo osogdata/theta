@@ -88,7 +88,7 @@ export default defineMessages({
     removedTab: "Peerneqartut",
     noneRemoved: "Piigaqanngilatit",
     undo: "Peqqissimigit",
-    undoNamed: (name) => `Peqqissimigit: ${klCase(name, "-p", "-ip")} peerneqarnera`,
+    undoNamed: (name) => `Peqqissimigit: ${klCase(name, "-p", "-ip")} peernera`,
     failed: "Iluatsinngilaq. Misileeqqigit.",
     youWereRemoved: "Aaqqissuussisut pisussamit peerpaatsit, taamaattumik nalunaarsinnaanngilatit.",
     findAttendee: "Peqataasumik ujarlerit",
@@ -97,6 +97,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
-    "moveNote", "removeNamed", "undoNamed",
+    "moveNote",
   ],
 });

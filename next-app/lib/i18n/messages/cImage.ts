@@ -4,7 +4,7 @@ import type { CoverFillKey } from "../../coverFill";
 const FILL_DA: Record<CoverFillKey, string> = { white: "Hvid", black: "Sort", indigo: "Lilla", lightIndigo: "Lyselilla" };
 const FILL_EN: Record<CoverFillKey, string> = { white: "White", black: "Black", indigo: "Violet", lightIndigo: "Light violet" };
 // The krea karton's colour words (cKrea's KARTON_KL), unreviewed like them.
-const FILL_KL: Record<CoverFillKey, string> = { white: "Qaqortoq", black: "Qernertoq", indigo: "Tungujortaarnartoq", lightIndigo: "Tungujortaarnartoq qaamasoq" };
+const FILL_KL: Record<CoverFillKey, string> = { white: "Qaqortoq", black: "Qernertoq", indigo: "Tunguusaq", lightIndigo: "Tunguusaq qaamasoq" };
 
 /** `ImageCropper` and `ImageLightbox`. */
 export default defineMessages({
@@ -148,8 +148,4 @@ export default defineMessages({
     anonymous: "Ateqanngitsoq",
     comments: (n) => (n === 1 ? "oqaaseqaat 1" : `oqaaseqaatit ${n}`),
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "fillName",
-  ],
 });

@@ -52,14 +52,13 @@ export default defineMessages({
     team: "Theta-p sulisui",
     // Unreviewed Greenlandic: *aallartigit* as in feed's noGroupsIntro.
     welcomeTitle: "Aallartilluarit",
-    // Unreviewed Greenlandic: *tikilluarit* (welcome); the profile line is feed's editProfileHint's words.
     welcomeHello: (firstName) =>
       firstName
-        ? `Aluu ${firstName} - Theta-mut tikilluarit. Profilit immersussagit kaammattorpatsigit, ilaasortanit allanit ajornannginnerusumik ilisarineqarsinnaaqqullutit.`
-        : "Aluu, Theta-mut tikilluarit. Profilit immersussagit kaammattorpatsigit, ilaasortanit allanit ajornannginnerusumik ilisarineqarsinnaaqqullutit.",
-    // Unreviewed Greenlandic: *uppernarsaruk* as in the old MitID banner's title.
+        ? `Aluu ${firstName}, Thetamut tikilluarit. Kaammattorpatsigit profilit immersussagit, ilaasortat allat ilisaripallanniassammatsit.`
+        : "Aluu, Thetamut tikilluarit. Kaammattorpatsigit profilit immersussagit, ilaasortat allat ilisaripallanniassammatsit.",
+    // A draft of the Danish as it is now (its last sentence is new since Naja read it): klPending.
     welcomeMitid:
-      "For at deltage i grupperne, skal du bekræftes med MitID. Det giver færre falske profiler, én konto per person og tryghed. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
+      "Eqimattani peqataaniaruit MitID atorlugu uppernarsarneqartariaqarputit. Taamaaliornikkut profilit salloqittaatit ikinnerulissapput, konto ataaseq inummut ataatsimut, toqqissisimasinnaalissaatillu. MitID-mi atit taamaallaat atussavarput nammineq toqqaaguit.",
     // feed's editProfileHint, already in use, and its two halves (unreviewed as halves).
     profileAddBoth: "Asseq ilannguguk imminullu oqaluttuarilaarlutit",
     profileAddPhoto: "Asseq ilannguguk",
@@ -76,6 +75,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "welcomeHello", "welcomeMitid",
+    "welcomeMitid",
   ],
 });

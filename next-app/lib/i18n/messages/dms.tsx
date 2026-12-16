@@ -398,7 +398,7 @@ export default defineMessages({
     loadOlder: "Oqariartuutit pisoqaanerusut aakkit",
     loadNewer: "Oqariartuutit nutaanerusut aakkit",
 
-    replyingTo: (name) => `Akineqartoq: ${name}`,
+    replyingTo: (name) => `${name} akineqarpoq`,
     // Unreviewed Greenlandic (OSO-1698).
     replyingToSelf: "Imminut akivutit",
     cancelReply: "Akissut unitsiguk",
@@ -424,7 +424,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "groupChatFor", "replyingTo", "quoteLabel", "quoteLabelYou", "joinGroupChat",
+    "groupChatFor", "joinGroupChat",
     "joinGroupChatFailed", "joinGroupChatIntro", "previewEmpty", "joinedGroupChat",
     "leftGroupChat",
   ],

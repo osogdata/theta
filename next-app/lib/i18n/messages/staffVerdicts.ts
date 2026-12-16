@@ -177,12 +177,12 @@ export default defineMessages({
     empty: (filter) =>
       ({
         open: "Nalunaarutiginninnernik ammasoqanngilaq",
-        hidden: "Imarisanik isertorneqartoqanngilaq",
-        deleted: "Imarisanik peerneqartoqanngilaq",
+        hidden: "Imarisat isertuussartaqanngillat",
+        deleted: "Imarisat peerneqarsimasunik ilaqanngillat",
         dismissed: "Nalunaarutiginninnernik itigartitanik peqanngilaq",
-        all: "Suli inatsisinik unioqqutitsinermik nalunaarutiginninneqanngilaq",
+        all: "Suli inatsisinik unioqqutitsisimanermik nalunaaruteqartoqarsimanngilaq",
       })[filter],
-    postIn: (group) => `Allagarsiussaq ${klCase(group, "-mi", "-imi")}`,
+    postIn: (group) => `${klCase(group, "-mi", "-imi")} allagarsiussaq`,
     commentIn: (group) => `Oqaaseqaat ${klCase(group, "-mi", "-imi")}`,
     reportCount: (n) => (n === 1 ? "Nalunaarutiginninneq 1" : `Nalunaarutiginninnerit ${n}`),
     reportBy: (name, category) => `${name}: ${category}`,
@@ -192,6 +192,6 @@ export default defineMessages({
     videoDescription: (n) => `Video ${n}:`,
   },
   klPending: [
-    "deleteFor", "dismissFor", "hideFor", "noteShown", "unhideFor", "empty", "postIn",
+    "dismissFor",
   ],
 });

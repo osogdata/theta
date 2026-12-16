@@ -41,8 +41,8 @@ const WEIGHTS_KL: Record<GroupRankWeight, string> = {
   sizeWeight: "Ilaasortat amerlassusiisa oqimaassusaat",
   activePeopleWeight: "Allattut oqimaassusaat",
   joinsWeight: "Ilaasortat nutaat oqimaassusaat",
-  windowDays: "Ullut peqataaneq ilaasortallu nutaat naatsorsorneqartut",
-  dormantDays: "Ullut allagarsiussaqanngitsut oqaaseqaateqanngitsullu, eqimattaq nipaatsutut naatsorsorneqalertinnagu",
+  windowDays: "Ulloq peqataasut ilaasortallu nutaat naatsorsorneqarfigisaat",
+  dormantDays: "Ullut allagarsiussanik oqaaseqaatinillu pissarsiffiunngitsut, eqimattap nipaatsutut naatsorsuunneqalinnginnerani",
   dormantMultiplier: "Eqimattamut nipaatsumut amerlisaat",
   subgroupMultiplier: "Eqimattap ataaniittumut amerlisaat",
   nearPostnummer: "Allakkeriviup normuata assigiinneranut ilassut",
@@ -186,7 +186,7 @@ export default defineMessages({
     liftJoins: (days) => `Ullut ${days} kingulliit ilaasortanik nutaanik pissarsivoq.`,
     liftNear: "Ilinnut qanittumiippoq: allakkeriviup normunnut, kommuninnut imaluunniit nunap immikkoortuani najugaqarfinnut. Profilinni sumiiffiit malillugu toqqagaavoq.",
     liftKnown: (max) =>
-      `Ilisarisimasatit ilaasortaapput. Taakku tassaapput inuit eqimattami ${max} inorlugit ilaasortalimmi peqatigisatit. Eqimattani tamanut ammasuni taamaallaat peqataasunik kisitsisoqartarpoq, taamaammat eqimattami matoqqasumi kikkut ilaasortaanersut paasineqarsinnaanngilaq.`,
+      `Ilisarisimasatit ilaasortaapput. Tassaapput inuit eqimattami ${max} inorlugit ilaasortalimmi peqatigisatit. Eqimattani tamanut ammasuni taamaallaat peqataasunik kisitsisoqartarpoq, taamaammat eqimattami matoqqasumi kikkut ilaasortaanersut paasineqarsinnaanngilaq.`,
     lowersHeading: "Eqimattamik ammut nusutsisartut",
     lowerFew: "Ilaasortai ikittuinnaapput.",
     lowerSubgroup: "Eqimattap ataaniittuuvoq, eqimattami ilaasortaaffiginngisanni.",
@@ -227,8 +227,4 @@ export default defineMessages({
     weight: (key) => nameOf(WEIGHTS_KL, key),
     loadFailed: "Qupperneq aaneqarsinnaanngilaq.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "weight", "liftKnown",
-  ],
 });

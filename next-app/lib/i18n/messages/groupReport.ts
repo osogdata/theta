@@ -17,7 +17,7 @@ const REASON_EN: Record<GroupReportReason, string> = {
 const REASON_KL: Record<GroupReportReason, string> = {
   spam: "Spam imaluunniit peqquserlunneq",
   hateful: "Uumissuineq imaluunniit inatsisinik unioqqutitsineq",
-  impersonation: "Inuk allaanerarpoq",
+  impersonation: "Allaasuusaarpoq",
   other: "Allat",
 };
 
@@ -91,8 +91,4 @@ export default defineMessages({
     reported: (reporter, group) => `${reporter}: ${group} nalunaarutigaa`,
     deletedGroup: "eqimattaq peerneqarsimasoq",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "reason",
-  ],
 });
