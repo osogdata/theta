@@ -289,7 +289,7 @@ describe("strangers", () => {
     await createMembership(fellow.id, group.id);
     const contact = await createUser({ name: "Kontakt Travl" });
     const [a, b] = busy.id < contact.id ? [busy.id, contact.id] : [contact.id, busy.id];
-    await admin`INSERT INTO contacts (user_a_id, user_b_id, source) VALUES (${a}, ${b}, 'request')`;
+    await admin`INSERT INTO contacts (user_a_id, user_b_id) VALUES (${a}, ${b})`;
     await admin`
       INSERT INTO user_profiles (user_id, verified_at) VALUES (${busy.id}, now())
       ON CONFLICT (user_id) DO UPDATE SET verified_at = now()`;
