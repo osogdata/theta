@@ -178,12 +178,14 @@ export default defineMessages({
     cannotReportOwn: "Illit imarisannittut nalunaarutigisinnaanngilatit.",
     moderatorsActDirectly: "Nakkutilliisut nalunaarutiginninnatik toqqaannartumik iliuuseqartarput.",
     alreadyReported: "Imarisaq una nalunaarutigereerpat.",
-    illegalOtherNeedsText: "Suna inatsisini unioqqutinneqarnersoq pillugu naatsumik allagit »Inerteqqutaasut allat« toqqarukku.",
+    illegalOtherNeedsText: "Suna inatsisinik unioqqutitsisuunersoq Inerteqqutaasut allat toqqarlugu naatsumik allaaseriuk",
     onlyModeratorsEditWords: "Oqaatsit allattorsimaffiat nakkutilliisut kisimik aaqqissorsinnaavaat.",
     wordAlreadyListed: "Oqaaseq allattorsimaffimmeereerpoq.",
     reportAlreadyResolved: "Nalunaarutiginninneq suliarineqareerpoq.",
     ruleNotInGroup: "Malittarisassaq eqimattami uani nassaassaanngilaq.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["illegalOtherNeedsText", "bodyTooLong"],
+  klPending: [
+    "bodyTooLong",
+  ],
 });

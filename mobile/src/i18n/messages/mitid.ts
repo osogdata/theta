@@ -71,7 +71,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "cprAlreadyBound", "startOver", "stillOpenBody", "stillOpenTitle",
-    "troubleBody", "troubleTitle",
+    "cprAlreadyBound", "stillOpenBody",
   ],
 });

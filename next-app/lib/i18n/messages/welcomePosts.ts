@@ -51,7 +51,7 @@ export default defineMessages({
     // Unreviewed Greenlandic: *Theta-mi sulisut* (Theta's staff).
     team: "Theta-p sulisui",
     // Unreviewed Greenlandic: *aallartigit* as in feed's noGroupsIntro.
-    welcomeTitle: "Ajunngitsumik aallartigit",
+    welcomeTitle: "Aallartilluarit",
     // Unreviewed Greenlandic: *tikilluarit* (welcome); the profile line is feed's editProfileHint's words.
     welcomeHello: (firstName) =>
       firstName
@@ -61,14 +61,14 @@ export default defineMessages({
     welcomeMitid:
       "For at deltage i grupperne, skal du bekræftes med MitID. Det giver færre falske profiler, én konto per person og tryghed. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
     // feed's editProfileHint, already in use, and its two halves (unreviewed as halves).
-    profileAddBoth: "Asseq ilannguguk ilinnullu oqaluttuarilaarlutit",
+    profileAddBoth: "Asseq ilannguguk imminullu oqaluttuarilaarlutit",
     profileAddPhoto: "Asseq ilannguguk",
-    profileAddBio: "Ilinnut oqaluttuarilaarit",
+    profileAddBio: "Imminut oqaluttuarilaarit",
     // feed's editProfile, without "your".
     editProfile: "Profili aaqqissoruk",
     // the old MitID banner's title and body, as they were in use.
     mitidTitle: "Illiunerit MitID atorlugu uppernarsaruk",
-    mitidBody: "Minutsi ataaseq inorlugu sivisussuseqarpoq.",
+    mitidBody: "Minutti inorlugu sivisussuseqarpoq",
     // Unreviewed Greenlandic: *innersuussutigineqartut* (recommended).
     recommendedGroups: "Eqimattat inassutigisat",
     allRecommended: "Eqimattat inassutigisat tamaasa takukkit",
@@ -76,6 +76,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "team", "welcomeTitle", "welcomeHello", "welcomeMitid", "profileAddBoth", "profileAddPhoto", "profileAddBio", "editProfile", "mitidTitle", "mitidBody", "recommendedGroups", "allRecommended", "and",
+    "welcomeHello", "welcomeMitid",
   ],
 });

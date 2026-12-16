@@ -82,16 +82,11 @@ export default defineMessages({
     stepCreateHint: "Ujakkat nassaaarinngikkukku peqatigiinnermik nutaamik aallartitsigit.",
     welcomeTitle: "Eqimattanut ilaanngilatit",
     welcomeBody: "Peqatigiinnerit ilinnut naleqquttut nassaarikkit, imaluunniit nammineq aallartitsigit. Alloriarnerit ukua atorlugit aallartigit:",
-    updateTitle: "Theta-mik nutaanerusumik peqalerpoq",
+    updateTitle: "Thetami nutaanermik peqalerpoq",
     hideUpdate: "Nutaanerusoq pillugu nalunaarut isertuuguk",
     updateAppStore: "App Store-mi nutarteruk",
     updateGooglePlay: "Google Play-mi nutarteruk",
     updateApk: "Nutaanerusoq aajuk",
-    updateApkLink: "Appi theta.dk-mit aasimaviuk? Nutaanerusoq maani aajuk",
+    updateApkLink: "App-i theta.dk-imit aagakku? Nutaanerusoq maani aajuk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "updateTitle", "hideUpdate", "updateAppStore", "updateGooglePlay", "updateApk",
-    "updateApkLink",
-  ],
 });

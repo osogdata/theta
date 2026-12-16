@@ -609,7 +609,7 @@ export default defineMessages({
     conversationLinkExistingBody: (name) =>
       `Arlaata e-mailit atorlugu Theta-mi kontomik pilersitsiniarsimavoq, kontoqareerputilli. Iserlutit linki ataaniittoq maliguk ${name === null ? "eqimattami oqaloqatigiinnermut peqataalerniarlutit" : `oqaloqatigiinnermut uunga peqataalerniarlutit: ${name}`}.`,
     conversationLinkExistingCta: "Oqaloqatigiinnermut peqataagit",
-    conversationLinkExistingFine: "Illiunngiuguit iliuuseqartariaqanngilatit. Kontot allannguuteqanngilaq.",
+    conversationLinkExistingFine: "Illiunngikkuit iliuuseqartariaqanngilatit. Kontot allannguuteqanngilaq.",
 
     // The name goes into a case ending only in the subject: the body receives
     // it wrapped in <strong>, where `klCase` would read the tag, not the name.
@@ -751,7 +751,7 @@ export default defineMessages({
     contentRemovedNote: (note) => `Theta-p oqaaseqaataa: ${note}`,
     contentRemovedExcerpt: "Peerneqartoq:",
     contentRemovedCta: "Aalajangiineq takuuk",
-    contentRemovedReply: "Kukkunerusimappat e-mail una akiuk. Kia nalunaarutiginnissimanersoq oqaatigisanngisaannarparput.",
+    contentRemovedReply: "Kukkuneruppat e-maili una akiuk. Kina nalunaarutiginnissimanersoq oqaatigisinnaanngisaannarparput.",
 
     emailChangedSubject: "E-mailit Thetap allanngortippaa.",
     emailChangedHeading: "E-mailit taarserneqarpoq.",
@@ -773,7 +773,7 @@ export default defineMessages({
 
     staffDmReportSubject: "Theta-mut oqariartuummik nalunaarutiginninneq nutaaq",
     staffDmReportHeading: "Nalunaarutiginninneq utaqqivoq",
-    staffDmReportBody: "Ilaasortamit nalunaarutigineqarpoq oqariartuut, inummit eqimattami peqatiginngisaanit nassiunneqarsimasoq. Nalunaarutiginninnerit taamaattut Thetamukartarput eqimattap aqutsisui taarserlugit.",
+    staffDmReportBody: "Ilaasortamit nalunaarutigineqarpoq oqariartuut, inummit eqimattami peqatiginngisamit nassiunneqarsimasoq. Nalunaarutiginninnerit taamaattut Thetamukartarput, eqimattap aqutsisui nukaratik.",
     staffDmReportCta: "Nalunaarutiginninnerit ammakkit",
     staffDmReportFine: "E-mail una pivat Theta-mi aqutsisuugavit.",
 
@@ -843,27 +843,17 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "conversationLinkActivationBody", "conversationLinkActivationSubject",
-    "contentRemovedBody", "contentRemovedCategory", "contentRemovedCta", "contentRemovedExcerpt", "contentRemovedHeading", "contentRemovedNote", "contentRemovedReply", "contentRemovedSubject",
-    "conversationLinkExistingBody", "conversationLinkExistingCta", "conversationLinkExistingFine",
-    "conversationLinkExistingSubject", "loginBody", "loginFine",
-    "twoStepDisabledBody", "twoStepDisabledSubject", "twoStepEnabledBody", "twoStepEnabledSubject",
+    "conversationLinkActivationBody", "conversationLinkActivationSubject", "contentRemovedNote",
+    "conversationLinkExistingBody", "conversationLinkExistingSubject", "twoStepDisabledBody",
+    "twoStepDisabledSubject", "twoStepEnabledBody", "twoStepEnabledSubject",
     "twoStepFactorAddedBody", "twoStepFactorAddedSubject", "twoStepFactorRemovedBody",
     "twoStepFactorRemovedSubject", "twoStepNotYou", "twoStepRecoveryCodeUsedBody",
     "twoStepRecoveryCodeUsedSubject", "twoStepResetAdminBody", "twoStepResetAdminSubject",
-    "twoStepResetMitidBody", "twoStepResetMitidSubject", "twoStepStaffResetBody", "twoStepStaffResetFine",
-    "twoStepStaffResetSubject",
-    "verificationAnnouncementPassedAdmins", "verificationAnnouncementPassedBody",
-    "verificationAnnouncementPassedHeading", "verificationAnnouncementPassedSubject",
-    "staffDmReportBody",
-    "verificationAnnouncementHash",
-    "verificationAnnouncementData",
-    "verificationAnnouncementFallback",
-    "groupCreationSubject",
-    "groupCreationBody",
-    "signupCodeNoReply",
-    "signupCodeBody",
-    "signupCodeSubject", "signupCodeTrouble", "signupCodeHelp",
+    "twoStepResetMitidBody", "twoStepResetMitidSubject", "twoStepStaffResetBody",
+    "twoStepStaffResetFine", "twoStepStaffResetSubject", "verificationAnnouncementPassedAdmins",
+    "verificationAnnouncementPassedBody", "verificationAnnouncementHash",
+    "verificationAnnouncementData", "verificationAnnouncementFallback", "groupCreationBody",
+    "signupCodeNoReply", "signupCodeSubject", "signupCodeTrouble", "signupCodeHelp",
     "nameChangedSubject", "nameChangedHeading", "nameChangedBody", "nameChangedVerifiedOffBody",
     "nameChangedNotYou", "nameChangedNotYouOff", "nameChangedCta", "nameChangedFine",
   ],

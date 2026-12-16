@@ -402,7 +402,7 @@ export default defineMessages({
     realNameHint: "Atit ilumoortoq atoqqullugu kajumissaarpatsigit",
     openSignupIntro: "Peqataaniaruit kontomik pilersitsigit. Eqimattat sorliit peqataaffigerusunnerlugit nammineq aalajangissavat.",
     signupCodeSent: (email) => <>E-mailimik kodimik kisitsisinik arfinilinnik imalimmik uunga nassiussaqarpugut: {email}. Kontot naammassiniarlugu kodi maani allaguk.</>,
-    signupCodeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarpoq. E-mailit arlallit tigusimagukkit kodi nutaanerpaami allassimasoq atoruk. Taamaanngippat kodimik nutaamik qinnuteqarit.",
+    signupCodeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarsimavoq. Mailinik arlalinnik tigusaqarsimaguit kodi nutaanerpaaq atussavat. Aamma kodimik nutaamik piniarsinnaavutit.",
     // Unreviewed Greenlandic drafts (2026-12-08): klPending, so readers get the Danish.
     signupCodeWrong: "Kodi naleqqutinngilaq. Kisitsisit 6-it misissukkit misileeqqillutillu.",
     signupCodeExpired: "Kodi atorsinnaajunnaarpoq. Nutaamik pissarsiniaruit 'Nassiuteqqiguk' tooruk.",
@@ -462,7 +462,7 @@ export default defineMessages({
     newPassword: "Isissutissaq nutaaq",
     confirmPassword: "Isissutissaq uppernarsaruk",
     resetting: "Nutaanngortinneqarpoq…",
-    codeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarpoq. Kodimik nutaamik qinnuteqarit.",
+    codeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarsimalluni. Kodimik nutaamik qinnuteqarit.",
     sentAgain: "E-mailimik nutaamik nassiussaqarpugut.",
     // Unreviewed Greenlandic (2026-11-27, the login redesign): built from the
     // glossary (kodi, Nangiguk, Uterit, Kontomik pilersitsigit, eqimattat,
@@ -470,7 +470,7 @@ export default defineMessages({
     signInHeading: "Theta-mut iserit",
     sendCode: "Kodimik ataasiaannartakkamik nassitigit",
     askCodeHeading: "Kodimik e-mailikkut nassiussititsigit",
-    askCodeIntro: "E-mailit allaguk, taava kodimik isernermut atorsinnaasannik nassitsissaagut.",
+    askCodeIntro: "E-mailit nalunaarutigiuk, taava kodimik isissutissannik nassissavatsigit.",
     sendCodeButton: "Kodimik ataasiaannartakkamik nassiussigit",
     newHere: "Theta-mi nutaajuvit? Kontomik pilersitsigit",
     codeSent: (email) => <>Najugaq taanna kontoqarfiuppat e-mailimik kodimik kisitsisinik arfinilinnik imalimmik uunga nassiussaqarpugut: {email}.</>,
@@ -486,15 +486,12 @@ export default defineMessages({
     pitchFeedback: "Theta suli ineriartortipparput iluarissaqaarpullu suut atorsinnaaneri suullu atorsinnaannginneri oqaluttuarisinnaasuugukkit.",
     // Unreviewed Greenlandic (2026-12-01, an old login mail's link).
     linkRetiredTitle: "Linki atorsinnaajunnaarpoq",
-    linkRetiredIntro: "Taarsiullugu e-mailimit kodi atorlugu iserit.",
+    linkRetiredIntro: "E-mailimiittoq kodi atorlugu iserit",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "codeInvalid", "codeSent", "linkRetiredIntro", "linkRetiredTitle",
-    "pitchHeadline", "privacyNote", "signedInAsOther", "signupCodeSent",
-    "askCodeIntro",
-    "signupCodeInvalid",
-    "signupCodeWrong", "signupCodeExpired", "signupCodeTooManyTries",
-    "signupNewCodeSent", "signupPasswordAgain", "signupCodeHelp",
+    "codeSent", "pitchHeadline", "privacyNote", "signedInAsOther", "signupCodeSent",
+    "signupCodeWrong", "signupCodeExpired", "signupCodeTooManyTries", "signupNewCodeSent",
+    "signupPasswordAgain", "signupCodeHelp",
   ],
 });

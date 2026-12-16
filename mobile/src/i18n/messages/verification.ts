@@ -155,7 +155,7 @@ export default defineMessages({
     reasonLabel: "Sooq MitID atorsinnaanngiliuk?",
     reasonPlaceholder: "Oqaatsit marlussuit naammapput",
     consentShort: "CPR-mik misissuinissamut akuersivunga",
-    consentLabel: "Akuersaarpara Thetap naapinnermi inuttut normora takussagaa, normullu kodia utertinneqarsinnaanngitsoq kisiat toqqussagaa, taamaalioraanni normu taanna kontoni marlunni uppernarsaatitut atorneqarsinnaassanngimmat.",
+    consentLabel: "Akuersaarpara Thetap naapernermi inuttut normora takussagaa, normullu kodia ataasiartagaq kisiat toqqussagaa, taamaalioraanni normu taanna kontoni marlunni uppernarsaatitut atorneqarsinnaassanngimmat.",
     send: "Qinnuteqaat nassiuguk",
     sending: "Nassiunneqarpoq…",
     sendFailed: "Qinnuteqaat nassiunneqanngilaq. Misileeqqigit.",
@@ -199,7 +199,5 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "heldConversationJoin", "heldConversation", "joinedConversationToast", "undoConversationJoin",
-    "heldCreation",
-    "consentLabel",
   ],
 });

@@ -40,6 +40,8 @@ const DANISH_IN_TRANSLATION_OK = new Set<string>([
   "aboutFaq.t3q1a",
   // A place name, Risø, where Computerome is, in "where does Theta live".
   "aboutFaq.t6q3a",
+  // Owners' names, Røde Kors, on the about page.
+  "about.projectOwners",
 ]);
 
 describe("messages modules", () => {

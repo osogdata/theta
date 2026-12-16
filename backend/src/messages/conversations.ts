@@ -200,8 +200,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "searchTooShort", "cannotRemoveHere", "cannotRemoveSelf", "inviteLinkNotAllowed",
-    "inviteLinkOnlyGroups", "silentGroupNeedsMessage", "unnamedGroupConversation", "notAGroupChat",
-    "bodyTooLong", "oneToOneStartsGroup",
+    "silentGroupNeedsMessage", "notAGroupChat", "bodyTooLong", "oneToOneStartsGroup",
   ],
 });

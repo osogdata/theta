@@ -113,11 +113,11 @@ export default defineMessages({
     discard: "Igiguk",
     // Unreviewed Greenlandic drafts (round 4): Greenlandic readers see the Danish (`klPending` below) until reviewed.
     introTitle: "Theta suli misilinneqarpoq (beta)",
-    introBody: "Kukkunernik naammattuuisinnaavutit. Ingerlaavartumik aaqqittarpavut, taamaattumik iluatsinngitsoqarpat maani oqaluttuutilaartigut.",
+    introBody: "Kukkunernik naammattoorsillattaassaatit. Ataavartumik aaqqiisarpugut taamaattumik iluatsikkumanngitsut maana oqaluttuarilaarigit.",
     introOk: "Paasivara",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "introBody", "introTitle", "help", "faqLink", "guideLink",
+    "help", "faqLink", "guideLink",
   ],
 });

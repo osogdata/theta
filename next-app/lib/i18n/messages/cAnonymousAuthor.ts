@@ -32,18 +32,13 @@ export default defineMessages({
   },
   kl: {
     postAuthor: "Allagarsiussap allattua",
-    writingAnonymously: "Ateqanngitsutut allapputit, allagarsiussaq ateqanngimmat.",
+    writingAnonymously: "Kinaassutsit nalunaarnagu allapputit allagarsiussat kinaassutsinnik takussutissiinngimmat.",
     nameTitle: "Atit atorlugu oqaaseqassavit?",
-    nameBody: "Taava allat takusinnaavaat allagarsiussaq illit allakkit.",
+    nameBody: "Taava allat takusinnaalissavaat allagarsiussaq ilinnit allagaasoq.",
     nameConfirm: "Atera atoruk",
     reactTitle: "Atit atorlugu qisuariassavit?",
-    reactBody: "Qisuariarnerit ateqanngitsuunngillat. Allat takusinnaavaat qisuariartutit.",
+    reactBody: "Qisuariiaatit kinaassutsimik nalunaarsimassapput. Allat takusinnaassavaat qanoq qisuariarsimanerit.",
     reactConfirm: "Qisuariarit",
-    anonymousRefused: "Eqimattap oqaaseqaatit ateqanngitsut akuerijunnaarpai. Oqaaseqaatit atit atorlugu takutinneqassaaq.",
+    anonymousRefused: "Eqimattami akuerisaajunaarput oqaaseqaatit kinaassutsimik nalunaanngitsut. Oqaaseqaatinni kinaassutsit takutinneqassaaq.",
   },
-  // Greenlandic not yet reviewed: shown in Danish.
-  klPending: [
-    "anonymousRefused", "nameBody", "nameConfirm", "nameTitle", "postAuthor", "reactBody", "reactConfirm", "reactTitle",
-    "writingAnonymously",
-  ],
 });

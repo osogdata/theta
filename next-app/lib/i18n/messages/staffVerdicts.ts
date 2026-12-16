@@ -142,9 +142,9 @@ export default defineMessages({
     hideHint:
       "Allattup kisimi suli takusinnaavaa. Eqimattap aqutsisuisa takuteqqissinnaanngilaat. Allattoq, eqimattap aqutsisui nalunaarutiginnittullu nalunaarfigineqassapput.",
     deleteHint:
-      "Tamanut peerneqassaaq. Assinga ataaniittoq Theta-p toqqortarissavaa. Allattoq, eqimattap aqutsisui nalunaarutiginnittullu nalunaarfigineqassapput.",
+      "Tamani peerneqarpoq. Kinguliiniittoq assilinera Thetamit toqqorneqassaaq. Allattoq, eqimattami aqutsisut aamma nalunaarutiginnittut nalunaarfigineqassapput.",
     dismissHint: "Imarisaq peerneqassanngilaq. Nalunaarutiginnittut ilisimatinneqassapput Theta-p taanna peernianngikkaa.",
-    unhideHint: "Eqimattami takuneqarsinnaaleqqissaaq. Nalunaarfigineqartoqassanngilaq.",
+    unhideHint: "Eqimattani takuneqarsinnaaleqqissaaq. Nalunaarfigitittoqassanngilaq.",
     noteLabel: "Nalunaarsugaq (piumagaanni)",
     noteHint: "Allattup eqimattallu aqutsisuisa nalunaarsugaq takussavaat. Nalunaarutiginnittunit takuneqassanngilaq.",
     failed: "Iluatsinngilaq. Misileeqqigit.",
@@ -156,9 +156,9 @@ export default defineMessages({
     thePost: "allagarsiussaq",
     theComment: "oqaaseqaat",
     author: (name) => `${klCase(name, "-mit", "-imit")} allanneqarpoq`,
-    anonymousAuthor: "Ateqanngitsumit allanneqarpoq",
+    anonymousAuthor: "Kinaassuseq isertuullugu allanneqarpoq",
     reported: "Nalunaarutigineqartoq",
-    noCopy: "Assingaqanngilaq: Theta-p assinginik toqqorsilernera sioqqullugu imarisaq piujunnaarsimavoq.",
+    noCopy: "Assinganik peqanngilaq: Theta assilinerinik suli toqqortuinngitsoq imarisaa piiarneqarsimavoq.",
     state: (state) =>
       ({
         visible: "Eqimattami takuneqarsinnaavoq",
@@ -187,16 +187,11 @@ export default defineMessages({
     reportCount: (n) => (n === 1 ? "Nalunaarutiginninneq 1" : `Nalunaarutiginninnerit ${n}`),
     reportBy: (name, category) => `${name}: ${category}`,
     showMore: "Takusassat ilakkit",
-    showLess: "Naatsunngortiguk",
+    showLess: "Naalisiguk",
     pictureDescription: (n) => `Asseq ${n}:`,
     videoDescription: (n) => `Video ${n}:`,
   },
   klPending: [
-    "anonymousAuthor", "author", "closed", "delete", "deleteFor", "deleteHint", "deleteTitle", "dismiss",
-    "dismissFor", "dismissHint", "dismissTitle", "failed", "hide", "hideFor", "hideHint", "hideTitle",
-    "noCopy", "noteHint", "noteLabel", "noteShown", "reported", "state", "thePost", "theComment",
-    "unhide", "unhideFor", "unhideHint", "unhideTitle",
-    "commentIn", "empty", "filter", "filterLabel", "pictureDescription", "postIn", "reportBy", "reportCount",
-    "showLess", "showMore", "videoDescription",
+    "deleteFor", "dismissFor", "hideFor", "noteShown", "unhideFor", "empty", "postIn",
   ],
 });

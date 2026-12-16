@@ -86,8 +86,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "eventType", "eventTypeInfo", "groupEvent", "groupEventExplained", "groupSearch", "personal", "personalExplained",
-    "linkOnly", "linkOnlyNote", "listed", "listedNote", "removeConfirm", "removeFailed",
-    "removeFromEvent", "removeFromEventOf", "removed", "removedFromEvent", "searchAttendees", "undo", "undoFailed", "undoOf", "visibility",
+    "undoOf",
   ],
 });

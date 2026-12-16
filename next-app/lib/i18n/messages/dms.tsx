@@ -400,7 +400,7 @@ export default defineMessages({
 
     replyingTo: (name) => `Akineqartoq: ${name}`,
     // Unreviewed Greenlandic (OSO-1698).
-    replyingToSelf: "Akineqartoq: illit nammineq",
+    replyingToSelf: "Imminut akivutit",
     cancelReply: "Akissut unitsiguk",
     // Unreviewed Greenlandic (OSO-1698).
     quoteGone: "Oqariartuut peerneqarpoq",
@@ -424,12 +424,8 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "groupChatFor", "searchNamesLabel", "newGroupChat", "searchLabel", "messageGone", "messageHits", "loadNewer",
-    "searchPeople", "searchFailed", "searchFurther", "searchingMessages", "searchMessages",
-    "replyingTo", "replyingToSelf", "quoteGone", "quoteNoWords", "repliedYouTo", "repliedToYou",
-    "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone", "quoteLabel",
-    "quoteLabelYou",
-    "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "previewEmpty",
-    "joinedGroupChat", "leftGroupChat",
+    "groupChatFor", "replyingTo", "quoteLabel", "quoteLabelYou", "joinGroupChat",
+    "joinGroupChatFailed", "joinGroupChatIntro", "previewEmpty", "joinedGroupChat",
+    "leftGroupChat",
   ],
 });

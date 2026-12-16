@@ -183,8 +183,4 @@ export default defineMessages({
     declineInvite: "Itigartiguk",
     inviteFailed: "Iluatsinngilaq",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "withoutLocation",
-  ],
 });

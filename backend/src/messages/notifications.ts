@@ -644,10 +644,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "callAudio", "callMissed", "callMissedFrom", "callRinging", "callStarted", "callVideo",
-    "eventPost", "eventSeriesCreated", "seriesWhen",
-    "postShared",
-    "contentRemovedByTheta", "contentReportDismissed", "contentReportRemoved", "groupContentRemovedByTheta", "illegalCategory",
-    "groupChatOptIn",
+    "callMissedFrom", "eventSeriesCreated", "seriesWhen", "contentRemovedByTheta",
+    "groupContentRemovedByTheta", "groupChatOptIn",
   ],
 });

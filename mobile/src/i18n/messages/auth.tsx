@@ -285,10 +285,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "loginCodeSent", "notice", "privacyNote", "signupCodeSent",
-    "askCodeIntro",
-    "error",
-    "confirmedAdult",
-    "signupCodeResent", "signupCodeHelp", "writeTo",
+    "loginCodeSent", "error", "confirmedAdult", "signupCodeResent", "signupCodeHelp", "writeTo",
   ],
 });

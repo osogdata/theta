@@ -242,9 +242,9 @@ export default defineMessages({
     inAppFor: (category) => `App-imi: ${category}`,
     // OSO-1686: unreviewed Greenlandic, in klPending (shown in Danish).
     pushMeans: "Nalunaarut isiginnaarummi saqqummertartoq, browserinnit imaluunniit oqarasuaatinni Theta-app-imit, Theta ammanngikkaluarpalluunniit.",
-    emailMeans: "E-mail illit e-mailinnut nassiunneqartoq.",
-    inAppMeans: "Theta-mi sianeq kisitsisaalu.",
-    allOffNote: "Pingasuusut tamaasa qamikkukkit, nalunaarutit taamaattut pissanngilatit.",
+    emailMeans: "Maili illit e-mailinnut nassiussaq.",
+    inAppMeans: "Thetami sianeq kisitsisitaalu.",
+    allOffNote: "Pingasuutillugit qamikkukkit nalunaarutinik taamaattunik pissaassaatit.",
     activity: "Allagarsiussatinni pisut",
     activityHint: "Allagarsiussanut oqaaseqaatigisimasannut akissutit oqaaseqaatillu nutaat",
     activityPush: "Pisunut push",
@@ -297,7 +297,7 @@ export default defineMessages({
     newsHeading: "Theta pillugu nutaarsiassat",
     newsToggle: "Theta pillugu nutaarsiassat e-mailikkut",
     newsHint:
-      "E-mailimik nassinneqartassaatit, nutaanik saqqummersitsigaangatta imaluunniit suliniummi pingaarutilimmik allannguigaangatta. Qaammammut marloriarluni annerpaamik. Qaqugukkulluunniit qameqqissinnaavat.",
+      "Nutartikkanik allannguutinilluunniit suliassamut pingaarutilinnik saqqummersitsigaangatta e-mailisisarit. Annerpaamik qaammammut marloriartarpoq. Qaqugukkulluunniit qamissinnaavat.",
 
     overridesHeading: "Eqimattat namminneq inissiiffillit",
     overridesIntro: "Eqimattanut ataatsinut nalunaarutinut inissiiffiit allanngortikkusuppigit?",
@@ -315,9 +315,4 @@ export default defineMessages({
     accountMailNote: "Isernissamut kodit mailsillu allat kontonnut suli nassiuttarpagut.",
     linkInvalid: "Linki atorsinnaanngilaq. Iserit inissiiffitillu allanngortikkit.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "pushMeans", "emailMeans", "inAppMeans", "allOffNote", "quietHoursHeading", "newsHeading",
-    "newsToggle", "newsHint",
-  ],
 });

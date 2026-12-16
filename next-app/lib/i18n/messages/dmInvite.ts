@@ -161,11 +161,11 @@ export default defineMessages({
     removeFailed: "Inuk peerneqarsinnaanngilaq. Misileeqqigit.",
 
     newGroupTitle: "Inuit suli Theta-miinngitsut allaffigerusuppigit?",
-    newGroupBody: "Oqaloqatigiinneq aallartiguk, linkilu QR-kodiluunniit atorlugu qaaqqukkit. Theta-mi kontoqareerpata taanna atorlugu peqataaginnassapput. Piumaguit oqaloqatigiinneq atsersinnaavat.",
+    newGroupBody: "Oqaloqatigiinneq aallartiguk linkilu QR-kodiluunniit atorlugu qaaqqukkit. Thetami atuisooreerunik taanna atorlugu peqataaginnassapput. Piumaguit oqaloqatigiinneq atsersinnaavat.",
     newGroupName: "Oqaloqatigiinnerup aqqa (piumagaanni)",
     linkStartsNewChat: (name) =>
       `Linkip eqimattami oqaloqatigiinneq nutaaq aallartissavaa, illit aamma ${name} peqataaffigisassarsi. Illit aamma ${name} marluullusi oqaloqatigiinnersi matoqqaannassaaq.`,
-    newGroupCreate: "Pilersiguk qaaqqusigillu",
+    newGroupCreate: "Pilersiguk qaaqqusillutillu",
     newGroupCreating: "Pilersinneqarpoq…",
     newGroupFailed: "Oqaloqatigiinneq pilersinneqarsinnaanngilaq. Misileeqqigit.",
 
@@ -178,13 +178,13 @@ export default defineMessages({
     join: "Oqaloqatigiinnermut peqataagit",
     opening: "Oqaloqatigiinneq ammarneqarpoq…",
     fullHeading: "Oqaloqatigiinneq ulikkaarpoq",
-    fullBody: "Maanna peqataasinnaanngilatit. Qaaqqusisut allaffigiuk.",
+    fullBody: "Maannakkuugallartoq peqataasinnaanngilatit. Qaaqqusisoq allaffigiuk.",
     mitidRequiredTitle: "Oqaloqatigiinnerup uppernarsarneqarsimanissat piumasaraa",
     heldTitle: "Oqaloqatigiinnermi inissat toqqorneqarpoq",
-    heldBody: "MitID atorlugu uppernarsarneqariaruit oqaloqatigiinnermut peqataalissaatit.",
+    heldBody: "MitID atorlugu uppernarsarneqarniariaruit oqaloqatigiinnermut peqataalissaatit.",
     ogDescription: "Theta-mi oqaloqatigiinnermut peqataarusukkuit linki maliguk.",
 
-    heldConversationsIntro: "Uppernarsarneqariaruit oqaloqatigiinnernut makkununnga peqataalissaatit:",
+    heldConversationsIntro: "Uppernarsarneqarniariaruit oqaloqatigiinnernut makkununnga peqataalissaatit:",
     joinedConversations: "Maanna uani peqataavutit:",
     withdrawConversation: (chat) => `Peqqissimigit: ${chat}, peqataarusunnerit`,
     signupKeptConversations: (chats, n) =>
@@ -192,11 +192,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "aGroupChat", "theGroupChat", "addPeopleOnTheta", "shareLink", "shareLinkIntro", "fullBody", "fullHeading", "mitidRequiredTitle", "goToConversation", "heldBody", "heldConversationsIntro",
-    "heldTitle", "invitedToChat", "join", "joinCount", "joinedConversations",
-    "linkLabel", "linkStartsNewChat", "newGroupBody", "newGroupCreate", "newGroupCreating", "newGroupFailed", "newGroupName",
-    "downloadQr", "newGroupTitle", "newLink", "newLinkBody", "newLinkMade", "newLinkTitle", "ogDescription", "opening",
-    "pageTitle", "peopleIn", "remove", "removeBody", "removeFailed", "removeFromConversation", "removePerson",
-    "removeTitle", "removing", "revokeBody", "revokeFailed", "revokeLink", "revokeTitle", "revoked", "signupKeptConversations", "withdrawConversation",
+    "invitedToChat", "linkStartsNewChat", "removePerson", "signupKeptConversations",
+    "withdrawConversation",
   ],
 });
