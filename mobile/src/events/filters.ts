@@ -27,7 +27,11 @@ export type EventSort = "soonest" | "nearest";
  * is none worth searching around), around a point picked by address search,
  * or the events with no place at all ("Vis dem" under a place's results).
  */
-export type Place = { kind: "profile" } | { kind: "point"; lat: number; lng: number; label: string } | { kind: "unplaced" };
+export type Place =
+  | { kind: "profile" }
+  /** `area`: a town, postnummer or kommune from the app's own list, searched around its centre (so its distances are approximate). */
+  | { kind: "point"; lat: number; lng: number; label: string; area?: string }
+  | { kind: "unplaced" };
 
 export type EventFilters = {
   whose: "all" | "mine";
@@ -171,7 +175,7 @@ export function readFilters(raw: string | null): EventFilters | null {
       : place?.kind === "profile"
         ? { kind: "profile" }
         : place?.kind === "point" && typeof place.lat === "number" && typeof place.lng === "number" && typeof place.label === "string"
-          ? { kind: "point", lat: place.lat, lng: place.lng, label: place.label }
+          ? { kind: "point", lat: place.lat, lng: place.lng, label: place.label, ...(typeof place.area === "string" ? { area: place.area } : {}) }
           : FIRST_FILTERS.place;
   const dates = v.dates as Record<string, unknown> | null;
   const okDates = dates && isDay(dates.from) && (dates.to === null || isDay(dates.to)) ? { from: dates.from, to: dates.to } : null;

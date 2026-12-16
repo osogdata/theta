@@ -133,7 +133,8 @@ export function EventsScreen() {
           filtered={{
             query,
             waiting,
-            distances: around ? { fromArea: place?.kind === "profile" } : null,
+            // From an area's centre (the profile's, or a town from the list) a distance is approximate.
+            distances: around ? { fromArea: place?.kind === "profile" || (place?.kind === "point" && !!place.area) } : null,
             empty,
             end: unplaced ? <UnplacedNote count={unplaced} onShow={() => setFilters({ ...filters, place: { kind: "unplaced" } })} /> : null,
           }}

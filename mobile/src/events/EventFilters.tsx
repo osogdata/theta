@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { useApi } from "../dm/hooks";
+import { locationLabel, searchLocations } from "../../../next-app/lib/locations";
 import { useDebounced } from "../group/ui";
 import { INTL_TAG } from "../i18n/core";
 import { useLocale, useT } from "../i18n";
@@ -14,7 +15,7 @@ import { LiveText } from "../ui/LiveText";
 import { SearchField } from "../ui/SearchField";
 import { Segmented } from "../ui/Segmented";
 import { Sheet } from "../ui/Sheet";
-import { DrawerPressable, SheetTitle } from "../ui/SheetRow";
+import { DrawerPressable } from "../ui/SheetRow";
 import { SortButton } from "../ui/SortButton";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
@@ -22,6 +23,8 @@ import { DateTimeSheet } from "./DateTimeSheet";
 import { DISTANCES, isAround, TIMES, type EventFilters, type EventSort, type Place, type TimeChoice, type Within } from "./filters";
 
 const SORTS: readonly EventSort[] = ["soonest", "nearest"];
+/** Towns and areas from the app's own list, above the addresses (the web's AREA_HITS). */
+const AREA_HITS = 5;
 
 /**
  * BEGIVENHEDER'S FILTERS (OSO-2357, decision 12): under Alle | Mine, a Sted
@@ -62,16 +65,20 @@ export function EventFilterBar({
 
   return (
     <>
+      {/* Two rows that never trade places: Sted on its own, then Tid and the order. A chip that
+          changes its words changes only its own width. */}
       <View style={styles.row}>
         <FilterChip
           icon="location-outline"
-          label={placeName ?? tm.place}
+          label={placeName ?? tm.allOfDenmark}
           suffix={km ? `, ${km}` : undefined}
           name={tm.placeName(placeText ?? tm.allOfDenmark)}
           chosen={placeText !== null}
           expanded={sheet === "place"}
           onPress={() => setSheet("place")}
         />
+      </View>
+      <View style={styles.row}>
         <FilterChip
           icon="time-outline"
           label={timeText}
@@ -82,7 +89,15 @@ export function EventFilterBar({
         />
         {isAround(place) && (
           <View style={styles.sort}>
-            <SortButton sort={filters.sort} options={SORTS} onChange={(sort) => onChange({ ...filters, sort })} label={tm.sort} name={tm.sortName} named />
+            <SortButton
+              sort={filters.sort}
+              options={SORTS}
+              onChange={(sort) => onChange({ ...filters, sort })}
+              // Under Tidligere the list runs backwards: its time order is the newest first.
+              label={(key) => (key === "soonest" && filters.time === "past" ? tm.newestFirst : tm.sort(key))}
+              name={tm.sortName}
+              named
+            />
           </View>
         )}
       </View>
@@ -104,7 +119,7 @@ export function EventFilterBar({
 
       <Sheet open={sheet === "time"} onClose={() => setSheet(null)} maxHeightRatio={0.92}>
         <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={styles.rows} bounces={false}>
-          <SheetTitle>{tm.time}</SheetTitle>
+          <DrawerTitle>{tm.time}</DrawerTitle>
           {TIMES.map((key) => (
             <ChoiceRow
               key={key}
@@ -141,6 +156,7 @@ export function EventFilterBar({
         title={tm.toDate}
         value={filters.dates && filters.dates.from === firstDay ? (filters.dates.to ?? "") : ""}
         near={{ day: firstDay }}
+        marked={firstDay ? { day: firstDay, label: tm.fromDate } : undefined}
         onClose={() => {
           setDatesStep((s) => (s === "to" ? null : s));
           // Dismissed: the Fra day stands, with no last day.
@@ -213,6 +229,16 @@ function FilterChip({
   );
 }
 
+/** A drawer's title, aligned with its rows and the date drawer's title. */
+function DrawerTitle({ children }: { children: string }) {
+  const t = useTheme();
+  return (
+    <Text accessibilityRole="header" style={[styles.title, { color: t.text }]}>
+      {children}
+    </Text>
+  );
+}
+
 /** A choice in a drawer: a ✓ by the chosen one, which is also its state for a screen reader. */
 function ChoiceRow({ label, detail, chosen, leadsOn, onPress }: { label: string; detail?: string; chosen: boolean; leadsOn?: boolean; onPress: () => void }) {
   const t = useTheme();
@@ -235,8 +261,8 @@ function ChoiceRow({ label, detail, chosen, leadsOn, onPress }: { label: string;
 }
 
 /**
- * THE STED DRAWER: search a town or an address (the server's `/places/search`,
- * the web pin picker's), around the profile area when the member has one the
+ * THE STED DRAWER: search a town, a postnummer or a kommune (the app's own
+ * list, at once) or an address (the server's `/places/search`, under them), around the profile area when the member has one the
  * server can search around, the distance, and "Vis hele Danmark". Picking a
  * place closes it; the distance changes the list as it is tapped.
  */
@@ -256,8 +282,15 @@ function PlacePicker({
   const t = useTheme();
   const tm = useT(m);
   const api = useApi();
+  const locale = useLocale();
   const [q, setQ] = useState("");
   const typed = useDebounced(q.trim(), 300);
+  // Towns, postnumre and kommuner from the list the app carries, at once (as the web's
+  // PlacePicker); a region is too wide for "10 km around". Addresses from the server under them.
+  const areas = useMemo(
+    () => (q.trim().length < 2 ? [] : searchLocations(q, AREA_HITS * 2).filter((a) => a.type === "postnummer" || a.type === "kommune").slice(0, AREA_HITS)),
+    [q],
+  );
   const search = useQuery({
     queryKey: ["places-search", typed],
     enabled: typed.length >= 2,
@@ -266,24 +299,39 @@ function PlacePicker({
     retry: false,
   });
   const hits = typed.length >= 2 ? (search.data ?? []) : [];
-  // Said as it changes, the number of hits too: a screen reader hears that the rows came.
+  const count = areas.length + hits.length;
+  const settled = typed === q.trim() && !search.isFetching;
+  // Said as it changes, the number of hits too: a screen reader hears that the rows came. The
+  // address search failing (none configured, the provider down) leaves the towns, with a quiet line.
   const status =
-    typed.length < 2 ? null : search.isError ? tm.searchFailed : search.isFetching && !search.data ? tm.searching : !search.data ? null : search.data.length === 0 ? tm.noHits : tm.hits(search.data.length);
+    q.trim().length < 2 ? null : search.isError ? tm.addressesDown : !settled ? (count ? tm.hits(count) : tm.searching) : count === 0 ? tm.noHits : tm.hits(count);
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={styles.rows} bounces={false}>
-      <SheetTitle>{tm.place}</SheetTitle>
+      <DrawerTitle>{tm.place}</DrawerTitle>
       <SearchField value={q} onChangeText={setQ} placeholder={tm.searchPlace} style={{ marginHorizontal: 12 }} maxLength={100} />
       {status ? (
         <LiveText accessibilityLiveRegion="polite" style={[styles.status, { color: t.muted }]}>
           {status}
         </LiveText>
       ) : null}
+      {areas.map((a) => {
+        const label = locationLabel(a, locale);
+        return (
+          <PlaceChoice
+            key={a.token}
+            label={label}
+            chosen={place?.kind === "point" && place.area === a.token}
+            // Around its centre, as the web sends a town from its list.
+            onPress={() => onDone({ ...filters, place: { kind: "point", lat: a.lat, lng: a.lon, label, area: a.token } })}
+          />
+        );
+      })}
       {hits.map((hit) => (
         <PlaceChoice
           key={`${hit.label}|${hit.point.lat}|${hit.point.lng}`}
           label={hit.label}
-          chosen={place?.kind === "point" && place.label === hit.label}
+          chosen={place?.kind === "point" && !place.area && place.label === hit.label}
           onPress={() => onDone({ ...filters, place: { kind: "point", lat: hit.point.lat, lng: hit.point.lng, label: hit.label } })}
         />
       ))}
@@ -344,16 +392,18 @@ export function UnplacedNote({ count, onShow }: { count: number | string; onShow
 }
 
 const styles = StyleSheet.create({
-  // The chips as wide as their words, on a second line when both do not fit: what the list is narrowed to is read in full.
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginHorizontal: CARD_INSET, marginTop: 4 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, maxWidth: "100%", paddingHorizontal: 14, borderRadius: 22, borderWidth: 1 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: CARD_INSET, marginTop: 8 },
+  // As wide as its words, up to the row, where the place is cut and its distance kept.
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, flexShrink: 1, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1 },
   chipWords: { flexDirection: "row", flexShrink: 1 },
   sort: { marginLeft: "auto" },
   rows: { paddingHorizontal: 8, paddingBottom: 16 },
   choice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
   check: { width: 22 },
-  status: { fontSize: 14, marginHorizontal: 20, marginVertical: 8 },
-  label: { fontSize: 15, fontWeight: "600", marginHorizontal: 20, marginTop: 16 },
+  // Everything in the drawers starts 20 in, as the date drawer's title does.
+  title: { fontSize: 17, fontWeight: "600", marginHorizontal: 12, marginTop: 12, marginBottom: 12 },
+  status: { fontSize: 14, marginHorizontal: 12, marginVertical: 8 },
+  label: { fontSize: 15, fontWeight: "600", marginHorizontal: 12, marginTop: 16 },
   clear: { marginHorizontal: 12, marginTop: 16 },
   note: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, marginHorizontal: CARD_INSET, paddingVertical: 16 },
   noteButton: { minHeight: 44, justifyContent: "center" },
