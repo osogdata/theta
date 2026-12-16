@@ -25,7 +25,7 @@ import { seedEvent, seedRsvp } from "./events-fixtures.ts";
 
 type Ev = {
   id: number;
-  mapPoint: { lat: number; lng: number; source: string } | null;
+  mapPoint: { lat: number; lng: number; source: string; groupId: number | null; groupName: string | null } | null;
   distanceKm: number | null;
   series: { laterCount: number; laterOnList: number | null } | null;
 };
@@ -202,6 +202,37 @@ describe("?whose=mine", () => {
     expect(wide.map((e) => e.id)).toEqual([dates[0]]);
     expect(wide[0]!.series).toMatchObject({ laterOnList: 2 });
   });
+
+  it("counts on a window by distance only the dates inside the window", async () => {
+    const me = await user("SerieVindue");
+    const g = await pinnedGroup("public_group", null);
+    await createMembership(me.id, g.id);
+    // Dates 3, 10 and 17 days ahead, all near; the window ends after the second.
+    const dates = await seedSeries(me, g.id, [north(2), north(2), north(2)]);
+    const from = new Date(Date.now() - 86_400_000).toISOString();
+    const to = new Date(Date.now() + 12 * 86_400_000).toISOString();
+
+    for (const q of [`${AT}&sort=nearest`, `whose=mine&${AT}&sort=nearest`]) {
+      const shown = (await list(`from=${from}&to=${to}&${q}&limit=100`, me)).data.filter((e) => dates.includes(e.id));
+      expect(shown.map((e) => e.id), q).toEqual([dates[0]]);
+      expect(shown[0]!.series, q).toMatchObject({ laterCount: 1, laterOnList: 1 });
+    }
+  });
+});
+
+describe("a window with only an end", () => {
+  it("reaches back as far as the list does: an event of mine two days ago", async () => {
+    const me = await user("Tilbage");
+    const g = await pinnedGroup("public_group", null);
+    await createMembership(me.id, g.id);
+    const gone = await seedEvent({ authorId: me.id, groupIds: [g.id], startsAt: new Date(Date.now() - 2 * 86_400_000) });
+    await pinEvent(gone.id, north(1));
+    const to = `to=${new Date(Date.now() + 86_400_000).toISOString()}&limit=100`;
+
+    for (const q of [`${to}`, `${to}&whose=mine`, `${to}&${AT}`, `${to}&whose=mine&${AT}`, `${to}&${AT}&sort=nearest`]) {
+      expect(ids(await list(q, me)), q).toContain(gone.id);
+    }
+  });
 });
 
 /** Three weekly dates of one series from three days ahead, each with a pin or none. */
@@ -242,14 +273,28 @@ describe("the map point", () => {
     const asOutsider = await list(`${w.q}&${AT}&within=5`, outsider);
     expect(ids(asOutsider)).toEqual([own.id, viaGroup.id]);
     const byId = new Map(asOutsider.data.map((e) => [e.id, e]));
-    expect(byId.get(own.id)?.mapPoint).toMatchObject({ ...north(2), source: "event" });
-    expect(byId.get(viaGroup.id)?.mapPoint).toMatchObject({ ...north(3), source: "group" });
+    expect(byId.get(own.id)?.mapPoint).toEqual({ ...north(2), source: "event", groupId: null, groupName: null });
+    // Two co-hosts, only the second pinned: the event stands at, and names, the second.
+    expect(byId.get(viaGroup.id)?.mapPoint).toEqual({
+      ...north(3),
+      source: "group",
+      groupId: pinned.id,
+      groupName: pinned.name,
+    });
     expect(byId.get(own.id)?.distanceKm).toBeCloseTo(2, 1);
 
     // The Skjult co-host's pin places the event for its member alone.
     const asOwner = await list(`${w.q}&${AT}&within=5`, owner);
     expect(ids(asOwner)).toContain(viaSecret.id);
     const plain = await list(w.q, outsider);
+    // Read without a place too, and from the event page.
+    expect(plain.data.find((e) => e.id === viaGroup.id)?.mapPoint).toMatchObject({ groupId: pinned.id });
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/events/${viaGroup.id}`,
+      headers: { cookie: cookies.get(outsider.id)! },
+    });
+    expect((detail.json() as { data: Ev }).data.mapPoint).toMatchObject({ groupId: pinned.id, groupName: pinned.name });
     expect(plain.data.find((e) => e.id === viaSecret.id)?.mapPoint).toBeNull();
     expect(plain.data.find((e) => e.id === viaSecret.id)?.distanceKm).toBeNull();
     // …and not for platform staff.
@@ -268,7 +313,9 @@ describe("the map point", () => {
 
     expect(ids(await list(`${w.q}&${AT}&within=5`, owner))).toEqual([]);
     const wide = await list(`${w.q}&${AT}&within=50`, owner);
-    expect(wide.data.map((x) => x.mapPoint)).toEqual([{ ...north(40), source: "group" }]);
+    expect(wide.data.map((x) => x.mapPoint)).toEqual([
+      { ...north(40), source: "group", groupId: farHost.id, groupName: farHost.name },
+    ]);
   });
 
   it("never hands platform staff a Skjult group's event through a place search", async () => {
@@ -528,6 +575,25 @@ describe("the definer functions (drizzle/0220)", () => {
       expect(f.prosecdef, f.proname).toBe(true);
       expect(f.proconfig ?? [], f.proname).toContain("search_path=public, pg_temp");
     }
+  });
+
+  it("start a place search from a Skjult group's pin for its members alone", async () => {
+    const w = window();
+    const member = await user("Medlem");
+    const outsider = await user("Ude");
+    const secret = await pinnedGroup("secret_group", north(1));
+    await createMembership(member.id, secret.id);
+    const e = await seedEvent({ authorId: member.id, groupIds: [secret.id], startsAt: w.at(1) });
+    const near = (who: SeededUser) =>
+      withData({ id: who.id, isStaff: false }, (ctx) =>
+        ctx.tx.execute<{ n: number }>(sql`
+          SELECT count(*)::int AS n
+            FROM app_event_ids_near(${ANHOLT.lat - 1}, ${ANHOLT.lat + 1}, ${ANHOLT.lng - 1}, ${ANHOLT.lng + 1},
+                                    ${w.at(0).toISOString()}::timestamptz, ${w.at(2).toISOString()}::timestamptz) id
+           WHERE id = ${e.id}`),
+      );
+    expect([...(await near(member))][0]).toEqual({ n: 1 });
+    expect([...(await near(outsider))][0]).toEqual({ n: 0 });
   });
 
   it("answer nothing about somebody else's Mine or pins", async () => {

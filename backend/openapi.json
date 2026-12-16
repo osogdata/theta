@@ -15388,12 +15388,37 @@
               "event",
               "group"
             ]
+          },
+          "groupId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "x-theta-entity": "group"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "groupName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "lat",
           "lng",
-          "source"
+          "source",
+          "groupId",
+          "groupName"
         ],
         "additionalProperties": false
       },
