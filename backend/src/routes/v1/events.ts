@@ -328,10 +328,12 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         query.to?.toISOString() ?? "",
         String(past),
         query.attending ?? "",
-        query.whose ?? "",
-        origin ? `${origin.point.lat},${origin.point.lng},${withinKm}` : "",
-        sort,
-        query.placed ?? "",
+        // OSO-2357: only what is not the default, so a cursor minted before
+        // these filters existed still pages the list it came from.
+        ...(mine ? ["whose=mine"] : []),
+        ...(origin ? [`near=${origin.point.lat},${origin.point.lng},${withinKm}`] : []),
+        ...(sort === "nearest" ? ["sort=nearest"] : []),
+        ...(unplacedOnly ? ["placed=false"] : []),
       );
       const after = query.cursor
         ? decodeCursor(query.cursor, fingerprint)
