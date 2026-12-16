@@ -222,7 +222,7 @@ export default defineMessages({
     projectOwners:
       "Theta Foreningen Theta-mit pigineqarpoq, tassanilu Røde Kors, Red Barnet aamma DGI siulersuisuni ilaasortaapput. Piginnittut 2028-mi minnerpaamik kattuffinnut 50-inut amerlisinneqassapput.",
     projectStart:
-      "Suliniut Os & Data-mit aallartinneqarpoq, taassumalu ukiuni siullerni Theta aqullugulu ineriartortippaa, CAISA, Det Nationale Center for AI i Samfundet, Københavns Universitet-imiittoq, peqatigalugu. Danmarkimi aningaasaateqarfiit immikkoortoq siulleq, decembari 2026-imit decembari 2028-mut, akilerpaat.",
+      "Suliniut Os & Data-mit aallartinneqarpoq, taassumalu ukiuni siullerni Theta aqullugulu ineriartortippaa, CAISA, Det Nationale Center for AI i Samfundet, Københavns Universitet-imiittoq, peqatigalugit. Danmarkimi aningaasaateqarfiit immikkoortoq siulleq, decembari 2026-mit decembari 2028-mut, akilerpaat.",
     linkDescription: "Suliniutip nassuiaataa atuaruk (qallunaatut)",
     linkTeam: "Thetamik tunuliaqutsiillutik suleqatigiit takukkit (qallunaatut)",
     linkSupport: "Kikkut tapersersuinersut takukkit (qallunaatut)",
@@ -294,6 +294,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "lastUpdated", "newsLink", "projectStart", "updated", "news",
+    "lastUpdated", "newsLink", "updated", "news",
   ],
 });

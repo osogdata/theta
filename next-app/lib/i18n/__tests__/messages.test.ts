@@ -42,6 +42,8 @@ const DANISH_IN_TRANSLATION_OK = new Set<string>([
   "aboutFaq.t6q3a",
   // Owners' names, Røde Kors, on the about page.
   "about.projectOwners",
+  // CAISA's Danish name, Københavns Universitet, on the about page.
+  "about.projectStart",
 ]);
 
 describe("messages modules", () => {
