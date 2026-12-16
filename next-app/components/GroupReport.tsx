@@ -6,6 +6,7 @@ import { Button } from "./ui/Button";
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from "./ui/Dialog";
 import { Textarea } from "./ui/Textarea";
 import { GROUP_REPORT_REASONS, reportGroup, type GroupReportReason } from "@/lib/api/groupReports";
+import { errorText } from "@/lib/errors";
 import { usePageOrDialog } from "@/lib/hooks/usePageOrDialog";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/groupReport";
@@ -51,8 +52,8 @@ export interface ReasonReportCopy<R extends string> {
 /**
  * A REPORT TO THETA'S TEAM WITH ONE FIXED REASON: a group (above) or a person
  * from their profile (`UserReport`). `send` is the write; its `409` is "you
- * already did", said as such, and its `429` (the daily cap) is the server's
- * own sentence.
+ * already did", said as such; any other failure says the server's own words
+ * where it has them, as the daily cap's `429` (OSO-2216).
  */
 export function ReasonReportForm<R extends string>({
   reasons,
@@ -70,8 +71,7 @@ export function ReasonReportForm<R extends string>({
   const [reason, setReason] = useState<R | null>(null);
   const [text, setText] = useState("");
   const [state, setState] = useState<"form" | "sending" | "sent" | "already" | "failed">("form");
-  // At the daily cap the server says how many and when: "Prøv igen" would only fail again.
-  const [capped, setCapped] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
     if (!reason) return;
@@ -80,8 +80,13 @@ export function ReasonReportForm<R extends string>({
       await send(reason, text.trim() || null);
       setState("sent");
     } catch (e) {
-      setCapped(isThetaError(e, "rateLimited") ? e.message : null);
-      setState(isThetaError(e, "conflict") ? "already" : "failed");
+      if (isThetaError(e, "conflict")) {
+        setState("already");
+      } else {
+        // The server's own words where it has them: the daily cap (OSO-2216).
+        setError(errorText(e, t.failed));
+        setState("failed");
+      }
     }
   };
 
@@ -133,7 +138,7 @@ export function ReasonReportForm<R extends string>({
       </div>
       {state === "failed" && (
         <p role="alert" className="text-sm text-destructive">
-          {capped ?? t.failed}
+          {error}
         </p>
       )}
       <div className="flex justify-end">

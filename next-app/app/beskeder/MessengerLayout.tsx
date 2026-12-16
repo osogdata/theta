@@ -170,7 +170,12 @@ export function MessengerLayout({
             </p>
           </div>
 
-          <div className={`flex-1 overflow-y-auto px-4 pb-2 space-y-1${gate.fade ? " animate-arrive" : ""}`}>
+          {/* Where focus goes after the last row's "Forlad chatten" (`ConversationRowMenu`). */}
+          <div
+            data-conversation-list
+            tabIndex={-1}
+            className={`flex-1 overflow-y-auto px-4 pb-2 space-y-1 outline-none${gate.fade ? " animate-arrive" : ""}`}
+          >
             {/* The loader (`PageLoading`, which a tapped link to this page
                 draws too). */}
             {!gate.show && <Loader />}

@@ -189,9 +189,9 @@ function ComposerForm({ slug, group, post, share }: { slug: string; group: Group
   const inFlight = useRef(false);
 
   const me: UserSummary | null = shell.me
-    ? { id: shell.me.id as UserSummary["id"], name: shell.me.name, avatar: shell.me.avatar ?? NO_AVATAR, isBot: false }
+    ? { id: shell.me.id as UserSummary["id"], name: shell.me.name, avatar: shell.me.avatar ?? NO_AVATAR, isBot: false, nameVerified: !!shell.me.verifiedName }
     : FIXTURES
-      ? { id: 1 as UserSummary["id"], name: "Jakob Ørum", avatar: NO_AVATAR, isBot: false } // i18n-ignore: a fixture person's name
+      ? { id: 1 as UserSummary["id"], name: "Jakob Ørum", avatar: NO_AVATAR, isBot: false, nameVerified: false } // i18n-ignore: a fixture person's name
       : null;
 
   // The server refuses @alle on an anonymous post: while anonymous it is plain text.

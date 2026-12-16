@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { getStaffDmReports, resolveStaffDmReport, type AdminDmReport } from "@/lib/api/dmReports";
 import { useSetDmStrangersRevoked } from "@/lib/hooks/useAdminUserInvites";
+import { canHandleReports } from "@/lib/api/session";
 import { useMe } from "@/lib/hooks/useCurrentUser";
 import {
   STAFF_CONTENT_REPORTS_KEY,
@@ -58,7 +59,8 @@ import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
  * Then the people reported from their profile, paged by case on the server:
  * one card per person (or per verdict, once closed) with the real count and
  * the newest reports, and one verdict that closes the open ones it showed.
- * Acting on the account is `/admin/brugere?id=`.
+ * Acting on the account is `/admin/brugere?id=`. A site admin's only: a site
+ * moderator (drizzle/0218) sees the other queues, not this one.
  *
  * First, the posts and comments reported as illegal content (OSO-1594): one
  * card per post or comment with every report on it, its pictures and Theta's
@@ -80,7 +82,7 @@ export default function AdminReportsPage() {
   const queryClient = useQueryClient();
 
   if (isLoading) return <AdminReportsLoading />;
-  if (!me?.can.administerSite) {
+  if (!canHandleReports(me)) {
     return (
       <div className="min-h-screen bg-ground flex items-center justify-center">
         <p className="text-muted-foreground">{t.noAccess}</p>
@@ -109,7 +111,8 @@ export default function AdminReportsPage() {
               resolve: resolveStaffDmReport,
               onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_DM_REPORTS_KEY, "counts"] }),
               pendingTotal: pending,
-              actions: (report) => <StrangersSwitch report={report} />,
+              // The switch answers with the whole admin lookup, so it is a site admin's.
+              actions: me?.can.administerSite ? (report) => <StrangersSwitch report={report} /> : undefined,
             }}
             label={(report) =>
               // `?? null`: a server from before the field (a rolling deploy).
@@ -140,32 +143,36 @@ export default function AdminReportsPage() {
               resolve: resolveStaffGroupReport,
               onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_GROUP_REPORTS_KEY, "counts"] }),
               pendingTotal: groupsPending,
+              replyOnDismiss: true,
             }}
           />
         </Card>
       </section>
-      <section aria-labelledby="reports-people" className="space-y-4 pt-4">
-        <h3 id="reports-people" className="text-lg font-semibold text-foreground">{tu.peopleHeading}</h3>
-        <p className="text-sm text-muted-foreground">{tu.peopleIntro}</p>
-        <Card className="overflow-hidden">
-          {/* One item per case from the server: a person's open reports, or one verdict's. */}
-          <ReportList<AdminUserReportCase>
-            emptyText={tu.noUserReports}
-            head={(item) => <UserReportHead item={item} />}
-            buttonNames={(item) => {
-              const name = item.reportedUser?.name?.trim() || tu.deletedPerson;
-              return { handle: tu.handleAllFor(name), dismiss: tu.dismissAllFor(name) };
-            }}
-            source={{
-              queryKey: [...STAFF_USER_REPORTS_KEY, "list"],
-              list: (status, cursor) => getStaffUserReports({ status, cursor }),
-              resolve: resolveStaffUserReport,
-              onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_USER_REPORTS_KEY, "counts"] }),
-              pendingTotal: peoplePending,
-            }}
-          />
-        </Card>
-      </section>
+      {/* Reported people stay a site admin's (drizzle/0224): 0218 opened the other queues to moderators, not this one. */}
+      {me?.can.administerSite && (
+        <section aria-labelledby="reports-people" className="space-y-4 pt-4">
+          <h3 id="reports-people" className="text-lg font-semibold text-foreground">{tu.peopleHeading}</h3>
+          <p className="text-sm text-muted-foreground">{tu.peopleIntro}</p>
+          <Card className="overflow-hidden">
+            {/* One item per case from the server: a person's open reports, or one verdict's. */}
+            <ReportList<AdminUserReportCase>
+              emptyText={tu.noUserReports}
+              head={(item) => <UserReportHead item={item} />}
+              buttonNames={(item) => {
+                const name = item.reportedUser?.name?.trim() || tu.deletedPerson;
+                return { handle: tu.handleAllFor(name), dismiss: tu.dismissAllFor(name) };
+              }}
+              source={{
+                queryKey: [...STAFF_USER_REPORTS_KEY, "list"],
+                list: (status, cursor) => getStaffUserReports({ status, cursor }),
+                resolve: resolveStaffUserReport,
+                onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_USER_REPORTS_KEY, "counts"] }),
+                pendingTotal: peoplePending,
+              }}
+            />
+          </Card>
+        </section>
+      )}
     </div>
   );
 }

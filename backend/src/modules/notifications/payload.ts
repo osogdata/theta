@@ -76,6 +76,8 @@ export interface NotificationData {
   changed_fields?: string[];
   reason?: string;
   review_note?: string;
+  /** Theta's words to whoever reported (drizzle/0219). */
+  reply?: string;
   conversation_id?: number;
   participant_count?: number;
   is_group?: boolean;

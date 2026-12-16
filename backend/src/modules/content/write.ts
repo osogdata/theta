@@ -9,6 +9,7 @@ import { canModerate } from "../groups/access.ts";
 import { resolveMentionUserIds } from "./mentions.ts";
 import { attachmentKindFor } from "../../lib/mime.ts";
 import { describable, normalizeAltText } from "../../lib/alt-text.ts";
+import { matchModerationWords } from "../../lib/moderation-words.ts";
 import { optionDigest, pollIsClosed, renderOption } from "../reactions/polls.ts";
 import {
   extractAnonymousMarker,
@@ -93,6 +94,13 @@ export interface ComposeInput {
    * attach by markdown token; every /api/v1 write passes it.
    */
   attachmentScope?: { scope: UploadScope; target: number | null } | undefined;
+  /**
+   * OSO-2326 (D4): the post being edited, when its files may stay whoever
+   * uploaded them: any site admin edits a Nyt post, and the editor re-sends
+   * the whole list, the first author's pictures with it. Only files already
+   * on THIS post pass for not being the editor's own.
+   */
+  keepAttachmentsOf?: number | undefined;
   /**
    * WHERE A POLL COMES FROM — the side channel, named (§1.12, Q6/QR3/C6)
    *
@@ -182,7 +190,7 @@ export async function composePost(
 
   const attachments =
     input.attachments && input.attachments.length > 0
-      ? await resolveStructured(ctx, input.attachments, input.attachmentScope)
+      ? await resolveStructured(ctx, input.attachments, input.attachmentScope, input.keepAttachmentsOf)
       : await resolveTokens(ctx, split.attachments, input.attachmentScope);
 
   // ONE parse for both mention answers: the ids to resolve AND the
@@ -477,11 +485,13 @@ async function resolveStructured(
   ctx: DataContext,
   requested: { upload_id: number; alt_text?: string | null | undefined }[],
   scope: { scope: UploadScope; target: number | null } | undefined,
+  keepAttachmentsOf?: number,
 ): Promise<NewAttachment[]> {
   const rows = await contentRepo.findUploads(
     ctx,
     requested.map((a) => a.upload_id),
     scope,
+    keepAttachmentsOf,
   );
   const byId = new Map(rows.map((r) => [r.id, r]));
   return requested.flatMap((a) => {
@@ -635,14 +645,14 @@ export async function moderationVerdict(
   const descriptions = input.descriptions ?? [];
   const all = [input.text, ...descriptions].join("\n");
   const found = input.words
-    ? matchWords(input.words, all)
+    ? matchModerationWords(input.words, all)
     : await contentRepo.matchedModerationWords(ctx, input.groupId, all);
   const before = input.previous
-    ? matchWords(found, [input.previous.text, ...input.previous.descriptions].join("\n"))
+    ? matchModerationWords(found, [input.previous.text, ...input.previous.descriptions].join("\n"))
     : [];
   const matched = found.filter((w) => !before.includes(w));
   if (matched.length === 0) return null;
-  const inBody = matchWords(matched, input.text);
+  const inBody = matchModerationWords(matched, input.text);
   const onlyInPictures = matched.filter((w) => !inBody.includes(w));
   const reasons = [
     ...(inBody.length > 0 ? [`Matchede ord: ${inBody.join(", ")}`] : []),
@@ -660,12 +670,6 @@ export async function moderationVerdict(
  */
 export function pictureDescriptions(composed: Pick<ComposedPost, "attachments">): string[] {
   return composed.attachments.flatMap((a) => (a.altText ? [a.altText] : []));
-}
-
-/** The same matching `matchedModerationWords` does, over a list in hand. */
-function matchWords(words: string[], text: string): string[] {
-  const haystack = text.toLowerCase();
-  return words.filter((word) => word.trim() !== "" && haystack.includes(word.toLowerCase()));
 }
 
 /**

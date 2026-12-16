@@ -215,6 +215,46 @@ export function usePatchConversation() {
   );
 }
 
+/**
+ * A GROUP'S OWN CHAT, JOINED OR LEFT (group chat opt-in): the server answers
+ * the conversation as it now is — seated, or the preview — which goes in the
+ * cache, so the thread turns into it where it stands. Joined it is in the
+ * inbox, left it is not; the group page's `joined` (its Chat tab's badge) is
+ * read again, by slug and by number (`groupChatKey`, kept here as its value:
+ * group/hooks imports this file), and the dock's count with /me.
+ */
+function useGroupChatSeat(write: (api: Api, id: number) => Promise<Conversation>) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const patchConversation = usePatchConversation();
+  const refreshMe = useAuthMaybe()?.refreshMe;
+  return useCallback(
+    async (id: number) => {
+      const c = await write(api, id);
+      if (c.preview) patchConversation(id, null);
+      else void qc.invalidateQueries({ queryKey: conversationsKey });
+      qc.setQueryData<Conversation>(["dm", "conversation", id], c);
+      if (c.group) for (const ref of new Set([c.group.slug, String(c.group.id)])) void qc.invalidateQueries({ queryKey: ["group", ref, "chat"] });
+      void refreshMe?.();
+      return c;
+    },
+    [api, qc, patchConversation, refreshMe, write],
+  );
+}
+
+const join = (api: Api, id: number) => api.joinGroupChat(id);
+const leave = (api: Api, id: number) => api.leaveGroupChat(id);
+
+/** "Deltag i chatten": the seat, from the preview. Throws when refused. */
+export function useJoinGroupChat() {
+  return useGroupChatSeat(join);
+}
+
+/** "Forlad chatten": back to the preview, in one press. Throws when refused. */
+export function useLeaveGroupChat() {
+  return useGroupChatSeat(leave);
+}
+
 // ---------------------------------------------------------------------------
 // A thread
 
@@ -528,9 +568,24 @@ export function useThread(conversationId: number, focused: boolean, around?: num
     void load();
   }, [load]);
 
-  const replaceMessage = useCallback((m: Message) => {
-    setState((s) => ({ ...s, messages: merge(s.messages, [m]) }));
+  /**
+   * A write of the reader's own (a send, an edit, a deletion) drops the poll in
+   * flight: it read the thread before the write, and landing after it, it
+   * would take a sent message out as deleted, put the words from before an
+   * edit back, or bring a deleted message back, until the next poll put it
+   * right (2026-12-08). The next poll reads again on the window's token.
+   */
+  const dropPollInFlight = useCallback(() => {
+    pollSeq.current++;
   }, []);
+
+  const replaceMessage = useCallback(
+    (m: Message) => {
+      dropPollInFlight();
+      setState((s) => ({ ...s, messages: merge(s.messages, [m]) }));
+    },
+    [dropPollInFlight],
+  );
 
   const setReactions = useCallback((messageId: number, reactions: MessageReaction[]) => {
     setState((s) => ({ ...s, messages: s.messages.map((m) => (m.id === messageId ? { ...m, reactions } : m)) }));
@@ -610,20 +665,22 @@ export function useThread(conversationId: number, focused: boolean, around?: num
         replaceMessage(message);
       }
     },
-    [api, replaceMessage, qc],
+    [api, replaceMessage, dropPollInFlight, qc],
   );
 
   const remove = useCallback(
     async (message: Message) => {
+      dropPollInFlight();
       setState((s) => ({ ...s, messages: s.messages.filter((m) => m.id !== message.id) }));
       try {
         await api.remove(message.id);
+        dropPollInFlight();
         void qc.invalidateQueries({ queryKey: MESSAGE_SEARCH_KEY });
       } catch {
         replaceMessage(message);
       }
     },
-    [api, replaceMessage, qc],
+    [api, replaceMessage, dropPollInFlight, qc],
   );
 
   return { ...state, messages, pending, loadOlder, loadNewer, toNewest, send, retry, discard, toggleReaction, edit, remove, reload: load };

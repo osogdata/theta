@@ -6,7 +6,7 @@ import type { DataContext } from "./context.ts";
 export { USER_REPORT_REASONS };
 
 /**
- * A PERSON REPORTED TO THETA'S OWN TEAM from their profile (drizzle/0199),
+ * A PERSON REPORTED TO THETA'S OWN TEAM from their profile (drizzle/0224),
  * built as a group report (`group-reports.ts`). The reporter files and the
  * site admins read and close; RLS keeps every row to those two, so nothing
  * here can hand one to the person reported or to a group's admins. The routes

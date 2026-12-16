@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bubbleClass, splitZoom, placePopover, placeListHeight, edgeArrow, type ClusterNode } from "../groupMap";
+import { BUBBLE_CLASS, splitZoom, placePopover, placeListHeight, edgeArrow, type ClusterNode } from "../groupMap";
 
 const node = (zoom: number, children: ClusterNode[] = [], markers = 0): ClusterNode => ({
   _zoom: zoom,
@@ -18,11 +18,9 @@ describe("splitZoom", () => {
   });
 });
 
-describe("bubbleClass", () => {
-  it("steps green, yellow, orange by group count", () => {
-    expect(bubbleClass(9)).toContain("small");
-    expect(bubbleClass(10)).toContain("medium");
-    expect(bubbleClass(148)).toContain("large");
+describe("BUBBLE_CLASS", () => {
+  it("is one look for every cluster, not markercluster's colour steps by size", () => {
+    expect(BUBBLE_CLASS).not.toMatch(/marker-cluster-(small|medium|large)/);
   });
 });
 

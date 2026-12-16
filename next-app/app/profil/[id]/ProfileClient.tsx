@@ -1,12 +1,13 @@
 "use client";
 
+import { OrganisationFactsBlock, VouchedByBadges } from "@/components/OrganisationBadge";
 import { VerificationBadge } from "@/components/interop/VerificationBadge";
 import { MessagesIcon } from "@/components/HeaderIcons";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useLogout } from "@/lib/hooks/useLogout";
-import { useMe } from "@/lib/hooks/useCurrentUser";
+import { meKey, useMe } from "@/lib/hooks/useCurrentUser";
 import { isThetaError, type UserProfile } from "@theta/api-client";
 import { thetaApi } from "@/lib/api/theta";
 import { useUpdateMe } from "@/lib/hooks/useProfile";
@@ -17,8 +18,9 @@ import { useUpload } from "@/lib/hooks/useUpload";
 import { Avatar } from "@/components/ui/Avatar";
 import { ImageCropper, croppedFile } from "@/components/ImageCropper";
 import { CoverFlow } from "@/components/krea/CoverFlow";
-import { VerifiedBadge } from "@/components/MitidBadge";
-import { MitidAsk } from "@/components/WelcomePosts";
+import { VerificationBadges } from "@/components/MitidBadge";
+import vn from "@/lib/i18n/messages/verifiedName";
+import { MitidAsk, TwoStepAsk } from "@/components/WelcomePosts";
 import { LocationPicker } from "@/components/LocationPicker";
 import { Input } from "@/components/ui/Input";
 import { SignInToSee } from "@/components/SignInToSee";
@@ -30,13 +32,15 @@ import { ProfileLoading, useKnownPerson } from "@/components/ProfileLoading";
 import { useLoadGate } from "@/components/ui/Loading";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/profile";
+import orgMessages from "@/lib/i18n/messages/organisations";
 import common from "@/lib/i18n/messages/common";
 import strangerMessages from "@/lib/i18n/messages/strangerDms";
 import inviterMessages from "@/lib/i18n/messages/inviter";
+import bookmarkMessages from "@/lib/i18n/messages/bookmarks";
 import headerMessages from "@/lib/i18n/messages/cSiteHeader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EditButton } from "@/components/EditButton";
-import { AdminIcon, InviteIcon } from "@/components/HeaderIcons";
+import { AdminIcon, BookmarkIcon, InviteIcon } from "@/components/HeaderIcons";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { ProfileLinkList, ProfileLinksEditor } from "@/components/ProfileLinks";
 import { GroupInitial } from "@/components/GroupInitial";
@@ -105,10 +109,12 @@ export default function ProfileClient({
   const locale = useLocale();
   const tc = useT(common);
   const ti = useT(inviterMessages);
+  const tb = useT(bookmarkMessages);
   const th = useT(headerMessages);
   const { data: me } = useMe();
   const tr = useT(roleMessages);
   const t = useT(m);
+  const to = useT(orgMessages);
   const ts = useT(strangerMessages);
   const queryClient = useQueryClient();
   const logout = useLogout();
@@ -289,6 +295,21 @@ export default function ProfileClient({
   }, [mitidParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateMe = useUpdateMe();
+  /**
+   * A name already given changes once per account, for free
+   * (`Me.nameChangesLeft`, drizzle/0201); with none left the fields are
+   * read-only. Naming an unnamed account is free and always open.
+   */
+  const hasName = me?.firstName != null || me?.lastName != null;
+  /**
+   * A confirmed name ("Navn bekræftet") is words of the legal name: it is
+   * changed under Indstillinger › Verificering, never typed here, and the
+   * server refuses a typed one while it is on.
+   */
+  const nameConfirmed = me?.verifiedName != null;
+  const nameUsedUp = hasName && (me?.nameChangesLeft ?? 1) <= 0;
+  const nameLocked = nameConfirmed || nameUsedUp;
+  const tv = useT(vn);
 
   // Save profile mutation. §1.7: an absent key is untouched, `null` clears.
   const saveProfile = useMutation({
@@ -296,8 +317,13 @@ export default function ProfileClient({
       const linkList = linksBody(links);
       return updateMe.mutateAsync({
         // §1.7: null clears — an emptied field really removes that half.
-        firstName: firstName.trim() === "" ? null : firstName.trim(),
-        lastName: lastName.trim() === "" ? null : lastName.trim(),
+        // Locked: not sent at all, so the rest still saves.
+        ...(nameLocked
+          ? {}
+          : {
+              firstName: firstName.trim() === "" ? null : firstName.trim(),
+              lastName: profile?.organisation || lastName.trim() === "" ? null : lastName.trim(),
+            }),
         bioText: bio,
         baseLocation,
         // Only when edited (`linksDiffer` says why).
@@ -309,11 +335,15 @@ export default function ProfileClient({
       setEditing(false);
       setShowLinkErrors(false);
     },
-    onError: () => {
+    onError: (err) => {
+      const waiting = isThetaError(err, "conflict");
       setToast({
         type: "error",
-        message: t.saveFailed,
+        // The name's 30-day wait says when it ends.
+        message: waiting ? err.message : t.saveFailed,
       });
+      // The wait began elsewhere (another tab, the app): fetch it, so the fields lock.
+      if (waiting) void queryClient.invalidateQueries({ queryKey: meKey });
     },
   });
 
@@ -628,6 +658,26 @@ export default function ProfileClient({
           {editing ? (
             <div className="space-y-3 mb-4">
               <div>
+                {profile.organisation ? (
+                  <>
+                {/* An organisation's account: one name, kept as the first name, no last name. */}
+                <div className="max-w-sm">
+                  <label htmlFor="profil-navn" className="block text-xs font-medium text-muted-foreground mb-1">
+                    {to.profileName}
+                  </label>
+                  <Input
+                    id="profil-navn"
+                    type="text"
+                    readOnly={nameLocked}
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-transparent"
+                  />
+                </div>
+                <p className="mt-1 text-xs text-subtle-foreground">{to.profileNameHint}</p>
+                  </>
+                ) : (
+                  <>
                 <div className="flex gap-2 max-w-sm">
                   <div className="flex-1 min-w-0">
                     <label
@@ -641,6 +691,8 @@ export default function ProfileClient({
                       type="text"
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
+                      readOnly={nameLocked}
+                      aria-describedby="profil-navn-hint"
                       className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent"
                     />
                   </div>
@@ -656,13 +708,31 @@ export default function ProfileClient({
                       type="text"
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
+                      readOnly={nameLocked}
+                      aria-describedby="profil-navn-hint"
                       className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent"
                     />
                   </div>
                 </div>
-                <p className="mt-1 text-xs text-subtle-foreground">
-                  {t.realNameHint}
+                <p id="profil-navn-hint" className="mt-1 text-xs text-subtle-foreground">
+                  {nameConfirmed ? (
+                    <>
+                      {tv.nameLockedVerified}{" "}
+                      <Link href="/indstillinger/verificering" className="text-primary underline">
+                        {tv.nameLockedVerifiedLink}
+                      </Link>
+                      .
+                    </>
+                  ) : nameUsedUp ? (
+                    tv.nameChangeUsed
+                  ) : hasName ? (
+                    `${t.realNameHint}. ${tv.nameChangeOnce}`
+                  ) : (
+                    `${t.realNameHint}.`
+                  )}
                 </p>
+                  </>
+                )}
               </div>
               <div>
                 <label htmlFor="profil-om-dig" className="block text-xs font-medium text-muted-foreground mb-1">
@@ -721,7 +791,11 @@ export default function ProfileClient({
               <h1 className="text-xl font-bold text-foreground">
                 {profile.name}
               </h1>
-              <VerifiedBadge person={profile} mitidLabel={t.verifiedWithMitid} className="mt-1.5" />
+              <VerificationBadges person={profile} className="mt-1.5" />
+              {/* An organisation: what was checked, under the name it chose itself. */}
+              {profile.organisation && <OrganisationFactsBlock facts={profile.organisation} className="mt-1.5" />}
+              {/* Vouched for by an organisation (drizzle/0217): "Verificeret af". */}
+              <VouchedByBadges vouchedBy={profile.vouchedBy} className="mt-1.5" />
               {/* Contracts §6: memberships confirmed by an organisation. */}
               {profile.verificationBadges && profile.verificationBadges.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -802,10 +876,9 @@ export default function ProfileClient({
           )}
 
           {/* The MitID ask (own, unverified profile only): the feed card's box (WelcomePosts' MitidAsk), one look for one question. */}
-          {isOwn && !editing && !profile.mitIdVerifiedAt && !profile.thetaVerifiedAt && (
-            <div className="mt-5">
-              <MitidAsk />
-            </div>
+          {/* An organisation's account never uses MitID: two-step is its ask, until it is verified. */}
+          {isOwn && !editing && (profile.organisation ? !profile.organisation.verified : !profile.mitIdVerifiedAt && !profile.thetaVerifiedAt) && (
+            <div className="mt-5">{profile.organisation ? <TwoStepAsk /> : <MitidAsk />}</div>
           )}
         </div>
       </div>
@@ -854,6 +927,10 @@ export default function ProfileClient({
           computer they are in the header's menu. Log ud is red and asks first. */}
       {isOwn && !editing && (
         <div className="lg:hidden flex flex-col gap-2">
+          <Link href="/gemte" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
+            <BookmarkIcon size={18} />
+            {tb.title}
+          </Link>
           {me?.can.invite && (
             <Link href="/inviter" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
               <InviteIcon size={18} />

@@ -14,8 +14,8 @@ import { feedbackAlertRecipient } from "../feedback/alert.ts";
  * arrived. They are triaged once a day, so they are now told once a day:
  * everything since the last run, in one mail. Monday's covers the weekend. A
  * morning with nothing new sends nothing. Groups reported to the team
- * (OSO-1721, since drizzle/0197) and people reported from their profile
- * (OSO-1961, drizzle/0199) are counted here too, per reason.
+ * (OSO-1721, since drizzle/0222) and people reported from their profile
+ * (OSO-1961, drizzle/0224) are counted here too, per reason.
  *
  * WHO RECEIVES IT is still `THETA_FEEDBACK_NOTIFY_TO`, and empty still means
  * nobody: the rows are stamped all the same, so configuring an address later

@@ -50,6 +50,7 @@ export function AuthSheet({
   head,
   step,
   depth = 0,
+  closable = true,
   children,
 }: {
   open: boolean;
@@ -62,6 +63,12 @@ export function AuthSheet({
   step?: string;
   /** How far in the step is (the first 0): whether Android's step comes from the right or the left. */
   depth?: number;
+  /**
+   * False: no ×, and on its first step no ‹ and Android's Back does nothing
+   * (the two-step card, OSO-2226: leaving it is signing out, which only its
+   * own "Log ud" does). Its steps further in still go back.
+   */
+  closable?: boolean;
   children: ReactNode;
 }) {
   const t = useTheme();
@@ -122,11 +129,11 @@ export function AuthSheet({
     if (!open) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (onBack) onBack();
-      else onClose();
+      else if (closable) onClose();
       return true;
     });
     return () => sub.remove();
-  }, [open, onBack, onClose]);
+  }, [open, onBack, onClose, closable]);
 
   const card = useAnimatedStyle(() => ({ transform: PAGE ? [{ translateX: down.value }] : [{ translateY: down.value }] }));
   const dim = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, down.value / Math.max(1, away * 0.6)) }));
@@ -160,11 +167,11 @@ export function AuthSheet({
         {/* ‹ and × stay put, over the content scrolling under them (first, so a screen reader meets them first). */}
         <View style={[styles.head, { top: headTop }]} pointerEvents="box-none">
           {PAGE ? (
-            <RoundIconButton icon="chevron-back" label={tr.back} onPress={shownBack ?? onClose} />
+            shownBack || closable ? <RoundIconButton icon="chevron-back" label={tr.back} onPress={shownBack ?? onClose} /> : null
           ) : (
             <>
               {shownBack ? <RoundIconButton icon="chevron-back" label={tr.back} onPress={shownBack} /> : <View />}
-              <RoundIconButton icon="close" label={tr.close} onPress={onClose} />
+              {closable && <RoundIconButton icon="close" label={tr.close} onPress={onClose} />}
             </>
           )}
         </View>

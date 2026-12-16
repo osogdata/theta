@@ -164,6 +164,19 @@ const send = (
     ...(payload === undefined ? {} : { payload: payload as object }),
   });
 
+/**
+ * A member of the open group with no reports of their own yet, for a test that
+ * files a flag and expects it taken. The shared `reporter` and `member2` carry
+ * the flags this file seeds for them, so either can sit past the daily cap
+ * (OSO-2216) by the time a test runs, depending on the order.
+ */
+async function newReporter(name = "Anmelder"): Promise<SeededUser> {
+  const user = await createUser({ name: uniq(name) });
+  await createMembership(user.id, publicG.id);
+  cookies[user.id] = await signIn(user.id);
+  return user;
+}
+
 beforeAll(async () => {
   app = await buildServer();
   await app.ready();
@@ -221,6 +234,7 @@ describe("POST /api/v1/posts/{id}/flags", () => {
       authorId: author.id,
       bodyRaw: "Noget stoedende",
     });
+    const reporter = await newReporter();
 
     const res = await send("POST", `/api/v1/posts/${postId}/flags`, reporter, {
       reason: "Det er spam",
@@ -250,6 +264,7 @@ describe("POST /api/v1/posts/{id}/flags", () => {
   });
 
   it("requires an Idempotency-Key and replays one", async () => {
+    const reporter = await newReporter();
     const postId = await createPost({
       groupId: publicG.id,
       authorId: author.id,
@@ -298,6 +313,8 @@ describe("POST /api/v1/posts/{id}/flags", () => {
       authorId: author.id,
       bodyRaw: "Kun en gang",
     });
+    const reporter = await newReporter();
+    const member2 = await newReporter("Medlem");
 
     /**
      * D11 IN BOTH DIRECTIONS, and this is the pair the "already flagged" arm
@@ -402,6 +419,7 @@ describe("POST /api/v1/posts/{id}/flags", () => {
       bodyRaw: "En daarlig kommentar",
       parentId: postId,
     });
+    const reporter = await newReporter();
 
     const res = await send("POST", `/api/v1/posts/${commentId}/flags`, reporter, {});
     expect(res.statusCode).toBe(201);
@@ -531,6 +549,7 @@ describe("POST /api/v1/posts/{id}/flags", () => {
       authorId: author.id,
       bodyRaw: "Tre paa en gang",
     });
+    const member2 = await newReporter("Medlem");
 
     // Distinct keys, so idempotency cannot be what deduplicates them.
     const results = await Promise.all(
@@ -574,6 +593,47 @@ describe("POST /api/v1/posts/{id}/flags", () => {
     });
     expect(res.statusCode).toBe(422);
     expect(res.json().error.code).toBe("validationFailed");
+  });
+
+  it("caps a person at twenty a day, and nobody else (OSO-2216)", async () => {
+    const eager = await newReporter("Ivrig");
+    const other = await newReporter("Anden");
+    const postIds = await Promise.all(
+      Array.from({ length: 21 }, (_, i) =>
+        createPost({ groupId: publicG.id, authorId: author.id, bodyRaw: `Opslag ${i}` }),
+      ),
+    );
+    for (const postId of postIds.slice(0, 20)) {
+      expect((await send("POST", `/api/v1/posts/${postId}/flags`, eager, {})).statusCode).toBe(201);
+    }
+
+    const refused = await send("POST", `/api/v1/posts/${postIds[20]}/flags`, eager, {});
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json().error).toMatchObject({
+      code: "rateLimited",
+      message: "Du kan højst sende 20 anmeldelser i døgnet. Prøv igen senere.",
+    });
+    expect((await send("POST", `/api/v1/posts/${postIds[20]}/flags`, other, {})).statusCode).toBe(201);
+
+    // A day later the allowance is back.
+    await admin`UPDATE moderation_flags SET created_at = now() - interval '25 hours' WHERE flagged_by_id = ${eager.id}`;
+    expect((await send("POST", `/api/v1/posts/${postIds[20]}/flags`, eager, {})).statusCode).toBe(201);
+  });
+
+  it("holds the cap against reports sent at the same time (OSO-2216)", async () => {
+    const eager = await newReporter("Samtidig");
+    const postIds = await Promise.all(
+      Array.from({ length: 22 }, (_, i) =>
+        createPost({ groupId: publicG.id, authorId: author.id, bodyRaw: `Samtidig ${i}` }),
+      ),
+    );
+    for (const postId of postIds.slice(0, 19)) {
+      await seedFlag({ postId, groupId: publicG.id, flaggedById: eager.id, isAutomatic: false });
+    }
+    const results = await Promise.all(
+      postIds.slice(19).map((postId) => send("POST", `/api/v1/posts/${postId}/flags`, eager, {})),
+    );
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 429, 429]);
   });
 });
 
@@ -1396,13 +1456,14 @@ describe("the anonymous author ref", () => {
     });
 
     // The reporter gets their own 201 back and it names nobody.
-    const filed = await send("POST", `/api/v1/posts/${anon}/flags`, reporter, {});
+    const fresh = await newReporter();
+    const filed = await send("POST", `/api/v1/posts/${anon}/flags`, fresh, {});
     expect(filed.statusCode).toBe(201);
     expect(filed.json().data.content.post.author).toBeNull();
     expect(filed.json().data.content.post.anonymousAuthorRef).toBeNull();
 
     // Nor does it appear on the ordinary feed card, for anybody.
-    for (const user of [reporter, member2, author, moderator, undefined]) {
+    for (const user of [fresh, reporter, member2, author, moderator, undefined]) {
       const card = await get(`/api/v1/posts/${anon}`, user);
       expect(card.statusCode).toBe(200);
       expect(card.json().data.author).toBeNull();

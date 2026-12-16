@@ -81,9 +81,10 @@ export const conversations = pgTable(
     messageCount: integer().notNull().default(0),
     /**
      * THE GROUP WHOSE OWN CHAT THIS IS (OSO-1016), or NULL for an ordinary DM.
-     * Its seats are the group's active members, kept so by a trigger on
-     * `memberships` (drizzle/0097) — never by the participant routes, which
-     * refuse to add to or leave a group's chat.
+     * Its seats are the members who joined it (opt-in since drizzle/0193:
+     * `POST /conversations/{id}/join` and `/leave`), plus the group's bot; a
+     * trigger on `memberships` (drizzle/0097) takes the seat when a
+     * membership ends. The participant routes never add anyone to it.
      */
     groupId: fk().references(() => groups.id, { onDelete: "cascade" }),
     /**
@@ -102,10 +103,20 @@ export const conversations = pgTable(
      * src/data/dm-keys.ts. NULL: no key yet, or crypto-shredded.
      */
     dekWrapped: text(),
+    /**
+     * THE NEWEST REACTION HERE, for the inbox line (drizzle/0214): "Mette: ❤️
+     * → Eye of Sauron" while it is newer than the last message. Written by
+     * the reaction route, cleared by its withdrawal (so `updated_at` moves for
+     * the inbox fingerprint); NULL by a cascade otherwise.
+     */
+    lastReactionId: fk().references((): AnyPgColumn => messageReactions.id, { onDelete: "set null" }),
     ...timestamps,
   },
   (t) => [
     index("conversations_last_message_at_idx").on(t.lastMessageAt.desc()),
+    index("conversations_last_reaction_id_idx")
+      .on(t.lastReactionId)
+      .where(sql`${t.lastReactionId} IS NOT NULL`),
     uniqueIndex("conversations_group_id_key")
       .on(t.groupId)
       .where(sql`${t.groupId} IS NOT NULL`),
@@ -149,6 +160,15 @@ export const conversationParticipants = pgTable(
 
     state: conversationState().notNull().default("pending"),
     stateChangedAt: ts(),
+    /**
+     * THIS SEAT HAS BEEN ACCEPTED AT SOME POINT IN THIS SEATING (drizzle/0213).
+     * Set by a trigger whenever `state` becomes `accepted`, never unset by a
+     * decline or a block, cleared when somebody is seated again. It is what
+     * prior contact reads (`usersWithPriorContact`): a 1:1 the person once
+     * said yes to stays contact when they later decline or block, so neither
+     * is ever told to the sender.
+     */
+    everAccepted: boolean().notNull().default(false),
 
     lastReadMessageId: fk().references((): AnyPgColumn => messages.id, {
       onDelete: "set null",

@@ -764,6 +764,45 @@ export function buildExistingUserInviteEmail(args: {
 }
 
 /**
+ * AN ORGANISATION VOUCHES FOR SOMEBODY (drizzle/0217, OSO-2344): who vouches,
+ * the groups they join, and what the confirmation covers. One mail whether or
+ * not the address has an account: the page it opens says which.
+ */
+export function buildOrganisationVouchEmail(args: {
+  to: string;
+  organisationName: string;
+  voucherName: string | null;
+  groupNames: readonly string[];
+  url: string;
+  days: number;
+}): ComposedEmail {
+  const m = t(mailMessages);
+  return {
+    kind: "invite",
+    to: args.to,
+    subject: m.vouchSubject(args.organisationName),
+    text: [
+      m.vouchHeading,
+      m.vouchBody(args.organisationName, args.voucherName),
+      ...(args.groupNames.length > 0 ? [m.vouchGroups(args.groupNames)] : []),
+      m.vouchScope,
+      args.url,
+      m.vouchFine(args.days),
+    ].join("\n\n"),
+    html: layout(
+      heading(m.vouchHeading) +
+        paragraphHtml(m.vouchBody(strong(args.organisationName), args.voucherName ? strong(args.voucherName) : null)) +
+        (args.groupNames.length > 0 ? paragraphHtml(m.vouchGroups(args.groupNames.map(strong))) : "") +
+        paragraphHtml(m.vouchScope) +
+        cta(args.url, m.vouchCta) +
+        fallbackLink(args.url) +
+        paragraphHtml(m.vouchFine(args.days)),
+      { settingsFooter: false },
+    ),
+  };
+}
+
+/**
  * Whose link the mail is about: a group's, a member's (OSO-454), or — for a
  * resend to an account a link signup left unfinished — neither, because the
  * resend records nothing and must promise nothing beyond the password.
@@ -1261,21 +1300,98 @@ export function buildEmailChangedEmail(args: { to: string }): ComposedEmail {
 }
 
 /**
- * "Din verificering er flyttet" — to the account a MitID verification was
- * moved AWAY from (OSO-1606), so a move its holder did not make is noticed.
- * It does not name the account it went to.
+ * "Dit navn er ændret": to the account's own address, at every real name
+ * change (drizzle/0200): the shown name renamed, other words of a confirmed
+ * name picked, or the confirmed name turned off (`from` null: the words stay,
+ * so the body says it was turned off, and no change was spent to give back).
+ * The button opens a page whose press puts the previous name back and gives
+ * the free name change back (drizzle/0201); a mail scanner opening the link
+ * spends nothing.
  */
-export function buildMitidMovedEmail(args: { to: string }): ComposedEmail {
+export function buildNameChangedEmail(args: {
+  to: string;
+  from: string | null;
+  name: string;
+  url: string;
+}): ComposedEmail {
   const m = t(mailMessages);
+  const body = args.from === null ? m.nameChangedVerifiedOffBody(args.name) : m.nameChangedBody(args.from, args.name);
+  const notYou = args.from === null ? m.nameChangedNotYouOff : m.nameChangedNotYou;
+  const bodyHtml =
+    args.from === null
+      ? m.nameChangedVerifiedOffBody(strong(args.name))
+      : m.nameChangedBody(strong(args.from), strong(args.name));
   return {
-    kind: "mitid_moved",
+    kind: "name_changed",
     to: args.to,
-    subject: m.mitidMovedSubject,
-    text: [m.mitidMovedHeading, m.mitidMovedBody, m.mitidMovedNotYou].join("\n\n"),
+    subject: m.nameChangedSubject,
+    text: [m.nameChangedHeading, body, notYou, `${m.nameChangedCta}: ${args.url}`, m.nameChangedFine].join("\n\n"),
     html: layout(
-      heading(m.mitidMovedHeading) + paragraph(m.mitidMovedBody) + fineprint(m.mitidMovedNotYou),
+      heading(m.nameChangedHeading) +
+        paragraphHtml(bodyHtml) +
+        paragraph(notYou) +
+        cta(args.url, m.nameChangedCta) +
+        fineprint(m.nameChangedFine) +
+        fallbackLink(args.url),
       { settingsFooter: false },
     ),
+  };
+}
+
+/** What changed, for `buildTwoStepEmail` (OSO-2223, D9). */
+export type TwoStepChange =
+  | { kind: "enabled" }
+  | { kind: "disabled" }
+  | { kind: "factorAdded"; name: string }
+  | { kind: "factorRemoved"; name: string }
+  | { kind: "recoveryCodeUsed"; left: number }
+  // OSO-2224 (D7): every factor taken away, by the member's MitID or by an admin.
+  | { kind: "resetByMitid" }
+  | { kind: "resetByAdmin" }
+  // To every site admin when it happened to a STAFF account (D7.2).
+  | { kind: "staffReset"; name: string; byAdmin: boolean };
+
+/**
+ * TOTRINSBEKRÆFTELSE CHANGED (D9): one family, one mail per change, to the
+ * account's own address (`staffReset`: to an admin), sent at once with
+ * `sendEmailInTx` (which never meets the notifications' hour cap). It names
+ * the factor, never a code.
+ */
+export function buildTwoStepEmail(args: { to: string; change: TwoStepChange }): ComposedEmail {
+  const m = t(mailMessages);
+  const { change } = args;
+  const [subject, body, fine] = ((): [string, string, string] => {
+    switch (change.kind) {
+      case "enabled":
+        return [m.twoStepEnabledSubject, m.twoStepEnabledBody, m.twoStepNotYou];
+      case "disabled":
+        return [m.twoStepDisabledSubject, m.twoStepDisabledBody, m.twoStepNotYou];
+      case "factorAdded":
+        return [m.twoStepFactorAddedSubject, m.twoStepFactorAddedBody(change.name), m.twoStepNotYou];
+      case "factorRemoved":
+        return [m.twoStepFactorRemovedSubject, m.twoStepFactorRemovedBody(change.name), m.twoStepNotYou];
+      case "recoveryCodeUsed":
+        return [m.twoStepRecoveryCodeUsedSubject, m.twoStepRecoveryCodeUsedBody(change.left), m.twoStepNotYou];
+      case "resetByMitid":
+        return [m.twoStepResetMitidSubject, m.twoStepResetMitidBody, m.twoStepNotYou];
+      case "resetByAdmin":
+        return [m.twoStepResetAdminSubject, m.twoStepResetAdminBody, m.twoStepNotYou];
+      case "staffReset":
+        return [
+          m.twoStepStaffResetSubject(change.name),
+          m.twoStepStaffResetBody(change.name, change.byAdmin),
+          m.twoStepStaffResetFine,
+        ];
+    }
+  })();
+  return {
+    kind: "two_step_changed",
+    to: args.to,
+    subject,
+    text: [subject, body, fine].join("\n\n"),
+    html: layout(heading(subject) + paragraph(body) + fineprint(fine), {
+      settingsFooter: false,
+    }),
   };
 }
 

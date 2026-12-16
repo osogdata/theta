@@ -20,7 +20,9 @@ const route = vi.hoisted(() => ({ pathname: "/grupper/test-group" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => route.pathname,
   useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
+vi.mock("@/lib/hooks/useInvites", () => ({ usePublicInviteLink: () => ({ data: undefined }) }));
 
 const leaveMutateAsync = vi.fn();
 const joinMutate = vi.fn();

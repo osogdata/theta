@@ -183,10 +183,8 @@ describe("ProfileCompletionNudge", () => {
     expect(screen.getByText("Tilføj et billede og fortæl lidt om dig selv")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Rediger profil" })).toHaveAttribute("href", "/profil/7?rediger=1");
     // Not verified: the MitID box, in the banner's place.
-    expect(screen.getByRole("link", { name: /Bekræft, at du er dig, med MitID/ })).toHaveAttribute(
-      "href",
-      "/indstillinger/verificering",
-    );
+    // It opens the choice itself, the verification sheet.
+    expect(screen.getByRole("button", { name: /Bekræft, at du er dig, med MitID/ })).toBeInTheDocument();
   });
 
   it("stays for MitID once the name and the picture are there", async () => {

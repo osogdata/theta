@@ -165,7 +165,9 @@ export const groupReports = pgTable(
     handledById: fk().references(() => users.id, { onDelete: "set null" }),
     handledAt: ts(),
     note: text(),
-    /** When the operator's morning mail covered it (drizzle/0197); NULL until then. */
+    /** Sent to the reporter with a dismissal (drizzle/0219); the note never is. */
+    reply: text(),
+    /** When the operator's morning mail covered it (drizzle/0222); NULL until then. */
     operatorAlertedAt: ts(),
     ...timestamps,
   },
@@ -201,7 +203,7 @@ export const USER_REPORT_REASONS = GROUP_REPORT_REASONS;
  * THE REPORT OUTLIVES WHAT IT IS ABOUT, as a content report's address:
  * `reported_user_id` is a plain number with NO foreign key (a public id,
  * never reused), so deleting a fake account keeps its reports and their case
- * together. The reporter is `ON DELETE SET NULL`. drizzle/0199.
+ * together. The reporter is `ON DELETE SET NULL`. drizzle/0224.
  */
 export const userReports = pgTable(
   "user_reports",
@@ -300,6 +302,8 @@ export const contentReports = pgTable(
     handledById: fk().references(() => users.id, { onDelete: "set null" }),
     handledAt: ts(),
     note: text(),
+    /** Sent to the reporter with a dismissal (drizzle/0219); the note never is. */
+    reply: text(),
     /**
      * A COPY OF WHAT WAS REPORTED (OSO-1595, drizzle/0182), taken when the
      * report is filed, as a flag's. It outlives the author's edit, delete and

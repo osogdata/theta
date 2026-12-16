@@ -3,11 +3,12 @@ import { BodyBlockSchema } from "./body-blocks.ts";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
 import { PointSchema } from "./places.ts";
-import { PostCardSchema, attachmentAltText } from "./posts.ts";
+import { MAX_POST_BODY, PostCardSchema, attachmentAltText, postBody } from "./posts.ts";
 import { SharedGroupsPreviewSchema, UserSummarySchema } from "./user.ts";
 import { httpUrl } from "../lib/http-url.ts";
 import { t } from "../lib/i18n.ts";
 import eventMessages from "../messages/events.ts";
+import groupMessages from "../messages/groups.ts";
 
 /**
  * Events and RSVPs, on the wire — spec §2.8 #66-#76.
@@ -366,6 +367,8 @@ export const EventSchema = z
      * a group admin added, who may edit the event while they are active
      * members of one of its groups. Somebody who left is not listed (and is
      * listed again on rejoining). With `createdBy`, "Arrangeret af".
+     * Empty on an event a group organizes (`hostGroup`) unless the caller
+     * may edit it: the group is named in their place (OSO-2347).
      */
     editors: z.array(UserSummarySchema),
     /**
@@ -535,6 +538,10 @@ const locationUrlField = z
   })
   .transform((url) => (url === "" ? null : httpUrl(url)));
 
+/** Markdown rendered when written, so capped like a post's body (OSO-2331). */
+const eventDescription = () =>
+  z.string().max(MAX_POST_BODY, { error: () => t(groupMessages).descriptionTooLong(MAX_POST_BODY) });
+
 /**
  * `POST /events` (§2.8 #70). Strict: an unknown field is refused, not dropped.
  *
@@ -545,7 +552,7 @@ const locationUrlField = z
 export const CreateEventBodySchema = z
   .strictObject({
     title: z.string().trim().min(1).max(255),
-    description: z.string().nullish(),
+    description: eventDescription().nullish(),
     faq: EventFaqBodySchema.optional(),
     location: z.string().nullish(),
     locationUrl: locationUrlField.nullish(),
@@ -646,7 +653,7 @@ export const READ_ONLY_EVENT_FIELDS = [
 export const UpdateEventBodySchema = z
   .strictObject({
     title: z.string().trim().min(1).max(255).optional(),
-    description: z.string().nullable().optional(),
+    description: eventDescription().nullable().optional(),
     faq: EventFaqBodySchema.optional(),
     location: z.string().nullable().optional(),
     locationUrl: locationUrlField.nullable().optional(),
@@ -924,7 +931,7 @@ export const SetRsvpBodySchema = z
  */
 export const CreateEventPostBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: postBody(),
     /**
      * `z.strictObject` ON THE ITEM, not just on the body around it (§0.2 D:
      * request bodies are strict). It was a plain `z.object`, so `uploadld` or

@@ -39,7 +39,7 @@ import { conversationsKey, useApi } from "../dm/hooks";
 import { useTheme, type Theme } from "../ui/theme";
 import { fieldStyle, TextField } from "../ui/TextField";
 import { Button } from "../ui/Button";
-import { type LocalFile } from "../dm/transport";
+import { ApiError, type LocalFile } from "../dm/transport";
 import { useShell } from "../shell/Shell";
 import { useActionSheet } from "../ui/ActionSheet";
 import { HidingHeader, type Scroll } from "../ui/HidingHeader";
@@ -48,6 +48,7 @@ import { useLocale, useT } from "../i18n";
 import { useLocationPicker } from "./LocationScreen";
 import adminMessages from "../i18n/messages/admin";
 import authMessages from "../i18n/messages/auth";
+import bookmarkMessages from "../i18n/messages/bookmarks";
 import common from "../i18n/messages/common";
 import m from "../i18n/messages/profile";
 import settings from "../i18n/messages/settings";
@@ -71,7 +72,9 @@ import type { UserProfile } from "./api";
 import { profileKey, useProfile, useUpdateMe } from "./hooks";
 import { GroupTile } from "../groups/GroupTile";
 import { useMessagePerson } from "./useMessagePerson";
-import { VerifiedBadge } from "./MitidBadge";
+import { serverMessage } from "../comments/hooks";
+import { VerifiedBadge, VouchedByBadges } from "./MitidBadge";
+import verifiedNameMessages from "../i18n/messages/verifiedName";
 import { MitidAsk } from "../screens/ProfileCards";
 import { CARD_INSET, GUTTER } from "../ui/layout";
 import { HEADER_END_ICON, HeaderEnd } from "../ui/HeaderButtons";
@@ -105,6 +108,7 @@ export function ProfileScreen({ id }: { id: number }) {
   const t = useTheme();
   const tm = useT(m);
   const tq = useT(faqMessages);
+  const tb = useT(bookmarkMessages);
   const feedbackMenu = useFeedbackMenu();
   const ta = useT(authMessages);
   const tc = useT(common);
@@ -338,7 +342,8 @@ export function ProfileScreen({ id }: { id: number }) {
               <Text accessibilityRole="header" style={[styles.name, { color: t.text }]}>
                 {profile.name}
               </Text>
-              <VerifiedBadge mitIdVerifiedAt={profile.mitIdVerifiedAt} thetaVerifiedAt={profile.thetaVerifiedAt} />
+              <VerifiedBadge mitIdVerifiedAt={profile.mitIdVerifiedAt} thetaVerifiedAt={profile.thetaVerifiedAt} verifiedName={profile.verifiedName} />
+              <VouchedByBadges vouchedBy={profile.vouchedBy} />
               {profile.bioText ? <Text style={{ color: t.muted, fontSize: 15, lineHeight: 21 }}>{profile.bioText}</Text> : null}
               {loc && (
                 <View style={styles.place}>
@@ -373,8 +378,11 @@ export function ProfileScreen({ id }: { id: number }) {
         {own && (
           <View style={styles.pageButtons}>
             <Button variant="secondary" icon="settings-outline" label={tm.settings} onPress={() => openPath("/indstillinger")} style={styles.button} />
+            {/* The posts you saved from a card's ⋮: private, so on your own profile only. */}
+            <Button variant="secondary" icon="bookmark-outline" label={tb.title} onPress={() => openPath("/gemte")} style={styles.button} />
             {/* The site administration (the web header's shield), here rather than in the dock (OSO-961). */}
-            {me?.can.administerSite && <Button variant="secondary" icon="shield-outline" label={tm.admin} onPress={() => openPath("/admin")} style={styles.button} />}
+            {/* A site moderator has the report queues and no dashboard. */}
+            {(me?.can.administerSite || me?.can.handleReports) && <Button variant="secondary" icon="shield-outline" label={tm.admin} onPress={() => openPath(me.can.administerSite ? "/admin" : "/admin/reports")} style={styles.button} />}
             {/* Besides the feed's bulb, the one other way in (OSO-1085): the bulb's own drawer. */}
             <Button variant="secondary" icon={<FeedbackIcon size={17} color={t.text} />} label={tq.menu} onPress={feedbackMenu} style={styles.button} />
             <Button variant="secondary" icon="information-circle-outline" label={tm.aboutTheta} onPress={() => openPath("/om")} style={styles.button} />
@@ -624,10 +632,23 @@ function InlineEditor({ profile, t, onDone }: { profile: UserProfile; t: Theme; 
   const tm = useT(m);
   const tc = useT(common);
   const tl = useT(linkMessages);
+  const tn = useT(verifiedNameMessages);
   const locale = useLocale();
   const toast = useToast();
+  const auth = useAuthMaybe();
   const updateMe = useUpdateMe(profile.id);
   const pickLocation = useLocationPicker();
+  // A name already set changes once per account (`Me.nameChangesLeft`): with none left the halves are read-only.
+  // Naming an unnamed account is free.
+  const me = auth?.state.status === "signedIn" ? auth.state.me : null;
+  const hasName = !!(profile.firstName || profile.lastName);
+  const changeUsed = hasName && me?.nameChangesLeft === 0;
+  // "Navn bekræftet" is on: the name is the legal name's words, changed only on Indstillinger › Verificering.
+  const nameConfirmed = !!(me?.verifiedName ?? profile.verifiedName);
+  const nameReadOnly = nameConfirmed || changeUsed;
+  const nameLine = nameConfirmed ? tn.lockedHint : changeUsed ? tm.nameChangeUsed : hasName ? tm.nameChangeOnce : null;
+  /** The server's refusal of the name (422: the free change is used), under the fields till the next save. */
+  const [nameRefused, setNameRefused] = useState<string | null>(null);
   const [first, setFirst] = useState(profile.firstName ?? "");
   const [last, setLast] = useState(profile.lastName ?? "");
   const [bio, setBio] = useState(profile.bioText ?? "");
@@ -647,13 +668,22 @@ function InlineEditor({ profile, t, onDone }: { profile: UserProfile; t: Theme; 
     }
     const linkList = linksBody(links);
     setSaving(true);
+    setNameRefused(null);
     try {
-      // §1.7: `null` clears — an emptied half really removes it.
-      await updateMe({ firstName: first.trim() || null, lastName: last.trim() || null, bioText: bio, baseLocation: place, ...(linksDiffer(profile.links ?? [], linkList) ? { links: linkList } : {}) });
+      // §1.7: `null` clears; an emptied half really removes it. A locked name is not sent at all.
+      // Nor a confirmed one: the server refuses free-text names while it is on.
+      const name = nameReadOnly ? {} : { firstName: first.trim() || null, lastName: last.trim() || null };
+      await updateMe({ ...name, bioText: bio, baseLocation: place, ...(linksDiffer(profile.links ?? [], linkList) ? { links: linkList } : {}) });
       toast(tm.saved);
       onDone();
-    } catch {
-      toast(tm.saveFailed);
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 422 || e.status === 409)) {
+        // The free change is used (or an older server's wait): the server's words; /me read again locks the fields.
+        const message = serverMessage(e, tm.saveFailed);
+        setNameRefused(message);
+        AccessibilityInfo.announceForAccessibility(message);
+        auth?.refreshMe();
+      } else toast(tm.saveFailed);
     } finally {
       setSaving(false);
     }
@@ -663,14 +693,20 @@ function InlineEditor({ profile, t, onDone }: { profile: UserProfile; t: Theme; 
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1, gap: 4 }}>
           <FieldName style={[styles.label, { color: t.muted }]}>{tm.firstNames}</FieldName>
-          <TextField value={first} onChangeText={setFirst} autoComplete="given-name" textContentType="givenName" accessibilityLabel={tm.firstNames} />
+          <TextField value={first} onChangeText={setFirst} editable={!nameReadOnly} autoComplete="given-name" textContentType="givenName" accessibilityLabel={tm.firstNames} accessibilityHint={nameReadOnly ? nameLine ?? undefined : undefined} style={nameReadOnly ? { backgroundColor: t.surface2 } : undefined} />
         </View>
         <View style={{ flex: 1, gap: 4 }}>
           <FieldName style={[styles.label, { color: t.muted }]}>{tm.lastNames}</FieldName>
-          <TextField value={last} onChangeText={setLast} autoComplete="family-name" textContentType="familyName" accessibilityLabel={tm.lastNames} />
+          <TextField value={last} onChangeText={setLast} editable={!nameReadOnly} autoComplete="family-name" textContentType="familyName" accessibilityLabel={tm.lastNames} accessibilityHint={nameReadOnly ? nameLine ?? undefined : undefined} style={nameReadOnly ? { backgroundColor: t.surface2 } : undefined} />
         </View>
       </View>
       <Text style={{ color: t.subtle, fontSize: 12 }}>{tm.realNameHint}</Text>
+      {nameLine ? <Text style={{ color: t.subtle, fontSize: 12 }}>{nameLine}</Text> : null}
+      {nameRefused && (
+        <Text accessibilityLiveRegion="polite" style={{ color: t.danger, fontSize: 14 }}>
+          {nameRefused}
+        </Text>
+      )}
       <View style={{ gap: 4 }}>
         <FieldName style={[styles.label, { color: t.muted }]}>{tm.bio}</FieldName>
         <TextField value={bio} onChangeText={setBio} multiline placeholder={tm.bioPlaceholder} accessibilityLabel={tm.bio} style={styles.bio} />

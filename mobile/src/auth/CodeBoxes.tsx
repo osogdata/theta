@@ -8,15 +8,16 @@ import { useTheme } from "../ui/theme";
 export const CODE_LENGTH = 6;
 
 /**
- * THE CODE FROM THE MAIL, AS SIX BOXES — the web's app/login/CodeBoxes.tsx.
+ * A SIX-DIGIT CODE, AS SIX BOXES — the web's app/login/CodeBoxes.tsx: the code
+ * from the mail, and the authenticator app's (two-step's card and setup).
  * ONE real field lies see-through over six drawn boxes: iOS's "from Mail"
  * above the keyboard (oneTimeCode), a paste of the whole code and a screen
  * reader all meet one field that holds the whole code, and Backspace simply
  * deletes. The boxes show its digits and where the next one goes. Only digits
  * are kept: a code pasted with a space still fits.
  */
-export const CodeBoxes = forwardRef<TextInput, { value: string; onChangeText: (code: string) => void; onSubmit: () => void; label: string; disabled?: boolean }>(
-  function CodeBoxes({ value, onChangeText, onSubmit, label, disabled = false }, ref) {
+export const CodeBoxes = forwardRef<TextInput, { value: string; onChangeText: (code: string) => void; onSubmit: () => void; label: string; disabled?: boolean; autoFocus?: boolean }>(
+  function CodeBoxes({ value, onChangeText, onSubmit, label, disabled = false, autoFocus = false }, ref) {
     const t = useTheme();
     const [focused, setFocused] = useState(false);
     const next = Math.min(value.length, CODE_LENGTH - 1);
@@ -45,6 +46,7 @@ export const CodeBoxes = forwardRef<TextInput, { value: string; onChangeText: (c
           returnKeyType="go"
           onSubmitEditing={onSubmit}
           editable={!disabled}
+          autoFocus={autoFocus}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           caretHidden

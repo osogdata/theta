@@ -545,7 +545,7 @@ function ReasonReport({
     }),
     retry: noRetryOn404,
   });
-  const { state, send, error } = useSend(
+  const { state, send, failed } = useSend(
     async () => {
       try {
         const body = { reason: reason!, text: text.trim() || null };
@@ -607,8 +607,8 @@ function ReasonReport({
       <Section>
         <FieldRow label={tr.more} value={text} onChangeText={setText} multiline maxLength={1000} />
       </Section>
-      {/* At the daily cap (429) the server says how many: "Prøv igen" would only fail again. */}
-      <Foot error={state === "error" ? (error instanceof ApiError && error.status === 429 ? serverMessage(error, tr.failed) : tr.failed) : null}>
+      {/* The server's words where it has them: the daily cap (OSO-2216). */}
+      <Foot error={failed(tr.failed)}>
         <Button label={state === "sending" ? tr.sending : tr.send} variant="destructive" onPress={() => void send()} disabled={!reason} busy={state === "sending"} />
       </Foot>
     </Page>

@@ -13,6 +13,7 @@ import {
   type SeededUser,
 } from "./factories.ts";
 import { signIn } from "./groups-factories.ts";
+import { NOTIFICATION_TYPES } from "../src/modules/notifications/types.ts";
 import { seedEvent, seedEventComment } from "./events-fixtures.ts";
 
 /**
@@ -258,6 +259,24 @@ describe("editing and moderating", () => {
 });
 
 describe("notifications", () => {
+  it("link to the event's page from a row written before it stored its event", async () => {
+    const ev = await sharedEvent(true);
+    const postId = (await send("POST", `/api/v1/events/${ev.id}/posts`, inOpen, { bodyMarkdown: "Hvem kører?" })).json().data.id;
+    const commentId = (await send("POST", `/api/v1/posts/${postId}/comments`, inClosed, { bodyMarkdown: "Mig" })).json().data.id;
+    const add = async (subject: number | null) =>
+      Number((await admin<{ id: number }[]>`
+        INSERT INTO notifications (user_id, notification_type, actor_id, root_post_id, post_id, data)
+        VALUES (${inOpen.id}, ${NOTIFICATION_TYPES.reaction}, ${inClosed.id}, ${postId}, ${subject}, '{}') RETURNING id`)[0]!.id);
+    await admin`DELETE FROM notifications WHERE user_id = ${inOpen.id}`;
+    // About the post, about a comment under it, and one that names only the root.
+    for (const id of [await add(postId), await add(commentId), await add(null)]) {
+      const row = (await get("/api/v1/notifications", inOpen)).json().data.find((r: any) => r.id === id);
+      expect(row.eventId).toBe(ev.id);
+      expect(row.href).toContain(`/begivenheder/${ev.id}/opslag/${postId}`);
+    }
+    await admin`DELETE FROM notifications WHERE user_id = ${inOpen.id}`;
+  });
+
   it("reach a member of the other group, by their own settings in their groups", async () => {
     const ev = await sharedEvent(true);
     const postId = await seedEventComment({ eventId: ev.id, groupId: open.id, authorId: inOpen.id, body: "Spørgsmål" });

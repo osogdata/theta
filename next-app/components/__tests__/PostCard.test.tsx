@@ -65,6 +65,7 @@ const NO_CAPABILITIES: PostCapabilities = {
   addToDocuments: false,
   shareInChat: false,
   removalNotifiesAuthor: false,
+  bookmark: false,
 };
 
 function makePost(overrides: Partial<V1PostCard> = {}): V1PostCard {

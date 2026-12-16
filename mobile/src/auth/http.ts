@@ -17,6 +17,14 @@ export const API_BASE = `${THETA_URL}/api/v1`;
 /** Shown in "Mine aktive logins" on the web, so the app's session is recognisable. */
 const USER_AGENT = `Theta-app/${Constants.expoConfig?.version ?? "0"} (${Platform.OS} ${Platform.Version})`;
 
+/**
+ * The app names itself on every call (backend/src/http/client-header.ts). The
+ * number is what the app can do: 2 shows the two-step screen (OSO-2226), and
+ * the server refuses a sign-in into an account with two-step to an app that
+ * says less (`appUpdateRequired`) rather than hand it a session it cannot use.
+ */
+export const THETA_CLIENT = "theta-mobile/2";
+
 export type HttpResult = { status: number; body: unknown };
 
 export async function apiFetch(
@@ -28,7 +36,7 @@ export async function apiFetch(
     "User-Agent": USER_AGENT,
     // Mutations must name their client (backend/src/http/client-header.ts). A
     // bearer request does not strictly need it; sending it keeps one rule.
-    "X-Theta-Client": "theta-mobile/1",
+    "X-Theta-Client": THETA_CLIENT,
     ...init.headers,
   };
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
@@ -87,7 +95,7 @@ export function uploadFile(
     xhr.open("POST", API_BASE + path);
     xhr.setRequestHeader("Accept", "application/json");
     xhr.setRequestHeader("User-Agent", USER_AGENT);
-    xhr.setRequestHeader("X-Theta-Client", "theta-mobile/1");
+    xhr.setRequestHeader("X-Theta-Client", THETA_CLIENT);
     xhr.setRequestHeader("Idempotency-Key", opts.idempotencyKey);
     if (opts.token) xhr.setRequestHeader("Authorization", `Bearer ${opts.token}`);
     const seen = currentPosition();

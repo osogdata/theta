@@ -197,6 +197,8 @@ export const JoinGroupBodySchema = z
 export const UpdateMembershipBodySchema = z
   .strictObject({
     isFavourite: z.boolean().optional(),
+    /** Take the group out of the member's home feed, or put it back. */
+    hiddenFromFeed: z.boolean().optional(),
     notifyOnFlags: z.boolean().optional(),
     hasVisited: z.literal(true).optional(),
     welcomeDismissed: z.literal(true).optional(),

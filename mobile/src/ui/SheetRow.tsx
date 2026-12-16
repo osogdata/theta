@@ -56,6 +56,22 @@ export function SheetTitle({ children }: { children: string }) {
 }
 
 /**
+ * A drawer that explains (the verification sheet, the badges' drawers): its
+ * title, then its words and buttons in one column. `SHEET_TEXT` is its words'
+ * size, so every such drawer reads alike.
+ */
+export function SheetBody({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={styles.body}>
+      <SheetTitle>{title}</SheetTitle>
+      <View style={styles.column}>{children}</View>
+    </View>
+  );
+}
+
+export const SHEET_TEXT = { fontSize: 15, lineHeight: 21 } as const;
+
+/**
  * One action in a bottom drawer: an outline icon and its words, red when it
  * cannot be undone. `"messages"` is Beskeder's own picture (`MessagesIcon`),
  * `"faq"` Ofte stillede spørgsmål (`FaqIcon`).
@@ -81,5 +97,7 @@ export function SheetDivider() {
 
 const styles = StyleSheet.create({
   rows: { paddingHorizontal: 8, paddingBottom: 8 },
+  body: { paddingBottom: 12 },
+  column: { marginHorizontal: 32, gap: 12 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 52, paddingHorizontal: 12, borderRadius: 12 },
 });

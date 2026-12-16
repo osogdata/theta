@@ -12,6 +12,7 @@ import connect from "@/lib/i18n/messages/connect";
 import { AUTH_HEADING, AuthCard } from "../AuthCard";
 import { ConnectingAppNotice, useConnectingApp } from "../ConnectingApp";
 import { safeRedirect } from "../redirect";
+import { afterSignIn } from "@/lib/twoStep";
 
 export default function SignInPage() {
   return (
@@ -57,9 +58,11 @@ function SignIn() {
         newHereHref={signUpHref(redirect ? to : "")}
         notice={app && <ConnectingAppNotice app={app} />}
         onSignedIn={(fullLoad) => {
+          // The offer of two-step first, when the sign-in noted one.
+          const next = afterSignIn(to);
           // Replace either way: Back must not return to the form, signed in.
-          if (fullLoad) window.location.replace(to);
-          else router.replace(to);
+          if (fullLoad) window.location.replace(next);
+          else router.replace(next);
         }}
       />
     </AuthCard>

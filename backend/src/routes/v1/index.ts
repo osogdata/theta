@@ -18,6 +18,7 @@ import { eventOrganizerRoutes } from "./event-organizers.ts";
 import { feedRoutes } from "./feed.ts";
 import { groupRoutes } from "./groups.ts";
 import { feedbackFaqRoutes } from "./feedback-faq.ts";
+import { thetaNewsRoutes } from "./theta-news.ts";
 import { groupRuleRoutes } from "./group-rules.ts";
 import { legacyIdRoutes } from "./legacy-ids.ts";
 import { linkPreviewRoutes } from "./link-previews.ts";
@@ -42,7 +43,10 @@ import { welcomeRoutes } from "./welcome.ts";
 import { sessionRoutes } from "./session.ts";
 import { loginCodesRoutes } from "./login-codes.ts";
 import { sessionsRoutes } from "./sessions.ts";
+import { twoStepRoutes } from "./two-step.ts";
 import { userRoutes } from "./users.ts";
+import { organisationRoutes } from "./organisations.ts";
+import { organisationVouchRoutes } from "./organisation-vouches.ts";
 import { dataExportRoutes } from "./data-exports.ts";
 import { uploadRoutes } from "./uploads.ts";
 import { uploadTusRoutes } from "./uploads-tus.ts";
@@ -127,6 +131,7 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
    * Step 4 deletes `/theta/*`. Without these, nobody could log in afterwards.
    */
   await app.register(sessionsRoutes);
+  await app.register(twoStepRoutes);
   await app.register(loginCodesRoutes);
   await app.register(registrationRoutes);
   await app.register(identityVerificationRoutes);
@@ -138,6 +143,7 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
   // The numbered rule list (OSO-648); the verdicts that cite it are §2.11's.
   await app.register(groupRuleRoutes);
   await app.register(feedbackFaqRoutes);
+  await app.register(thetaNewsRoutes);
   await app.register(postRoutes);
   /**
    * Step 3, §4.1 — the content domain: the home feed, poll ballots and custom
@@ -182,6 +188,8 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
    * different visibility question, answered by a different guard.
    */
   await app.register(userRoutes);
+  await app.register(organisationRoutes);
+  await app.register(organisationVouchRoutes);
   await app.register(dataExportRoutes);
   /**
    * Direct messages (§2.10).

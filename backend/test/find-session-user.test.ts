@@ -38,6 +38,7 @@ async function drizzleFindSessionUser(ctx: DataContext, tokenHash: string) {
       textSize: users.textSize,
       boldText: users.boldText,
       highContrast: users.highContrast,
+      isOrganisation: users.isOrganisation,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -83,8 +84,17 @@ async function expectSame(hash: string) {
   const { raw, drizzle } = await both(hash);
   expect(drizzle).not.toBeNull();
   expect(raw).not.toBeNull();
-  const { sessionExpiresAt, ...rest } = raw!;
+  // `twoStepAt` / `twoStepEnrolled` (OSO-2223) are new, so the old query has neither.
+  const { sessionExpiresAt, twoStepAt, twoStepEnrolled, appSession, ...rest } = raw!;
   expect(rest).toStrictEqual(drizzle);
+  const [two] = await admin<{ at: Date | null; enrolled: boolean; app: boolean }[]>`
+    SELECT s.two_step_at AS at,
+           EXISTS (SELECT 1 FROM two_step_factors f WHERE f.user_id = s.user_id) AS enrolled,
+           s.app_session AS app
+      FROM sessions s WHERE s.token_hash = ${hash}`;
+  expect(twoStepAt).toStrictEqual(two!.at);
+  expect(twoStepEnrolled).toBe(two!.enrolled);
+  expect(appSession).toBe(two!.app);
   const [row] = await admin<{ expires: Date }[]>`
     SELECT expires_at AS expires FROM sessions WHERE token_hash = ${hash}`;
   expect(sessionExpiresAt).toStrictEqual(row!.expires);
@@ -125,6 +135,20 @@ describe("findSessionUser, raw, against the drizzle query it replaced", () => {
     expect(found.user.suspendedTill).toBeInstanceOf(Date);
     expect(found.sessionLastSeenAt).toBeInstanceOf(Date);
     expect(found.userLastSeenAt).toBeInstanceOf(Date);
+  });
+
+  it("reads two-step through the definer, which the anonymous lookup needs (OSO-2223)", async () => {
+    const user = await createUser();
+    const hash = await session(user.id);
+    expect((await expectSame(hash)).twoStepEnrolled).toBe(false);
+    await admin`
+      INSERT INTO two_step_factors (user_id, kind, name, secret_ciphertext)
+      VALUES (${user.id}, 'totp', 'App', 'local:v1:x')`;
+    const pending = await expectSame(hash);
+    expect(pending.twoStepEnrolled).toBe(true);
+    expect(pending.twoStepAt).toBeNull();
+    await admin`UPDATE sessions SET two_step_at = now() WHERE token_hash = ${hash}`;
+    expect((await expectSame(hash)).twoStepAt).toBeInstanceOf(Date);
   });
 
   it("refuses an unknown token, an expired session and a revoked one alike", async () => {
@@ -173,5 +197,31 @@ describe("findSessionUser, raw, against the drizzle query it replaced", () => {
     const reviewer = await createUser();
     await admin`UPDATE users SET review_account = true WHERE id = ${reviewer.id}`;
     await expectMethod(reviewer.id, "bot");
+
+    // Vouched for by an open, verified organisation (drizzle/0217):
+    // `'organisation'`, under MitID; closed or unverified, nothing.
+    const orgAccount = await createUser();
+    await admin`UPDATE users SET is_organisation = true WHERE id = ${orgAccount.id}`;
+    await admin`INSERT INTO user_profiles (user_id, verified_at) VALUES (${granter.id}, now())`;
+    await admin`
+      INSERT INTO two_step_factors (user_id, kind, name, secret_ciphertext)
+      VALUES (${orgAccount.id}, 'totp', 'App', 'local:v1:unused')`;
+    const [org] = await admin<{ id: string }[]>`
+      INSERT INTO organisations (user_id, official_name, method, owner_id, verified_by_id, verified_at)
+      VALUES (${orgAccount.id}, 'Klubben', 'theta', ${granter.id}, ${granter.id}, now()) RETURNING id`;
+    const vouched = await createUser();
+    await admin`
+      INSERT INTO organisation_vouches (organisation_id, user_id, email, vouched_name, adult_confirmed_at, group_ids, token_hash, expires_at, accepted_at)
+      VALUES (${org!.id}, ${vouched.id}, 'v@example.test', 'V', now(), '{}', ${"vouch-" + vouched.id}, now() + interval '30 days', now())`;
+    await expectMethod(vouched.id, "organisation");
+    await admin`INSERT INTO user_profiles (user_id, verified_at) VALUES (${vouched.id}, now())`;
+    await expectMethod(vouched.id, "mitid");
+    await admin`UPDATE user_profiles SET verified_at = NULL WHERE user_id = ${vouched.id}`;
+    await admin`UPDATE user_profiles SET verified_at = NULL WHERE user_id = ${granter.id}`;
+    await expectMethod(vouched.id, null);
+    await admin`UPDATE user_profiles SET verified_at = now() WHERE user_id = ${granter.id}`;
+    await expectMethod(vouched.id, "organisation");
+    await admin`UPDATE organisations SET closed_at = now() WHERE id = ${org!.id}`;
+    await expectMethod(vouched.id, null);
   });
 });

@@ -15,6 +15,7 @@ import {
   type SeededUser,
 } from "./factories.ts";
 import { signIn, updateGroupRow } from "./groups-factories.ts";
+import { NON_MEMBER_PAGE, PEOPLE_ROWS_PER_DAY } from "../src/routes/v1/memberships.ts";
 
 /**
  * §2.4 — Membership.
@@ -236,6 +237,64 @@ describe("GET /api/v1/groups/{ref}/members", () => {
     expect(
       res.json<{ data: { user: { id: number } }[] }>().data.map((m) => m.user.id),
     ).toContain(member.id);
+  });
+
+  /**
+   * THE SCRAPE GUARD (2026-12-12): one account read 90,504 memberships of 15
+   * groups through this route. Outside the group: one short page and no next.
+   */
+  it("gives a STRANGER one page, no next page, and a 404 for a cursor", async () => {
+    const res = await get(`/api/v1/groups/${group.slug}/members?limit=1`, "stranger");
+    expect(res.statusCode).toBe(200);
+    const info = res.json<{ page: { nextCursor: string | null; hasMore: boolean } }>().page;
+    expect(info.hasMore).toBe(false);
+    expect(info.nextCursor).toBeNull();
+
+    const asMember = await get(`/api/v1/groups/${group.slug}/members?limit=1`, "member");
+    const cursor = asMember.json<{ page: { nextCursor: string } }>().page.nextCursor;
+    expect(cursor).toBeTruthy();
+    const paged = await get(
+      `/api/v1/groups/${group.slug}/members?limit=1&cursor=${encodeURIComponent(cursor)}`,
+      "stranger",
+    );
+    expect(paged.statusCode).toBe(404);
+  });
+
+  it("caps a STRANGER at NON_MEMBER_PAGE rows but leaves the admin list whole", async () => {
+    const res = await get(`/api/v1/groups/${group.slug}/members?limit=100`, "stranger");
+    expect(res.json<{ page: { limit: number } }>().page.limit).toBe(NON_MEMBER_PAGE);
+    const admins = await get(`/api/v1/groups/${group.slug}/members?role=admin&limit=1`, "stranger");
+    expect(admins.statusCode).toBe(200);
+    expect(admins.json<{ data: { user: { id: number } }[] }>().data.map((m) => m.user.id)).toEqual([owner.id]);
+  });
+
+  it("shows joinedAt to moderators and on the viewer's own row only", async () => {
+    type Rows = { data: { user: { id: number }; joinedAt: string | null }[] };
+    const asMember = (await get(`/api/v1/groups/${group.slug}/members?limit=100`, "member")).json<Rows>().data;
+    for (const row of asMember) {
+      if (row.user.id === member.id) expect(row.joinedAt, "own row").not.toBeNull();
+      else expect(row.joinedAt, `row of ${row.user.id}`).toBeNull();
+    }
+    const asModerator = (await get(`/api/v1/groups/${group.slug}/members?limit=100`, "moderator")).json<Rows>().data;
+    expect(asModerator.find((r) => r.user.id === member.id)?.joinedAt).not.toBeNull();
+  });
+
+  it("refuses with 429 past PEOPLE_ROWS_PER_DAY, and never counts a moderator", async () => {
+    await admin`
+      INSERT INTO people_list_reads (user_id, day, rows)
+      VALUES (${member.id}, (now() AT TIME ZONE 'Europe/Copenhagen')::date, ${PEOPLE_ROWS_PER_DAY})
+      ON CONFLICT (user_id, day) DO UPDATE SET rows = EXCLUDED.rows`;
+    try {
+      const res = await get(`/api/v1/groups/${group.slug}/members`, "member");
+      expect(res.statusCode).toBe(429);
+      expect(res.json().error.code).toBe("rateLimited");
+
+      await get(`/api/v1/groups/${group.slug}/members`, "moderator");
+      const counted = await admin`SELECT 1 FROM people_list_reads WHERE user_id = ${moderator.id}`;
+      expect(counted).toHaveLength(0);
+    } finally {
+      await admin`DELETE FROM people_list_reads WHERE user_id IN (${member.id}, ${moderator.id})`;
+    }
   });
 
   it("matches ?q= against the NAME — the legacy search matched only username (Q14)", async () => {

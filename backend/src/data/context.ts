@@ -24,6 +24,14 @@ export interface Viewer {
   readonly id: number | null;
   /** Platform staff (`users.admin` / `users.moderator`). NOT a group role. */
   readonly isStaff: boolean;
+  /**
+   * A staff account whose session has no recent two-step (OSO-2223, D5):
+   * `isStaff` is false for it, and RLS's `app_is_staff()` must say so too
+   * (`withViewer` writes `app.viewer_staff = 'off'`). Set by `viewerOf` for a
+   * request's principal only: a job's viewer leaves it out, and the database
+   * reads the flags as it always has.
+   */
+  readonly staffMasked?: boolean;
 }
 
 export const ANONYMOUS: Viewer = Object.freeze({ id: null, isStaff: false });
@@ -83,7 +91,9 @@ export async function withData<T>(
   const result = await withViewer(
     viewer.id,
     (tx) => fn({ viewer, tx }),
-    opts.onPosition ? { onPosition: opts.onPosition } : {},
+    opts.onPosition
+      ? { onPosition: opts.onPosition, staffMasked: viewer.staffMasked === true }
+      : { staffMasked: viewer.staffMasked === true },
   );
   if (opts.afterCommitPosition && readDb) {
     opts.afterCommitPosition(await primaryPosition().catch(() => null));
@@ -116,7 +126,8 @@ export interface PositionOptions {
  * the whole body runs again on the primary. A body that CATCHES the refusal
  * and carries on has left its transaction aborted, which `verify` turns into
  * 25P02 before commit — same fallback. So does a hot-standby recovery
- * conflict (40001) and a replica that is not there (connection errors). The
+ * conflict (40001, or a 40P01 deadlock with replay) and a replica that is
+ * not there (connection errors). The
  * body may therefore run twice; a GET's must be safe to (it is a GET).
  *
  * REPLICATION LAG: a replica can be behind the primary, by seconds under
@@ -135,6 +146,7 @@ export async function withReplicaData<T>(
   if (!readDb) return withData(viewer, fn);
   try {
     const result = await withViewer(viewer.id, (tx) => fn({ viewer, tx, onReplica: true }), {
+      staffMasked: viewer.staffMasked === true,
       database: readDb,
       verify: true,
       minPosition: positions.minPosition ?? null,
@@ -155,7 +167,7 @@ export async function withReplicaData<T>(
 /** Why a replica transaction must be re-run on the primary, or null if it must not. */
 function replicaFallbackReason(
   err: unknown,
-): "behind" | "write" | "conflict" | "unavailable" | null {
+): "behind" | "write" | "conflict" | "deadlock" | "unavailable" | null {
   if (err instanceof ReplicaBehindError) return "behind";
   for (let e: unknown = err, depth = 0; e != null && depth < 4; depth++) {
     const code = (e as { code?: unknown }).code;
@@ -166,6 +178,12 @@ function replicaFallbackReason(
     if (code === "TRANSACTION_ROLLED_BACK") return "write";
     // 40001: "canceling statement due to conflict with recovery" on a standby.
     if (code === "40001") return "conflict";
+    // 40P01: a deadlock with the standby's WAL replay. Replay takes a
+    // migration's ACCESS EXCLUSIVE locks one table at a time; a read holding
+    // a later one and waiting for an earlier one closes the cycle (Sentry
+    // THETA-APP-9H). Its own outcome, so a deadlock of any other kind on the
+    // read pool still shows in the metric rather than as a recovery conflict.
+    if (code === "40P01") return "deadlock";
     if (
       code === "57P01" || code === "57P02" || code === "57P03" ||
       code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "ECONNRESET" ||
@@ -266,6 +284,22 @@ export async function cancellable<T>(
 export const LockScope = {
   /** The per-day caps on new groups (`POST /groups`, and a Skjult group made listed). */
   groupCreation: 1,
+  /** Storing a first two-step factor and turning two-step on (OSO-2224): one setup at a time per account. */
+  twoStepSetup: 2,
+  /**
+   * Marking one's own notifications read (Sentry THETA-APP-6Y/7G). Opening a
+   * post sends `{postId}` while the bell sends `{ids}` or `{all}` for the same
+   * rows; two UPDATEs over overlapping rows, each locking in its own scan
+   * order, deadlocked. One at a time per member; members never wait on each other.
+   */
+  notificationReads: 3,
+  /**
+   * The per-day caps on reports (OSO-2216): a post's illegal-content report, a
+   * rule report to a group's moderators, a group report, a DM report and a
+   * person reported from their profile (OSO-1961). One scope for all five:
+   * only one person's own reports wait on each other.
+   */
+  reports: 4,
 } as const satisfies Record<string, number>;
 
 export type LockScopeId = (typeof LockScope)[keyof typeof LockScope];

@@ -202,6 +202,17 @@ export function otherUsers(c: Pick<Conversation, "participants">): UserSummary[]
 }
 
 /**
+ * Whom "Start en gruppe" starts a group with: the 1:1's other person, when the
+ * server says `can.startGroup` and they are not a bot. Ny besked takes no bot,
+ * so with one it would be a 1:1 with whoever was picked: no entry at all.
+ */
+export function startGroupWith(c: Pick<Conversation, "participants" | "can">): UserSummary | undefined {
+  if (!c.can.startGroup) return undefined;
+  const others = otherUsers(c);
+  return others.length === 1 && !others[0]!.isBot ? others[0] : undefined;
+}
+
+/**
  * A system line's sentence — "Niels forlod samtalen". `actionCode` picks it
  * and the author is its SUBJECT; `actionText` is only the rename's new name,
  * never the sentence (it was rendered as one, so a leave read as a blank row).

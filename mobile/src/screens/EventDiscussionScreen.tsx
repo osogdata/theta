@@ -185,7 +185,7 @@ function WriteEventPost({ eventId, onPosted }: { eventId: number; onPosted: () =
   return (
     <View style={styles.writeWrap}>
       <View style={styles.writeRow}>
-        <Avatar user={me ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar ?? NO_AVATAR, isBot: false } : null} size={36} />
+        <Avatar user={me ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar ?? NO_AVATAR, isBot: false, nameVerified: !!me.verifiedName } : null} size={36} />
         {readOnly ? (
           // Read-only until verified (OSO-1577): the field's look, and the sheet at its press.
           <Pressable onPress={() => void gateBlocks()} accessibilityRole="button" accessibilityLabel={tg.writeSomething} accessibilityHint={tv.gatedHint} style={[styles.writeField, styles.writeStub, { borderColor: t.border, backgroundColor: t.card }]}>

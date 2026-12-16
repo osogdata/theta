@@ -194,20 +194,25 @@ describe("a comment's attach button", () => {
 });
 
 describe("VerifiedBadge", () => {
-  it("is MitID's when the person has it, also beside a Theta verification", () => {
-    render(<VerifiedBadge person={{ mitIdVerifiedAt: "2026-01-01T00:00:00Z", thetaVerifiedAt: "2026-02-01T00:00:00Z" }} mitidLabel="Verificeret med MitID" />);
-    expect(screen.getByText("Verificeret med MitID")).toBeInTheDocument();
-    expect(screen.queryByText("Verificeret af Theta")).toBeNull();
+  it("is one \"Bekræftet person\" pill, saying MitID when the person has it, also beside a Theta verification", () => {
+    render(<VerifiedBadge person={{ mitIdVerifiedAt: "2026-01-01T00:00:00Z", thetaVerifiedAt: "2026-02-01T00:00:00Z" }} />);
+    const pill = screen.getByRole("button", { name: "Bekræftet person" });
+    expect(pill).toHaveAccessibleDescription("Theta har tjekket, at der står en rigtig person på 18 år eller mere bag profilen, og at personen kun har én bekræftet konto. Det betyder ikke, at navnet er tjekket, eller at Theta ved, hvem personen er. Bekræftet med MitID.");
+    expect(screen.queryByText("Bekræftet af Theta i et videomøde.")).toBeNull();
   });
 
-  it("is Theta's own, with Theta's mark, for somebody verified in a meeting", () => {
-    const { container } = render(<VerifiedBadge person={{ mitIdVerifiedAt: null, thetaVerifiedAt: "2026-02-01T00:00:00Z" }} mitidLabel="Verificeret med MitID" />);
-    expect(screen.getByText("Verificeret af Theta")).toBeInTheDocument();
-    expect(container.querySelector("img")).toHaveAttribute("src", "/favicon.png");
+  it("is the same pill for somebody verified in a meeting, saying Theta did it", () => {
+    render(<VerifiedBadge person={{ mitIdVerifiedAt: null, thetaVerifiedAt: "2026-02-01T00:00:00Z" }} />);
+    const pill = screen.getByRole("button", { name: "Bekræftet person" });
+    expect(pill).toHaveAccessibleDescription("Theta har tjekket, at der står en rigtig person på 18 år eller mere bag profilen, og at personen kun har én bekræftet konto. Det betyder ikke, at navnet er tjekket, eller at Theta ved, hvem personen er. Bekræftet af Theta i et videomøde.");
+    fireEvent.click(pill);
+    expect(pill).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Bekræftet af Theta i et videomøde.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Læs mere" })).toHaveAttribute("href", "/om/brugervejledning#verificering");
   });
 
   it("is nothing for somebody with neither", () => {
-    const { container } = render(<VerifiedBadge person={{ mitIdVerifiedAt: null, thetaVerifiedAt: null }} mitidLabel="x" />);
+    const { container } = render(<VerifiedBadge person={{ mitIdVerifiedAt: null, thetaVerifiedAt: null }} />);
     expect(container).toBeEmptyDOMElement();
   });
 });

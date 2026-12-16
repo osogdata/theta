@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useRef, useMemo, useEffect } from "react";
+import { SHARED_POST_PATH } from "@/lib/shareMessage";
 import { createPortal } from "react-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { PostCard } from "@theta/api-client";
 import { Avatar } from "./ui/Avatar";
 import { RichTextInput, type RichTextInputHandle } from "./RichTextInput";
+import { BORDERLESS_EDITOR_RING } from "./editorRing";
 import { EmojiPicker } from "./EmojiPicker";
 import { SubmitTooltip } from "./SubmitShortcut";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
@@ -217,7 +219,7 @@ export function PostComposer({
    */
   const prefilled = useRef(false);
   useEffect(() => {
-    if (prefilled.current || !prefillPath || !/^\/opslag\/\d+$/.test(prefillPath) || !hydrated) return;
+    if (prefilled.current || !prefillPath || !SHARED_POST_PATH.test(prefillPath) || !hydrated) return;
     prefilled.current = true;
     const link = `${window.location.origin}${prefillPath}`;
     if (body.includes(link)) return;
@@ -516,8 +518,8 @@ export function PostComposer({
           onChange={setBody}
           placeholder={event ? t.writePost : t.whatToShare}
           kind="post"
-          // The purple ring every field has when it is the one you type in (WCAG 2.4.7); its gap keeps it off the words.
-          className="w-full rounded-sm text-foreground bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-surface text-content leading-relaxed"
+          // The purple ring every field has when it is the one you type in (WCAG 2.4.7), inside the box so it stays off the words.
+          className={`text-foreground text-content leading-relaxed ${BORDERLESS_EDITOR_RING}`}
           multiline
           minHeight={80}
           autoResize

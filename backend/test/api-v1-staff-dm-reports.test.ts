@@ -216,11 +216,24 @@ describe("filing a report with no shared group", () => {
 });
 
 describe("the staff queue on /admin", () => {
-  it("is site admins' only: 403 for a member and a site moderator", async () => {
+  it("is the staff's only: 403 for a member", async () => {
+    expect((await req("GET", "/admin/dm-reports", member)).statusCode).toBe(403);
+    expect((await req("GET", "/admin/dm-reports/counts", member)).statusCode).toBe(403);
+    expect((await req("PATCH", "/admin/dm-reports/1", member, { status: "handled" })).statusCode).toBe(403);
+  });
+
+  it("is a site moderator's too, snapshot and all, but not the switch (drizzle/0218)", async () => {
+    const f = await strangerRequest();
+    const filed = await fileStaffReport(f);
+    expect(filed.statusCode).toBe(201);
+    const list = await req("GET", "/admin/dm-reports", siteModerator);
+    expect(list.statusCode).toBe(200);
+    const row = dataOf(list)[0];
+    expect(row.messages.length).toBeGreaterThan(0);
+    expect((await req("GET", "/admin/dm-reports/counts", siteModerator)).statusCode).toBe(200);
+    expect((await req("PATCH", `/admin/dm-reports/${row.id}`, siteModerator, { status: "handled" })).statusCode).toBe(200);
+    // Its answer is the whole admin lookup (email, verification): a site admin's.
     for (const who of [member, siteModerator]) {
-      expect((await req("GET", "/admin/dm-reports", who)).statusCode).toBe(403);
-      expect((await req("GET", "/admin/dm-reports/counts", who)).statusCode).toBe(403);
-      expect((await req("PATCH", "/admin/dm-reports/1", who, { status: "handled" })).statusCode).toBe(403);
       expect(
         (await req("PUT", `/admin/users/${member.id}/dm-strangers-revoked`, who, { revoked: true })).statusCode,
       ).toBe(403);
@@ -457,6 +470,8 @@ describe("messagingVerdict with the switch on", () => {
     subjectIsReviewAccount: false,
     isBlockedByViewer: false,
     viewerStrangersRevoked: true,
+    eitherIsOrganisation: false,
+    vouchedApart: false,
     ...over,
   });
 

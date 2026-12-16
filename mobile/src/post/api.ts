@@ -64,6 +64,10 @@ export function postCalls(call: Call) {
     unpinPost: (postId: number) => call<Post>({ method: "POST", path: `/posts/${postId}/unpin` }),
     /** OSO-1640: the reader's own notifications about the post and its comments, as `/events/{id}/mute`. */
     mutePost: (postId: number, muted: boolean) => call<null>({ method: muted ? "PUT" : "DELETE", path: `/posts/${postId}/mute` }),
+    /** Gemte opslag: the reader's own saved posts, private. 204 either way, idempotent. */
+    setBookmarked: (postId: number, on: boolean) => call<null>({ method: on ? "PUT" : "DELETE", path: `/posts/${postId}/bookmark` }),
+    /** The saved posts, newest saved first, as the feed's rows (`sortedAt` is when it was saved). Not pollable. */
+    bookmarks: (q: Omit<Paged, "ifChanged"> = {}) => call<FeedEntry[]>({ method: "GET", path: "/me/bookmarks", query: q }),
     /** OSO-1634: "Del i gruppechatten", on `can.shareInChat`. Answers the post, the row gone from its menu. */
     sharePostInChat: (postId: number) => call<Post>({ method: "POST", path: `/posts/${postId}/share-in-chat` }),
     /** OSO-931: the author makes a post in a private or Skjult group readable by anyone with the link, or not. */

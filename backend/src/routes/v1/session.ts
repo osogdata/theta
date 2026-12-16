@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AuthUser } from "../../auth/session.ts";
 import type { DataContext } from "../../data/context.ts";
 import type { VerificationMethod } from "../../data/identity-verification.ts";
-import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, personalInvitesRepo, userFeaturesRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, organisationsRepo, organisationVouchesRepo, personalInvitesRepo, twoStepRepo, userFeaturesRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, VIEWER_SCOPED } from "../../http/define-route.ts";
 import { ok, unchanged } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -10,6 +10,7 @@ import { prefillNewsPrefs } from "../../experiments/news/areas.ts";
 import { avatarObject } from "../../http/serialize.ts";
 import { canAdministerSite } from "../../modules/discovery/capabilities.ts";
 import { verificationPolicy } from "../../modules/verification/policy.ts";
+import { twoStepOffered } from "../../modules/two-step/policy.ts";
 import { displayName } from "../../modules/users/display-name.ts";
 import { stateHit, stateOfPayload, stateWithMedia } from "../../http/state.ts";
 import { MeSchema, type Me } from "../../schemas/user.ts";
@@ -132,6 +133,46 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
 }
 
 /**
+ * `Me` for a PENDING session (OSO-2223): the identity from the account row
+ * and nothing read as the viewer, who has passed one factor of two. The
+ * sign-in answers carry it with `twoStepRequired: true`; a client shows the
+ * two-step screen and reads `GET /me` after.
+ */
+export function pendingMe(user: AuthUser): Me {
+  return {
+    id: user.id,
+    name: displayName(user),
+    firstName: user.firstName,
+    lastName: user.lastName,
+    nameChangesLeft: 0,
+    verifiedName: null,
+    email: user.email,
+    hasPassword: false,
+    avatar: avatarObject({ name: displayName(user), avatarUploadId: user.avatarUploadId }),
+    badges: {
+      unreadNotificationCount: 0,
+      unreadConversationCount: 0,
+      unreadMessageCount: 0,
+      hasUnseenDmActivity: false,
+    },
+    can: { createGroup: false, administerSite: false, handleReports: false, invite: false },
+    locale: user.locale ?? null,
+    theme: user.theme ?? null,
+    textSize: user.textSize ?? null,
+    boldText: user.boldText ?? null,
+    highContrast: user.highContrast ?? null,
+    dmSharedGroupsOnly: false,
+    experiments: [],
+    enabledExperiments: [],
+    welcome: false,
+    groupActivity: null,
+    verification: { isVerified: false, method: null, ...verificationPolicy() },
+    staffLocked: null,
+    twoStepOffer: false,
+  };
+}
+
+/**
  * The `Me` document.
  *
  * The counters come from the repositories that already own them — the
@@ -155,7 +196,7 @@ export async function buildMe(
    */
   verification?: VerificationMethod | null,
 ): Promise<Me> {
-  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified] =
+  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameChangesLeft, verifiedName, offer, vouchedBy, vouching, vouchingOffers] =
     await Promise.all([
       notificationsRepo.unreadNotificationCount(ctx, user.id),
       dmsRepo.unreadSummary(ctx),
@@ -165,6 +206,13 @@ export async function buildMe(
       authRepo.hasPassword(ctx, user.id),
       usersRepo.findDmSharedGroupsOnly(ctx, user.id),
       verification === undefined ? identityVerificationRepo.methodOf(ctx, user.id) : verification,
+      authRepo.nameChangesLeftOf(ctx, user.id),
+      verifiedNamesRepo.verifiedNameOf(ctx, user.id),
+      twoStepRepo.offerState(ctx, user.id),
+      // OSO-2344 (drizzle/0217): who vouches for them, and for whom they may vouch.
+      organisationVouchesRepo.vouchedByForUsers(ctx, [user.id]),
+      organisationVouchesRepo.vouchingFor(ctx, user.id),
+      organisationVouchesRepo.vouchingFor(ctx, user.id, { offered: true }),
     ]);
 
   return {
@@ -177,6 +225,8 @@ export async function buildMe(
     // person who never gave a name must see empty fields, not "Bruger {id}".
     firstName: user.firstName,
     lastName: user.lastName,
+    nameChangesLeft,
+    verifiedName: verifiedName ? { legalName: verifiedName.legalName, source: verifiedName.source } : null,
     email: user.email,
     hasPassword,
     avatar: avatarObject({
@@ -194,7 +244,8 @@ export async function buildMe(
     can: {
       // `POST /theta/groups` requires a session and nothing else — the
       // capability is computed from the same fact the route checks (D11).
-      createGroup: true,
+      // Not on an organisation's vouch alone (drizzle/0217): `POST /groups` refuses it.
+      createGroup: verified !== "organisation",
       /**
        * THE SAME PREDICATE `/admin/*` ENFORCES, imported rather than restated.
        * It used to be `user.admin || user.moderator` while every `/admin/*`
@@ -204,6 +255,8 @@ export async function buildMe(
        * capability that looks about right"; it is the same function.
        */
       administerSite: canAdministerSite(user),
+      // `Viewer.isStaff`, the `STAFF` guard on the report queues (drizzle/0218).
+      handleReports: user.admin || user.moderator,
       // The column `POST /me/invite-links` reads (OSO-454).
       invite: invitation?.canInvite ?? false,
     },
@@ -219,8 +272,29 @@ export async function buildMe(
     groupActivity,
     verification: {
       isVerified: verified !== null,
-      method: verified === "bot" ? null : verified,
+      // A bot's, and an organisation's vouch (drizzle/0217, OSO-2344): verified
+      // with no method, so an app that predates the vouch treats it as verified.
+      method: verified === "mitid" || verified === "theta" ? verified : null,
       ...verificationPolicy(),
     },
+    staffLocked: user.staffLocked,
+    twoStepOffer: twoStepOffered(offer, verified),
+    organisation: user.isOrganisation ? await meOrganisation(ctx, user.id) : null,
+    vouchedBy: vouchedBy.get(user.id) ?? [],
+    vouching,
+    vouchingOffers,
+  };
+}
+
+/** `Me.organisation` for an organisation's own session (drizzle/0216). */
+async function meOrganisation(ctx: DataContext, userId: number): Promise<Me["organisation"]> {
+  const row = await organisationsRepo.findByUserId(ctx, userId);
+  if (!row) return null;
+  return {
+    id: row.id,
+    officialName: row.officialName,
+    cvr: row.cvr,
+    needsTwoStep: !row.hasTwoStep,
+    ownerActive: row.ownerActive && !row.closedAt,
   };
 }
