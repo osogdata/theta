@@ -147,7 +147,7 @@ export default defineMessages({
       "Theta skal udvikles af civilsamfundets organisationer, administratorer og alle jer, der bruger platformen. Er der noget, der ikke virker, eller savner du en funktion? Så klik på den lille lampe øverst til højre og giv os din feedback.\n\nOg det er ikke kun teknisk input, vi gerne vil have! Kom også meget gerne med idéer til fx forretningsmodeller eller måder at organisere platformen på. Theta skal udvikles af og for civilsamfundet.",
     t7q2: "Hvem kan jeg spørge, hvis jeg har spørgsmål om Theta?",
     t7q2a:
-      "Der er allerede en række åbne grupper på Theta, hvor du kan stille spørgsmål eller se, om andre har spurgt om det samme – tjek fx gruppen [“Velkommen til Theta”](/grupper/316305051440143).\n\nDu kan også altid skrive til os på [admin@theta.dk](mailto:admin@theta.dk).\n\nEr du journalist og vil høre mere om projektet? Så er du meget velkommen til at skrive til vores presseansvarlige, Tine Maria Borresø, på [tine@osogdata.dk](mailto:tine@osogdata.dk).",
+      "Der er allerede en række åbne grupper på Theta, hvor du kan stille spørgsmål eller se, om andre har spurgt om det samme – tjek fx gruppen [“Velkommen til Theta”](/grupper/316305051440143).\n\nDu kan også altid skrive til os på [support@theta.dk](mailto:support@theta.dk).\n\nEr du journalist og vil høre mere om projektet? Så er du meget velkommen til at skrive til vores presseansvarlige, Tine Maria Borresø, på [tine@osogdata.dk](mailto:tine@osogdata.dk).",
   },
   en: {
     t1: "Theta",
@@ -261,7 +261,7 @@ export default defineMessages({
       "Theta is to be developed by civil society organisations, admins and all of you who use the platform. Is something not working, or are you missing a feature? Then click the little lamp in the top right and give us your feedback.\n\nAnd it’s not only technical input we’d like! You’re also very welcome to bring ideas for, say, business models or ways of organising the platform. Theta is to be developed by and for civil society.",
     t7q2: "Who can I ask if I have questions about Theta?",
     t7q2a:
-      "There are already a number of open groups on Theta where you can ask questions or see whether others have asked the same. Check out the group [“Velkommen til Theta”](/grupper/316305051440143), for example.\n\nYou can also always write to us at [admin@theta.dk](mailto:admin@theta.dk).\n\nAre you a journalist wanting to hear more about the project? You’re very welcome to write to our press officer, Tine Maria Borresø, at [tine@osogdata.dk](mailto:tine@osogdata.dk).",
+      "There are already a number of open groups on Theta where you can ask questions or see whether others have asked the same. Check out the group [“Velkommen til Theta”](/grupper/316305051440143), for example.\n\nYou can also always write to us at [support@theta.dk](mailto:support@theta.dk).\n\nAre you a journalist wanting to hear more about the project? You’re very welcome to write to our press officer, Tine Maria Borresø, at [tine@osogdata.dk](mailto:tine@osogdata.dk).",
   },
   // Unreviewed Greenlandic (OSO-1684): drafts for the translator; shown in Danish until approved.
   kl: {
@@ -376,7 +376,7 @@ export default defineMessages({
       "Theta innuttaaqatigiit kattuffiinit, aqutsisunit platformimillu atuisunit tamassinnit ineriartortinneqassaaq. Sunik ajortoqarpa, atuuffimmilluunniit amigaateqarpit? Taava qulleq mikisoq qulaani talerpiup tungaaniittoq tooruk isummersuutinnillu nassiussigit.\n\nTeknikkikkullu siunnersuutit kisimik pinngitsut kissaatigaagut! Aamma isumassarsianik ass. niuernermik aaqqissuussinissamut imaluunniit platformip aaqqissuunnissaanut periaatsinik nassiussilluarit. Theta innuttaaqatigiinnit innuttaaqatigiinnullu ineriartortinneqassaaq.",
     t7q2: "Theta pillugu apeqquteqaruma kimut apeqquteqarsinnaavunga?",
     t7q2a:
-      "Theta-mi eqimattat ammasut arlallit pioreerput, apeqquteqarfigisinnaasatit allalluunniit taamatut apeqquteqarsimanersut takuniarfigisinnaasatit, ass. eqimattaq [“Velkommen til Theta”](/grupper/316305051440143) misissoruk.\n\nAamma qaqugukkulluunniit e-mailikkut [admin@theta.dk](mailto:admin@theta.dk) allaffigisinnaavatsigut.\n\nTusagassiortuuvit suliniullu pillugu paasisaqarnerusorusuppit? Taava tusagassiornermut akisussaasorput, Tine Maria Borresø, e-mailikkut [tine@osogdata.dk](mailto:tine@osogdata.dk) allaffigilluarsinnaavat.",
+      "Theta-mi eqimattat ammasut arlallit pioreerput, apeqquteqarfigisinnaasatit allalluunniit taamatut apeqquteqarsimanersut takuniarfigisinnaasatit, ass. eqimattaq [“Velkommen til Theta”](/grupper/316305051440143) misissoruk.\n\nAamma qaqugukkulluunniit e-mailikkut [support@theta.dk](mailto:support@theta.dk) allaffigisinnaavatsigut.\n\nTusagassiortuuvit suliniullu pillugu paasisaqarnerusorusuppit? Taava tusagassiornermut akisussaasorput, Tine Maria Borresø, e-mailikkut [tine@osogdata.dk](mailto:tine@osogdata.dk) allaffigilluarsinnaavat.",
   },
   klPending: [
     "t1",
