@@ -6,7 +6,7 @@ import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
 
 /**
- * An organisation's invitation (backend drizzle/0211, OSO-2344): it names the
+ * An organisation's invitation (backend drizzle/0216, OSO-2344): it names the
  * organisation and the groups, says what the confirmation covers, and signs a
  * new address up; an existing address is sent to log in; somebody signed in
  * with another address is told so.

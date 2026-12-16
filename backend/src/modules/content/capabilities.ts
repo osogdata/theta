@@ -50,6 +50,8 @@ export interface PostCapabilities {
   shareInChat: boolean;
   /** OSO-672: this viewer's hide or delete sends the author a notice. */
   removalNotifiesAuthor: boolean;
+  /** "Gem opslag": `PUT /posts/{id}/bookmark` would save it. */
+  bookmark: boolean;
 }
 
 export interface PostSubject {
@@ -99,6 +101,12 @@ export interface PinnableSubject extends PostSubject {
    * the group's chat, and the chat has no card for this post yet.
    */
   inChatToShare: boolean;
+  /**
+   * "Gem opslag": `contentRepo.bookmarkableSql` for this viewer, selected on
+   * the row (`FeedPostRow.viewerMayBookmark`). The predicate the save route
+   * runs, read rather than restated, so the two cannot drift.
+   */
+  mayBookmark: boolean;
   /** OSO-2326 (D5): a Nyt post whose comments its author closed. */
   commentsClosed?: boolean;
   /**
@@ -188,9 +196,8 @@ export function postCapabilities(
 ): PostCapabilities {
   const can = groupPostCapabilities(post, viewer);
   if (!viewer.thetaNews) return can;
-  // OSO-2326 (D5): closed comments take no comment and no reply, at any depth.
-  const closed = post.commentsClosed === true || viewer.thetaNews.commentsClosed;
-  const open = { ...can, comment: can.comment && !closed };
+  // OSO-2326 (v2): an article from Theta takes no comment and no reaction.
+  const open = { ...can, comment: false, react: false };
   // A comment under a Nyt post is its author's, as anywhere (edit, delete),
   // and staff's to remove (`canModerate`).
   if (!post.thetaNewsRoot) return open;
@@ -344,6 +351,7 @@ function groupPostCapabilities(
      */
     shareInChat: post.inChatToShare && post.isPublished && !post.isHidden && viewer.suspendedUntil == null,
     removalNotifiesAuthor: removalNotifiesAuthor(post, viewer, isAuthor),
+    bookmark: signedIn && post.mayBookmark,
   };
 }
 
@@ -410,9 +418,9 @@ export function commentCapabilities(
     // same reader: `findVisiblePost` filters `hidden_at IS NULL` for everyone,
     // and a moderator's thread view (`includeHidden: viewer.canModerate`) is
     // where a held comment's `can` block is actually rendered.
-    react: participates(viewer) && !comment.isHidden,
-    // OSO-2326 (D5): a Nyt post's closed comments take no more replies.
-    reply: participates(viewer) && !viewer.thetaNews?.commentsClosed,
+    // OSO-2326 (v2): nothing under an article from Theta takes a reaction or a reply.
+    react: participates(viewer) && !comment.isHidden && !viewer.thetaNews,
+    reply: participates(viewer) && !viewer.thetaNews,
     // A COMMENT IS FLAGGABLE on exactly the same terms — `findFlaggablePost`
     // has never restricted reporting to root posts and
     // `moderation_flags.post_id` is any post — so the fourth arm is here too.

@@ -481,7 +481,7 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
     method: "PUT",
     url: "/groups/:ref/membership",
     unverified: "allowed",
-    // An organisation's vouch joins only the groups it runs (drizzle/0211).
+    // An organisation's vouch joins only the groups it runs (drizzle/0216).
     vouched: "subject",
     /**
      * THE PAGE RULE: applying to a private or Skjult group from its shell is
@@ -504,7 +504,7 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
     handler: async (request) => {
       const user = request.optionalUser();
       if (!user) throw new Problem("unauthenticated");
-      // An organisation joins only as an admin, by a group admin's invitation (drizzle/0210).
+      // An organisation joins only as an admin, by a group admin's invitation (drizzle/0215).
       if (user.isOrganisation) throw new Problem("forbidden", { message: t(organisationMessages).adminOnly });
       const { access } = requireGroupScope(request);
       const body = request.body;
@@ -1014,7 +1014,7 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
           });
         }
         if (!canChangeRole(access, target)) throw new Problem("notFound");
-        // An organisation is only ever a group's admin (drizzle/0210): remove it instead.
+        // An organisation is only ever a group's admin (drizzle/0215): remove it instead.
         if (role !== "admin" && (await organisationsRepo.isOrganisationAccount(ctx, userId))) {
           throw new Problem("validationFailed", { message: t(organisationMessages).adminOnly });
         }

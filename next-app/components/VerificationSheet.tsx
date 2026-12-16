@@ -184,7 +184,7 @@ export function VerificationSheetHost() {
   useKeptJoinsSync();
   const { data: me } = useMe();
   if (!view) return null;
-  // An organisation's account is verified by two-step and its owner, never MitID (drizzle/0210).
+  // An organisation's account is verified by two-step and its owner, never MitID (drizzle/0215).
   if (me?.organisation) return <OrganisationSheet ownerActive={me.organisation.ownerActive} />;
   // A component of its own, so the "Har du ikke MitID?" step starts over each time the sheet opens.
   return <Sheet held={view === "held"} vouchedBy={view === "scope" ? (me?.vouchedBy ?? []) : null} />;
@@ -225,7 +225,7 @@ export const TWO_STEP_SETTINGS = "/indstillinger/konto/totrinsbekraeftelse";
 
 /**
  * `vouchedBy` (not null): refused outside the groups of the organisations
- * that vouch for the reader (`organisationScopeOnly`, drizzle/0211). The
+ * that vouch for the reader (`organisationScopeOnly`, drizzle/0216). The
  * same sheet, with MitID as the way on, and the reason named.
  */
 function Sheet({ held, vouchedBy }: { held: boolean; vouchedBy: readonly { name: string }[] | null }) {

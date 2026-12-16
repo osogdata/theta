@@ -6,8 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuthMaybe, type Me } from "../auth/AuthProvider";
-import type { BridgeMessage } from "../bridge";
-import { THETA_URL } from "../config";
+import { sessionCookieScript, type BridgeMessage } from "../bridge";
 import { dockSpace as dockSpaceFor } from "../Dock";
 import { DOCKLESS_SCREENS } from "../tabs";
 import { conversationsKey } from "../dm/hooks";
@@ -412,10 +411,7 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
         if (!tokenRef.current || loggingOut.current) return;
         if (!cookieRescued.current.has(host.id)) {
           cookieRescued.current.add(host.id);
-          const secure = THETA_URL.startsWith("https:") ? "; secure" : "";
-          host.view?.inject(
-            `document.cookie=${JSON.stringify(`_t=${tokenRef.current}; path=/; samesite=lax${secure}`)};location.replace(${JSON.stringify(host.start)});true;`,
-          );
+          host.view?.inject(sessionCookieScript(tokenRef.current, host.start));
         } else {
           loggingOut.current = true;
           authRef.current?.logout("loginBroken");

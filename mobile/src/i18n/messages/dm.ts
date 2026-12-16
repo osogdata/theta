@@ -264,6 +264,12 @@ export default defineMessages({
     noEmojiMatch: (q: string) => `Ingen emoji matcher «${q}»`,
     // Adding people (the web's dmsMenu wording).
     addParticipants: "Tilføj deltagere",
+    /** A 1:1's "Tilføj deltagere": a 1:1 never grows, so it starts a new group conversation. */
+    startGroup: "Start en gruppe",
+    /** Over the search in a 1:1's "Start en gruppe": what the people picked are for. */
+    startGroupIntro: (name: string) => `Vælg, hvem der skal med i en ny gruppesamtale med dig og ${name}.`,
+    /** The header button of "Start en gruppe": on to Ny besked with them. */
+    startGroupNext: "Næste",
     adding: "Tilføjer…",
     addFailed: "Deltagerne kunne ikke tilføjes. Prøv igen.",
     selectAllFrom: (group: string) => `Vælg alle fra ${group}`,
@@ -533,6 +539,9 @@ export default defineMessages({
     searchEmoji: "Search emoji, e.g. heart, coffee, sun",
     noEmojiMatch: (q) => `No emoji match “${q}”`,
     addParticipants: "Add participants",
+    startGroup: "Start a group",
+    startGroupIntro: (name) => `Pick who joins you and ${name} in a new group conversation.`,
+    startGroupNext: "Next",
     adding: "Adding…",
     addFailed: "Couldn't add the participants. Please try again.",
     selectAllFrom: (group) => `Select everyone from ${group}`,
@@ -802,6 +811,10 @@ export default defineMessages({
     searchEmoji: "Emojimik ujarlerit, soorlu uummat, kaffi, seqineq",
     noEmojiMatch: (q) => `«${q}»-mut emoji naapertuuttoqanngilaq`,
     addParticipants: "Peqataasunik ilanngussigit",
+    // Unreviewed drafts (Start en gruppe); klPending.
+    startGroup: "Eqimattamik aallartitsigit",
+    startGroupIntro: (name) => `Kikkut ${name} peqatigalugu eqimattami oqaloqatigiinnermi nutaami peqataassanersut toqqakkit.`,
+    startGroupNext: "Tullia",
     adding: "Ilanngunneqarpoq…",
     addFailed: "Peqataasut ilanngunneqarsinnaanngillat. Misileeqqigit.",
     selectAllFrom: (group) => `${klCase(group, "-mi", "-imi")} ilaasortat tamaasa toqqakkit`,
@@ -855,6 +868,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
+    "startGroup", "startGroupIntro", "startGroupNext",
     "groupChatFor", "searchNameHint", "searchHint", "messageGone", "messageHits", "searchPeople", "searchFailed",
     "searchFurther", "searchingMessages", "searchMessages", "searchOffline", "repliedYouTo",
     "repliedToYou", "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone",

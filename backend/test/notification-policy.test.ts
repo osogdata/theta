@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withLocale } from "../src/lib/i18n.ts";
+import { pacePushes } from "../src/modules/notifications/policy.ts";
 import { escapeHtml, row } from "../src/modules/mail/index.ts";
 import {
   buildDigestEmail,
@@ -160,7 +161,7 @@ describe("the type registry", () => {
   });
 
   // OSO-2326: "Nyheder fra Theta", its own opt-in switch for push and bell, never mailed.
-  it("lists thetaNews in the bell, on its own switch, which only a yes turns on", () => {
+  it("lists thetaNews in the bell, on its own switch, on unless turned off (v2)", () => {
     expect(BELL_TYPES).toContain("thetaNews");
     expect(PREFERENCE_GROUP.thetaNews).toBe("thetaNews");
     const decide = (pushThetaNews: boolean) => ({
@@ -168,13 +169,13 @@ describe("the type registry", () => {
       preferences: { ...DEFAULT_PREFERENCES, pushThetaNews, pushActivity: false, inAppActivity: false, emailActivity: true },
       override: null,
     });
-    expect(DEFAULT_PREFERENCES.pushThetaNews).toBe(false);
+    expect(DEFAULT_PREFERENCES.pushThetaNews).toBe(true);
     expect(shouldSendPush(decide(true))).toBe(true);
     expect(shouldShowInApp(decide(true))).toBe(true);
     expect(shouldSendEmail(decide(true))).toBe(false);
     expect(shouldSendPush(decide(false))).toBe(false);
     expect(shouldShowInApp(decide(false))).toBe(false);
-    expect(shouldSendPush({ ...decide(false), preferences: null })).toBe(false);
+    expect(shouldSendPush({ ...decide(false), preferences: null })).toBe(true);
   });
 
   it("maps ids back to names", () => {
@@ -1398,5 +1399,24 @@ describe("formatActorNames", () => {
   it("falls back to Nogen when there is no name at all", () => {
     expect(formatActorNames("", [], 1)).toBe("Nogen");
     expect(formatActorNames("   ", [], 1)).toBe("Nogen");
+  });
+});
+
+describe("pacePushes (Nyheder fra Theta, 2026-12-12)", () => {
+  it("sends a short list at once, held as asked", () => {
+    expect(pacePushes([1, 2], 5, 800)).toEqual([{ startAfterSeconds: 5, slice: [1, 2] }]);
+    expect(pacePushes([1, 2, 3], 0)).toEqual([{ startAfterSeconds: 0, slice: [1, 2, 3] }]);
+    expect(pacePushes([], 0, 800)).toEqual([]);
+  });
+
+  it("cuts a long list into one slice a minute, every push kept", () => {
+    const list = Array.from({ length: 2_001 }, (_, i) => i);
+    const paced = pacePushes(list, 0, 800);
+    expect(paced.map((p) => [p.startAfterSeconds, p.slice.length])).toEqual([
+      [0, 800],
+      [60, 800],
+      [120, 401],
+    ]);
+    expect(paced.flatMap((p) => p.slice)).toEqual(list);
   });
 });

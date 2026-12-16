@@ -646,7 +646,7 @@ export async function listUnverifiedRecipientsForJob(
 export async function listReleasedWithHeldRowsForJob(ctx: DataContext): Promise<number[]> {
   // The rule is off (the date was cleared or moved forward): nobody is held
   // back, so everything kept is run, verified or not. Verified only by an
-  // organisation's vouch (drizzle/0211): a join into a group it runs, and
+  // organisation's vouch (drizzle/0216): a join into a group it runs, and
   // nothing else (`completeHeld` runs no more than that).
   const released = sql`CASE WHEN app_vouched_only(h.user_id)
     THEN h.group_id IS NOT NULL AND h.kind <> 'link_signup' AND app_vouched_scope_has(h.user_id, h.group_id)

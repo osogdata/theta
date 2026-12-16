@@ -75,7 +75,7 @@ const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
-    // Organisationskonti (drizzle/0210): only for who has some (`useNavItems`).
+    // Organisationskonti (drizzle/0215): only for who has some (`useNavItems`).
     label: "organisations",
     href: "/indstillinger/organisationer",
     icon: (
@@ -129,7 +129,7 @@ function useNavItems(): NavItem[] {
     !!me?.organisation ||
     (me?.experiments ?? []).includes("organisations") ||
     (organisations.data?.organisations.length ?? 0) > 0 ||
-    // "Kan verificere" held or offered (drizzle/0211).
+    // "Kan verificere" held or offered (drizzle/0216).
     (me?.vouching?.length ?? 0) > 0 ||
     (me?.vouchingOffers?.length ?? 0) > 0;
   // An organisation has no MitID of its own: nothing to verify.

@@ -218,7 +218,7 @@ export async function eventAttendanceRoutes(app: FastifyInstance): Promise<void>
   defineRoute(app, {
     method: "PUT",
     url: "/events/:id/invitees",
-    // An organisers' write: every group of the event in the vouch (drizzle/0211).
+    // An organisers' write: every group of the event in the vouch (drizzle/0216).
     vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Erstat invitationslisten.",
@@ -337,7 +337,7 @@ export async function eventAttendanceRoutes(app: FastifyInstance): Promise<void>
   defineRoute(app, {
     method: "POST",
     url: "/events/:id/attendance-requests/decisions",
-    // An organisers' write: every group of the event in the vouch (drizzle/0211).
+    // An organisers' write: every group of the event in the vouch (drizzle/0216).
     vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Godkend eller afvis anmodninger — én eller mange.",

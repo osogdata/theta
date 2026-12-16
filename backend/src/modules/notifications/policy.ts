@@ -145,8 +145,8 @@ export const DEFAULT_PREFERENCES: PreferenceValues = Object.freeze({
   pushPosts: false,
   /** "<name> kom på Theta via dit link" — on, like the other kinds (drizzle/0087). */
   pushInvites: true,
-  /** Not asked counts as no (D10): `notification_preferences.push_theta_news` is null. */
-  pushThetaNews: false,
+  /** On unless turned off (v2): `notification_preferences.push_theta_news` null counts as yes. */
+  pushThetaNews: true,
   /** The bell's switches restate push's defaults (drizzle/0144): on, posts off. */
   inAppActivity: true,
   inAppReactions: true,
@@ -222,6 +222,38 @@ export const DM_PUSH_HOLD_SECONDS = 5;
 /** How long a push of this type waits after the commit: a DM's hold, else none. */
 export function pushHoldSeconds(notificationType: number): number {
   return notificationType === NOTIFICATION_TYPES.directMessage ? DM_PUSH_HOLD_SECONDS : 0;
+}
+
+/**
+ * A PUSH TO EVERYBODY GOES OUT A SLICE A MINUTE. Every push opens the app on
+ * some phones, and every open reads `/me`, the feed, the bell and the group
+ * list at once. On 2026-12-12 "Nyheder fra Theta" queued a push to every
+ * member in one go: the workers sent them as fast as they could, traffic
+ * tripled, the database's read copies ran out of CPU and requests took 5 to
+ * 18 seconds; every other push (messages, replies) waited up to 15 minutes
+ * behind the news in the one push queue. 800 a minute was what the platform
+ * carried that evening.
+ */
+export const THETA_NEWS_PUSHES_PER_MINUTE = 800;
+
+/** `list` cut into slices of `perMinute`, the n-th held n minutes more than `holdSeconds`. */
+export function pacePushes<T>(
+  list: T[],
+  holdSeconds: number,
+  perMinute?: number,
+): { startAfterSeconds: number; slice: T[] }[] {
+  if (list.length === 0) return [];
+  if (!perMinute || perMinute <= 0 || list.length <= perMinute) {
+    return [{ startAfterSeconds: holdSeconds, slice: list }];
+  }
+  const out: { startAfterSeconds: number; slice: T[] }[] = [];
+  for (let i = 0; i * perMinute < list.length; i += 1) {
+    out.push({
+      startAfterSeconds: holdSeconds + i * 60,
+      slice: list.slice(i * perMinute, (i + 1) * perMinute),
+    });
+  }
+  return out;
 }
 /**
  * How long after a signup push the next one for the same key waits (OSO-1271

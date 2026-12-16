@@ -58,7 +58,7 @@ const PUBLIC_PATHS = [
   /** A Messenger name's claim link (OSO-1021): sent to people who are not on Theta yet. */
   "/invitationer/messenger",
   /**
-   * An organisation's invitation (backend drizzle/0211, OSO-2344): mailed to
+   * An organisation's invitation (backend drizzle/0216, OSO-2344): mailed to
    * people who are mostly not on Theta yet; the page signs them up. Outside
    * `/invitationer` because the shipped app claims that path.
    */

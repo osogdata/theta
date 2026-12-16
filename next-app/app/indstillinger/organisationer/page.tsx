@@ -44,7 +44,7 @@ const TWO_STEP_SETTINGS = "/indstillinger/konto/totrinsbekraeftelse";
 const reasonOf = (err: unknown, fallback: string) => (isThetaError(err) && err.message ? err.message : fallback);
 
 /**
- * INDSTILLINGER → ORGANISATIONER (backend drizzle/0210). Two pages in one:
+ * INDSTILLINGER → ORGANISATIONER (backend drizzle/0215). Two pages in one:
  * the person who stands behind organisation accounts manages them here, and
  * an organisation signed in as itself sees its state and the groups asking it.
  */
@@ -330,7 +330,7 @@ function OrganisationCard({ organisation: org }: { organisation: OwnedOrganisati
 }
 
 /**
- * "KAN VERIFICERE" (backend drizzle/0211): the organisations this person
+ * "KAN VERIFICERE" (backend drizzle/0216): the organisations this person
  * verifies for (each a link to its page), and the ones asking them to.
  */
 function Vouching({ me }: { me: Me }) {

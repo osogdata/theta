@@ -6,7 +6,7 @@ import { GroupSummarySchema } from "./groups.ts";
 import { OrganisationMethodSchema, UserSummarySchema } from "./user.ts";
 
 /**
- * ORGANISATIONSKONTI v1 (drizzle/0210). See src/db/schema/organisations.ts.
+ * ORGANISATIONSKONTI v1 (drizzle/0215). See src/db/schema/organisations.ts.
  */
 
 export { OrganisationFactsSchema, OrganisationMethodSchema } from "./user.ts";
@@ -125,7 +125,7 @@ export const InviteIdParams = z.object({ id: pathId("organisationGroupInvite") }
 
 export const OrganisationSearchQuery = z.strictObject({ q: z.string().trim().min(2).max(80) });
 
-/* --- organisation vouches (drizzle/0211, OSO-2344) ------------------------- */
+/* --- organisation vouches (drizzle/0216, OSO-2344) ------------------------- */
 
 /** A person with "Kan verificere" for an organisation. */
 export const OrganisationVoucherSchema = z

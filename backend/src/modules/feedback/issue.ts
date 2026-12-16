@@ -64,7 +64,7 @@ export interface AttachmentSource {
 export interface FeedbackIssueSource {
   /** `users.name`, or `null` when the account has been erased. */
   authorName: string | null;
-  /** `feedbacks.user_id`. `null` once the account is erased (ON DELETE SET NULL). */
+  /** `feedbacks.user_id`. Account deletion removes the feedback (0210); `null` only on rows from before that. */
   authorId: number | null;
   createdAt: Date;
   message: string | null;

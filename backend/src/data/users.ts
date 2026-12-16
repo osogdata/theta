@@ -50,7 +50,7 @@ export interface UserRecord extends Appearance {
   suspendedTill: Date | null;
   /** The chosen UI language; `null` = never chosen (Danish). */
   locale: Locale | null;
-  /** An organisation's account (drizzle/0210). */
+  /** An organisation's account (drizzle/0215). */
   isOrganisation: boolean;
 }
 
@@ -542,12 +542,12 @@ export interface MessagingFacts {
   viewerIsReviewAccount: boolean;
   subjectIsReviewAccount: boolean;
   viewerStrangersRevoked: boolean;
-  /** The viewer or the subject is an organisation's account (drizzle/0210). */
+  /** The viewer or the subject is an organisation's account (drizzle/0215). */
   eitherIsOrganisation: boolean;
   /**
    * Either side's only verification is an organisation's vouch and the two
    * share no group a vouching organisation runs (`app_vouched_dm_refused`,
-   * drizzle/0211): no direct message, either way.
+   * drizzle/0216): no direct message, either way.
    */
   vouchedApart: boolean;
 }
@@ -588,7 +588,7 @@ export async function messagingFactsFor(
           subjectIsReviewAccount: subject?.reviewAccount === true,
           // "Må ikke skrive til fremmede" (OSO-1341), the staff's switch.
           viewerStrangersRevoked: viewer?.dmStrangersRevoked === true,
-          // Organisations take part in no direct conversation (drizzle/0210).
+          // Organisations take part in no direct conversation (drizzle/0215).
           eitherIsOrganisation: viewer?.isOrganisation === true || subject?.isOrganisation === true,
           vouchedApart: subject?.vouchedApart === true,
         },
@@ -829,7 +829,7 @@ export function writableStranger(ctx: DataContext, userIdColumn: PgColumn | SQL)
     NOT ${users.isBot}
     AND NOT ${users.isOrganisation}
     AND NOT ${users.reviewAccount}
-    -- A vouched-only account is nobody's stranger, but staff's (drizzle/0211).
+    -- A vouched-only account is nobody's stranger, but staff's (drizzle/0216).
     AND (NOT ${vouchedOnlySql(sql`${userIdColumn}`)} OR (SELECT app_vouched_dm_exempt(${viewer}::bigint)))
     AND (NOT (SELECT app_vouched_only(${viewer}::bigint)) OR ${users.admin})
     AND NOT EXISTS (
@@ -929,9 +929,9 @@ export async function searchUsersPage(
     // `sharesActiveGroupWith` for what the second copy got wrong — and
     // `writableStranger` for the rest of `messagingVerdict` (OSO-1576).
     const reachable = strangers ? or(sharesGroup, writableStranger(ctx, users.id))! : sharesGroup;
-    // Organisations take part in no direct conversation, either side (drizzle/0210).
+    // Organisations take part in no direct conversation, either side (drizzle/0215).
     conditions.push(sql`NOT ${users.isOrganisation}`);
-    // An organisation's vouch: only people in a group it runs, either side (drizzle/0211).
+    // An organisation's vouch: only people in a group it runs, either side (drizzle/0216).
     conditions.push(sql`NOT ${dmRefusedSql(sql`${viewer}::bigint`, sql`${users.id}`)}`);
     conditions.push(
       opts.includeSelf
@@ -1385,7 +1385,7 @@ export async function verificationMethodOf(ctx: DataContext, userId: number): Pr
 }
 
 /**
- * Verified organisations whose name contains `term` (drizzle/0210), for a
+ * Verified organisations whose name contains `term` (drizzle/0215), for a
  * group admin's invitation. Ids, best match first; summaries come from
  * `userSummariesByIds`.
  */

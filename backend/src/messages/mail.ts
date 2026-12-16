@@ -304,7 +304,7 @@ export default defineMessages({
     /** "Hej der": the greeting when the submitter gave no name. */
     replyNoName: "der",
 
-    // OSO-2344 (drizzle/0211): an organisation vouches for an adult.
+    // OSO-2344 (drizzle/0216): an organisation vouches for an adult.
     vouchSubject: (organisation: string) => `${organisation} har inviteret dig til Theta`,
     vouchHeading: "Du er inviteret til Theta",
     vouchBody: (organisation: string, voucher: string | null) =>

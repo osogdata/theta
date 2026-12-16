@@ -12,7 +12,7 @@ import { api, signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
 
 /**
- * ORGANISATION VOUCHES, phase 1 (drizzle/0211, OSO-2344).
+ * ORGANISATION VOUCHES, phase 1 (drizzle/0216, OSO-2344).
  *
  * What is proved here:
  *  1. "KAN VERIFICERE": staff give it to a verified person only, and the

@@ -126,7 +126,7 @@ export default function VerificeringPage() {
             </p>
             <h2 className="text-xl font-semibold text-foreground">{t.notVerifiedTitle}</h2>
             {/* OSO-1577: once verification has a date, what it means for them. */}
-            {/* Vouched for by an organisation (drizzle/0211): verified in its groups, not elsewhere. */}
+            {/* Vouched for by an organisation (drizzle/0216): verified in its groups, not elsewhere. */}
             {vouchedNames && <p className="text-sm text-foreground">{tv.settingsLine(vouchedNames)}</p>}
             {!vouchedNames && (rule?.enforced || rule?.requiredFrom) && (
               <p className="text-sm text-warning-muted-foreground">

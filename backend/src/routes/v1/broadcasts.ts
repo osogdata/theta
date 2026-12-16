@@ -204,7 +204,7 @@ export async function broadcastRoutes(app: FastifyInstance): Promise<void> {
             );
             const wanted = new Set(body.targetGroupIds);
             const targets = subGroups.filter((group) => wanted.has(group.id));
-            // On an organisation's vouch, every group it reaches is one the organisation runs (drizzle/0211).
+            // On an organisation's vouch, every group it reaches is one the organisation runs (drizzle/0216).
             await refuseOutsideVouchScope(request, ctx, "group", targets.map((g) => g.id));
 
             if (targets.length === 0) {

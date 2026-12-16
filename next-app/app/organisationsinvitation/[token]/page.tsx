@@ -22,7 +22,7 @@ import { loginHref } from "@/lib/loginHref";
 const reasonOf = (err: unknown, fallback: string) => (isThetaError(err) && err.message ? err.message : fallback);
 
 /**
- * AN ORGANISATION'S INVITATION (backend drizzle/0211, OSO-2344), from its
+ * AN ORGANISATION'S INVITATION (backend drizzle/0216, OSO-2344), from its
  * mail. It names the organisation, who sent it and the groups, and says what
  * the confirmation covers. A new address signs up here (the mail proved it, so
  * the account is active at once); an existing one logs in and accepts. Signed

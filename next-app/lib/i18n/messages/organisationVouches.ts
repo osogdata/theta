@@ -1,7 +1,7 @@
 import { defineMessages } from "../core";
 
 /**
- * ORGANISATIONS VOUCH FOR ADULTS (backend drizzle/0211, OSO-2344): the badge,
+ * ORGANISATIONS VOUCH FOR ADULTS (backend drizzle/0216, OSO-2344): the badge,
  * the organisation's page for "Kan verificere", the invitation's landing page
  * and the refusal outside the organisation's groups. Every key is a draft for
  * the Greenlandic translator; `kl` is the English until then (klPending).

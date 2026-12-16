@@ -25,7 +25,7 @@ function wrapper({ children }: { children: ReactNode }) {
 
 const can = {
   reply: true, accept: false, decline: false, leave: true, mute: true, markRead: true, markUnread: true,
-  addParticipants: false, inviteLink: false, removeParticipants: false, call: false, rename: false, report: true, join: false,
+  addParticipants: false, startGroup: false, inviteLink: false, removeParticipants: false, call: false, rename: false, report: true, join: false,
 };
 
 function groupChat(overrides: Partial<Conversation> = {}): Conversation {

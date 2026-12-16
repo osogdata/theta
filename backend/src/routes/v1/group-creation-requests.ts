@@ -304,7 +304,7 @@ export async function groupCreationRequestRoutes(app: FastifyInstance): Promise<
     method: "POST",
     url: "/group-creation-requests",
     unverified: "allowed",
-    // Making a group needs MitID or Theta, not an organisation's vouch (drizzle/0211).
+    // Making a group needs MitID or Theta, not an organisation's vouch (drizzle/0216).
     vouched: "refused",
     visibility: PUBLIC,
     status: 202,
@@ -398,7 +398,7 @@ export async function groupCreationRequestRoutes(app: FastifyInstance): Promise<
     method: "POST",
     url: "/group-creation-requests/preview",
     unverified: "allowed",
-    // Making a group needs MitID or Theta, not an organisation's vouch (drizzle/0211).
+    // Making a group needs MitID or Theta, not an organisation's vouch (drizzle/0216).
     vouched: "refused",
     visibility: PUBLIC,
     summary: "Vis hvad bekræftelseslinket vil oprette.",
@@ -425,7 +425,7 @@ export async function groupCreationRequestRoutes(app: FastifyInstance): Promise<
     method: "POST",
     url: "/group-creation-requests/redeem",
     unverified: "allowed",
-    // Making a group needs MitID or Theta, not an organisation's vouch (drizzle/0211).
+    // Making a group needs MitID or Theta, not an organisation's vouch (drizzle/0216).
     vouched: "refused",
     visibility: PUBLIC,
     summary: "Bekræft oprettelsen fra mailen, og log ind.",
@@ -462,7 +462,7 @@ export async function groupCreationRequestRoutes(app: FastifyInstance): Promise<
     method: "POST",
     url: "/group-creation-requests/redeem-code",
     unverified: "allowed",
-    // Making a group needs MitID or Theta, not an organisation's vouch (drizzle/0211).
+    // Making a group needs MitID or Theta, not an organisation's vouch (drizzle/0216).
     vouched: "refused",
     visibility: PUBLIC,
     summary: "Opret gruppen med koden fra mailen, og log ind.",

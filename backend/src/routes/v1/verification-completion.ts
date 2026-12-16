@@ -60,7 +60,7 @@ export async function completeHeld(
   try {
     const { user, joins, names, creations, vouchedOnly } = await withData(viewer, async (ctx) => {
       /**
-       * VERIFIED ONLY BY AN ORGANISATION'S VOUCH (drizzle/0211): what was kept
+       * VERIFIED ONLY BY AN ORGANISATION'S VOUCH (drizzle/0216): what was kept
        * for one of the groups it runs is run now; the rest stays kept until
        * MitID or Theta. An open-link signup's activation turns on every link
        * at once, so it waits too, as does a launch-page group.

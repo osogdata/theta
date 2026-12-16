@@ -2047,7 +2047,7 @@ export interface paths {
         put?: never;
         /**
          * Hent afsluttede Linear-sagers status tilbage.
-         * @description Reads the Linear state of every OPEN, Linear-linked submission and applies the terminal ones back: `completed` → `solved`, `canceled` → `ignored`. Answers the rows it MOVED, cursor-paged over the candidate set (one Linear round trip per candidate, so a backlog is walked in bounded requests rather than in one that times out). ONE UNREADABLE ISSUE IS SKIPPED, NOT FATAL — `meta.sideEffects.linearIssuesChecked` and `…Skipped` report it, because a partial failure and a clean run are otherwise the same 200. Forward-only and re-runnable, so no `Idempotency-Key` (§1.8). `422 integrationNotConfigured` when this deployment has no Linear key.
+         * @description Reads the Linear state of every OPEN, Linear-linked submission and applies the terminal ones back: `completed` → `solved`, `canceled` → `ignored`. Answers the rows it MOVED, cursor-paged over the candidate set (Linear is read in batches of up to 100 issues per round trip, and a backlog is walked in bounded pages rather than in one request that times out). ONE UNREADABLE ISSUE IS SKIPPED, NOT FATAL — `meta.sideEffects.linearIssuesChecked` and `…Skipped` report it, because a partial failure and a clean run are otherwise the same 200. Forward-only and re-runnable, so no `Idempotency-Key` (§1.8). `422 integrationNotConfigured` when this deployment has no Linear key.
          */
         post: {
             parameters: {
@@ -23836,7 +23836,7 @@ export interface paths {
         put?: never;
         /**
          * Skriv en nyhed fra Theta.
-         * @description Site admins only (D4). The body and pictures are a post's; pictures are uploaded under `{"type":"theta_news"}`. `publishAt` absent or past: published now; future: scheduled, seen by site admins only until then. Either way the members who said yes are pushed within a minute of its time, once. Answers the card; `Location` is the post.
+         * @description Site admins only (D4). The body and pictures are a post's; pictures are uploaded under `{"type":"theta_news"}`. `publishAt` absent or past: published now; future: scheduled, seen by site admins only until then. Either way everybody who has not turned it off is pushed within a minute of its time, once. Answers the card; `Location` is the post.
          */
         post: {
             parameters: {
@@ -23978,8 +23978,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Kortet øverst i feedet: det nyeste opslag fra Theta.
-         * @description The feed card (D8), never inside `/feed`: the newest published post, or `post: null` when the member turned "Vis i mit feed" off, has seen it (`POST /theta-news/seen`), it came out more than 7 days ago, or before the member signed up. A newer post brings a card back. `askPush` (D10): the member has not answered the push question and there is a card to ask it on.
+         * Det smalle kort øverst i feedet: "Nyt fra Theta: <overskrift> →".
+         * @description The slim feed card (D8, v2), never inside `/feed`: the newest published article, or `post: null` when the member turned "Vis i mit feed" off, opened it or closed the card (`POST /theta-news/seen`), it came out more than 7 days ago, or before the member signed up. A newer article brings a card back.
          */
         get: {
             parameters: {
@@ -24122,7 +24122,7 @@ export interface paths {
         put?: never;
         /**
          * Kortet fra Theta er set.
-         * @description 204. The card for `postId` was on screen for about a second, or its page was opened (D8): `GET /theta-news/top` answers `post: null` until a newer post comes out. Idempotent; a mark for an older post than one already seen changes nothing. 404 for a post the viewer cannot read.
+         * @description 204. The member opened the article, or closed its feed card with × (D8, v2): `GET /theta-news/top` answers `post: null` until a newer article comes out. Idempotent; a mark for an older post than one already seen changes nothing. 404 for a post the viewer cannot read.
          */
         post: {
             parameters: {
@@ -24262,7 +24262,7 @@ export interface paths {
         };
         /**
          * Mine valg for Nyheder fra Theta.
-         * @description The member's two switches (D9, D10, D12): the push answer (`null` = not asked, counts as no) and "Vis i mit feed". The same values on `/om/nyheder` and in Indstillinger › Notifikationer.
+         * @description The member's two switches (v2): "Notifikationer om nyheder" (a push and a bell row per article; on unless turned off) and "Vis i mit feed" (the slim card). The same values on `/om/nyheder` and in Indstillinger › Notifikationer.
          */
         get: {
             parameters: {
@@ -24388,7 +24388,7 @@ export interface paths {
         };
         /**
          * Gem mine valg for Nyheder fra Theta.
-         * @description Each field given is written, absent ones stay. `push: true` is the card's "Ja tak" (the client then asks for the OS or browser push permission as it does elsewhere), `push: false` its "Nej tak"; either answer removes the question for good. Answers with the new values.
+         * @description Each field given is written, absent ones stay. Turning `push` on, the client asks for the OS or browser push permission as it does elsewhere. Answers with the new values.
          */
         put: {
             parameters: {
@@ -25348,6 +25348,270 @@ export interface paths {
         /**
          * Slå notifikationer om opslaget til igen.
          * @description OSO-1640. 204 also when they were not off.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/posts/{id}/bookmark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Gem opslaget.
+         * @description Saves a post to the caller's "Gemte opslag" (`GET /me/bookmarks`) and sets `isBookmarked` on it. Private: nobody is notified and nothing counts it. Exactly where the card says `can.bookmark`: a root post the caller can see in a group. 404 otherwise: a comment's id, an event's card (not saveable yet), a post inside an event's discussion, a held post (its author and moderators included), and a post its author made public (`isPublic`) in a group the caller is not in. 204, idempotent.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Fjern opslaget fra dine gemte.
+         * @description Takes the caller's own save away. Always 204, whatever the id names and whether or not it was saved: it touches only the caller's row, so a save on a post since held, or out of sight, can still be undone.
          */
         delete: {
             parameters: {
@@ -27779,6 +28043,151 @@ export interface paths {
                         "application/json": {
                             data: components["schemas"]["FeedEntry"][] | null;
                             page?: components["schemas"]["Page"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/bookmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dine gemte opslag.
+         * @description The posts the caller saved (`PUT /posts/{id}/bookmark`), newest saved first, as the same `FeedEntry` rows `GET /feed` returns; `sortedAt` is when the post was saved. Cursor-paged (§1.3), not pollable. Only posts the caller can still see: a saved post they lost access to is left out, and comes back if they regain it. An event's card is left out too: it cannot be saved yet.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["FeedEntry"][];
+                            page: components["schemas"]["Page"];
                             meta: components["schemas"]["ResponseMeta"];
                         };
                     };
@@ -34129,7 +34538,7 @@ export interface paths {
         };
         /**
          * De nyeste opkald med målinger, log og feedback.
-         * @description Site admins only (`users.admin`). Experiment `calls`: the newest calls first, each with every seat, what its client reported at leave (`CallStats`, with the event log since 1.0.14) and its feedback, to diagnose a failed call afterwards. `?before=` takes `next` from the previous page; `?limit=` is 1 to 100, 50 by default.
+         * @description Site admins only (`users.admin`). Experiment `calls`: the newest calls first, each with every seat, what its client reported at leave (`CallStats`, with the event log since 1.0.14) and its feedback, to diagnose a failed call afterwards. A seat is a number within its call (1 is the caller, and missing when the caller's account is gone), never a name or a user id. `?before=` takes `next` from the previous page; `?limit=` is 1 to 100, 50 by default.
          */
         get: {
             parameters: {
@@ -39905,7 +40314,7 @@ export interface paths {
         put?: never;
         /**
          * Start en samtale med en eller flere personer.
-         * @description `recipientUserIds`, not usernames (D8). Requires an `Idempotency-Key` (D13). `recipientUserIds` naming ONLY YOURSELF starts a note-to-self conversation (`isSelfConversation`); it is not de-duplicated here, as a 1:1 is not — `GET /users/{id}/messaging` finds the existing one. WITH `name` (OSO-1713) it is a GROUP conversation from the start (`isGroup`), and then, and only then, `recipientUserIds` may be empty and `bodyMarkdown` left out: a chat with nobody in it yet and nothing said, made for its invite link to fill. It is never a note to yourself. WITH `startAsGroup` it is a group conversation whatever else is sent: no name needed, any number of recipients from none, and no first message needed (then nothing is written and nobody is pushed). WITHOUT a first message every recipient must be somebody the caller already has contact with: `403` otherwise, naming them, because a request carries a message. With one, a recipient without prior contact gets a request as always. With one recipient it is a NEW group beside the pair's 1:1, which is how a link is shared from a 1:1 without opening its history. ASKED AGAIN the same way (one recipient, no name, no message) it answers the group the first call made, still `201`, while that one is untouched: only ever those two seats, neither left nor removed, no name and nothing in the thread. Otherwise a new one is made. A block or a decline by the other changes nothing here. RATE LIMITED at 30 a day (quirk D6) — the cap the old system had and this backend replaced with nothing. NO SHARED GROUP is needed — for a 1:1 since OSO-1341, for two or more recipients since OSO-1576 (the OSO-361 rule that everyone share ONE group is gone). Every recipient is decided as `GET /users/{id}/messaging` decides them: one without prior contact is seated `pending` (a request), and the create is refused (403, naming them when there are several) when any of them takes messages only from people in a shared group (`recipient_setting`) or the sender may not write to strangers (`no_shared_group`). The roster is capped at 100 (422). A RECIPIENT WHO HAS BLOCKED YOU STILL GETS A 201 and is seated `declined`: a 403 would confirm to a spammer that the target is a live account.
+         * @description `recipientUserIds`, not usernames (D8). Requires an `Idempotency-Key` (D13). `recipientUserIds` naming ONLY YOURSELF starts a note-to-self conversation (`isSelfConversation`); it is not de-duplicated here, as a 1:1 is not — `GET /users/{id}/messaging` finds the existing one. WITH `name` (OSO-1713) it is a GROUP conversation from the start (`isGroup`), and then, and only then, `recipientUserIds` may be empty and `bodyMarkdown` left out: a chat with nobody in it yet and nothing said, made for its invite link to fill. It is never a note to yourself. WITH `startAsGroup` it is a group conversation whatever else is sent: no name needed, any number of recipients from none, and no first message needed (then nothing is written and nobody is pushed). WITHOUT a first message every recipient must be somebody the caller already has contact with (an accepted 1:1; a shared group conversation is not contact): `403` otherwise, naming them, because a request carries a message. With one, a recipient without prior contact gets a request as always. With one recipient it is a NEW group beside the pair's 1:1, which is how a link is shared from a 1:1 without opening its history. ASKED AGAIN the same way (one recipient, no name, no message) it answers the group the first call made, still `201`, while that one is untouched: only ever those two seats, neither left nor removed, no name and nothing in the thread. Otherwise a new one is made. A block or a decline by the other changes nothing here. RATE LIMITED at 30 a day (quirk D6) — the cap the old system had and this backend replaced with nothing. NO SHARED GROUP is needed — for a 1:1 since OSO-1341, for two or more recipients since OSO-1576 (the OSO-361 rule that everyone share ONE group is gone). Every recipient is decided as `GET /users/{id}/messaging` decides them: one without prior contact is seated `pending` (a request), and the create is refused (403, naming them when there are several) when any of them takes messages only from people in a shared group (`recipient_setting`) or the sender may not write to strangers (`no_shared_group`). The roster is capped at 100 (422). A RECIPIENT WHO HAS BLOCKED YOU STILL GETS A 201 and is seated `declined`: a 403 would confirm to a spammer that the target is a live account.
          */
         post: {
             parameters: {
@@ -41196,7 +41605,7 @@ export interface paths {
         put?: never;
         /**
          * Tilføj deltagere. Alle, der har accepteret samtalen.
-         * @description ANY PARTICIPANT WHOSE SEAT IS ACCEPTED (OSO-1630), not only the creator. Request-ness FOLLOWS THE ADDER, and that is what makes this safe: each newcomer is decided as `POST /conversations` decides a recipient of the adder (OSO-1576, which dropped OSO-361's one-shared-group rule). One the adder may not write to is a 403 naming them, and one without prior contact with the ADDER is seated `pending`, a request from the adder (`addedBy` on their `Conversation`). Being in a conversation vouches for nobody: the vouch is the adder's own, never the creator's, so it is not transitive. `userIds`, not usernames. An adder who has been BLOCKED by a participant gets a 200 that is BYTE-IDENTICAL to the permitted one — same body, same ordering, same status — while nothing is written: the work runs inside a savepoint that is rolled back once the answer exists. A refusal that looked different from a success would be an oracle telling a blocked sender who blocked them.
+         * @description ANY PARTICIPANT WHOSE SEAT IS ACCEPTED (OSO-1630), not only the creator, IN A GROUP CONVERSATION. A 1:1 never grows: adding to one is a 403, and `can.startGroup` is there instead. Request-ness FOLLOWS THE ADDER, and that is what makes this safe: each newcomer is decided as `POST /conversations` decides a recipient of the adder (OSO-1576, which dropped OSO-361's one-shared-group rule). One the adder may not write to is a 403 naming them, and one without prior contact with the ADDER is seated `pending`, a request from the adder (`addedBy` on their `Conversation`). Being in a conversation vouches for nobody: the vouch is the adder's own, never the creator's, so it is not transitive. `userIds`, not usernames. An adder who has been BLOCKED by a participant gets a 200 that is BYTE-IDENTICAL to the permitted one — same body, same ordering, same status — while nothing is written: the work runs inside a savepoint that is rolled back once the answer exists. A refusal that looked different from a success would be an oracle telling a blocked sender who blocked them.
          */
         post: {
             parameters: {
@@ -44210,7 +44619,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld en gruppe til Thetas team.
-         * @description OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again.
+         * @description OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again. Capped at 10 a day (`429 rateLimited`).
          */
         post: {
             parameters: {
@@ -46068,7 +46477,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld et opslag eller en kommentar.
-         * @description The group is derived from the post, so a client cannot name the wrong one. Requires an `Idempotency-Key` (D13 names 'flag' explicitly). Refused for the author, for a moderator (who acts directly instead of queueing work for themselves) and for anyone who is not an active member — all 403 — and a SECOND report of the same post is `409 conflict`, which is what `can.flag` on the post already said. An optional `ruleId` names the group rule the reporter says was broken (OSO-648); it must be a rule of the post's own group.
+         * @description The group is derived from the post, so a client cannot name the wrong one. Requires an `Idempotency-Key` (D13 names 'flag' explicitly). Refused for the author, for a moderator (who acts directly instead of queueing work for themselves) and for anyone who is not an active member — all 403 — and a SECOND report of the same post is `409 conflict`, which is what `can.flag` on the post already said. An optional `ruleId` names the group rule the reporter says was broken (OSO-648); it must be a rule of the post's own group. Capped at 20 a day (`429 rateLimited`).
          */
         post: {
             parameters: {
@@ -47085,7 +47494,7 @@ export interface paths {
         put?: never;
         /**
          * Tilføj et ord til listen.
-         * @description Stored lower-cased, because `contentRepo.matchedModerationWords` compares lower-cased and the `(group_id, word)` unique index has to mean what an admin expects. A duplicate is `409 conflict`. MODERATOR, per §2.11 #111 — the legacy route required an ADMIN here while requiring only a moderator to READ the same list, and no reason for the asymmetry was ever written down. An `Idempotency-Key` is accepted but not required: D13's list does not include a banned word, and the unique index already makes a retry harmless.
+         * @description Stored lower-cased, because the matcher ignores case and the `(group_id, word)` unique index has to mean what an admin expects. The matcher also folds compatibility letters (NFKC) and ignores invisible characters, in the text and in the word (OSO-2215). A duplicate is `409 conflict`. MODERATOR, per §2.11 #111 — the legacy route required an ADMIN here while requiring only a moderator to READ the same list, and no reason for the asymmetry was ever written down. An `Idempotency-Key` is accepted but not required: D13's list does not include a banned word, and the unique index already makes a retry harmless.
          */
         post: {
             parameters: {
@@ -59551,14 +59960,12 @@ export interface components {
             }[];
             /** Format: date-time */
             publishAt?: string;
-            commentsClosed?: boolean;
             dismissedLinkPreviewUrl?: string | null;
         };
         UpdateThetaNewsInput: {
             headline?: string;
             /** Format: date-time */
             publishAt?: string;
-            commentsClosed?: boolean;
         };
         CreateFlagInput: {
             reason?: string | null;
@@ -60781,6 +61188,7 @@ export interface components {
             addToDocuments: boolean;
             shareInChat: boolean;
             removalNotifiesAuthor: boolean;
+            bookmark: boolean;
         };
         CommentCapabilities: {
             edit: boolean;
@@ -61066,6 +61474,7 @@ export interface components {
             markRead: boolean;
             markUnread: boolean;
             addParticipants: boolean;
+            startGroup: boolean;
             inviteLink: boolean;
             removeParticipants: boolean;
             rename: boolean;
@@ -61117,6 +61526,16 @@ export interface components {
             attachmentKind: ("image" | "video" | "audio" | "file") | null;
             actionCode: ("user_left" | "user_rejoined" | "call_missed") | null;
         };
+        ConversationLastReaction: {
+            emoji: string;
+            /** Format: date-time */
+            createdAt: string;
+            author: components["schemas"]["UserSummary"];
+            isMine: boolean;
+            messageId: EntityId<"message">;
+            excerpt: string;
+            attachmentKind: ("image" | "video" | "audio" | "file") | null;
+        };
         Participation: {
             conversationId: EntityId<"conversation">;
             /** @enum {string} */
@@ -61160,6 +61579,7 @@ export interface components {
             /** Format: date-time */
             lastMessageAt: string;
             lastMessage: components["schemas"]["ConversationLastMessage"] | null;
+            lastReaction?: components["schemas"]["ConversationLastReaction"] | null;
             sharedGroups: components["schemas"]["TenuredGroup"][];
             senderContext: components["schemas"]["ConversationSenderContext"] | null;
             /** @enum {string} */
@@ -62042,12 +62462,60 @@ export interface components {
             };
         };
         ThetaNewsSettings: {
-            push: boolean | null;
+            push: boolean;
             inFeed: boolean;
         };
+        ThetaNewsTopPost: {
+            id: EntityId<"post">;
+            group: components["schemas"]["GroupSummary"];
+            discussionEvent?: components["schemas"]["DiscussionEvent"];
+            thetaNews?: components["schemas"]["ThetaNewsMeta"];
+            author: components["schemas"]["UserSummary"] | null;
+            authorAffiliation: components["schemas"]["GroupSummary"] | null;
+            authorBadge?: components["schemas"]["VerificationBadge"] | null;
+            isAnonymous: boolean;
+            anonymousAuthorRef: string | null;
+            title: string | null;
+            bodyHtml: string;
+            /** @constant */
+            bodyFormat: 1;
+            bodyBlocks: components["schemas"]["BodyBlock"][] | null;
+            excerpt: string;
+            dismissedLinkPreviewUrl: string | null;
+            attachments: components["schemas"]["Attachment"][];
+            polls: components["schemas"]["Poll"][];
+            viaApp?: components["schemas"]["ViaApp"] | null;
+            appCard?: components["schemas"]["AppCard"] | null;
+            event?: components["schemas"]["FeedEvent"];
+            /** Format: date-time */
+            createdAt: string;
+            publishedAt: string | null;
+            /** Format: date-time */
+            bumpedAt: string;
+            editedAt: string | null;
+            replyCount: number;
+            reactions: components["schemas"]["ReactionSummary"];
+            comments: components["schemas"]["PostComment"][];
+            isPinned: boolean;
+            isPublic: boolean;
+            isBookmarked: boolean;
+            notificationsMuted?: boolean;
+            viewerLastSeenAt: string | null;
+            unreadCommentCount: number;
+            topLevelCommentCount: number;
+            broadcast: {
+                id: EntityId<"broadcast">;
+                parent: components["schemas"]["GroupSummary"] | null;
+            } | null;
+            isHidden: boolean;
+            can: components["schemas"]["PostCapabilities"];
+            permalink: string;
+            headline: string;
+            /** Format: date-time */
+            publishAt: string;
+        };
         ThetaNewsTop: {
-            post: components["schemas"]["PostCard"] | null;
-            askPush: boolean;
+            post: components["schemas"]["ThetaNewsTopPost"] | null;
         };
         ThetaNewsAudience: {
             pushCount: number;
@@ -62411,8 +62879,7 @@ export interface components {
             log?: components["schemas"]["CallLogEntry"][];
         };
         AdminCallSeat: {
-            userId: EntityId<"user">;
-            name: string;
+            seat: number;
             /** @enum {string} */
             state: "invited" | "ringing" | "declined" | "busy" | "joined" | "left" | "missed";
             joinedAt: string | null;

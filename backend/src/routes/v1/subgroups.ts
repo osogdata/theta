@@ -276,7 +276,7 @@ export async function subgroupRoutes(app: FastifyInstance): Promise<void> {
       const privacy = request.body.privacyLevel ?? null;
 
       const moved = await request.data(async (ctx) => {
-        // On an organisation's vouch, the new parent is one of its groups too (drizzle/0211).
+        // On an organisation's vouch, the new parent is one of its groups too (drizzle/0216).
         if (parentGroupId != null) await refuseOutsideVouchScope(request, ctx, "group", [parentGroupId]);
         const target = await checkMove(ctx, access, parentGroupId, privacy);
         if (target !== "unchanged") {

@@ -23,7 +23,7 @@ export function profileIdOf(text: string): EntityId<"user"> | null {
 }
 
 /**
- * "KAN VERIFICERE" (backend drizzle/0211): who holds it or has been offered
+ * "KAN VERIFICERE" (backend drizzle/0216): who holds it or has been offered
  * it, who added them and when, and the form to offer it to a colleague. For
  * the organisation's owner, its role holders and staff; the server decides.
  * A holder may remove themselves; the last one too.

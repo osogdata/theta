@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Group } from "@theta/api-client";
 import { EmojiReactionPicker } from "./EmojiReactionPicker";
 import { GroupPickList } from "./GroupPickList";
@@ -258,13 +258,6 @@ export function PostActionRow({
 }) {
   const t = useT(m);
   const tc = useT(common);
-  // Outside the menu, which unmounts its rows as it closes.
-  const [sharingToGroup, setSharingToGroup] = useState(false);
-  // On a phone, writing is Ny besked's own page (OSO-1532); a dialog from `sm` up.
-  const sending = usePageOrDialog((members: { slug: string; name: string } | undefined) =>
-    sendAsMessageHref(share?.path ?? "", members),
-  );
-  const [notice, setNotice] = useNotice();
   /**
    * A click OPENS the quick-reaction bar — there is no click-to-👍 (OSO-927).
    * `EmojiReactionPicker` without `hoverMode` does exactly that, and picking
@@ -302,9 +295,8 @@ export function PostActionRow({
           <CommentIcon /> <span className={PHONE_ICON_ONLY}>{t.comment}</span>
         </button>
         {share && (
-          <ActionMenu
-            label={t.sharePost}
-            panelClassName="top-full mt-1 w-56"
+          <PostShareMenu
+            share={share}
             triggerClassName={`${BUTTON} text-muted-foreground hover:bg-surface-2`}
             triggerContent={
               <>
@@ -312,21 +304,56 @@ export function PostActionRow({
                 <span className={PHONE_ICON_ONLY}>{tc.share}</span>
               </>
             }
-          >
-            <ShareEntries
-              path={share.path}
-              groupSlug={share.groupSlug}
-              isPublic={share.isPublic}
-              onShareToGroup={() => setSharingToGroup(true)}
-              onSendAsMessage={sending.start}
-            />
-          </ActionMenu>
+          />
         )}
       </div>
-      {share && sharingToGroup && (
+    </>
+  );
+}
+
+/**
+ * DEL: the menu of ways to share a post, and the dialogs its rows open. The
+ * action row's third button, and an article's own Del (`/om/nyheder/<id>`,
+ * OSO-2326). The dialogs portal and the notice is absolute, so the menu takes
+ * one place in whatever row it sits in.
+ */
+export function PostShareMenu({
+  share,
+  triggerClassName,
+  triggerContent,
+}: {
+  share: { path: string; groupSlug: string; isPublic: boolean };
+  triggerClassName: string;
+  triggerContent: ReactNode;
+}) {
+  const t = useT(m);
+  // Outside the menu, which unmounts its rows as it closes.
+  const [sharingToGroup, setSharingToGroup] = useState(false);
+  // On a phone, writing is Ny besked's own page (OSO-1532); a dialog from `sm` up.
+  const sending = usePageOrDialog((members: { slug: string; name: string } | undefined) =>
+    sendAsMessageHref(share.path, members),
+  );
+  const [notice, setNotice] = useNotice();
+  return (
+    <>
+      <ActionMenu
+        label={t.sharePost}
+        panelClassName="top-full mt-1 w-56"
+        triggerClassName={triggerClassName}
+        triggerContent={triggerContent}
+      >
+        <ShareEntries
+          path={share.path}
+          groupSlug={share.groupSlug}
+          isPublic={share.isPublic}
+          onShareToGroup={() => setSharingToGroup(true)}
+          onSendAsMessage={sending.start}
+        />
+      </ActionMenu>
+      {sharingToGroup && (
         <ShareToGroupDialog path={share.path} groupSlug={share.groupSlug} onClose={() => setSharingToGroup(false)} />
       )}
-      {share && sending.open && (
+      {sending.open && (
         <SendPostDialog
           link={`${window.location.origin}${share.path}`}
           members={sending.open.value}
@@ -337,7 +364,7 @@ export function PostActionRow({
           }}
         />
       )}
-      {share && <Notice notice={notice} />}
+      <Notice notice={notice} />
     </>
   );
 }

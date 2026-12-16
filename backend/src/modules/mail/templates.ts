@@ -762,7 +762,7 @@ export function buildExistingUserInviteEmail(args: {
 }
 
 /**
- * AN ORGANISATION VOUCHES FOR SOMEBODY (drizzle/0211, OSO-2344): who vouches,
+ * AN ORGANISATION VOUCHES FOR SOMEBODY (drizzle/0216, OSO-2344): who vouches,
  * the groups they join, and what the confirmation covers. One mail whether or
  * not the address has an account: the page it opens says which.
  */

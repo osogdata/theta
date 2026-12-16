@@ -53,7 +53,7 @@ import type { UserSummary } from "../../schemas/user.ts";
 
 /**
  * ============================================================================
- * ORGANISATIONSKONTI v1 (drizzle/0210)
+ * ORGANISATIONSKONTI v1 (drizzle/0215)
  * ============================================================================
  *
  * An organisation's account is a `users` row that signs in with its own
@@ -764,7 +764,7 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
               ...(body.sharedCvrAllowed === undefined ? {} : { sharedCvrAllowed: body.sharedCvrAllowed }),
               ...(body.closed === undefined ? {} : { closed: body.closed }),
             });
-            // Its vouches count only while it is open (drizzle/0211).
+            // Its vouches count only while it is open (drizzle/0216).
             if (body.closed !== undefined) await organisationVouchesRepo.forgetVouchedSessions(ctx, row.id);
           } catch (error) {
             if (isUniqueViolation(error, "organisations_live_cvr_key")) {

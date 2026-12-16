@@ -95,7 +95,7 @@ export async function serializeUserProfile(
   const organisation = profile.isOrganisation
     ? ((await organisationsRepo.factsByUserIds(ctx, [profile.id])).get(profile.id) ?? null)
     : null;
-  // "Verificeret af <organisation>" (drizzle/0211, OSO-2344).
+  // "Verificeret af <organisation>" (drizzle/0216, OSO-2344).
   const vouchedBy = profile.isOrganisation
     ? []
     : ((await organisationVouchesRepo.vouchedByForUsers(ctx, [profile.id])).get(profile.id) ?? []);
@@ -315,7 +315,7 @@ export function userSummary(row: {
    * whose name is confirmed. Every row that names a person selects it.
    */
   nameVerified: boolean;
-  /** `users.is_organisation` where the row carries it (drizzle/0210); left off the wire otherwise. */
+  /** `users.is_organisation` where the row carries it (drizzle/0215); left off the wire otherwise. */
   isOrganisation?: boolean | null | undefined;
 }): {
   id: number;

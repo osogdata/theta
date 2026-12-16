@@ -32,7 +32,7 @@ import {
 const reasonOf = (err: unknown, fallback: string) => (isThetaError(err) && err.message ? err.message : fallback);
 
 /**
- * `/admin/organisationer` (backend drizzle/0210): every organisation account,
+ * `/admin/organisationer` (backend drizzle/0215): every organisation account,
  * closing and reopening one, and creating one for an organisation without a
  * CVR number once staff have seen its statutes or minutes. Site admins only,
  * as every `/admin/*` route.
@@ -127,7 +127,7 @@ function Row({ org }: { org: OwnedOrganisation }) {
   );
 }
 
-/** "Kan verificere" (drizzle/0211): staff offer and remove the role here; the organisation's page has the rest. */
+/** "Kan verificere" (drizzle/0216): staff offer and remove the role here; the organisation's page has the rest. */
 function AdminVouchers({ org }: { org: OwnedOrganisation }) {
   const tv = useT(vm);
   const page = useQuery({ queryKey: vouchingKey(org.id), queryFn: () => fetchVouching(org.id) });

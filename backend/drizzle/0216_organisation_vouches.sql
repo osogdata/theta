@@ -97,7 +97,7 @@ AS $$
        AND v.accepted_at IS NOT NULL
        AND v.revoked_at IS NULL
        AND o.closed_at IS NULL
-       -- The organisation itself may write (drizzle/0210): owner verified, two-step on.
+       -- The organisation itself may write (drizzle/0215): owner verified, two-step on.
        -- Otherwise the vouch reaches no group, and must not read as verified either.
        AND app_organisation_verified(o.user_id)
   )
@@ -430,7 +430,7 @@ CREATE TRIGGER memberships_vouched_scope_trg
   BEFORE INSERT OR UPDATE OF role, status, user_id, group_id ON memberships
   FOR EACH ROW EXECUTE FUNCTION app_vouched_membership_check();--> statement-breakpoint
 
--- SECURITY DEFINER for the reason 0210's participant check is: the creator's
+-- SECURITY DEFINER for the reason 0215's participant check is: the creator's
 -- own seat goes in before they can see the conversation. Pairwise against the
 -- seats already there, so a conversation built seat by seat is checked whole.
 CREATE OR REPLACE FUNCTION app_vouched_participant_check() RETURNS trigger

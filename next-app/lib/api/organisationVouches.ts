@@ -2,7 +2,7 @@ import type { components, EntityId } from "@theta/api-client";
 import { thetaApi, dataOf, unwrapV1 } from "./theta";
 
 /**
- * ORGANISATIONS VOUCH FOR ADULTS (backend drizzle/0211, OSO-2344). A person
+ * ORGANISATIONS VOUCH FOR ADULTS (backend drizzle/0216, OSO-2344). A person
  * with "Kan verificere" for an organisation invites an adult into the groups
  * it runs; the invitee counts as verified there, and only there.
  */

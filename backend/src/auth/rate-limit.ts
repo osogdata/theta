@@ -232,8 +232,8 @@ import httpMessages from "../messages/http.ts";
  * alike),
  * `src/routes/v1/registrations.ts:135` (registration), `:236` (activation) and
  * `src/routes/v1/invite-links.ts` (registration again — the open-link signup,
- * OSO-409), `src/routes/v1/registrations.ts`'s MitID app-flow completion
- * (mitidAppFlow — OSO-846), and `src/routes/v1/login-codes.ts` (loginCode,
+ * OSO-409), `src/routes/v1/registrations.ts`'s MitID routes (mitidAppFlow —
+ * OSO-846, the website's token routes since OSO-2333), and `src/routes/v1/login-codes.ts` (loginCode,
  * loginCodeRedeem — OSO-866, and emailChange,
  * emailChangeConfirm — OSO-902, and accountCode — OSO-1081), and
  * `src/routes/v1/two-step.ts` (passkeyOptions, passkeySignIn — OSO-2224, and
@@ -450,7 +450,10 @@ export const AUTH_LIMITS = {
    * that reaches Idura's token endpoint; starting a flow reaches nothing and
    * is not charged. The subject is the signed-in account, and a successful
    * verification refunds, so the point is only that a signed-in loop cannot
-   * hammer Idura.
+   * hammer Idura. Every other route that takes a MitID token shares it
+   * (the website's `POST /me/identity-verification` and
+   * `POST /me/verified-name/mitid` since OSO-2333, and the two-step reset):
+   * one act through several doors, one allowance.
    */
   mitidAppFlow: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 15 * 60_000 },
   /**

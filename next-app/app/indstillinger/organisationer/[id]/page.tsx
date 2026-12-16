@@ -31,7 +31,7 @@ const CARD = "bg-surface rounded-2xl border border-border p-6 shadow-sm space-y-
 const reasonOf = (err: unknown, fallback: string) => (isThetaError(err) && err.message ? err.message : fallback);
 
 /**
- * INDSTILLINGER → ORGANISATIONER → <organisation> (backend drizzle/0211,
+ * INDSTILLINGER → ORGANISATIONER → <organisation> (backend drizzle/0216,
  * OSO-2344): who may verify for it, the invitation form, and every vouch the
  * organisation made, whoever made it. For its owner, its role holders and staff.
  */

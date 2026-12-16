@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { Avatar, ConversationAvatar } from "../ui/Avatar";
-import { conversationTitle, isMuted, muteEnd, otherUsers } from "./format";
+import { conversationTitle, isMuted, muteEnd, otherUsers, startGroupWith } from "./format";
 import { useMuteConversation } from "./mute";
 import { useTheme, type Theme } from "../ui/theme";
 import { TextField } from "../ui/TextField";
@@ -20,6 +20,7 @@ import { ApiError } from "./transport";
 import { Text } from "../ui/Text";
 import { useLocale, useT } from "../i18n";
 import m from "../i18n/messages/dm";
+import { NameBadge } from "../profile/MitidBadge";
 import common from "../i18n/messages/common";
 import { Ionicons } from "../ui/icons";
 import { usePageColor } from "../shell/sides";
@@ -171,6 +172,8 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
   };
   const others = otherUsers(c);
   const shared = c.sharedGroups ?? [];
+  // "Navn bekræftet" beside the heading when it is the other person's name, as on the web.
+  const confirmed = !c.isGroup && !c.name && others.length === 1 && others[0].nameVerified;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -230,6 +233,11 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
             c.can.rename ? (
               <Pressable onPress={startRename} style={styles.titleRow} accessible={false}>
                 <Text accessibilityRole="header" style={[styles.title, { color: t.text }]}>{conversationTitle(c, locale)}</Text>
+                {confirmed && (
+                  <View style={styles.titleBadge}>
+                    <NameBadge size={18} />
+                  </View>
+                )}
                 <Ionicons name="pencil" size={16} color={t.muted} style={{ marginTop: 10 }} />
               </Pressable>
             ) : (
@@ -237,6 +245,11 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
                 <Text accessibilityRole="header" style={[styles.title, { color: t.text }]}>
                   {conversationTitle(c, locale)}
                 </Text>
+                {confirmed && (
+                  <View style={styles.titleBadge}>
+                    <NameBadge size={18} />
+                  </View>
+                )}
               </View>
             )
           )}
@@ -292,9 +305,10 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
           </Section>
         )}
 
-        {c.can.addParticipants && !c.isGroup && (
+        {/* A 1:1 never grows: its card starts a new group with the other person (`can.startGroup`). */}
+        {startGroupWith(c) && (
           <Section t={t} title="">
-            <AddRow t={t} onPress={onAddParticipants} />
+            <AddRow t={t} onPress={onAddParticipants} startGroup />
           </Section>
         )}
 
@@ -316,6 +330,7 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
                 <Row key={p.user.id} t={t} onPress={p.isSelf ? undefined : () => onOpenProfile(p.user.id)}>
                   <Avatar user={p.user} size={40} />
                   <Text style={[styles.rowText, { color: t.text }]}>{p.isSelf ? tm.you : who}</Text>
+                  {p.user.nameVerified && <NameBadge size={16} />}
                   {!p.isSelf && !c.can.removeParticipants && <Ionicons name="chevron-forward" size={18} color={t.subtle} />}
                 </Row>
               );
@@ -404,15 +419,15 @@ function Action({ t, icon, label, a11yLabel, active, onPress }: { t: Theme; icon
   );
 }
 
-/** "Tilføj deltagere": first in the people list (Messenger's place), or a card of its own in a 1:1. */
-function AddRow({ t, onPress }: { t: Theme; onPress: () => void }) {
+/** "Tilføj deltagere": first in the people list (Messenger's place), or, as "Start en gruppe", a card of its own in a 1:1. */
+function AddRow({ t, onPress, startGroup = false }: { t: Theme; onPress: () => void; startGroup?: boolean }) {
   const tm = useT(m);
   return (
     <Row t={t} onPress={onPress}>
       <View style={[styles.groupIcon, { backgroundColor: t.primaryMuted }]}>
         <Ionicons name="person-add" size={18} color={t.primary} />
       </View>
-      <Text style={[styles.rowText, { color: t.primary }]}>{tm.addParticipants}</Text>
+      <Text style={[styles.rowText, { color: t.primary }]}>{startGroup ? tm.startGroup : tm.addParticipants}</Text>
     </Row>
   );
 }
@@ -438,6 +453,7 @@ const styles = StyleSheet.create({
   head: { alignItems: "center", gap: 4, paddingHorizontal: 24, paddingBottom: 8 },
   title: { fontSize: 20, fontWeight: "700", marginTop: 8, textAlign: "center", flexShrink: 1 },
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, justifyContent: "center" },
+  titleBadge: { marginTop: 13 },
   renameWrap: { alignSelf: "stretch", gap: 8, marginTop: 10 },
   renameInput: { fontSize: 17, textAlign: "center" },
   renameButtons: { flexDirection: "row", gap: 10, marginTop: 4 },

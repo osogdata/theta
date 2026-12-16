@@ -26,7 +26,7 @@ const OFFER_MS = 10 * 60_000;
 /**
  * "BEKRÆFTET NAVN" (tier 2) on Indstillinger › Verificering, for a verified
  * person, as the web's VerifiedNameSection.tsx and in its words. Off and
- * MitID-verified: "Vis bekræftet navn" runs MitID for its name (./mitid.ts,
+ * MitID-verified: "Verificér dig med navn" runs MitID for its name (./mitid.ts,
  * purpose "name"), whose words come back as an offer the picker shows. Off
  * and verified by Theta only: Theta confirms the name from an ID, so there is
  * only the sentence saying so. On: the legal name and the shown name, "Skift

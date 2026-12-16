@@ -25,7 +25,7 @@ function SealCheck({ size = 14, className }: { size?: number; className?: string
 }
 
 /**
- * THE ORGANISATION'S CHECK beside an author's name (backend drizzle/0210): an
+ * THE ORGANISATION'S CHECK beside an author's name (backend drizzle/0215): an
  * organisation's account writes as itself, and a reader should not take it
  * for a person. The summary carries `isOrganisation` only when it is one.
  * Read out as "Organisation"; the tooltip says what it means.
@@ -97,7 +97,7 @@ export function OrganisationFactsBlock({ facts, className }: { facts: Organisati
 }
 
 /**
- * "VERIFICERET AF <ORGANISATION>" (backend drizzle/0211, OSO-2344): the
+ * "VERIFICERET AF <ORGANISATION>" (backend drizzle/0216, OSO-2344): the
  * organisations that vouch for a person. A plain chip per organisation, under
  * the name on the profile and the hover card. It says nothing about MitID:
  * the person's own badge does that.

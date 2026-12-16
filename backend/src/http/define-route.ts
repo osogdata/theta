@@ -5,6 +5,7 @@ import type {
   HTTPMethods,
 } from "fastify";
 import { z } from "zod";
+import { recordPollResponse } from "../lib/load-signals.ts";
 import { jitterPollAfterMs, pollFloorMs } from "./adaptive-poll-floor.ts";
 import {
   envelope,
@@ -228,7 +229,7 @@ interface CommonDefinition<
    */
   unverified?: "allowed";
   /**
-   * ORGANISATION VOUCHES (drizzle/0211, OSO-2344): what this write is for an
+   * ORGANISATION VOUCHES (drizzle/0216, OSO-2344): what this write is for an
    * account whose ONLY verification is an organisation's vouch
    * (`request.authVerification === "organisation"`). Such an account counts as
    * verified inside the groups a vouching organisation runs and is read-only
@@ -708,7 +709,11 @@ export function defineRoute<
       void reply.code(status);
       const body = finishEnvelope(result, String(request.id), pollFloorMs());
       const meta = body.meta as { pollAfterMs?: number };
-      if (meta.pollAfterMs !== undefined) meta.pollAfterMs = jitterPollAfterMs(meta.pollAfterMs);
+      if (meta.pollAfterMs !== undefined) {
+        meta.pollAfterMs = jitterPollAfterMs(meta.pollAfterMs);
+        // A poll's own time, for the adaptive floor (src/lib/load-signals.ts).
+        recordPollResponse(reply.elapsedTime);
+      }
       return body;
     },
   });
@@ -920,7 +925,7 @@ export function organisationScopeRefusal(): Problem {
 }
 
 /**
- * THE SCOPE GATE (drizzle/0211, OSO-2344). Runs after the verification gate,
+ * THE SCOPE GATE (drizzle/0216, OSO-2344). Runs after the verification gate,
  * and only for an account whose one verification is a vouch: everybody else
  * passes without a query. `subject` null refuses outright.
  */

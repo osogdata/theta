@@ -1,6 +1,6 @@
 {
-  "id": "3040f5db-56e9-45d2-b952-16d969f52bc4",
-  "prevId": "3a3e4e04-8867-4f62-a55f-6b3e34fbc4c4",
+  "id": "91919180-4fea-424c-9b1f-30382962f7d1",
+  "prevId": "31329097-4227-4988-8bbf-dd1d042be5f0",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -10454,6 +10454,76 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.mitid_identity_history": {
+      "name": "mitid_identity_history",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mitid_cpr_hash": {
+          "name": "mitid_cpr_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "first_bound_at": {
+          "name": "first_bound_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "mitid_identity_history_mitid_cpr_hash_idx": {
+          "name": "mitid_identity_history_mitid_cpr_hash_idx",
+          "columns": [
+            {
+              "expression": "mitid_cpr_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "mitid_identity_history_user_id_users_id_fk": {
+          "name": "mitid_identity_history_user_id_users_id_fk",
+          "tableFrom": "mitid_identity_history",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "mitid_identity_history_user_id_mitid_cpr_hash_pk": {
+          "name": "mitid_identity_history_user_id_mitid_cpr_hash_pk",
+          "columns": [
+            "user_id",
+            "mitid_cpr_hash"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.moderation_flags": {
       "name": "moderation_flags",
       "schema": "",
@@ -11880,800 +11950,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.organisation_group_invites": {
-      "name": "organisation_group_invites",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "byDefault",
-            "name": "organisation_group_invites_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "organisation_user_id": {
-          "name": "organisation_user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "invited_by_id": {
-          "name": "invited_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "organisation_group_invites_group_org_key": {
-          "name": "organisation_group_invites_group_org_key",
-          "columns": [
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "organisation_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "organisation_group_invites_org_idx": {
-          "name": "organisation_group_invites_org_idx",
-          "columns": [
-            {
-              "expression": "organisation_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "organisation_group_invites_group_id_groups_id_fk": {
-          "name": "organisation_group_invites_group_id_groups_id_fk",
-          "tableFrom": "organisation_group_invites",
-          "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "organisation_group_invites_organisation_user_id_users_id_fk": {
-          "name": "organisation_group_invites_organisation_user_id_users_id_fk",
-          "tableFrom": "organisation_group_invites",
-          "tableTo": "users",
-          "columnsFrom": [
-            "organisation_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "organisation_group_invites_invited_by_id_users_id_fk": {
-          "name": "organisation_group_invites_invited_by_id_users_id_fk",
-          "tableFrom": "organisation_group_invites",
-          "tableTo": "users",
-          "columnsFrom": [
-            "invited_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.organisation_vouchers": {
-      "name": "organisation_vouchers",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "byDefault",
-            "name": "organisation_vouchers_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "organisation_id": {
-          "name": "organisation_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "granted_by_id": {
-          "name": "granted_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "granted_at": {
-          "name": "granted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "accepted_at": {
-          "name": "accepted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_by_id": {
-          "name": "revoked_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "organisation_vouchers_live_key": {
-          "name": "organisation_vouchers_live_key",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"organisation_vouchers\".\"revoked_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "organisation_vouchers_user_id_idx": {
-          "name": "organisation_vouchers_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "organisation_vouchers_organisation_id_organisations_id_fk": {
-          "name": "organisation_vouchers_organisation_id_organisations_id_fk",
-          "tableFrom": "organisation_vouchers",
-          "tableTo": "organisations",
-          "columnsFrom": [
-            "organisation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "organisation_vouchers_user_id_users_id_fk": {
-          "name": "organisation_vouchers_user_id_users_id_fk",
-          "tableFrom": "organisation_vouchers",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "organisation_vouchers_granted_by_id_users_id_fk": {
-          "name": "organisation_vouchers_granted_by_id_users_id_fk",
-          "tableFrom": "organisation_vouchers",
-          "tableTo": "users",
-          "columnsFrom": [
-            "granted_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "organisation_vouchers_revoked_by_id_users_id_fk": {
-          "name": "organisation_vouchers_revoked_by_id_users_id_fk",
-          "tableFrom": "organisation_vouchers",
-          "tableTo": "users",
-          "columnsFrom": [
-            "revoked_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.organisation_vouches": {
-      "name": "organisation_vouches",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_public_id('organisation_vouches'::regclass)"
-        },
-        "organisation_id": {
-          "name": "organisation_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "vouched_name": {
-          "name": "vouched_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "adult_confirmed_at": {
-          "name": "adult_confirmed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "vouched_by_id": {
-          "name": "vouched_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "group_ids": {
-          "name": "group_ids",
-          "type": "bigint[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "accepted_at": {
-          "name": "accepted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_by_id": {
-          "name": "revoked_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "organisation_vouches_token_hash_key": {
-          "name": "organisation_vouches_token_hash_key",
-          "columns": [
-            {
-              "expression": "token_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "organisation_vouches_live_person_key": {
-          "name": "organisation_vouches_live_person_key",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"organisation_vouches\".\"accepted_at\" IS NOT NULL AND \"organisation_vouches\".\"revoked_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "organisation_vouches_user_id_idx": {
-          "name": "organisation_vouches_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "organisation_vouches_organisation_id_idx": {
-          "name": "organisation_vouches_organisation_id_idx",
-          "columns": [
-            {
-              "expression": "organisation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "organisation_vouches_vouched_by_idx": {
-          "name": "organisation_vouches_vouched_by_idx",
-          "columns": [
-            {
-              "expression": "vouched_by_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "organisation_vouches_organisation_id_organisations_id_fk": {
-          "name": "organisation_vouches_organisation_id_organisations_id_fk",
-          "tableFrom": "organisation_vouches",
-          "tableTo": "organisations",
-          "columnsFrom": [
-            "organisation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "organisation_vouches_user_id_users_id_fk": {
-          "name": "organisation_vouches_user_id_users_id_fk",
-          "tableFrom": "organisation_vouches",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "organisation_vouches_vouched_by_id_users_id_fk": {
-          "name": "organisation_vouches_vouched_by_id_users_id_fk",
-          "tableFrom": "organisation_vouches",
-          "tableTo": "users",
-          "columnsFrom": [
-            "vouched_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "organisation_vouches_revoked_by_id_users_id_fk": {
-          "name": "organisation_vouches_revoked_by_id_users_id_fk",
-          "tableFrom": "organisation_vouches",
-          "tableTo": "users",
-          "columnsFrom": [
-            "revoked_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "organisation_vouches_accepted_check": {
-          "name": "organisation_vouches_accepted_check",
-          "value": "(\"organisation_vouches\".\"accepted_at\" IS NULL) = (\"organisation_vouches\".\"user_id\" IS NULL)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.organisations": {
-      "name": "organisations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_public_id('organisations'::regclass)"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "official_name": {
-          "name": "official_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cvr": {
-          "name": "cvr",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "method": {
-          "name": "method",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "erhverv_role": {
-          "name": "erhverv_role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "erhverv_subject_hash": {
-          "name": "erhverv_subject_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pending_owner_id": {
-          "name": "pending_owner_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "verified_by_id": {
-          "name": "verified_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "verified_at": {
-          "name": "verified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "shared_cvr_allowed": {
-          "name": "shared_cvr_allowed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "cvr_flagged_at": {
-          "name": "cvr_flagged_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "organisations_user_id_key": {
-          "name": "organisations_user_id_key",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "organisations_live_cvr_key": {
-          "name": "organisations_live_cvr_key",
-          "columns": [
-            {
-              "expression": "cvr",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"organisations\".\"cvr\" IS NOT NULL AND \"organisations\".\"closed_at\" IS NULL AND NOT \"organisations\".\"shared_cvr_allowed\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "organisations_owner_id_idx": {
-          "name": "organisations_owner_id_idx",
-          "columns": [
-            {
-              "expression": "owner_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "organisations_pending_owner_id_idx": {
-          "name": "organisations_pending_owner_id_idx",
-          "columns": [
-            {
-              "expression": "pending_owner_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "organisations_user_id_users_id_fk": {
-          "name": "organisations_user_id_users_id_fk",
-          "tableFrom": "organisations",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "organisations_owner_id_users_id_fk": {
-          "name": "organisations_owner_id_users_id_fk",
-          "tableFrom": "organisations",
-          "tableTo": "users",
-          "columnsFrom": [
-            "owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "organisations_pending_owner_id_users_id_fk": {
-          "name": "organisations_pending_owner_id_users_id_fk",
-          "tableFrom": "organisations",
-          "tableTo": "users",
-          "columnsFrom": [
-            "pending_owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "organisations_verified_by_id_users_id_fk": {
-          "name": "organisations_verified_by_id_users_id_fk",
-          "tableFrom": "organisations",
-          "tableTo": "users",
-          "columnsFrom": [
-            "verified_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "organisations_method_check": {
-          "name": "organisations_method_check",
-          "value": "\"organisations\".\"method\" IN ('mitid_erhverv', 'theta')"
-        },
-        "organisations_erhverv_check": {
-          "name": "organisations_erhverv_check",
-          "value": "(\"organisations\".\"method\" = 'mitid_erhverv') = (\"organisations\".\"erhverv_role\" IS NOT NULL AND \"organisations\".\"cvr\" IS NOT NULL)"
-        },
-        "organisations_erhverv_role_check": {
-          "name": "organisations_erhverv_role_check",
-          "value": "\"organisations\".\"erhverv_role\" IS NULL OR \"organisations\".\"erhverv_role\" IN ('employee', 'signatory')"
-        },
-        "organisations_cvr_shape": {
-          "name": "organisations_cvr_shape",
-          "value": "\"organisations\".\"cvr\" IS NULL OR \"organisations\".\"cvr\" ~ '^[0-9]{8}$'"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.pending_notification_emails": {
@@ -16881,13 +16157,6 @@
         },
         "is_bot": {
           "name": "is_bot",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "is_organisation": {
-          "name": "is_organisation",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

@@ -348,6 +348,55 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
     });
   }
 
+  /* saved for later ("Gemte opslag") */
+
+  defineRoute(app, {
+    method: "PUT",
+    url: "/posts/:id/bookmark",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Gem opslaget.",
+    description:
+      "Saves a post to the caller's \"Gemte opslag\" (`GET /me/bookmarks`) " +
+      "and sets `isBookmarked` on it. Private: nobody is notified and " +
+      "nothing counts it. Exactly where the card says `can.bookmark`: a " +
+      "root post the caller can see in a group. 404 otherwise: a comment's " +
+      "id, an event's card (not saveable yet), a post inside an event's " +
+      "discussion, a held post (its author and moderators included), and a " +
+      "post its author made public (`isPublic`) in a group the caller is " +
+      "not in. 204, idempotent.",
+    schema: { params: PostIdParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      if (!request.optionalUser()) throw new Problem("unauthenticated");
+      const postId = request.params.id;
+      await request.data(async (ctx) => {
+        // `bookmarkableSql`, the predicate `can.bookmark` is read from.
+        if (!(await contentRepo.isBookmarkable(ctx, postId))) throw new Problem("notFound");
+        await contentRepo.setBookmarked(ctx, postId, true);
+      });
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/posts/:id/bookmark",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Fjern opslaget fra dine gemte.",
+    description:
+      "Takes the caller's own save away. Always 204, whatever the id names " +
+      "and whether or not it was saved: it touches only the caller's row, so " +
+      "a save on a post since held, or out of sight, can still be undone.",
+    schema: { params: PostIdParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      if (!request.optionalUser()) throw new Problem("unauthenticated");
+      const postId = request.params.id;
+      await request.data((ctx) => contentRepo.setBookmarked(ctx, postId, false));
+    },
+  });
+
   /* who to write to about it (OSO-1047) */
 
   defineRoute(app, {
@@ -1222,7 +1271,7 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
         if (subject.authorId !== user.id && (await isHeldBack(ctx, user.id))) {
           throw new Problem("identityVerificationRequired");
         }
-        // Moderating on an organisation's vouch: in its groups only (drizzle/0211).
+        // Moderating on an organisation's vouch: in its groups only (drizzle/0216).
         if (subject.authorId !== user.id) await refuseOutsideVouchScope(request, ctx, "post", [subject.id]);
 
         /**
@@ -2099,9 +2148,12 @@ export async function requireMembership(
    */
   participate = true,
 ): Promise<void> {
-  // OSO-2326: a Nyt post's readers take part without a membership (D6); the
-  // route is signed-in only, and a suspended account has no session.
-  if (post.inThetaNews) return;
+  // OSO-2326 (v2): an article from Theta takes no reactions (nor votes: it has
+  // no poll). Taking one's own reaction back, and the read-only callers, pass.
+  if (post.inThetaNews) {
+    if (participate) throw new Problem("forbidden", { message: t(thetaNewsMessages).noReactions });
+    return;
+  }
   // An event post is the event's: a member of any group it is shared in.
   if (post.containerType === "event") {
     const viewer = await eventPostViewer(ctx, post.containerId);

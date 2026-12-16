@@ -409,7 +409,7 @@ export function ProfileHoverCardPanel({
               </h3>
               {/* An organisation: what was checked, under the name it chose itself. */}
               {profile.organisation && <OrganisationFactsBlock facts={profile.organisation} className="mt-1.5" />}
-              {/* Vouched for by an organisation (drizzle/0211): "Verificeret af". */}
+              {/* Vouched for by an organisation (drizzle/0216): "Verificeret af". */}
               <VouchedByBadges vouchedBy={profile.vouchedBy} className="mt-1.5" />
               {(profile.mitIdVerifiedAt || profile.thetaVerifiedAt || profile.verifiedName || roleBadge) && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

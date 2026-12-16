@@ -6,7 +6,7 @@ import type { DataContext } from "./context.ts";
 
 /**
  * ============================================================================
- * ORGANISATION VOUCHES, phase 1 (drizzle/0211, OSO-2344)
+ * ORGANISATION VOUCHES, phase 1 (drizzle/0216, OSO-2344)
  * ============================================================================
  *
  * "Kan verificere" (`organisation_vouchers`) and the vouches its holders make
@@ -20,7 +20,7 @@ import type { DataContext } from "./context.ts";
  * one, and closing or reopening its organisation, forgets the person's cached
  * sessions. The organisation losing its OWN verification (its owner's MitID,
  * a suspension, its two-step) is not seen by them until the cache's TTL runs
- * out (5 s by default), as drizzle/0210 says of the organisation itself. What
+ * out (5 s by default), as drizzle/0215 says of the organisation itself. What
  * the vouch then allows (the groups the organisation runs) is read from the
  * database on every write, never cached.
  */
@@ -32,7 +32,7 @@ export type ScopeSubject =
   | "group"
   | "post"
   | "event"
-  /** An event's organisers' write: every one of its groups in scope (drizzle/0211). */
+  /** An event's organisers' write: every one of its groups in scope (drizzle/0216). */
   | "event_organiser"
   | "conversation"
   | "message"
@@ -67,7 +67,7 @@ export async function scopeHas(ctx: DataContext, userId: number, groupId: number
 
 /**
  * A direct (non-group) conversation that `userId` may not write in
- * (drizzle/0211), however it began: a vouch made after it does not open it.
+ * (drizzle/0216), however it began: a vouch made after it does not open it.
  *
  *  - The sender is the vouched-only one, and a LIVE seat (not left or
  *    declined) shares no group in their scope.

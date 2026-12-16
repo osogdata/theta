@@ -47,7 +47,7 @@ import { openVerificationSheet } from "@/lib/verificationSheet";
  */
 export function WelcomePosts({ profile, at }: { profile: UserProfile; at: string }) {
   useMarkWelcomedOnShow();
-  // An organisation's account (drizzle/0210): no MitID and no groups to join, so its own post only.
+  // An organisation's account (drizzle/0215): no MitID and no groups to join, so its own post only.
   if (profile.organisation) return <OrganisationWelcomePost profile={profile} at={at} />;
   return (
     <>

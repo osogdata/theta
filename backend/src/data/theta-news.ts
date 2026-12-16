@@ -82,6 +82,23 @@ export async function findThetaNewsPost(ctx: DataContext, postId: number): Promi
 }
 
 /**
+ * An article's link preview (OSO-2326 v2): its headline and body, when the
+ * viewer may read it, under the same read rule as every other read here.
+ */
+export async function findThetaNewsArticle(
+  ctx: DataContext,
+  postId: number,
+): Promise<{ postId: number; headline: string; bodyHtml: string } | null> {
+  const rows = await ctx.tx
+    .select({ postId: thetaNewsPosts.postId, headline: thetaNewsPosts.headline, bodyHtml: posts.bodyHtml })
+    .from(thetaNewsPosts)
+    .innerJoin(posts, eq(posts.id, thetaNewsPosts.postId))
+    .where(and(eq(thetaNewsPosts.postId, postId), sql`${thetaNewsPosts.publishAt} <= now()`, ...shownPost(ctx)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
  * `GET /theta-news`: newest first by publish time, keyset-paged on
  * (`publish_at`, `post_id`). A site admin's page holds the scheduled posts
  * too, at their place in time (D7); everybody else's starts at the newest
@@ -176,8 +193,8 @@ export async function lockThetaNewsPost(ctx: DataContext, postId: number): Promi
 /* per member */
 
 export interface ThetaNewsReaderState {
-  /** D10: `null` not asked (counts as no), else the member's answer. */
-  push: boolean | null;
+  /** "Notifikationer om nyheder" (v2): on unless the member turned it off. */
+  push: boolean;
   /** D9: "Vis i mit feed". */
   inFeed: boolean;
   /** The publish time of the newest card they have seen. */
@@ -201,7 +218,7 @@ export async function readerState(ctx: DataContext, userId: number): Promise<The
       LEFT JOIN theta_news_readers tr ON tr.user_id = ${userId}`);
   const row = rows[0];
   return {
-    push: row?.push ?? null,
+    push: row?.push ?? true,
     inFeed: row?.in_feed ?? true,
     seenAt: row?.seen_at == null ? null : new Date(row.seen_at),
     signedUpAt: row?.signed_up_at == null ? null : new Date(row.signed_up_at),
@@ -258,19 +275,28 @@ export async function markSeen(ctx: DataContext, userId: number, publishAt: Date
 export async function pushAudienceCount(ctx: DataContext): Promise<number> {
   const rows = await ctx.tx
     .select({ n: sql<number>`count(*)::int` })
-    .from(notificationPreferences)
-    .innerJoin(users, eq(users.id, notificationPreferences.userId))
-    .where(and(sql`${notificationPreferences.pushThetaNews}`, ...liveRecipient()));
+    .from(users)
+    .leftJoin(notificationPreferences, eq(notificationPreferences.userId, users.id))
+    .where(and(wantsThetaNews(), ...liveRecipient()));
   return rows[0]?.n ?? 0;
 }
 
+/** "Notifikationer om nyheder" is on unless turned off (v2): no row, or null, is yes. */
+function wantsThetaNews(): SQL {
+  return sql`${notificationPreferences.pushThetaNews} IS DISTINCT FROM false`;
+}
+
 /**
- * Who a Nyt push may reach: a live account, not a bot, not suspended (a
+ * Who a Nyt push may reach: a person who can be reached (`active AND NOT
+ * staged`, as `data/users.ts` DS13 and the digests read it: no unconfirmed
+ * signup, no invite placeholder), not deleted, not a bot, not suspended (a
  * suspended account has no session, so a push would open a page it cannot
  * use).
  */
 function liveRecipient(): SQL[] {
   return [
+    eq(users.active, true),
+    eq(users.staged, false),
     isNull(users.deletedAt),
     eq(users.isBot, false),
     sql`(${users.suspendedTill} IS NULL OR ${users.suspendedTill} <= now())`,
@@ -327,12 +353,12 @@ export async function claimDuePostForJob(ctx: DataContext): Promise<DuePost | nu
   };
 }
 
-/** Everybody who said yes to the push (D10), live accounts only. */
+/** Everybody who has not turned it off (v2), live accounts only. */
 export async function pushRecipientsForJob(ctx: DataContext): Promise<number[]> {
   const rows = await ctx.tx
-    .select({ userId: notificationPreferences.userId })
-    .from(notificationPreferences)
-    .innerJoin(users, eq(users.id, notificationPreferences.userId))
-    .where(and(sql`${notificationPreferences.pushThetaNews}`, ...liveRecipient()));
+    .select({ userId: users.id })
+    .from(users)
+    .leftJoin(notificationPreferences, eq(notificationPreferences.userId, users.id))
+    .where(and(wantsThetaNews(), ...liveRecipient()));
   return rows.map((r) => Number(r.userId));
 }

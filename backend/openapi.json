@@ -985,7 +985,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "title": {
             "anyOf": [
@@ -1080,7 +1081,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "title": {
             "anyOf": [
@@ -1156,7 +1158,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "attachments": {
             "type": "array",
@@ -1371,7 +1374,8 @@
             }
           },
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 20000
           },
           "name": {
             "type": "string",
@@ -1390,7 +1394,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 20000
           },
           "replyToMessageId": {
             "anyOf": [
@@ -1455,7 +1460,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 20000
           }
         },
         "required": [
@@ -2300,7 +2306,8 @@
           "description": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 100000
               },
               {
                 "type": "null"
@@ -2541,7 +2548,8 @@
           "description": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 100000
               },
               {
                 "type": "null"
@@ -2837,7 +2845,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "attachments": {
             "type": "array",
@@ -3250,7 +3259,8 @@
             "maxLength": 80
           },
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "attachments": {
             "type": "array",
@@ -3287,9 +3297,6 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           },
-          "commentsClosed": {
-            "type": "boolean"
-          },
           "dismissedLinkPreviewUrl": {
             "anyOf": [
               {
@@ -3320,9 +3327,6 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-          },
-          "commentsClosed": {
-            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -4594,7 +4598,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "title": {
             "anyOf": [
@@ -10054,6 +10059,9 @@
           },
           "removalNotifiesAuthor": {
             "type": "boolean"
+          },
+          "bookmark": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -10071,7 +10079,8 @@
           "makePrivate",
           "addToDocuments",
           "shareInChat",
-          "removalNotifiesAuthor"
+          "removalNotifiesAuthor",
+          "bookmark"
         ],
         "additionalProperties": false
       },
@@ -11802,6 +11811,9 @@
           "addParticipants": {
             "type": "boolean"
           },
+          "startGroup": {
+            "type": "boolean"
+          },
           "inviteLink": {
             "type": "boolean"
           },
@@ -11830,6 +11842,7 @@
           "markRead",
           "markUnread",
           "addParticipants",
+          "startGroup",
           "inviteLink",
           "removeParticipants",
           "rename",
@@ -12108,6 +12121,60 @@
         ],
         "additionalProperties": false
       },
+      "ConversationLastReaction": {
+        "type": "object",
+        "properties": {
+          "emoji": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "author": {
+            "$ref": "#/components/schemas/UserSummary"
+          },
+          "isMine": {
+            "type": "boolean"
+          },
+          "messageId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "x-theta-entity": "message"
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "attachmentKind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "image",
+                  "video",
+                  "audio",
+                  "file"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "emoji",
+          "createdAt",
+          "author",
+          "isMine",
+          "messageId",
+          "excerpt",
+          "attachmentKind"
+        ],
+        "additionalProperties": false
+      },
       "Participation": {
         "type": "object",
         "properties": {
@@ -12364,6 +12431,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ConversationLastMessage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastReaction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationLastReaction"
               },
               {
                 "type": "null"
@@ -17703,14 +17780,7 @@
         "type": "object",
         "properties": {
           "push": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "boolean"
           },
           "inFeed": {
             "type": "boolean"
@@ -17722,26 +17792,332 @@
         ],
         "additionalProperties": false
       },
-      "ThetaNewsTop": {
+      "ThetaNewsTopPost": {
         "type": "object",
         "properties": {
-          "post": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "x-theta-entity": "post"
+          },
+          "group": {
+            "$ref": "#/components/schemas/GroupSummary"
+          },
+          "discussionEvent": {
+            "$ref": "#/components/schemas/DiscussionEvent"
+          },
+          "thetaNews": {
+            "$ref": "#/components/schemas/ThetaNewsMeta"
+          },
+          "author": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PostCard"
+                "$ref": "#/components/schemas/UserSummary"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "askPush": {
+          "authorAffiliation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "authorBadge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerificationBadge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isAnonymous": {
             "type": "boolean"
+          },
+          "anonymousAuthorRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bodyHtml": {
+            "type": "string"
+          },
+          "bodyFormat": {
+            "type": "number",
+            "const": 1
+          },
+          "bodyBlocks": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BodyBlock"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "dismissedLinkPreviewUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          },
+          "polls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Poll"
+            }
+          },
+          "viaApp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViaApp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appCard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "$ref": "#/components/schemas/FeedEvent"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bumpedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "editedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replyCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "reactions": {
+            "$ref": "#/components/schemas/ReactionSummary"
+          },
+          "comments": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostComment"
+            }
+          },
+          "isPinned": {
+            "type": "boolean"
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "isBookmarked": {
+            "type": "boolean"
+          },
+          "notificationsMuted": {
+            "type": "boolean"
+          },
+          "viewerLastSeenAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unreadCommentCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "topLevelCommentCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "broadcast": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-theta-entity": "broadcast"
+                  },
+                  "parent": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/GroupSummary"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "parent"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isHidden": {
+            "type": "boolean"
+          },
+          "can": {
+            "$ref": "#/components/schemas/PostCapabilities"
+          },
+          "permalink": {
+            "type": "string"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "publishAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           }
         },
         "required": [
-          "post",
-          "askPush"
+          "id",
+          "group",
+          "author",
+          "authorAffiliation",
+          "isAnonymous",
+          "anonymousAuthorRef",
+          "title",
+          "bodyHtml",
+          "bodyFormat",
+          "bodyBlocks",
+          "excerpt",
+          "dismissedLinkPreviewUrl",
+          "attachments",
+          "polls",
+          "createdAt",
+          "publishedAt",
+          "bumpedAt",
+          "editedAt",
+          "replyCount",
+          "reactions",
+          "comments",
+          "isPinned",
+          "isPublic",
+          "isBookmarked",
+          "viewerLastSeenAt",
+          "unreadCommentCount",
+          "topLevelCommentCount",
+          "broadcast",
+          "isHidden",
+          "can",
+          "permalink",
+          "headline",
+          "publishAt"
+        ],
+        "additionalProperties": false
+      },
+      "ThetaNewsTop": {
+        "type": "object",
+        "properties": {
+          "post": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThetaNewsTopPost"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "post"
         ],
         "additionalProperties": false
       },
@@ -19841,14 +20217,10 @@
       "AdminCallSeat": {
         "type": "object",
         "properties": {
-          "userId": {
+          "seat": {
             "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "x-theta-entity": "user"
-          },
-          "name": {
-            "type": "string"
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "state": {
             "type": "string",
@@ -19957,8 +20329,7 @@
           }
         },
         "required": [
-          "userId",
-          "name",
+          "seat",
           "state",
           "joinedAt",
           "leftAt",
@@ -26509,7 +26880,7 @@
     "/admin/feedbacks/sync-linear": {
       "post": {
         "summary": "Hent afsluttede Linear-sagers status tilbage.",
-        "description": "Reads the Linear state of every OPEN, Linear-linked submission and applies the terminal ones back: `completed` → `solved`, `canceled` → `ignored`. Answers the rows it MOVED, cursor-paged over the candidate set (one Linear round trip per candidate, so a backlog is walked in bounded requests rather than in one that times out). ONE UNREADABLE ISSUE IS SKIPPED, NOT FATAL — `meta.sideEffects.linearIssuesChecked` and `…Skipped` report it, because a partial failure and a clean run are otherwise the same 200. Forward-only and re-runnable, so no `Idempotency-Key` (§1.8). `422 integrationNotConfigured` when this deployment has no Linear key.",
+        "description": "Reads the Linear state of every OPEN, Linear-linked submission and applies the terminal ones back: `completed` → `solved`, `canceled` → `ignored`. Answers the rows it MOVED, cursor-paged over the candidate set (Linear is read in batches of up to 100 issues per round trip, and a backlog is walked in bounded pages rather than in one request that times out). ONE UNREADABLE ISSUE IS SKIPPED, NOT FATAL — `meta.sideEffects.linearIssuesChecked` and `…Skipped` report it, because a partial failure and a clean run are otherwise the same 200. Forward-only and re-runnable, so no `Idempotency-Key` (§1.8). `422 integrationNotConfigured` when this deployment has no Linear key.",
         "parameters": [
           {
             "schema": {
@@ -50767,7 +51138,7 @@
       },
       "post": {
         "summary": "Skriv en nyhed fra Theta.",
-        "description": "Site admins only (D4). The body and pictures are a post's; pictures are uploaded under `{\"type\":\"theta_news\"}`. `publishAt` absent or past: published now; future: scheduled, seen by site admins only until then. Either way the members who said yes are pushed within a minute of its time, once. Answers the card; `Location` is the post.",
+        "description": "Site admins only (D4). The body and pictures are a post's; pictures are uploaded under `{\"type\":\"theta_news\"}`. `publishAt` absent or past: published now; future: scheduled, seen by site admins only until then. Either way everybody who has not turned it off is pushed within a minute of its time, once. Answers the card; `Location` is the post.",
         "requestBody": {
           "required": true,
           "content": {
@@ -50919,8 +51290,8 @@
     },
     "/theta-news/top": {
       "get": {
-        "summary": "Kortet øverst i feedet: det nyeste opslag fra Theta.",
-        "description": "The feed card (D8), never inside `/feed`: the newest published post, or `post: null` when the member turned \"Vis i mit feed\" off, has seen it (`POST /theta-news/seen`), it came out more than 7 days ago, or before the member signed up. A newer post brings a card back. `askPush` (D10): the member has not answered the push question and there is a card to ask it on.",
+        "summary": "Det smalle kort øverst i feedet: \"Nyt fra Theta: <overskrift> →\".",
+        "description": "The slim feed card (D8, v2), never inside `/feed`: the newest published article, or `post: null` when the member turned \"Vis i mit feed\" off, opened it or closed the card (`POST /theta-news/seen`), it came out more than 7 days ago, or before the member signed up. A newer article brings a card back.",
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "responses": {
@@ -51063,7 +51434,7 @@
     "/theta-news/seen": {
       "post": {
         "summary": "Kortet fra Theta er set.",
-        "description": "204. The card for `postId` was on screen for about a second, or its page was opened (D8): `GET /theta-news/top` answers `post: null` until a newer post comes out. Idempotent; a mark for an older post than one already seen changes nothing. 404 for a post the viewer cannot read.",
+        "description": "204. The member opened the article, or closed its feed card with × (D8, v2): `GET /theta-news/top` answers `post: null` until a newer article comes out. Idempotent; a mark for an older post than one already seen changes nothing. 404 for a post the viewer cannot read.",
         "requestBody": {
           "required": true,
           "content": {
@@ -51202,7 +51573,7 @@
     "/me/theta-news": {
       "get": {
         "summary": "Mine valg for Nyheder fra Theta.",
-        "description": "The member's two switches (D9, D10, D12): the push answer (`null` = not asked, counts as no) and \"Vis i mit feed\". The same values on `/om/nyheder` and in Indstillinger › Notifikationer.",
+        "description": "The member's two switches (v2): \"Notifikationer om nyheder\" (a push and a bell row per article; on unless turned off) and \"Vis i mit feed\" (the slim card). The same values on `/om/nyheder` and in Indstillinger › Notifikationer.",
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "responses": {
@@ -51343,7 +51714,7 @@
       },
       "put": {
         "summary": "Gem mine valg for Nyheder fra Theta.",
-        "description": "Each field given is written, absent ones stay. `push: true` is the card's \"Ja tak\" (the client then asks for the OS or browser push permission as it does elsewhere), `push: false` its \"Nej tak\"; either answer removes the question for good. Answers with the new values.",
+        "description": "Each field given is written, absent ones stay. Turning `push` on, the client asks for the OS or browser push permission as it does elsewhere. Answers with the new values.",
         "requestBody": {
           "required": true,
           "content": {
@@ -52411,6 +52782,286 @@
       "delete": {
         "summary": "Slå notifikationer om opslaget til igen.",
         "description": "OSO-1640. 204 also when they were not off.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/posts/{id}/bookmark": {
+      "put": {
+        "summary": "Gem opslaget.",
+        "description": "Saves a post to the caller's \"Gemte opslag\" (`GET /me/bookmarks`) and sets `isBookmarked` on it. Private: nobody is notified and nothing counts it. Exactly where the card says `can.bookmark`: a root post the caller can see in a group. 404 otherwise: a comment's id, an event's card (not saveable yet), a post inside an event's discussion, a held post (its author and moderators included), and a post its author made public (`isPublic`) in a group the caller is not in. 204, idempotent.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Fjern opslaget fra dine gemte.",
+        "description": "Takes the caller's own save away. Always 204, whatever the id names and whether or not it was saved: it touches only the caller's row, so a save on a post since held, or out of sight, can still be undone.",
         "parameters": [
           {
             "schema": {
@@ -55235,6 +55886,176 @@
                   },
                   "required": [
                     "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/bookmarks": {
+      "get": {
+        "summary": "Dine gemte opslag.",
+        "description": "The posts the caller saved (`PUT /posts/{id}/bookmark`), newest saved first, as the same `FeedEntry` rows `GET /feed` returns; `sortedAt` is when the post was saved. Cursor-paged (§1.3), not pollable. Only posts the caller can still see: a saved post they lost access to is left out, and comes back if they regain it. An event's card is left out too: it cannot be saved yet.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FeedEntry"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "page",
                     "meta"
                   ],
                   "additionalProperties": false
@@ -62445,7 +63266,7 @@
     "/admin/calls": {
       "get": {
         "summary": "De nyeste opkald med målinger, log og feedback.",
-        "description": "Site admins only (`users.admin`). Experiment `calls`: the newest calls first, each with every seat, what its client reported at leave (`CallStats`, with the event log since 1.0.14) and its feedback, to diagnose a failed call afterwards. `?before=` takes `next` from the previous page; `?limit=` is 1 to 100, 50 by default.",
+        "description": "Site admins only (`users.admin`). Experiment `calls`: the newest calls first, each with every seat, what its client reported at leave (`CallStats`, with the event log since 1.0.14) and its feedback, to diagnose a failed call afterwards. A seat is a number within its call (1 is the caller, and missing when the caller's account is gone), never a name or a user id. `?before=` takes `next` from the previous page; `?limit=` is 1 to 100, 50 by default.",
         "parameters": [
           {
             "schema": {
@@ -68905,7 +69726,7 @@
       },
       "post": {
         "summary": "Start en samtale med en eller flere personer.",
-        "description": "`recipientUserIds`, not usernames (D8). Requires an `Idempotency-Key` (D13). `recipientUserIds` naming ONLY YOURSELF starts a note-to-self conversation (`isSelfConversation`); it is not de-duplicated here, as a 1:1 is not — `GET /users/{id}/messaging` finds the existing one. WITH `name` (OSO-1713) it is a GROUP conversation from the start (`isGroup`), and then, and only then, `recipientUserIds` may be empty and `bodyMarkdown` left out: a chat with nobody in it yet and nothing said, made for its invite link to fill. It is never a note to yourself. WITH `startAsGroup` it is a group conversation whatever else is sent: no name needed, any number of recipients from none, and no first message needed (then nothing is written and nobody is pushed). WITHOUT a first message every recipient must be somebody the caller already has contact with: `403` otherwise, naming them, because a request carries a message. With one, a recipient without prior contact gets a request as always. With one recipient it is a NEW group beside the pair's 1:1, which is how a link is shared from a 1:1 without opening its history. ASKED AGAIN the same way (one recipient, no name, no message) it answers the group the first call made, still `201`, while that one is untouched: only ever those two seats, neither left nor removed, no name and nothing in the thread. Otherwise a new one is made. A block or a decline by the other changes nothing here. RATE LIMITED at 30 a day (quirk D6) — the cap the old system had and this backend replaced with nothing. NO SHARED GROUP is needed — for a 1:1 since OSO-1341, for two or more recipients since OSO-1576 (the OSO-361 rule that everyone share ONE group is gone). Every recipient is decided as `GET /users/{id}/messaging` decides them: one without prior contact is seated `pending` (a request), and the create is refused (403, naming them when there are several) when any of them takes messages only from people in a shared group (`recipient_setting`) or the sender may not write to strangers (`no_shared_group`). The roster is capped at 100 (422). A RECIPIENT WHO HAS BLOCKED YOU STILL GETS A 201 and is seated `declined`: a 403 would confirm to a spammer that the target is a live account.",
+        "description": "`recipientUserIds`, not usernames (D8). Requires an `Idempotency-Key` (D13). `recipientUserIds` naming ONLY YOURSELF starts a note-to-self conversation (`isSelfConversation`); it is not de-duplicated here, as a 1:1 is not — `GET /users/{id}/messaging` finds the existing one. WITH `name` (OSO-1713) it is a GROUP conversation from the start (`isGroup`), and then, and only then, `recipientUserIds` may be empty and `bodyMarkdown` left out: a chat with nobody in it yet and nothing said, made for its invite link to fill. It is never a note to yourself. WITH `startAsGroup` it is a group conversation whatever else is sent: no name needed, any number of recipients from none, and no first message needed (then nothing is written and nobody is pushed). WITHOUT a first message every recipient must be somebody the caller already has contact with (an accepted 1:1; a shared group conversation is not contact): `403` otherwise, naming them, because a request carries a message. With one, a recipient without prior contact gets a request as always. With one recipient it is a NEW group beside the pair's 1:1, which is how a link is shared from a 1:1 without opening its history. ASKED AGAIN the same way (one recipient, no name, no message) it answers the group the first call made, still `201`, while that one is untouched: only ever those two seats, neither left nor removed, no name and nothing in the thread. Otherwise a new one is made. A block or a decline by the other changes nothing here. RATE LIMITED at 30 a day (quirk D6) — the cap the old system had and this backend replaced with nothing. NO SHARED GROUP is needed — for a 1:1 since OSO-1341, for two or more recipients since OSO-1576 (the OSO-361 rule that everyone share ONE group is gone). Every recipient is decided as `GET /users/{id}/messaging` decides them: one without prior contact is seated `pending` (a request), and the create is refused (403, naming them when there are several) when any of them takes messages only from people in a shared group (`recipient_setting`) or the sender may not write to strangers (`no_shared_group`). The roster is capped at 100 (422). A RECIPIENT WHO HAS BLOCKED YOU STILL GETS A 201 and is seated `declined`: a 403 would confirm to a spammer that the target is a live account.",
         "requestBody": {
           "required": true,
           "content": {
@@ -70451,7 +71272,7 @@
     "/conversations/{id}/participants": {
       "post": {
         "summary": "Tilføj deltagere. Alle, der har accepteret samtalen.",
-        "description": "ANY PARTICIPANT WHOSE SEAT IS ACCEPTED (OSO-1630), not only the creator. Request-ness FOLLOWS THE ADDER, and that is what makes this safe: each newcomer is decided as `POST /conversations` decides a recipient of the adder (OSO-1576, which dropped OSO-361's one-shared-group rule). One the adder may not write to is a 403 naming them, and one without prior contact with the ADDER is seated `pending`, a request from the adder (`addedBy` on their `Conversation`). Being in a conversation vouches for nobody: the vouch is the adder's own, never the creator's, so it is not transitive. `userIds`, not usernames. An adder who has been BLOCKED by a participant gets a 200 that is BYTE-IDENTICAL to the permitted one — same body, same ordering, same status — while nothing is written: the work runs inside a savepoint that is rolled back once the answer exists. A refusal that looked different from a success would be an oracle telling a blocked sender who blocked them.",
+        "description": "ANY PARTICIPANT WHOSE SEAT IS ACCEPTED (OSO-1630), not only the creator, IN A GROUP CONVERSATION. A 1:1 never grows: adding to one is a 403, and `can.startGroup` is there instead. Request-ness FOLLOWS THE ADDER, and that is what makes this safe: each newcomer is decided as `POST /conversations` decides a recipient of the adder (OSO-1576, which dropped OSO-361's one-shared-group rule). One the adder may not write to is a 403 naming them, and one without prior contact with the ADDER is seated `pending`, a request from the adder (`addedBy` on their `Conversation`). Being in a conversation vouches for nobody: the vouch is the adder's own, never the creator's, so it is not transitive. `userIds`, not usernames. An adder who has been BLOCKED by a participant gets a 200 that is BYTE-IDENTICAL to the permitted one — same body, same ordering, same status — while nothing is written: the work runs inside a savepoint that is rolled back once the answer exists. A refusal that looked different from a success would be an oracle telling a blocked sender who blocked them.",
         "requestBody": {
           "required": true,
           "content": {
@@ -73872,7 +74693,7 @@
     "/groups/{ref}/reports": {
       "post": {
         "summary": "Anmeld en gruppe til Thetas team.",
-        "description": "OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again.",
+        "description": "OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again. Capped at 10 a day (`429 rateLimited`).",
         "requestBody": {
           "required": true,
           "content": {
@@ -75972,7 +76793,7 @@
     "/posts/{id}/flags": {
       "post": {
         "summary": "Anmeld et opslag eller en kommentar.",
-        "description": "The group is derived from the post, so a client cannot name the wrong one. Requires an `Idempotency-Key` (D13 names 'flag' explicitly). Refused for the author, for a moderator (who acts directly instead of queueing work for themselves) and for anyone who is not an active member — all 403 — and a SECOND report of the same post is `409 conflict`, which is what `can.flag` on the post already said. An optional `ruleId` names the group rule the reporter says was broken (OSO-648); it must be a rule of the post's own group.",
+        "description": "The group is derived from the post, so a client cannot name the wrong one. Requires an `Idempotency-Key` (D13 names 'flag' explicitly). Refused for the author, for a moderator (who acts directly instead of queueing work for themselves) and for anyone who is not an active member — all 403 — and a SECOND report of the same post is `409 conflict`, which is what `can.flag` on the post already said. An optional `ruleId` names the group rule the reporter says was broken (OSO-648); it must be a rule of the post's own group. Capped at 20 a day (`429 rateLimited`).",
         "requestBody": {
           "required": true,
           "content": {
@@ -77186,7 +78007,7 @@
       },
       "post": {
         "summary": "Tilføj et ord til listen.",
-        "description": "Stored lower-cased, because `contentRepo.matchedModerationWords` compares lower-cased and the `(group_id, word)` unique index has to mean what an admin expects. A duplicate is `409 conflict`. MODERATOR, per §2.11 #111 — the legacy route required an ADMIN here while requiring only a moderator to READ the same list, and no reason for the asymmetry was ever written down. An `Idempotency-Key` is accepted but not required: D13's list does not include a banned word, and the unique index already makes a retry harmless.",
+        "description": "Stored lower-cased, because the matcher ignores case and the `(group_id, word)` unique index has to mean what an admin expects. The matcher also folds compatibility letters (NFKC) and ignores invisible characters, in the text and in the word (OSO-2215). A duplicate is `409 conflict`. MODERATOR, per §2.11 #111 — the legacy route required an ADMIN here while requiring only a moderator to READ the same list, and no reason for the asymmetry was ever written down. An `Idempotency-Key` is accepted but not required: D13's list does not include a banned word, and the unique index already makes a retry harmless.",
         "requestBody": {
           "required": true,
           "content": {

@@ -191,7 +191,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
         ]);
         return {
           isVerified: method !== null,
-          // A bot's, and an organisation's vouch (drizzle/0211): verified, no person badge.
+          // A bot's, and an organisation's vouch (drizzle/0216): verified, no person badge.
           method: method === "mitid" || method === "theta" ? method : null,
           ...verificationPolicy(),
           mitIdVerifiedAt: iso(mitIdVerifiedAt),
@@ -230,7 +230,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     handler: async (request) => {
       const viewer = request.requireUser();
       const created = await request.data(async (ctx) => {
-        // An organisation's vouch (drizzle/0211) is no reason not to meet Theta.
+        // An organisation's vouch (drizzle/0216) is no reason not to meet Theta.
         const method = await identityVerificationRepo.methodOf(ctx, viewer.id);
         if (method !== null && method !== "organisation") {
           throw new Problem("conflict", { message: t(authMessages).alreadyVerified });

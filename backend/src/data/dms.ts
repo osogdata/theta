@@ -1663,8 +1663,8 @@ export async function addParticipants(
    * participant may add, so keying this on the creator would let one invited
    * stranger seat accounts of their choosing as `accepted` on the creator's
    * standing: a transitive vouch. Keyed on the adder, a newcomer skips the
-   * request only for somebody they have already been in an accepted
-   * conversation with, exactly as a 1:1 from the adder would.
+   * request only for somebody who has already accepted a 1:1 with them,
+   * exactly as a 1:1 from the adder would.
    */
   const priorContact = await usersWithPriorContact(ctx, adderId, userIds);
 
@@ -1711,6 +1711,9 @@ export async function addParticipants(
         leftAt: sql`NULL`,
         // Added back by hand: a removal no longer stands (OSO-1713).
         removedAt: sql`NULL`,
+        // A new seating: a yes from the last one is not contact (drizzle/0213).
+        // The trigger sets it again when this one is accepted.
+        everAccepted: false,
         updatedAt: now,
       },
       setWhere: eq(conversationParticipants.state, "left"),
@@ -1733,30 +1736,27 @@ export async function addParticipants(
 /**
  * Who in `userIds` does `senderId` have PRIOR CONTACT with? The ONE
  * definition, for seating a new participant, for the silent-group refusal and
- * for `firstMessageIsRequest`: in a conversation the sender has a seat in,
- * they hold an ACCEPTED seat, or a DECLINED one in which they wrote a
- * `regular` message (not a system line: "B was added" is authored by B).
+ * for `firstMessageIsRequest`: a 1:1 with the sender in which they said yes
+ * (`ever_accepted`, drizzle/0213), and whose seat is still accepted or
+ * declined: not left, not removed.
  *
- * THE DECLINED ARM IS WHY NO ANSWER MOVES WHEN SOMEBODY BLOCKS OR DECLINES.
- * A block declines the blocker's 1:1 seat, "Rapportér" with block ticked
- * declines one in a group chat, and neither is ever told to the sender; had
- * the seat stopped counting, the sender's next create (refused, or a request
- * where there was none) would tell them. Writing always accepted the seat,
- * so a declined seat they wrote in was contact. No block is read here, so
- * unblocking changes nothing either. Left and removed seats do not count,
- * as they never did.
+ * ONLY A 1:1 COUNTS: no group conversation (`is_group`) and no group's own
+ * chat (`group_id`). Sitting in the same group conversation is not having
+ * said yes to this person: a group's chat seated every member before 0193,
+ * and anyone in a large group conversation could otherwise write to everyone
+ * else in it past the request queue.
  *
- * WRITTEN IN THIS SEATING, NOT AN EARLIER ONE: only messages after their
- * last `invited_user` line count. `addParticipants` writes that line (its
- * author is the newcomer) every time it seats somebody, and it re-seats one
- * who left or was removed as `pending`, or `declined` when they have blocked
- * the adder. Their messages from before would make that declined seat
- * contact where the pending one is none: the block, told. Coming back by
- * their own hand (`rejoin`, the invite link) seats them `accepted` whatever
- * the blocks and writes other lines, so what they wrote before still counts.
+ * A YES IS KEPT, SO NO ANSWER MOVES WHEN SOMEBODY BLOCKS OR DECLINES. A block
+ * declines the blocker's 1:1 seat and is never told to the sender; had the
+ * seat stopped counting, the sender's next create (refused, or a request
+ * where there was none) would tell them. The trigger only ever sets the flag,
+ * and no block is read here, so unblocking changes nothing either.
  *
- * NOT COVERED: an accepted seat they never wrote in and
- * then declined; nothing records that it was once accepted.
+ * WRITTEN IN THIS SEATING, NOT AN EARLIER ONE: `addParticipants` clears the
+ * flag when it seats somebody again (a left seat still counts as a seat, so
+ * adding the other person back keeps a 1:1 a 1:1). A yes from before would
+ * make a blocker's re-seated `declined` seat contact where a non-blocker's
+ * `pending` one is none: the block, told.
  *
  * This is the ONE surviving piece of the plugin's four-clause request
  * predicate, and it now runs once — when a participant row is written — rather
@@ -1780,24 +1780,15 @@ export async function usersWithPriorContact(
       theirs,
       and(eq(theirs.conversationId, mine.conversationId), eq(theirs.userId, senderId)),
     )
+    .innerJoin(conversations, eq(conversations.id, mine.conversationId))
     .where(
       and(
         inArray(mine.userId, unique),
-        or(
-          eq(mine.state, "accepted"),
-          and(
-            eq(mine.state, "declined"),
-            isNull(mine.removedAt),
-            sql`EXISTS (SELECT 1 FROM messages m
-                         WHERE m.conversation_id = ${mine.conversationId}
-                           AND m.author_id = ${mine.userId} AND m.kind = 'regular'
-                           AND m.seq > coalesce((
-                                 SELECT max(s.seq) FROM messages s
-                                  WHERE s.conversation_id = ${mine.conversationId}
-                                    AND s.author_id = ${mine.userId}
-                                    AND s.kind = 'system' AND s.action_code = 'invited_user'), 0))`,
-          ),
-        ),
+        isNull(conversations.groupId),
+        eq(conversations.isGroup, false),
+        eq(mine.everAccepted, true),
+        inArray(mine.state, ["accepted", "declined"]),
+        isNull(mine.removedAt),
       ),
     );
 
@@ -4101,6 +4092,18 @@ export interface LastMessageV1Row {
   } | null;
 }
 
+/** The inbox line's reaction: who, with what, on which message (drizzle/0214). */
+export interface LastReactionV1Row {
+  /** A custom emoji's shortcode as is: the line is text, not the pill's image. */
+  emoji: string;
+  createdAt: Date;
+  reactor: UserRef;
+  messageId: number;
+  /** The reacted message's body, opened. */
+  bodyHtml: string | null;
+  attachmentKind: MessageAttachmentRow["kind"] | null;
+}
+
 /**
  * OSO-1105: when this is a group's own chat and the viewer is suspended in
  * that group, until when; otherwise null. The send route's gate — one probe,
@@ -4149,6 +4152,8 @@ export interface ConversationV1View {
   viewer: ViewerSeat;
   unreadCount: number;
   lastMessage: LastMessageV1Row | null;
+  /** The newest reaction, when it is newer than `lastMessage` (drizzle/0214). */
+  lastReaction: LastReactionV1Row | null;
   sharedGroups: TenuredGroup[];
   /** Who the stranger is, on a 1:1 REQUEST with no shared group (OSO-1341); `null` otherwise. */
   senderContext: SenderContext | null;
@@ -4473,6 +4478,43 @@ export async function conversationViewsV1(
       ),
     );
 
+  /**
+   * THE NEWEST REACTION, for the inbox line (drizzle/0214). Read by the
+   * conversation's own pointer, so it costs one row per conversation however
+   * long the thread. A reaction on a deleted message says nothing.
+   */
+  const reactionRows = await ctx.tx
+    .select({
+      conversationId: conversations.id,
+      emoji: messageReactions.emoji,
+      createdAt: messageReactions.createdAt,
+      reactorId: users.id,
+      name: users.name,
+      avatarUploadId: users.avatarUploadId,
+      isBot: users.isBot,
+      nameVerified: users.nameVerified,
+      messageId: messages.id,
+      bodyHtml: messages.bodyHtml,
+      attachmentKind: sql<MessageAttachmentRow["kind"] | null>`(
+        SELECT ma.kind FROM message_attachments ma
+        JOIN uploads u ON u.id = ma.upload_id
+        WHERE ma.message_id = ${messages.id}
+          AND (u.status = 'ready' OR ${messages.authorId} = ${viewer})
+        ORDER BY ma.position LIMIT 1
+      )`,
+    })
+    .from(conversations)
+    .innerJoin(messageReactions, eq(messageReactions.id, conversations.lastReactionId))
+    .innerJoin(messages, eq(messages.id, messageReactions.messageId))
+    .innerJoin(users, eq(users.id, messageReactions.userId))
+    .where(
+      and(
+        inArray(conversations.id, visibleIds),
+        isNull(messages.deletedAt),
+        visible(messages.conversationId),
+      ),
+    );
+
   // Left seats are read in the same query and split off here, so `seats` —
   // and everything derived from it — still means "still seated".
   const seatsByConversation = new Map<number, SeatView[]>();
@@ -4535,6 +4577,7 @@ export async function conversationViewsV1(
   const senderContexts = await senderContextsFor(ctx, [...new Set(strangerSenders.values())]);
 
   const lastByConversation = new Map(lastRows.map((r) => [r.conversationId, r]));
+  const reactionByConversation = new Map(reactionRows.map((r) => [r.conversationId, r]));
   const lastCards = await lastPostCards(
     ctx,
     lastRows.flatMap((r) => (r.postId != null ? [r.postId] : [])),
@@ -4546,6 +4589,10 @@ export async function conversationViewsV1(
   for (const shell of shells) {
     const seats = seatsByConversation.get(shell.id) ?? [];
     const last = lastByConversation.get(shell.id) ?? null;
+    // Only while it is the newest thing here: a message after it is the line.
+    const reaction = reactionByConversation.get(shell.id);
+    const newestReaction =
+      reaction && (!last || reaction.createdAt > last.createdAt) ? reaction : null;
     byId.set(shell.id, {
       id: shell.id,
       name: openName(keys.get(shell.id), shell.id, shell.name),
@@ -4630,6 +4677,26 @@ export async function conversationViewsV1(
                       last.sharedById == null ? null : displayName({ id: last.sharedById, name: last.sharerName }),
                   }
                 : null,
+          }
+        : null,
+      lastReaction: newestReaction
+        ? {
+            emoji: newestReaction.emoji,
+            createdAt: newestReaction.createdAt,
+            reactor: {
+              id: newestReaction.reactorId,
+              name: newestReaction.name,
+              avatarUploadId: newestReaction.avatarUploadId,
+              isBot: newestReaction.isBot ?? false,
+              nameVerified: newestReaction.nameVerified ?? false,
+            },
+            messageId: newestReaction.messageId,
+            bodyHtml: openNullable(
+              keys.get(shell.id),
+              messageRef(newestReaction.messageId, shell.id, "body_html"),
+              newestReaction.bodyHtml,
+            ),
+            attachmentKind: newestReaction.attachmentKind,
           }
         : null,
       sharedGroups: sharedGroups.get(shell.id) ?? [],
@@ -5036,6 +5103,17 @@ export async function setMessageReaction(
 
   if (inserted.length === 0) return { added: false };
 
+  // The inbox line (drizzle/0214): "Mette: ❤️ → …" until something newer.
+  await ctx.tx
+    .update(conversations)
+    .set({ lastReactionId: inserted[0]!.id })
+    .where(
+      eq(
+        conversations.id,
+        sql`(SELECT ${messages.conversationId} FROM ${messages} WHERE ${messages.id} = ${messageId})`,
+      ),
+    );
+
   await ctx.tx
     .insert(userEmojiFrequencies)
     .values({ userId, emoji, customEmojiUrl, count: 1, lastUsedAt: new Date() })
@@ -5058,15 +5136,24 @@ export async function deleteMessageReaction(
   userId: number,
   emoji: string,
 ): Promise<void> {
+  const mine = and(
+    eq(messageReactions.messageId, messageId),
+    eq(messageReactions.userId, userId),
+    eq(messageReactions.emoji, emoji),
+  );
+  // Cleared HERE rather than left to `ON DELETE SET NULL`: this write moves
+  // `conversations.updated_at`, which is what tells the inbox fingerprint the
+  // line changed back (drizzle/0214). The cascade moves nothing.
   await ctx.tx
-    .delete(messageReactions)
+    .update(conversations)
+    .set({ lastReactionId: null })
     .where(
-      and(
-        eq(messageReactions.messageId, messageId),
-        eq(messageReactions.userId, userId),
-        eq(messageReactions.emoji, emoji),
+      inArray(
+        conversations.lastReactionId,
+        ctx.tx.select({ id: messageReactions.id }).from(messageReactions).where(mine),
       ),
     );
+  await ctx.tx.delete(messageReactions).where(mine);
 }
 
 /**

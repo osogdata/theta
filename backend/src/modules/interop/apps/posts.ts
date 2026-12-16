@@ -114,7 +114,7 @@ export async function requireAppConsent(ctx: DataContext, app: ConnectedAppRow, 
    * still post as itself, which is what `userNotEligible` tells it.
    */
   if (await isHeldBack(ctx, userId)) throw new Problem("userNotEligible");
-  // Nor on an organisation's vouch alone (drizzle/0211), which counts only in its groups.
+  // Nor on an organisation's vouch alone (drizzle/0216), which counts only in its groups.
   if (await organisationVouchesRepo.isVouchedOnly(ctx, userId)) throw new Problem("userNotEligible");
 }
 

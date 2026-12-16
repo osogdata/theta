@@ -51,7 +51,7 @@ import { roundPoint, type Point } from "../modules/places/areas.ts";
  * for the same reason.
  */
 import type { FeedPostRow, NewAttachment } from "./content.ts";
-import { HELD_REASON, replaceAttachments, replaceMentions } from "./content.ts";
+import { bookmarkableSql, HELD_REASON, replaceAttachments, replaceMentions } from "./content.ts";
 
 /** The FAQ's stored item (OSO-1227), for the modules that render it. */
 export type { EventFaqItem };
@@ -1862,7 +1862,7 @@ export interface EventViewerFacts {
   /** OSO-1643 (D8): the organizers took the viewer off this event. */
   isRemoved: boolean;
   /**
-   * On an organisation's vouch alone (drizzle/0211): may the viewer answer it
+   * On an organisation's vouch alone (drizzle/0216): may the viewer answer it
    * and write in its discussion (any of its groups in the vouch)? True for
    * everybody else. Organising it needs every group, and is folded into
    * `canEdit`, `canDelete`, `canManageEditors` and `isOrganizer`.
@@ -2010,7 +2010,7 @@ export async function eventViewerFactsFor(
                 AND dsu.user_id = ${viewer}
                 AND ${suspensionInForce(sql`dsu.status`, sql`dsu.suspended_until`)})`;
 
-  // The viewer's own vouch, once (drizzle/0211): nearly always false, and then nothing more is asked.
+  // The viewer's own vouch, once (drizzle/0216): nearly always false, and then nothing more is asked.
   const vouchOnly = viewer == null ? sql`false` : sql`(SELECT ${vouchedOnlySql(sql`${viewer}::bigint`)})`;
 
   const rows = await ctx.tx.execute<{
@@ -2076,7 +2076,7 @@ export async function eventViewerFactsFor(
     // A group's event is its admins' alone; an admin of a group the event is
     // merely shared in is an editor of it, or could take it over by adding a
     // group of their own.
-    // NAMED FOR WHAT THEY REFUSE: true is "outside the vouch" (drizzle/0211).
+    // NAMED FOR WHAT THEY REFUSE: true is "outside the vouch" (drizzle/0216).
     const outsideVouch = Boolean(row.vouch_any);
     const notOrganising = Boolean(row.vouch_every);
     const organizes =
@@ -2943,6 +2943,8 @@ function eventPostSelection(ctx: DataContext) {
         ? sql<boolean>`false`
         : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
               WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
+    // Always false here (an event's discussion), but from the one predicate.
+    viewerMayBookmark: bookmarkableSql(ctx),
     viewerMutedNotifications:
       viewerId == null
         ? sql<boolean>`false`

@@ -118,7 +118,7 @@ export const UserSummarySchema = z
      */
     nameVerified: z.boolean(),
     /**
-     * An organisation's account (drizzle/0210), threaded like `isBot` through
+     * An organisation's account (drizzle/0215), threaded like `isBot` through
      * the readers that name an author (posts, comments) and the shared
      * summary reader. Present only when TRUE: absent reads as a person, so
      * every summary that predates it keeps its shape. Drives the organisation
@@ -270,7 +270,7 @@ export const TextSizeSchema = z.enum(TEXT_SIZES).meta({ id: "TextSize" });
 /** An experiment a site admin can grant to one person (`data/user-features.ts`). */
 export const UserFeatureSchema = z.enum(USER_FEATURES).meta({ id: "UserFeature" });
 
-/** "Verificeret af <organisation>" (drizzle/0211): `id` is the organisation's account, for its profile. */
+/** "Verificeret af <organisation>" (drizzle/0216): `id` is the organisation's account, for its profile. */
 export const VouchedBySchema = z
   .object({ id: entityId("user"), name: z.string() })
   .meta({ id: "VouchedBy" });
@@ -402,7 +402,7 @@ export const MeSchema = z
      */
     twoStepOffer: z.boolean(),
     /**
-     * Signed in AS an organisation (drizzle/0210), or `null` for a person.
+     * Signed in AS an organisation (drizzle/0215), or `null` for a person.
      * `needsTwoStep`: it may not write until it sets two-step up
      * ("Slå totrinsbekræftelse til for at skrive som organisationen").
      * `ownerActive`: false while nobody verified stands behind it, which also
@@ -419,7 +419,7 @@ export const MeSchema = z
       .nullable()
       .optional(),
     /**
-     * OSO-2344 (drizzle/0211): the organisations that vouch for this person.
+     * OSO-2344 (drizzle/0216): the organisations that vouch for this person.
      * With no MitID or Theta verification, `verification` reads verified with
      * no method, and the vouch counts only in the groups these organisations
      * run; everywhere else a write is `403 organisationScopeOnly`. OPTIONAL
@@ -679,12 +679,12 @@ export const UserProfileSchema = z
     /** A group's bot, not a person — `users.is_bot`. Drives the AI badge here too (see `UserSummarySchema`). */
     isBot: z.boolean(),
     /**
-     * The organisation behind the account (drizzle/0210), or null for a
+     * The organisation behind the account (drizzle/0215), or null for a
      * person. OPTIONAL on the wire so fixtures that predate it still match.
      */
     organisation: OrganisationFactsSchema.nullable().optional(),
     /**
-     * The organisations that vouch for this person (drizzle/0211, OSO-2344):
+     * The organisations that vouch for this person (drizzle/0216, OSO-2344):
      * "Verificeret af <organisation>". OPTIONAL on the wire.
      */
     vouchedBy: z.array(VouchedBySchema).optional(),

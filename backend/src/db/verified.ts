@@ -39,17 +39,17 @@ export function thetaVerifiedAtOf(userId: SQL): SQL<Date | null> {
  * a person with a CPR number. Both come out as `"bot"`, which the wire shows
  * as verified with no method, so no person badge.
  *
- * An ORGANISATION's account (drizzle/0210) comes out as `"bot"` too, but only
+ * An ORGANISATION's account (drizzle/0215) comes out as `"bot"` too, but only
  * while `app_organisation_verified` holds: open, its owner a verified person
  * who is not deleted or suspended, and two-step set up. Its own badge is
  * `isOrganisation` and the profile's `organisation`, not a method.
  *
- * VOUCHED FOR BY AN ORGANISATION (drizzle/0211, OSO-2344): a live accepted
+ * VOUCHED FOR BY AN ORGANISATION (drizzle/0216, OSO-2344): a live accepted
  * vouch from an organisation that is open and verified itself
  * (`app_organisation_verified`) is `"organisation"`, last, so
  * MitID and Theta win when present. It counts ONLY inside the groups a
  * vouching organisation runs: the write gate (`vouched` on `defineRoute`) and
- * drizzle/0211's triggers keep it there. The wire shows it as verified with no
+ * drizzle/0216's triggers keep it there. The wire shows it as verified with no
  * method, as a bot, so an app that predates it treats the account as verified.
  */
 export function verificationMethodOf(userId: SQL): SQL<VerificationMethod | null> {
