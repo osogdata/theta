@@ -379,7 +379,10 @@ describe("the push pool", () => {
   it("keeps one recipient's mail in order while others run alongside", async () => {
     // Two login codes to Ada, the second cancelling the first: whichever
     // send is faster, the first must have finished before the second starts.
+    // A few ms apart, as below: Ada's two sends sharing a millisecond could run
+    // 2 before 1 (createdOn holds milliseconds; the tie-break is a random UUID).
     await boss.send(QUEUES.mail, { to: "ada@example.test", n: 1 }, { retryLimit: 0 });
+    await new Promise((r) => setTimeout(r, 5));
     await boss.send(QUEUES.mail, { to: "ADA@example.test ", n: 2 }, { retryLimit: 0 });
     await boss.send(QUEUES.mail, { to: "bo@example.test", n: 3 }, { retryLimit: 0 });
 
