@@ -253,7 +253,11 @@ export function serializeEvent(
     ),
     commentCount: row.commentCount,
     postCount: row.postCount,
-    series: row.series && { ...row.series, lastStartsAt: row.series.lastStartsAt.toISOString() },
+    series: row.series && {
+      ...row.series,
+      lastStartsAt: row.series.lastStartsAt.toISOString(),
+      laterOnList: row.seriesCollapsed ? row.series.laterCount : null,
+    },
     groupless: row.groupless,
     listed: row.listed,
     viewerRemoved: row.groupless && extras.facts.isRemoved,
