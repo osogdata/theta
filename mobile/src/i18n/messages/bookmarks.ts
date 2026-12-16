@@ -4,7 +4,8 @@ import { defineMessages } from "../core";
  * GEMTE: the ⋮ row on a post ("Gem opslag" / "Fjern fra gemte") and on a
  * comment ("Gem kommentar", OSO-2354), their notices, the `/gemte` screen (one
  * list of both, with a search) and its button on your own profile. Private:
- * nobody else sees a save. The web's messages/bookmarks.ts, same words.
+ * nobody else sees a save. The web's messages/bookmarks.ts, same words; the
+ * comment card's "Kommentar til “…”" and "Kommentar i …" are its search rows' (cSearch).
  */
 export default defineMessages({
   da: {
@@ -18,13 +19,11 @@ export default defineMessages({
     removeFailed: "Opslaget kunne ikke fjernes fra gemte. Prøv igen.",
     commentFailed: "Kommentaren kunne ikke gemmes. Prøv igen.",
     commentRemoveFailed: "Kommentaren kunne ikke fjernes fra gemte. Prøv igen.",
-    empty: "Du har ikke gemt noget endnu. Vælg ⋮ på et opslag eller en kommentar og så Gem.",
-    search: "Søg i dine gemte",
-    noMatches: (q: string) => `Intet af det, du har gemt, passer til “${q}”.`,
-    found: (n: number, more: boolean) => (more ? `Mindst ${n} fundet` : `${n} fundet`),
-    /** A saved comment's row: which post it is on (the start of its text, never a title) and where. */
-    commentOn: (excerpt: string) => `Kommentar til: “${excerpt}”`,
-    commentOnPost: "Kommentar til et opslag",
+    empty: "Du har ikke gemt noget endnu. Vælg ⋮ på et opslag eller en kommentar og så Gem opslag eller Gem kommentar.",
+    search: "Søg i gemte",
+    noMatches: (q: string) => `Ingen gemte opslag eller kommentarer passer på “${q}”`,
+    found: (n: number, more: boolean) => (more ? `Flere end ${n} fundet` : n === 1 ? "1 fundet" : `${n} fundet`),
+    commentOnAPost: "Kommentar til et opslag",
     /** The row read out whole, so it says what it is before whose words. */
     commentBy: (name: string) => `Kommentar fra ${name}`,
   },
@@ -39,12 +38,11 @@ export default defineMessages({
     removeFailed: "The post could not be removed from saved. Try again.",
     commentFailed: "The comment could not be saved. Try again.",
     commentRemoveFailed: "The comment could not be removed from saved. Try again.",
-    empty: "You have not saved anything yet. Choose ⋮ on a post or a comment and then Save.",
-    search: "Search what you saved",
-    noMatches: (q) => `Nothing you saved matches “${q}”.`,
-    found: (n, more) => (more ? `At least ${n} found` : `${n} found`),
-    commentOn: (excerpt) => `Comment on: “${excerpt}”`,
-    commentOnPost: "Comment on a post",
+    empty: "You have not saved anything yet. Choose ⋮ on a post or a comment and then Save post or Save comment.",
+    search: "Search saved",
+    noMatches: (q) => `No saved posts or comments match “${q}”`,
+    found: (n, more) => (more ? `More than ${n} found` : `${n} found`),
+    commentOnAPost: "Comment on a post",
     commentBy: (name) => `Comment from ${name}`,
   },
   kl: {
@@ -58,12 +56,11 @@ export default defineMessages({
     removeFailed: "Allagarsiussaq toqqorsimasanit peerneqarsinnaanngilaq. Misileeqqigit.",
     commentFailed: "Oqaaseqaat toqqorneqarsinnaanngilaq. Misileeqqigit.",
     commentRemoveFailed: "Oqaaseqaat toqqorsimasanit peerneqarsinnaanngilaq. Misileeqqigit.",
-    empty: "Suli toqqorsisimanngilatit. Allagarsiussami oqaaseqaammiluunniit ⋮ toqqaruk, taava Toqqoruk.",
-    search: "Toqqorsimasatit ujarlerit",
-    noMatches: (q) => `Toqqorsimasatit akornanni “${q}” nassaarineqanngilaq.`,
-    found: (n, more) => (more ? `Minnerpaamik ${n} nassaarineqarput` : `${n} nassaarineqarput`),
-    commentOn: (excerpt) => `“${excerpt}” oqaaseqaat`,
-    commentOnPost: "Allagarsiussamut oqaaseqaat",
+    empty: "Suli toqqorsisimanngilatit. Allagarsiussami oqaaseqaammiluunniit ⋮ toqqaruk, taava Allagarsiussaq toqqoruk imaluunniit Oqaaseqaat toqqoruk.",
+    search: "Toqqorsimasani ujarlerit",
+    noMatches: (q) => `Toqqorsimasani “${q}” nassaarineqanngilaq`,
+    found: (n, more) => (more ? `${n} sinnerlugit nassaarineqarput` : `${n} nassaarineqarput`),
+    commentOnAPost: "Allagarsiussamut oqaaseqaat",
     commentBy: (name) => `${name}-p oqaaseqaataa`,
   },
   // Greenlandic drafts, not yet reviewed: shown in Danish until they are (OSO-1646).
@@ -82,8 +79,7 @@ export default defineMessages({
     "search",
     "noMatches",
     "found",
-    "commentOn",
-    "commentOnPost",
+    "commentOnAPost",
     "commentBy",
   ],
 });
