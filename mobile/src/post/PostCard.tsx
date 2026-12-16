@@ -81,6 +81,7 @@ import { serverMessage, useComments } from "../comments/hooks";
 import { threadRows, useOwnComments } from "../comments/visibility";
 import { AppCard } from "./AppCard";
 import { EventFeedCard } from "./EventFeedCard";
+import { useReturnFocus } from "../ui/useReturnFocus";
 import { AuthorAvatar, AuthorLine, authorLabel, HiddenChip } from "./Author";
 import { BlockBody, blockImages, bodyLinks, plainText, previewLink, withoutTrailingLink, youtubeId } from "./blocks";
 import { CommentRow } from "./CommentRow";
@@ -171,7 +172,15 @@ export function PostCard(props: PostCardProps) {
 }
 
 function PostCardBody(props: PostCardProps) {
-  const { variant = "feed", showGroup, highlightUnread, showPinned, active: listActive = true, baselineReady = true, memory, onOpenPost, onOpenGroup, onOpenProfile, onOpenPath, onOpenWeb, onEdit, onRemoved } = props;
+  const { variant = "feed", showGroup, highlightUnread, showPinned, active: listActive = true, baselineReady = true, memory, onEdit, onRemoved } = props;
+  // A feed card is one screen-reader element: whatever it opens, closing that
+  // puts VoiceOver back on this card, not at the top of the list (useReturnFocus).
+  const back = useReturnFocus(`post:${props.post.id}`, variant === "feed");
+  const onOpenPost: PostCardProps["onOpenPost"] = (p, o) => (back.leave(), props.onOpenPost(p, o));
+  const onOpenGroup: PostCardProps["onOpenGroup"] = (g) => (back.leave(), props.onOpenGroup(g));
+  const onOpenProfile: PostCardProps["onOpenProfile"] = (id) => (back.leave(), props.onOpenProfile(id));
+  const onOpenPath: PostCardProps["onOpenPath"] = (path) => (back.leave(), props.onOpenPath(path));
+  const onOpenWeb: PostCardProps["onOpenWeb"] = (url) => (back.leave(), props.onOpenWeb(url));
   // On a page KeptPages holds out of sight (the feed's Grupper behind Nyheder, a group's other tab) the
   // card is not on screen, whatever its list last said: that page is frozen, but its context still reaches here.
   const keptShown = useContext(KeptShown);
@@ -616,6 +625,7 @@ function PostCardBody(props: PostCardProps) {
     <View
       style={[styles.card, groupTab && styles.underTab, variant === "detail" ? { backgroundColor: t.bg } : [styles.inset, { backgroundColor: t.card, borderColor: groupTab ? t.feedEdge : t.cardBorder }]]}
       {...a11y}
+      ref={back.ref}
     >
       {/* The post screen's heading (WCAG 1.3.1), as the web's sr-only h1: most posts have no title, so it is who wrote it, and the title after that. */}
       {variant === "detail" && <HiddenHeading>{tm.postByTitled(label.name, showPostTitle(post) ? post.title : null)}</HiddenHeading>}
