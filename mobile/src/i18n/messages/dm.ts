@@ -2,6 +2,21 @@ import { EMOJI_CATEGORIES, type EmojiCategory } from "../../../../next-app/lib/e
 import { joinList } from "../../../../next-app/lib/joinList";
 import { defineMessages, klCase, klClock, klNum } from "../core";
 
+/** `aGroupConversation` in Greenlandic: what a caller passes for a group conversation with no name. */
+const KL_UNNAMED_CHAT = "eqimattami oqaloqatigiinneq";
+/**
+ * "to the conversation": `-mut` on a conversation's (or group's) name. The
+ * unnamed fallback and `theGroupChat`'s lead-in are Greenlandic words, so they
+ * inflect as words (*oqaloqatigiinnermut*), never with a hyphen ending.
+ * `first` is for the start of a sentence.
+ */
+export function klToChat(name: string, first = false): string {
+  const lead = `${first ? "E" : "e"}qimattami oqaloqatigiinnermut`;
+  if (name === KL_UNNAMED_CHAT) return lead;
+  if (name.startsWith(`${KL_UNNAMED_CHAT} `)) return `${lead} ${klCase(name.slice(KL_UNNAMED_CHAT.length + 1), "-mut", "-imut")}`;
+  return klCase(name, "-mut", "-imut");
+}
+
 /** Beskeder: the inbox, a thread, new message, the sheets. */
 export default defineMessages({
   da: {
@@ -843,14 +858,14 @@ export default defineMessages({
     newGroupChatHeading: "Inuit suli Theta-miinngitsut allaffigerusuppigit?",
     newGroupChatBody: "Oqaloqatigiinnermik aallartitsigit, linkilu imaluunniit QR-kodi atorlugu qaaqqukkit. Theta-mi kontoqareerpata soorunami taanna atorlugu peqataassapput. Piumaguit oqaloqatigiinneq atsersinnaavat.",
     goToConversation: "Oqaloqatigiinnermukarit",
-    directLinkHelp: (name) => `Linkip eqimattami oqaloqatigiinneq nutaaq aallartissavaa, illit ${klCase(name, "-lu", "-ilu")} peqataaffigisassarsi. Marluullusi oqaloqatigiinnersi suli allanut matoqqassaaq.`,
+    directLinkHelp: (name) => `Linkip eqimattami oqaloqatigiinneq nutaaq aallartissavaa, illit ${klCase(name, "-lu", "-illu")} peqataaffigisassarsi. Marluullusi oqaloqatigiinnersi suli allanut matoqqassaaq.`,
     createConversation: "Oqaloqatigiinnermik pilersitsigit",
     createFailed: "Oqaloqatigiinneq pilersinneqanngilaq. Misileeqqigit.",
     inviteLandingTitle: "Qaaqqusissut",
-    invitedTo: (what) => `Uunga qaaqqusaavutit: ${what}`,
-    theGroupChat: (name) => `eqimattami oqaloqatigiinneq ${name}`,
-    inviterLine: (name) => `Qaaqqusisoq: ${name}`,
-    aGroupConversation: "eqimattami oqaloqatigiinneq",
+    invitedTo: (what) => `${klToChat(what, true)} qaaqqusaavutit`,
+    theGroupChat: (name) => `${KL_UNNAMED_CHAT} ${name}`,
+    inviterLine: (name) => `${name} qaaqqusisuuvoq`,
+    aGroupConversation: KL_UNNAMED_CHAT,
     inviteParticipants: (n) => (n === 1 ? "Peqataasoq 1" : `Peqataasut ${n}`),
     joinConversation: "Oqaloqatigiinnermut peqataagit",
     joinFailed: "Oqaloqatigiinnermut peqataanngitsoorputit. Misileeqqigit.",
@@ -868,9 +883,8 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "startGroup", "startGroupIntro", "startGroupNext", "groupChatFor", "quoteLabel",
-    "quoteLabelYou", "inviteShareTitle", "systemRemovedBy", "invitedTo", "inviterLine",
-    "directLinkHelp", "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro",
-    "leaveGroupChat", "chatNotifications", "postCardPush", "postCardPushNotInEffect",
+    "startGroup", "startGroupIntro", "startGroupNext", "groupChatFor", "inviteShareTitle",
+    "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "leaveGroupChat",
+    "chatNotifications", "postCardPush", "postCardPushNotInEffect",
   ],
 });

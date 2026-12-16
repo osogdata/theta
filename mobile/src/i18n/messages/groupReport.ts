@@ -22,7 +22,7 @@ const REASON_EN: Record<GroupReportReason, string> = {
 const REASON_KL: Record<GroupReportReason, string> = {
   spam: "Spam imaluunniit peqquserlunneq",
   hateful: "Uumissuineq imaluunniit inatsisinik unioqqutitsineq",
-  impersonation: "Inuk allaanerarpoq",
+  impersonation: "Inuk allaasuusaarpoq",
   other: "Allat",
 };
 
@@ -77,8 +77,4 @@ export default defineMessages({
     thanks: "Nalunaarutiginninninnut qujanaq",
     receipt: "Theta-p sulisui misissuissapput. Suliarineqareerpat nalunaarfigineqassaatit.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "reason",
-  ],
 });

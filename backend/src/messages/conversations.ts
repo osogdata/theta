@@ -156,8 +156,9 @@ export default defineMessages({
     cannotRemoveHere: "Oqaloqatigiinnermi uani peqataasut peersinnaanngilatit",
     cannotRemoveSelf: "Imminut peersinnaanngilatit. Taarsiullugu oqaloqatigiinneq qimaguk.",
     unnamedGroupConversation: "eqimattami oqaloqatigiinneq",
+    // `names` is one name or several joined by ", ": the verb's object agrees (-nngilat him/her, -nngilatit them).
     silentGroupNeedsMessage: (names) =>
-      `${names} siornatigut allaffigisimanngilatit. Oqaloqatigiinneq aallartinniarlugu oqariartuummik siullermik allagit.`,
+      `Siornatigut ${names} ${names.includes(", ") ? "allaqatigisimanngilatit" : "allaqatigisimanngilat"}. Oqaloqatigiinneq aallartinniarlugu oqariartuummik allaqqaarit.`,
     reportNoTarget: "Sorleq nalunaarutiginiarnerlugu toqqaruk",
     reportSelf: "Imminut nalunaarutigisinnaanngilatit",
     reportDuplicate: "Inuk una oqaloqatigiinnermi matumani nalunaarutigereerpat",
@@ -200,6 +201,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "silentGroupNeedsMessage", "notAGroupChat", "bodyTooLong", "oneToOneStartsGroup",
+    "notAGroupChat", "bodyTooLong", "oneToOneStartsGroup",
   ],
 });

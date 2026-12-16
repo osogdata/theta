@@ -63,7 +63,7 @@ export default defineMessages({
     // Unreviewed Greenlandic drafts (round 4): Greenlandic readers see the Danish (`klPending`).
     stillOpenTitle: "MitID naammassineqanngilaq",
     stillOpenBody:
-      "MitID-appimi akuersereerpit? Taava MitID-ip igalaasaanut uterit: appit ammasut takussutissiaat ammaruk, browserillu igalaasaa MitID-talik toqqaruk. Taamaanngippat aallarteqqissinnaavutit.",
+      "MitID-ip igalaasaa naammassitinnak matuneqarpoq, taamaattumik aallarteqqittariaqarputit. MitID-appimi akuersereeruit utertinneqarnissavit tungaanut utaqqigit. Theta nammineq ammarukku MitID-ip igalaasaa matussaaq.",
     startOver: "Aallarteqqigit",
     troubleTitle: "MitID iluatsinngila?",
     troubleBody:

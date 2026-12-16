@@ -232,7 +232,7 @@ export default defineMessages({
     askCodeIntro: "E-mailit allaguk, taava kodimik isernermut atorsinnaasannik nassitsissaagut.",
     continueLabel: "Nangiguk",
     enterCode: "Kodi allaguk",
-    loginCodeSent: (email) => <>Najugaq taanna kontoqarfiuppat e-mailimik kodimik kisitsisinik arfinilinnik imalimmik uunga nassiussaqarpugut: {email}.</>,
+    loginCodeSent: (email) => <>Taanna kontoqarfiuppat e-mailimik nassitsiffissaq, kodimik arfinilinnik kisitsisitalimmik nassiussivugut uunga: {email}.</>,
     noMail: "E-mail tigusimanngiliuk?",
     close: "Matujuk",
     back: "Uterit",
@@ -285,6 +285,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "loginCodeSent", "error", "confirmedAdult", "signupCodeResent", "signupCodeHelp", "writeTo",
+    "error", "confirmedAdult", "signupCodeResent", "signupCodeHelp", "writeTo",
   ],
 });
