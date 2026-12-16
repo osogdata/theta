@@ -103,11 +103,11 @@ describe("Kontakter", () => {
     const title = within(section).getByRole("heading", { level: 2 });
     expect(title.textContent).toBe("Kontakter");
     expect(title.id).toBe("kontakter");
-    expect(within(section).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-      "Anmodninger",
-      "Dine kontakter",
-      "Sendt",
-    ]);
+    // Sendt has one h3 per width: the heading at lg, the fold's button inside its h3 below it (R9).
+    const h3s = within(section).getAllByRole("heading", { level: 3 });
+    expect(h3s.map((h) => h.textContent)).toEqual(["Anmodninger", "Dine kontakter", "Sendt", "Sendt (1)"]);
+    expect(h3s[2].className).toContain("max-lg:hidden");
+    expect(h3s[3].className).toContain("lg:hidden");
   });
 
   it("arrived by #kontakter, scrolls to its heading and focuses it once the contacts are drawn, not before", async () => {
@@ -221,12 +221,15 @@ describe("Kontakter", () => {
     const names = Array.from({ length: 25 }, (_, i) => `Person ${String(i + 1).padStart(2, "0")}`);
     const MANY = () => ({ contacts: names.map((n, i) => ({ user: person(100 + i, n), since: "2026-12-01T10:00:00Z" })), incoming: [], outgoing: [] });
 
-    it("draws the first 20, in order, and Vis alle (25) shows the rest and takes focus to the 21st", async () => {
+    it("draws the first 20, in order, and lg's Vis alle (25) shows the rest and takes focus to the 21st", async () => {
       mine = MANY();
       renderPage();
       const contacts = await screen.findByRole("region", { name: "Dine kontakter" });
       expect(within(contacts).getAllByRole("link").map((a) => a.textContent)).toEqual(names.slice(0, 20));
-      const more = within(contacts).getByRole("button", { name: "Vis alle (25)" });
+      // One per width: the phone's under the 5th, lg's under the 20th.
+      const [phone, more] = within(contacts).getAllByRole("button", { name: "Vis alle (25)" });
+      expect(phone.className).toContain("lg:hidden");
+      expect(more.className).toContain("max-lg:hidden");
       expect(more.className).toContain("min-h-11");
       fireEvent.click(more);
       expect(within(contacts).getAllByRole("link").map((a) => a.textContent)).toEqual(names);
@@ -241,9 +244,23 @@ describe("Kontakter", () => {
       const contacts = screen.getByRole("region", { name: "Dine kontakter" });
       expect(within(contacts).getAllByRole("link").map((a) => a.textContent)).toEqual(names.filter((n) => n.startsWith("Person 2")));
       expect(within(contacts).queryByRole("button", { name: /Vis alle/ })).toBeNull();
+      // Every match is seen on a phone too.
+      expect(within(contacts).getAllByRole("listitem").filter((li) => li.className.includes("max-lg:hidden"))).toEqual([]);
       // Cleared, the first 20 again.
       fireEvent.change(screen.getByRole("searchbox", { name: "Søg i dine kontakter" }), { target: { value: "" } });
       expect(within(contacts).getAllByRole("link")).toHaveLength(20);
+    });
+
+    it("on a phone shows 5, and its Vis alle (25) shows the rest and takes focus to the 6th (R9)", async () => {
+      mine = MANY();
+      renderPage();
+      const contacts = await screen.findByRole("region", { name: "Dine kontakter" });
+      const hidden = () => within(contacts).getAllByRole("listitem").map((li) => li.className.includes("max-lg:hidden"));
+      expect(hidden()).toEqual([...Array(5).fill(false), ...Array(15).fill(true)]);
+      fireEvent.click(within(contacts).getAllByRole("button", { name: "Vis alle (25)" })[0]);
+      expect(hidden()).toEqual(Array(25).fill(false));
+      expect(within(contacts).queryByRole("button", { name: /Vis alle/ })).toBeNull();
+      expect(document.activeElement).toBe(within(contacts).getByRole("link", { name: "Person 06" }));
     });
 
     it("after Fjern on the 20th drawn, focus goes to the 21st, which slides in (S7)", async () => {
@@ -256,6 +273,100 @@ describe("Kontakter", () => {
       fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Fjern" }));
       await waitFor(() => expect(screen.queryByText("Person 20")).toBeNull());
       await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Flere valg for Person 21" })));
+    });
+  });
+
+  describe("short on a phone (R9)", () => {
+    const people = (n: number, from: number) => Array.from({ length: n }, (_, i) => person(from + i, `Person ${String(i + 1).padStart(2, "0")}`));
+
+    it("7 contacts: 5 seen below lg, all at lg, and only the phone's Vis alle (7)", async () => {
+      mine = { contacts: people(7, 100).map((user) => ({ user, since: "2026-12-01T10:00:00Z" })), incoming: [], outgoing: [] };
+      renderPage();
+      const contacts = await screen.findByRole("region", { name: "Dine kontakter" });
+      const rows = within(contacts).getAllByRole("listitem");
+      expect(rows).toHaveLength(7);
+      expect(rows.map((li) => li.className.includes("max-lg:hidden"))).toEqual([false, false, false, false, false, true, true]);
+      const more = within(contacts).getAllByRole("button", { name: "Vis alle (7)" });
+      expect(more).toHaveLength(1);
+      expect(more[0].className).toContain("lg:hidden");
+    });
+
+    it("after Fjern on the 5th, focus goes to the 6th, which moves into sight", async () => {
+      mine = { contacts: people(7, 100).map((user) => ({ user, since: "2026-12-01T10:00:00Z" })), incoming: [], outgoing: [] };
+      renderPage();
+      const menu = await screen.findByRole("button", { name: "Flere valg for Person 05" });
+      menu.focus();
+      fireEvent.click(menu);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Fjern" }));
+      await waitFor(() => expect(screen.queryByText("Person 05")).toBeNull());
+      const next = screen.getByRole("button", { name: "Flere valg for Person 06" });
+      await waitFor(() => expect(document.activeElement).toBe(next));
+      expect(next.closest("li")?.className).not.toContain("max-lg:hidden");
+    });
+
+    const requests = () => people(5, 200).map((user, i) => ({ id: 40 + i, user, createdAt: "2026-12-12T10:00:00Z" }));
+
+    it("5 requests: 3 seen below lg, all at lg; Vis alle anmodninger (5) shows the rest and takes focus to the 4th", async () => {
+      mine = { contacts: [], incoming: requests(), outgoing: [] };
+      renderPage();
+      const region = await screen.findByRole("region", { name: "Anmodninger" });
+      const hidden = () => within(region).getAllByRole("listitem").map((li) => li.className.includes("max-lg:hidden"));
+      expect(hidden()).toEqual([false, false, false, true, true]);
+      const more = within(region).getByRole("button", { name: "Vis alle anmodninger (5)" });
+      expect(more.className).toContain("lg:hidden");
+      expect(more.className).toContain("min-h-11");
+      fireEvent.click(more);
+      expect(hidden()).toEqual(Array(5).fill(false));
+      expect(within(region).queryByRole("button", { name: /Vis alle/ })).toBeNull();
+      expect(document.activeElement).toBe(within(region).getByRole("link", { name: "Person 04" }));
+    });
+
+    it("after Afvis on the 3rd request, focus goes to the 4th, which moves into sight", async () => {
+      mine = { contacts: [], incoming: requests(), outgoing: [] };
+      server.use(
+        http.post("*/api/v1/me/contact-requests/:id/decline", ({ params }) => {
+          mine = { ...mine, incoming: mine.incoming.filter((r) => (r as { id: number }).id !== Number(params.id)) };
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      renderPage();
+      const decline = await screen.findByRole("button", { name: "Afvis: Person 03" });
+      decline.focus();
+      fireEvent.click(decline);
+      await waitFor(() => expect(screen.queryByText("Person 03")).toBeNull());
+      const next = screen.getByRole("button", { name: "Accepter: Person 04" });
+      await waitFor(() => expect(document.activeElement).toBe(next));
+      expect(next.closest("li")?.className).not.toContain("max-lg:hidden");
+      // 4 left: the button says so.
+      expect(screen.getByRole("button", { name: "Vis alle anmodninger (4)" })).toBeTruthy();
+    });
+
+    it("3 requests: no Vis alle anmodninger", async () => {
+      mine = { contacts: [], incoming: requests().slice(0, 3), outgoing: [] };
+      renderPage();
+      const region = await screen.findByRole("region", { name: "Anmodninger" });
+      expect(within(region).queryByRole("button", { name: /Vis alle/ })).toBeNull();
+    });
+
+    it("folds Sendt into one button below lg, which opens and closes the list in place", async () => {
+      mine = FULL();
+      renderPage();
+      const sent = await screen.findByRole("region", { name: "Sendt" });
+      const fold = within(sent).getByRole("button", { name: "Sendt (1)" });
+      const list = within(sent).getByRole("list");
+      expect(fold.closest("h3")?.className).toContain("lg:hidden");
+      expect(fold.className).toContain("min-h-11");
+      expect(fold.getAttribute("aria-controls")).toBe(list.id);
+      expect(fold.getAttribute("aria-expanded")).toBe("false");
+      // Folded below lg only: at lg it stays open.
+      expect(list.className).toBe("max-lg:hidden");
+      fireEvent.click(fold);
+      expect(fold.getAttribute("aria-expanded")).toBe("true");
+      expect(list.className).not.toContain("hidden");
+      fireEvent.click(fold);
+      expect(fold.getAttribute("aria-expanded")).toBe("false");
+      expect(list.className).toContain("max-lg:hidden");
     });
   });
 

@@ -32,3 +32,10 @@ export const EllipsisGlyph = () => (
     <circle cx="5" cy="12" r="1" />
   </Glyph>
 );
+
+/** A fold's ⌄, turned over while it is open by the button around it. */
+export const ChevronGlyph = () => (
+  <Glyph>
+    <path d="m6 9 6 6 6-6" />
+  </Glyph>
+);

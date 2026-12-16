@@ -35,6 +35,8 @@ export default defineMessages({
     declineFrom: (name: string) => `Afvis: ${name}`,
     accepted: (name: string) => `${name} er nu din kontakt.`,
     declined: "Anmodningen er afvist.",
+    /** Under a phone's first 3 requests (R9): the rest, and how many there are in all. */
+    showAllRequests: (n: number) => `Vis alle anmodninger (${n})`,
     /** Answered from a notification, the request already gone (withdrawn, answered elsewhere). */
     requestGone: "Anmodningen findes ikke længere.",
 
@@ -42,7 +44,7 @@ export default defineMessages({
     yourContacts: "Dine kontakter",
     search: "Søg i dine kontakter",
     noMatch: "Ingen kontakter passer på søgningen.",
-    /** Under the first 20 contacts: the rest, and how many there are in all. */
+    /** Under the first 5 contacts on a phone, 20 on a computer (R9): the rest, and how many there are in all. */
     showAll: (n: number) => `Vis alle (${n})`,
     contactActions: (name: string) => `Flere valg for ${name}`,
     sendMessage: "Send besked",
@@ -100,6 +102,7 @@ export default defineMessages({
     declineFrom: (name) => `Decline: ${name}`,
     accepted: (name) => `${name} is now your contact.`,
     declined: "The request has been declined.",
+    showAllRequests: (n) => `Show all requests (${n})`,
     requestGone: "The request no longer exists.",
 
     yourContacts: "Your contacts",
@@ -157,6 +160,7 @@ export default defineMessages({
     declineFrom: (name) => `Itigartiguk: ${name}`,
     accepted: (name) => `${name} maanna attavigisarivat.`,
     declined: "Qinnuteqaat itigartinneqarpoq.",
+    showAllRequests: (n) => `Qinnuteqaatit tamaasa takukkit (${n})`,
     requestGone: "Qinnuteqaat atuutinngilaq.",
 
     yourContacts: "Attavigisatit",
@@ -194,7 +198,7 @@ export default defineMessages({
   klPending: [
     "title", "intro", "loadFailed", "signInToSeeWhat", "actionFailed",
     "shareProfile", "shareTitle", "shareProfileIntro", "profileLinkLabel", "share", "qrName", "qrHelp",
-    "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined", "requestGone",
+    "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined", "showAllRequests", "requestGone",
     "yourContacts", "search", "noMatch", "showAll", "contactActions", "sendMessage", "removeContact", "removeTitle", "removeBody",
     "remove", "removing", "removed",
     "sent", "withdraw", "withdrawTo", "withdrawn",
