@@ -44183,7 +44183,7 @@ export interface paths {
         };
         /**
          * Thetas kø af anmeldte beskeder fra folk uden fælles gruppe.
-         * @description Site admins only (OSO-1341). Reports filed where the two share no group, and every report filed as illegal content (`category`, OSO-1594). The FROZEN snapshot only, as on `GET /groups/{ref}/dm-reports`; `?status=` defaults to `pending`. Each carries `reportedUserStrangersRevoked`, the state of the switch `PUT /admin/users/{id}/dm-strangers-revoked` flips.
+         * @description Theta's staff, site moderators included (OSO-1341). Reports filed where the two share no group, and every report filed as illegal content (`category`, OSO-1594). The FROZEN snapshot only, as on `GET /groups/{ref}/dm-reports`; `?status=` defaults to `pending`. Each carries `reportedUserStrangersRevoked`, the state of the switch `PUT /admin/users/{id}/dm-strangers-revoked` flips.
          */
         get: {
             parameters: {
@@ -44329,7 +44329,7 @@ export interface paths {
         };
         /**
          * Hvor mange anmeldelser venter i Thetas kø.
-         * @description Site admins only (OSO-1341). The number beside the queue in the admin menu: a resource of its own, as `/admin/feedbacks/counts` is, because §1.3 forbids a total on a collection.
+         * @description Theta's staff, site moderators included (OSO-1341). The number beside the queue in the admin menu: a resource of its own, as `/admin/feedbacks/counts` is, because §1.3 forbids a total on a collection.
          */
         get: {
             parameters: {
@@ -44476,7 +44476,7 @@ export interface paths {
         head?: never;
         /**
          * Afslut en anmeldelse i Thetas kø: behandlet eller afvist.
-         * @description Site admins only (OSO-1341). The group queue's PATCH for the staff queue: `pending` is not accepted, a closed report is `409 conflict`, and an id that is not in this queue is 404.
+         * @description Theta's staff, site moderators included (OSO-1341). The group queue's PATCH for the staff queue: `pending` is not accepted, a closed report is `409 conflict`, and an id that is not in this queue is 404.
          */
         patch: {
             parameters: {
@@ -44765,7 +44765,7 @@ export interface paths {
         };
         /**
          * Thetas kø af anmeldte grupper.
-         * @description Site admins only (OSO-1527). `?status=` defaults to `pending`; cursor-paged on `(createdAt DESC, id DESC)`.
+         * @description Theta's staff, site moderators included (OSO-1527). `?status=` defaults to `pending`; cursor-paged on `(createdAt DESC, id DESC)`.
          */
         get: {
             parameters: {
@@ -44911,7 +44911,7 @@ export interface paths {
         };
         /**
          * Hvor mange anmeldte grupper venter i Thetas kø.
-         * @description Site admins only (OSO-1527). The number beside the queue in the admin menu, as `/admin/dm-reports/counts`.
+         * @description Theta's staff, site moderators included (OSO-1527). The number beside the queue in the admin menu, as `/admin/dm-reports/counts`.
          */
         get: {
             parameters: {
@@ -45058,7 +45058,7 @@ export interface paths {
         head?: never;
         /**
          * Afslut en anmeldelse af en gruppe: behandlet eller afvist.
-         * @description Site admins only (OSO-1527). `pending` is not accepted, a closed report is `409 conflict`, and the note is capped at 500 characters. The reporter gets a bell row saying the team has looked at it; not which verdict, not who, not the note.
+         * @description Theta's staff, site moderators included (OSO-1527). `pending` is not accepted, a closed report is `409 conflict`, and the note is capped at 500 characters. The reporter gets a bell row saying the team has looked at it; not which verdict, not who, not the note.
          */
         patch: {
             parameters: {
@@ -45346,7 +45346,7 @@ export interface paths {
         };
         /**
          * Thetas kø af opslag og kommentarer anmeldt som ulovligt indhold.
-         * @description Site admins only (OSO-1594). One item per reported post or comment, with every report on it newest first, filtered by `state` (`open` by default: any report pending; else what closed the last one; `all`), cursor-paged on `(lastReportedAt DESC, postId DESC)`. Each item has its author, the copy of what was reported, the content's state now and its pictures as they are now, signed (none once it is gone). A report about the reader's own content is never listed to them. A report stays listed after its group, its post or its reporter's account is deleted.
+         * @description Theta's staff, site moderators included (OSO-1594). One item per reported post or comment, with every report on it newest first, filtered by `state` (`open` by default: any report pending; else what closed the last one; `all`), cursor-paged on `(lastReportedAt DESC, postId DESC)`. Each item has its author, the copy of what was reported, the content's state now and its pictures as they are now, signed (none once it is gone). A report about the reader's own content is never listed to them. A report stays listed after its group, its post or its reporter's account is deleted.
          */
         get: {
             parameters: {
@@ -45494,7 +45494,7 @@ export interface paths {
         put?: never;
         /**
          * Skjul anmeldt indhold som Theta.
-         * @description Site admins only (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. The note goes to the author and the group, never to a reporter. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
          */
         post: {
             parameters: {
@@ -45641,7 +45641,7 @@ export interface paths {
         put?: never;
         /**
          * Slet anmeldt indhold som Theta.
-         * @description Site admins only (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. The note goes to the author and the group, never to a reporter. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
          */
         post: {
             parameters: {
@@ -45788,7 +45788,7 @@ export interface paths {
         put?: never;
         /**
          * Afvis en anmeldelse af ulovligt indhold.
-         * @description Site admins only (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. The note goes to the author and the group, never to a reporter. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
          */
         post: {
             parameters: {
@@ -45935,7 +45935,7 @@ export interface paths {
         put?: never;
         /**
          * Vis indhold, Theta har skjult, igen.
-         * @description Site admins only (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. The note goes to the author and the group, never to a reporter. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
          */
         post: {
             parameters: {
@@ -60961,6 +60961,7 @@ export interface components {
         MeCapabilities: {
             createGroup: boolean;
             administerSite: boolean;
+            handleReports: boolean;
             invite: boolean;
         };
         /** @enum {string} */

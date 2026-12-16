@@ -205,6 +205,12 @@ export const MeCapabilitiesSchema = z
      */
     administerSite: z.boolean(),
     /**
+     * May work Theta's report queues on `/admin/reports`: site admins and site
+     * moderators. The `staff` guard those routes carry, and for a moderator the
+     * only part of `/admin` there is.
+     */
+    handleReports: z.boolean(),
+    /**
      * May make personal invitation links onto Theta (OSO-454) — every member,
      * until a Theta admin switches "Kan invitere" off. `POST /me/invite-links`
      * enforces exactly this.

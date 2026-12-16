@@ -13,8 +13,9 @@ import m from "@/lib/i18n/messages/staffVerdicts";
 /**
  * THETA'S VERDICT ON A REPORTED POST OR COMMENT (OSO-1595), at the foot of its
  * card on `/admin/reports`: Skjul / Slet / Afvis while a report on it is open,
- * or "Vis igen" on content Theta hid. Each asks first, with a note that goes
- * to the author and the group's admins and never to the reporters. A verdict
+ * or "Vis igen" on content Theta hid. Each asks first, with a note: on Skjul
+ * and Slet it goes to the author and the group's admins, on Afvis to nobody,
+ * never to the reporters, and the field says which. A verdict
  * acts on the content, so it closes every open report on it; it is sent with
  * the newest open report's id (the newest report's, for "Vis igen").
  */
@@ -110,7 +111,7 @@ export function ContentReportVerdict({ item }: { item: AdminReportedContent }) {
               rows={3}
             />
             <p id={`verdict-note-hint-${item.postId}`} className="text-xs text-subtle-foreground">
-              {t.noteHint}
+              {asking === "dismiss" ? t.noteHintDismiss : t.noteHint}
             </p>
           </>
         )}

@@ -2711,7 +2711,7 @@ function reportGroupGate(ctx: DataContext) {
 /**
  * One queue: a group's (`groupId`), or Theta's staff's (`null`, OSO-1341 — a
  * report filed where the two share no group). The staff queue's caller has
- * passed `requireSiteAdmin`, and `reportGroupGate` admits only staff to a
+ * passed the `STAFF` guard, and `reportGroupGate` admits only staff to a
  * row with no group.
  */
 function reportQueue(groupId: number | null) {

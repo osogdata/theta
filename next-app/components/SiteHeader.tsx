@@ -13,6 +13,7 @@ import { useSiteSearch } from "@/lib/hooks/useSiteSearch";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCurrentUser, useMe } from "@/lib/hooks/useCurrentUser";
+import { canHandleReports } from "@/lib/api/session";
 import { useFeedback } from "@/components/FeedbackButton";
 import { useUnreadNotificationCount, useMarkNotificationRead, useMarkAllNotificationsRead } from "@/lib/hooks/useNotifications";
 import { useBellNotifications } from "@/lib/hooks/useBellNotifications";
@@ -976,8 +977,9 @@ export function SiteHeader() {
                       header's shield went (OSO-1014). Giv feedback is the
                       header's bulb, not a row here. */}
                   {/* Locked staff (OSO-2225) keep the row: /admin says how to unlock. */}
-                  {(user.admin || me?.staffLocked) && (
-                    <Link href="/admin" onClick={() => setDropdownOpen(false)} className={MENU_ROW}>
+                  {(canHandleReports(me) || user.admin || me?.staffLocked) && (
+                    // A site moderator has Reports and no dashboard.
+                    <Link href={user.admin || me?.staffLocked ? "/admin" : "/admin/reports"} onClick={() => setDropdownOpen(false)} className={MENU_ROW}>
                       <MenuRowIcon>{ADMIN_PATH}</MenuRowIcon>
                       {t.admin}
                     </Link>

@@ -11,6 +11,7 @@ import mf from "@/lib/i18n/messages/adminFeedback";
 import mv from "@/lib/i18n/messages/adminVerification";
 import mo from "@/lib/i18n/messages/organisations";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
+import { useMe } from "@/lib/hooks/useCurrentUser";
 import { useStaffDmReportCount, useStaffGroupReportCount } from "@/lib/hooks/useStaffDmReports";
 
 /**
@@ -24,8 +25,9 @@ function useAdminItems(): SectionItem[] {
   const t = useT(m);
   const tv = useT(mv);
   const to = useT(mo);
+  const { data: me } = useMe();
   const waiting = (useStaffDmReportCount() ?? 0) + (useStaffGroupReportCount() ?? 0);
-  return [
+  const items: SectionItem[] = [
     {
       href: "/admin",
       label: t.navDashboard,
@@ -120,6 +122,8 @@ function useAdminItems(): SectionItem[] {
       ),
     },
   ];
+  // A site moderator has the report queues and nothing else. Until `me` is here: the whole menu, as before.
+  return me && !me.can.administerSite ? items.filter((item) => item.href === "/admin/reports") : items;
 }
 
 export function AdminFrame({ children }: { children: ReactNode }) {

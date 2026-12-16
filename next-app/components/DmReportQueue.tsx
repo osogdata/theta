@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { Page, UserSummary } from "@theta/api-client";
 import {
@@ -286,6 +286,7 @@ export function ReportList<R extends ClosableReport>({
     status: "handled" | "dismissed";
   } | null>(null);
   const [note, setNote] = useState("");
+  const noteHintId = useId();
 
   function askResolve(reportId: number, next: "handled" | "dismissed") {
     setNote("");
@@ -426,9 +427,13 @@ export function ReportList<R extends ClosableReport>({
           value={note}
           onChange={(e) => setNote(e.target.value)}
           aria-label={resolving?.status === "dismissed" ? t.noteDismissed : t.noteHandled}
+          aria-describedby={noteHintId}
           rows={3}
           autoFocus
         />
+        <p id={noteHintId} className="text-xs text-subtle-foreground">
+          {t.noteInternal}
+        </p>
         {error && (
           <p role="alert" className="text-xs text-destructive">
             {error}
