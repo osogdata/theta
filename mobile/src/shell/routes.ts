@@ -115,6 +115,8 @@ export function nativeRouteFor(webPath: string): string | null {
   if (profile) return withQuery(`/profil/${profile[1]}`);
   // Ofte stillede spørgsmål, from the bulb's drawer (OSO-1989); the rest of /om stays web, but for Nyheder (above).
   if (/^\/om\/greatest-feedback\/?$/.test(path)) return "/om/greatest-feedback";
+  // Kontakter (OSO-2341): from your own profile, and where a contact request's notification leads.
+  if (/^\/kontakter\/?$/.test(path)) return "/kontakter";
   // The newcomer's welcome screen (OSO-974).
   if (/^\/velkommen\/?$/.test(path)) return "/velkommen";
   // Gemte opslag: the posts you saved, from your own profile.
@@ -241,8 +243,8 @@ export function webTabFor(path: string): StackTab {
   if (path.startsWith("/notifikationer")) return "notifikationer";
   if (path.startsWith("/begivenheder")) return "begivenheder";
   if (path.startsWith("/grupper")) return "grupper";
-  // The site administration and Gemte opslag open from your own profile (OSO-961).
-  if (path.startsWith("/profil") || path.startsWith("/indstillinger") || path.startsWith("/admin") || path.startsWith("/gemte")) return "profil";
+  // The site administration, Gemte opslag and Kontakter open from your own profile (OSO-961, OSO-2341).
+  if (path.startsWith("/profil") || path.startsWith("/indstillinger") || path.startsWith("/admin") || path.startsWith("/gemte") || path.startsWith("/kontakter")) return "profil";
   return "feed";
 }
 
@@ -336,7 +338,7 @@ export function hrefFor(webPath: string): string {
  */
 const GROUP_TABS = String.raw`om|begivenheder|medlemmer|medier|dokumenter(\/\d+)?|undergrupper|emojis|opslag\/\d+`;
 const ADMIN = String.raw`admin(\/(anmodninger|moderering|spam|medlemmer|invitationer|indstillinger|faner|gruppechat|undergrupper|statistik|massepost|bot))?`;
-const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering|konto\/totrinsbekraeftelse|konto\/sessioner|totrinsbekraeftelse\/opsaet))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|gemte|om\/greatest-feedback|om\/nyheder|anmeld|beskeder\/om\/\d+|invitationer\/samtale\/[^/]+|indstillinger\/notifikationer\/[^/]+)\/?$`;
+const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering|konto\/totrinsbekraeftelse|konto\/sessioner|totrinsbekraeftelse\/opsaet))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|gemte|kontakter|om\/greatest-feedback|om\/nyheder|anmeld|beskeder\/om\/\d+|invitationer\/samtale\/[^/]+|indstillinger\/notifikationer\/[^/]+)\/?$`;
 
 export function takeOverPattern(ownProfile?: string): RegExp {
   // And a page's MitID button: the app runs MitID itself (src/settings/mitid.ts).

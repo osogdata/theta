@@ -70,6 +70,9 @@ import type { UserProfile } from "./api";
 import { profileKey, useProfile, useUpdateMe } from "./hooks";
 import { GroupTile } from "../groups/GroupTile";
 import { useMessagePerson } from "./useMessagePerson";
+import { ContactButton } from "../contacts/ContactButton";
+import { useContactsChanged } from "../contacts/hooks";
+import contactMessages from "../i18n/messages/contacts";
 import { serverMessage } from "../comments/hooks";
 import { VerifiedBadge } from "./MitidBadge";
 import verifiedNameMessages from "../i18n/messages/verifiedName";
@@ -111,11 +114,13 @@ export function ProfileScreen({ id }: { id: number }) {
   const ta = useT(authMessages);
   const tc = useT(common);
   const tad = useT(adminMessages);
+  const tcn = useT(contactMessages);
   const locale = useLocale();
   const { confirm } = useConfirm();
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
+  const contactsChanged = useContactsChanged();
   const navigation = useNavigation();
   const { me, openPath, dockSpace } = useShell();
   const query = useProfile(id);
@@ -230,7 +235,7 @@ export function ProfileScreen({ id }: { id: number }) {
             icon="ban-outline"
             label={tm.block}
             onPress={run(() =>
-              confirm(tm.blockTitle(name), tm.blockBody(name), tm.block, () =>
+              confirm(tm.blockTitle(name), p.contactState === "contact" ? `${tm.blockBody(name)} ${tm.blockEndsContact}` : tm.blockBody(name), tm.block, () =>
                 void blockWrite(() => api.block(p.id), tm.blockFailed, tm.blocked(name)),
               ),
             )}
@@ -256,7 +261,8 @@ export function ProfileScreen({ id }: { id: number }) {
     try {
       await write();
       toast(done);
-      await Promise.all([query.refetch(), qc.invalidateQueries({ queryKey: conversationsKey })]);
+      // A block ends a contact and its requests (D7): Kontakter and the pickers read again too.
+      await Promise.all([query.refetch(), qc.invalidateQueries({ queryKey: conversationsKey }), contactsChanged()]);
     } catch {
       toast(failed);
     }
@@ -352,6 +358,8 @@ export function ProfileScreen({ id }: { id: number }) {
               ) : (
                 <RefusedMessageButton t={t} userId={profile.id} name={profile.name ?? ""} />
               )}
+              {/* Kontakter (D12): someone else's, a person's (a bot is nobody's contact). */}
+              {!own && !profile.isBot && <ContactButton profile={profile} style={styles.button} />}
             </>
           )}
         </View>
@@ -371,6 +379,8 @@ export function ProfileScreen({ id }: { id: number }) {
         {/* Under the card, full width, one above the other — as the web's phone profile. */}
         {own && (
           <View style={styles.pageButtons}>
+            {/* Kontakter (OSO-2341): only yours to see, so on your own profile. */}
+            <Button variant="secondary" icon="people-outline" label={tcn.title} onPress={() => openPath("/kontakter")} style={styles.button} />
             <Button variant="secondary" icon="settings-outline" label={tm.settings} onPress={() => openPath("/indstillinger")} style={styles.button} />
             {/* The posts you saved from a card's ⋮: private, so on your own profile only. */}
             <Button variant="secondary" icon="bookmark-outline" label={tb.title} onPress={() => openPath("/gemte")} style={styles.button} />

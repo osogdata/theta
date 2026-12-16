@@ -14,6 +14,7 @@ import common from "../i18n/messages/common";
 import m from "../i18n/messages/dm";
 import rowMessages from "../../../next-app/lib/i18n/messages/cSearch";
 import verifiedName from "../i18n/messages/verifiedName";
+import contactMessages from "../i18n/messages/contacts";
 import { recentPeople } from "../../../next-app/lib/recentPeople";
 import { BadgeCheckIcon, Ionicons } from "../ui/icons";
 
@@ -46,14 +47,15 @@ function failureOf(error: unknown, inGroup: string | undefined): SearchFailure {
 /**
  * `query` as typed; the search runs on it debounced. `inGroup` (a slug) narrows it to that group's members.
  * A typed name finds anybody the reader may write to, shared groups first (OSO-1576); `sharedGroupsOnly`
- * keeps it to shared groups — a group invitation by name, which refuses anybody else.
+ * keeps it to shared groups — a group invitation by name, which refuses anybody else. `notInGroup` (a slug)
+ * leaves that group's members out: its own invitation offers nobody already in it (OSO-2343).
  */
-export function useRecipientSearch(query: string, inGroup?: string, includeSelf = false, sharedGroupsOnly = false) {
+export function useRecipientSearch(query: string, inGroup?: string, includeSelf = false, sharedGroupsOnly = false, notInGroup?: string) {
   const api = useApi();
   const debounced = useDebounced(query.trim(), 220);
   const { data: results, error, isFetching, isError, isPaused } = useQuery({
-    queryKey: ["dm", "recipients", debounced, inGroup ?? "", includeSelf, sharedGroupsOnly],
-    queryFn: async () => (await api.searchRecipients(debounced, inGroup, includeSelf, sharedGroupsOnly)).data,
+    queryKey: ["dm", "recipients", debounced, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? ""],
+    queryFn: async () => (await api.searchRecipients(debounced, inGroup, includeSelf, sharedGroupsOnly, notInGroup)).data,
     enabled: debounced.length > 0,
     // As the web's search: a refusal says the same again, and the person is waiting.
     retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2,
@@ -63,9 +65,27 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
     query.trim() === debounced && !results && ((isError && !isFetching) || isPaused)
       ? isPaused
         ? "offline"
-        : failureOf(error, inGroup)
+        : failureOf(error, inGroup ?? notInGroup)
       : null;
   return { debounced, results, isFetching, failed };
+}
+
+/**
+ * KONTAKTER FOR AN EMPTY FIELD (OSO-2341, D9): the reader's contacts, from
+ * the search with no term (`GET /users?messageableBy=me` lists them first,
+ * `isContact` on each), the rest of that answer (shared-group people) left
+ * out. `sharedGroupsOnly` and `notInGroup`: a group invitation's scope, as `useRecipientSearch`.
+ * Read under the search's own key, so a contact write that invalidates
+ * `["dm", "recipients"]` reads it again.
+ */
+export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false, notInGroup?: string): UserSearchResult[] {
+  const api = useApi();
+  const { data } = useQuery({
+    queryKey: ["dm", "recipients", "", "", false, sharedGroupsOnly, notInGroup ?? ""],
+    queryFn: async () => (await api.searchRecipients("", undefined, false, sharedGroupsOnly, notInGroup)).data,
+    enabled,
+  });
+  return useMemo(() => (data ?? []).filter((u) => u.isContact), [data]);
 }
 
 /**
@@ -190,23 +210,26 @@ function personLabel(u: UserSummary, selfId: number | undefined, tm: { yourselfT
  * line that is part of the row's name: "2 fælles grupper · Dagens Fugl,
  * Hestebønner", the search's own words (OSO-1427, OSO-1310).
  */
-export function PersonRow({ user, onPress, selfId }: { user: UserSummary & Partial<Pick<UserSearchResult, "sharedGroups">>; onPress: () => void; selfId?: number }) {
+export function PersonRow({ user, onPress, selfId }: { user: UserSummary & Partial<Pick<UserSearchResult, "sharedGroups" | "isContact">>; onPress: () => void; selfId?: number }) {
   const t = useTheme();
   const tc = useT(common);
   const tm = useT(m);
   const tr = useT(rowMessages);
   const tn = useT(verifiedName);
+  const tk = useT(contactMessages);
   const name = personLabel(user, selfId, tm, tc);
   // The row is one button: a screen reader hears "Navn bekræftet" in its name.
   const said = user.nameVerified ? `${name}, ${tn.badge}` : name;
+  // One of the reader's contacts (OSO-2341), first on the second line.
+  const contact = user.isContact ? tk.contactTag : "";
   // Before the names, not in them: the names give way on a narrow screen, the count stays.
-  const count = user.sharedGroups ? `${tr.sharedGroups(user.sharedGroups.total)} · ` : "";
+  const count = `${contact}${contact && user.sharedGroups ? " · " : ""}${user.sharedGroups ? `${tr.sharedGroups(user.sharedGroups.total)} · ` : ""}`;
   const shared = user.sharedGroups ? user.sharedGroups.groups.map((g) => g.name).join(", ") : null;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={shared ? `${said}, ${count}${shared}` : said}
+      accessibilityLabel={shared || contact ? `${said}, ${count}${shared ?? ""}` : said}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface }]}
     >
       <Avatar user={user} size={44} />
@@ -216,10 +239,10 @@ export function PersonRow({ user, onPress, selfId }: { user: UserSummary & Parti
           {/* A mark, not a button: a tappable badge inside the row would open its sheet instead of picking the person. */}
           {user.nameVerified && <BadgeCheckIcon size={15} color={t.blue} />}
         </View>
-        {shared && (
+        {!!(shared || contact) && (
           <View style={styles.sharedLine}>
             <Text style={[styles.shared, { color: t.muted }]}>{count}</Text>
-            <Text style={[styles.shared, styles.sharedNames, { color: t.muted }]} numberOfLines={1}>{shared}</Text>
+            {!!shared && <Text style={[styles.shared, styles.sharedNames, { color: t.muted }]} numberOfLines={1}>{shared}</Text>}
           </View>
         )}
       </View>
