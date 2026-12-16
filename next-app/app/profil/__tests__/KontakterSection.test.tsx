@@ -158,6 +158,18 @@ describe("Kontakter", () => {
       expect(row.className).toContain("min-h-11");
     });
 
+    it("says the comma in the row's name in line, not `sr-only` (Chrome put a space before an absolute one), and only with the counts", async () => {
+      mine = { contacts: contactsOf(2), incoming: [], outgoing: [] };
+      renderPage();
+      const title = screen.getByRole("button", { name: "Kontakter" }).querySelector(".block")!;
+      expect(title.textContent).toBe("Kontakter");
+      await screen.findByRole("button", { name: "Kontakter, 2 kontakter" });
+      const comma = title.querySelector("span")!;
+      expect(comma.textContent).toBe(",");
+      expect(comma.className).toContain("[clip-path:inset(50%)]");
+      expect(comma.className).not.toMatch(/sr-only|absolute/);
+    });
+
     it("draws a count badge only while requests wait", async () => {
       mine = { contacts: contactsOf(2), incoming: requestsOf(3), outgoing: [] };
       renderPage();
@@ -273,6 +285,26 @@ describe("Kontakter", () => {
         await act(async () => window.history.pushState(null, "", `${window.location.pathname}#kontakter`));
         expect(row.getAttribute("aria-expanded")).toBe("true");
         expect(scroll).toHaveBeenCalledTimes(2);
+        expect(document.activeElement).toBe(title);
+      } finally {
+        scroll.mockRestore();
+      }
+    });
+
+    it("opens on the hash Next doubles (`/kontakter` again after a load at #kontakter), tidies it to one, and jumps and focuses again", async () => {
+      mine = FULL();
+      const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+      window.history.replaceState(null, "", "#kontakter");
+      try {
+        renderPage();
+        const title = document.getElementById("kontakter")!;
+        await waitFor(() => expect(document.activeElement).toBe(title));
+        act(() => title.blur());
+        await act(async () => window.history.pushState(null, "", `${window.location.pathname}#kontakter#kontakter`));
+        await waitFor(() => expect(window.location.hash).toBe("#kontakter"));
+        expect(window.history.state?.kontakter).toBeUndefined();
+        expect(screen.getByRole("button", { name: /^Kontakter,/ }).getAttribute("aria-expanded")).toBe("true");
+        await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
         expect(document.activeElement).toBe(title);
       } finally {
         scroll.mockRestore();

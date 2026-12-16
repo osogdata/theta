@@ -107,7 +107,13 @@ export function KontakterSection({ hidden = false }: {
    * store, so the server's page (closed) and the hydrated one agree.
    */
   const visit = useSyncExternalStore(subscribeToUrlHash, getHashVisit, getServerHashVisit);
-  const open = hashOfVisit(visit) === `#${KONTAKTER_ID}`;
+  const hash = hashOfVisit(visit);
+  /**
+   * Its last `#…`: Next 16.4.6 keeps the hash of the address the page was
+   * loaded at and adds the new one after it, so `/kontakter` again after a
+   * load at `#kontakter` gives `#kontakter#kontakter` (tidied below).
+   */
+  const open = hash.slice(hash.lastIndexOf("#")) === `#${KONTAKTER_ID}`;
   /**
    * Opened by its own button, the entry says so (`TAPPED`): a reload or Back
    * to it is no arrival to jump to. A new object, not `history.state`: Next's
@@ -131,6 +137,15 @@ export function KontakterSection({ hidden = false }: {
   /** The visit last jumped to (or let pass): `null` while closed. */
   const jumped = useRef<string | null>(null);
   useEffect(() => {
+    // A doubled hash: one `#kontakter` again, by a new state (as `toggle`, so
+    // Next takes the address) with no mark, so it is an arrival. Its jump
+    // comes with the store's next read.
+    if (open && hash !== `#${KONTAKTER_ID}`) {
+      const { pathname, search } = window.location;
+      window.history.replaceState({}, "", `${pathname}${search}#${KONTAKTER_ID}`);
+      jumped.current = null;
+      return;
+    }
     if (!page.show) return;
     if (!open) {
       jumped.current = null;
@@ -143,7 +158,7 @@ export function KontakterSection({ hidden = false }: {
     if (first && window.history.state?.kontakter === TAPPED) return;
     heading.current?.scrollIntoView();
     heading.current?.focus({ preventScroll: true });
-  }, [page.show, open, visit]);
+  }, [page.show, open, visit, hash]);
 
   /** "Vis alle" goes as it is pressed: focus to the first row it showed, the 21st. */
   const revealed = useRef<number | null>(null);
@@ -217,8 +232,11 @@ export function KontakterSection({ hidden = false }: {
           className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-5 py-4 text-left lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="min-w-0 flex-1">
-            <span className="block">{t.title}</span>
-            {data && <span className="sr-only">,</span>}{" "}
+            <span className="block">
+              {t.title}
+              {/* Heard, not seen; in line, as `sr-only`'s absolute box is read as a block, with a space before the comma. */}
+              {data && <span className="[clip-path:inset(50%)] whitespace-nowrap">,</span>}
+            </span>{" "}
             {/* Its line kept while the counts load: nothing below moves when they come. */}
             <span className="block min-h-5 text-sm font-normal text-muted-foreground">
               {data && t.summary(data.contacts.length, waiting)}
