@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { hashToken } from "../../auth/tokens.ts";
 import { isKnownKeyId } from "../../crypto/keys.ts";
-import { contactsRepo, personalInvitesRepo, usersRepo, type DataContext } from "../../data/index.ts";
+import { contactsRepo, notificationsRepo, personalInvitesRepo, usersRepo, type DataContext } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, PUBLIC } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -400,7 +400,10 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
           throw new Problem("validationFailed", { message: t(userMessages).cannotContactSelf });
         }
         await contactsRepo.lockPair(ctx, viewer.id, target.creatorId);
-        await contactsRepo.makeContact(ctx, viewer.id, target.creatorId, "link");
+        if (await contactsRepo.makeContact(ctx, viewer.id, target.creatorId, "link")) {
+          // Their waiting request, if any, is answered too: read its bell row.
+          await notificationsRepo.markContactRequestNotificationsRead(ctx, target.creatorId);
+        }
       });
     },
   });

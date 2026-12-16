@@ -192,7 +192,12 @@ export function useRemoveContact() {
   });
 }
 
-/** "Accepter" on somebody's personal link (D4): the token is their consent, so you are contacts at once. */
+/**
+ * "Accepter" on somebody's personal link (D4): the token is their consent, so you are contacts at once.
+ * A request they sent you is answered by it too, and the server reads its bell rows. The page does not
+ * know who they are by id, so the lists are only marked stale (an open bell keeps its snapshot) and the
+ * unread count is read again.
+ */
 export function useAcceptLinkContact(token: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -201,6 +206,10 @@ export function useAcceptLinkContact(token: string) {
       dataOf<null>(
         await thetaApi.http.POST("/personal-invite-links/token/{token}/contact", { params: { path: { token } } }),
       ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: notificationsKey, refetchType: "none" });
+      void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
+    },
     onSettled: () => invalidateRelations(queryClient),
   });
 }

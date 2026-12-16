@@ -240,7 +240,7 @@ export function KontakterView() {
                     onChange={(e) => setTerm(e.target.value)}
                     aria-label={t.search}
                     placeholder={t.search}
-                    className="mt-3 h-10 w-full"
+                    className="mt-3 h-11 w-full"
                   />
                   {/* Mounted before it has words, so the words are read out when they come. */}
                   <p role="status" className="pt-4 text-sm text-muted-foreground empty:hidden">
@@ -354,7 +354,7 @@ function PersonRow({
         stacked ? "flex-col sm:flex-row sm:items-center" : "items-center",
       )}
     >
-      <Link href={`/profil/${user.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline">
+      <Link href={`/profil/${user.id}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline">
         <Avatar url={user.avatar.small} name={name} alt="" size="md" />
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold text-foreground">{name}</span>

@@ -178,6 +178,15 @@ describe("2. accepting", () => {
     expect(await unread(ada.id, dan.id)).toBe(0);
     // Nobody else's rows move: Dan's own bell is untouched by Ada's reading.
     expect(await told(dan.id, ACCEPTED)).toBe(1);
+
+    // Answered by accepting the requester's personal link.
+    const eve = await person(`Eve ${tag}`);
+    await add(eve, ada);
+    expect(await unread(ada.id, eve.id)).toBe(1);
+    const { url } = dataOf(await req("POST", "/me/contact-link", eve));
+    const token = (url as string).split("/").pop()!;
+    expect((await req("POST", `/personal-invite-links/token/${token}/contact`, ada)).statusCode).toBe(204);
+    expect(await unread(ada.id, eve.id)).toBe(0);
   });
 });
 
