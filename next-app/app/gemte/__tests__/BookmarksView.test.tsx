@@ -3,7 +3,7 @@ import { act, render, screen, fireEvent, waitFor, within } from "@testing-librar
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { EntityId, FeedEntry, PostCapabilities, PostCard as V1PostCard } from "@theta/api-client";
+import type { components, EntityId, PostCapabilities, PostCard as V1PostCard } from "@theta/api-client";
 import { BookmarksView } from "../BookmarksView";
 import { PostCard } from "@/components/PostCard";
 import { currentNotice, dismissNotice } from "@/lib/notice";
@@ -85,13 +85,57 @@ function makePost(id: number, overrides: Partial<V1PostCard> = {}): V1PostCard {
   } as V1PostCard;
 }
 
-function entry(post: V1PostCard): FeedEntry {
-  return { sortedAt: new Date().toISOString(), post } as FeedEntry;
+type SavedItem = components["schemas"]["SavedItem"];
+type SavedComment = components["schemas"]["SavedComment"];
+
+function entry(post: V1PostCard): SavedItem {
+  return { kind: "post", savedAt: new Date().toISOString(), post };
 }
 
-function serveList(entries: FeedEntry[]) {
+function makeComment(id: number, overrides: Partial<SavedComment> = {}): SavedItem {
+  const comment = {
+    id,
+    parentId: null,
+    author: { id: 20, name: `Kommentator ${id}`, avatar: { small: "", medium: "", large: "" } },
+    authorAffiliation: null,
+    isAnonymous: false,
+    anonymousAuthorRef: null,
+    bodyHtml: `<p>Kommentar nummer ${id}</p>`,
+    bodyFormat: 1,
+    bodyBlocks: null,
+    dismissedLinkPreviewUrl: null,
+    attachments: [],
+    createdAt: new Date().toISOString(),
+    publishedAt: new Date().toISOString(),
+    editedAt: null,
+    reactions: { counts: [], mine: null },
+    replyCount: 0,
+    isHidden: false,
+    isBookmarked: true,
+    can: {
+      edit: false,
+      delete: false,
+      hide: false,
+      unhide: false,
+      react: true,
+      reply: true,
+      flag: false,
+      reportIllegal: false,
+      addToDocuments: false,
+      removalNotifiesAuthor: false,
+      bookmark: true,
+    },
+    post: { id: 1, excerpt: "Hvem har en trillebør" },
+    group: { id: 1, name: "Haveforeningen", slug: "have" },
+    permalink: `/grupper/1/opslag/1#kommentar-${id}`,
+    ...overrides,
+  } as SavedComment;
+  return { kind: "comment", savedAt: new Date().toISOString(), comment };
+}
+
+function serveList(entries: SavedItem[]) {
   server.use(
-    http.get("/api/v1/me/bookmarks", () =>
+    http.get("/api/v1/me/saved", () =>
       HttpResponse.json({
         data: entries,
         page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
@@ -133,22 +177,26 @@ describe("/gemte", () => {
     const card = screen.getByRole("article", { name: "Fællesspisning" });
     // As it looks in the feed: no ⋮ of its own (event cards cannot be saved yet).
     expect(within(card).queryByRole("button", { name: /Handlinger/ })).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: "Gemte opslag" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Gemte" })).toBeInTheDocument();
   });
 
   it("says exactly how to save one when there are none", async () => {
     serveList([]);
     renderWith(<BookmarksView />);
     expect(
-      await screen.findByText("Du har ikke gemt nogen opslag endnu. Vælg ⋮ på et opslag og så Gem opslag."),
+      await screen.findByText(
+        "Du har ikke gemt noget endnu. Vælg ⋮ på et opslag eller en kommentar og så Gem opslag eller Gem kommentar.",
+      ),
     ).toBeInTheDocument();
+    // Nothing to search in.
+    expect(screen.queryByRole("searchbox", { name: "Søg i gemte" })).toBeNull();
   });
 
   it("drops a card at once when it is taken off, and says so", async () => {
     let deleted: string | null = null;
     let remaining = [entry(makePost(1)), entry(makePost(2))];
     server.use(
-      http.get("/api/v1/me/bookmarks", () =>
+      http.get("/api/v1/me/saved", () =>
         HttpResponse.json({
           data: remaining,
           page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
@@ -157,7 +205,7 @@ describe("/gemte", () => {
       ),
       http.delete("/api/v1/posts/:id/bookmark", ({ params }) => {
         deleted = String(params.id);
-        remaining = remaining.filter((e) => String(e.post.id) !== deleted);
+        remaining = remaining.filter((e) => !(e.kind === "post" && String(e.post.id) === deleted));
         return new HttpResponse(null, { status: 204 });
       }),
     );
@@ -176,7 +224,7 @@ describe("/gemte", () => {
   it("hands focus on to the next card, and to the heading once none is left (WCAG 2.4.3)", async () => {
     let remaining = [entry(makePost(1)), entry(makePost(2))];
     server.use(
-      http.get("/api/v1/me/bookmarks", () =>
+      http.get("/api/v1/me/saved", () =>
         HttpResponse.json({
           data: remaining,
           page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
@@ -184,7 +232,7 @@ describe("/gemte", () => {
         }),
       ),
       http.delete("/api/v1/posts/:id/bookmark", ({ params }) => {
-        remaining = remaining.filter((e) => String(e.post.id) !== String(params.id));
+        remaining = remaining.filter((e) => !(e.kind === "post" && String(e.post.id) === String(params.id)));
         return new HttpResponse(null, { status: 204 });
       }),
     );
@@ -199,14 +247,14 @@ describe("/gemte", () => {
     openMenuOf("Forfatter 2");
     fireEvent.click(screen.getByRole("menuitem", { name: "Fjern fra gemte" }));
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Gemte opslag" })),
+      expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Gemte" })),
     );
   });
 
   it("moves no focus when a card leaves while none of them held it", async () => {
     let remaining = [entry(makePost(1)), entry(makePost(2))];
     server.use(
-      http.get("/api/v1/me/bookmarks", () =>
+      http.get("/api/v1/me/saved", () =>
         HttpResponse.json({
           data: remaining,
           page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
@@ -219,7 +267,7 @@ describe("/gemte", () => {
     expect(document.activeElement).toBe(document.body);
     // Unsaved somewhere else; the list is read again (a window focus, say).
     remaining = [entry(makePost(2))];
-    await act(() => qc.invalidateQueries({ queryKey: ["v1", "bookmarks"] }));
+    await act(() => qc.invalidateQueries({ queryKey: ["v1", "saved"] }));
     await waitFor(() => expect(screen.queryByText("Opslag nummer 1")).toBeNull());
     expect(document.activeElement).toBe(document.body);
   });
@@ -236,6 +284,88 @@ describe("/gemte", () => {
     expect(order).toEqual(["Opslag nummer 1", "Opslag nummer 2", "Opslag nummer 3"]);
     openMenuOf("Forfatter 2");
     expect(screen.getByRole("menuitem", { name: "Fjern fra gemte" })).toBeInTheDocument();
+  });
+});
+
+describe("/gemte with saved comments (OSO-2354)", () => {
+  it("mixes posts and comments in the server's order, a comment as a card to its place in the thread", async () => {
+    serveList([makeComment(5), entry(makePost(1)), makeComment(6, { post: { id: 2 as EntityId<"post">, excerpt: null }, author: null, isAnonymous: true })]);
+    renderWith(<BookmarksView />);
+    await screen.findByText("Kommentar nummer 5");
+    const order = screen.getAllByText(/^(Opslag|Kommentar) nummer \d$/).map((p) => p.textContent);
+    expect(order).toEqual(["Kommentar nummer 5", "Opslag nummer 1", "Kommentar nummer 6"]);
+
+    const link = screen.getByRole("link", { name: /Kommentar nummer 5/ });
+    expect(link).toHaveAttribute("href", "/grupper/1/opslag/1#kommentar-5");
+    expect(within(link).getByText("Kommentator 5")).toBeInTheDocument();
+    expect(within(link).getByText("Kommentar i Haveforeningen")).toBeInTheDocument();
+    expect(within(link).getByText("Kommentar til “Hvem har en trillebør”")).toBeInTheDocument();
+
+    // Anonymous, under a post with no text to quote.
+    const other = screen.getByRole("link", { name: /Kommentar nummer 6/ });
+    expect(within(other).getByText("Anonym")).toBeInTheDocument();
+    expect(within(other).getByText("Kommentar til et opslag")).toBeInTheDocument();
+  });
+
+  it("searches with q, says what it found, and tells no matches from nothing saved", async () => {
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get("/api/v1/me/saved", ({ request }) => {
+        const q = new URL(request.url).searchParams.get("q");
+        asked.push(q);
+        const data = q === null ? [makeComment(5), entry(makePost(1))] : q === "trillebør" ? [makeComment(5)] : [];
+        return HttpResponse.json({
+          data,
+          page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
+          meta: { requestId: "req_test" },
+        });
+      }),
+    );
+    renderWith(<BookmarksView />);
+    await screen.findByText("Opslag nummer 1");
+    const field = screen.getByRole("searchbox", { name: "Søg i gemte" });
+
+    fireEvent.change(field, { target: { value: "trillebør" } });
+    await waitFor(() => expect(screen.queryByText("Opslag nummer 1")).toBeNull());
+    expect(screen.getByText("Kommentar nummer 5")).toBeInTheDocument();
+    expect(asked).toContain("trillebør");
+    expect(screen.getByRole("status")).toHaveTextContent("1 fundet");
+
+    fireEvent.change(field, { target: { value: "cykel" } });
+    await waitFor(() =>
+      expect(screen.getByText("Ingen gemte opslag eller kommentarer passer på “cykel”")).toBeInTheDocument(),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Ingen gemte opslag eller kommentarer passer på “cykel”");
+    expect(screen.queryByText(/Du har ikke gemt noget endnu/)).toBeNull();
+    // The field stays, to search again.
+    expect(screen.getByRole("searchbox", { name: "Søg i gemte" })).toHaveValue("cykel");
+  });
+
+  it("takes a comment off at once from its ⋮, and hands focus on", async () => {
+    let deleted: string | null = null;
+    let remaining = [makeComment(5), entry(makePost(1))];
+    server.use(
+      http.get("/api/v1/me/saved", () =>
+        HttpResponse.json({
+          data: remaining,
+          page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
+          meta: { requestId: "req_test" },
+        }),
+      ),
+      http.delete("/api/v1/posts/:id/bookmark", ({ params }) => {
+        deleted = String(params.id);
+        remaining = remaining.filter((e) => !(e.kind === "comment" && String(e.comment.id) === deleted));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderWith(<BookmarksView />);
+    await screen.findByText("Kommentar nummer 5");
+    fireEvent.click(screen.getByRole("button", { name: "Handlinger for kommentar fra Kommentator 5" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fjern fra gemte" }));
+    await waitFor(() => expect(screen.queryByText("Kommentar nummer 5")).toBeNull());
+    await waitFor(() => expect(currentNotice()?.text).toBe("Fjernet fra gemte"));
+    expect(deleted).toBe("5");
+    await waitFor(() => expect(document.activeElement?.contains(screen.getByText("Opslag nummer 1"))).toBe(true));
   });
 });
 
