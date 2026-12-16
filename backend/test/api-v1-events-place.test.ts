@@ -1,6 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 import { buildServer } from "../src/server.ts";
+import { withData } from "../src/data/context.ts";
 import {
   admin,
   closeFactories,
@@ -25,6 +27,7 @@ type Ev = {
   id: number;
   mapPoint: { lat: number; lng: number; source: string } | null;
   distanceKm: number | null;
+  series: { laterCount: number; laterOnList: number | null } | null;
 };
 type Page = {
   data: Ev[];
@@ -155,20 +158,69 @@ describe("?whose=mine", () => {
     const me = await user("Serie");
     const g = await pinnedGroup("public_group", null);
     await createMembership(me.id, g.id);
-    const soon = Date.now() + 3 * 86_400_000;
-    const dates: number[] = [];
-    for (const days of [0, 7, 14]) {
-      const e = await seedEvent({ authorId: me.id, groupIds: [g.id], startsAt: new Date(soon + days * 86_400_000) });
-      dates.push(e.id);
-    }
-    // A series is named by its first date's id, as `POST /events` names it.
-    await admin`UPDATE events SET series_id = ${dates[0]!}, series_repeat = 'weekly' WHERE id IN ${admin(dates)}`;
+    const dates = await seedSeries(me, g.id, [null, null, null]);
+
     const page = await list("whose=mine&limit=100", me);
     const shown = page.data.filter((e) => dates.includes(e.id));
     expect(shown.map((e) => e.id)).toEqual([dates[0]]);
-    expect((shown[0] as unknown as { series: { laterCount: number } }).series.laterCount).toBe(2);
+    expect(shown[0]!.series).toMatchObject({ laterCount: 2, laterOnList: 2 });
+
+    // A window shows every date, and says nothing about the ones after.
+    const from = new Date(Date.now() - 86_400_000).toISOString();
+    const to = new Date(Date.now() + 60 * 86_400_000).toISOString();
+    const windowed = (await list(`whose=mine&from=${from}&to=${to}&limit=100`, me)).data.filter((e) =>
+      dates.includes(e.id),
+    );
+    expect(windowed.map((e) => e.id)).toEqual(dates);
+    expect(windowed.every((e) => e.series?.laterOnList === null)).toBe(true);
+    // Neither does the event page.
+    const detail = await app.inject({ method: "GET", url: `/api/v1/events/${dates[0]}`, headers: { cookie: cookies.get(me.id)! } });
+    expect((detail.json() as { data: Ev }).data.series?.laterOnList).toBeNull();
+  });
+
+  it("collapses by place: a date outside the radius neither hides the next nor counts", async () => {
+    const me = await user("SerieSted");
+    const g = await pinnedGroup("public_group", null);
+    await createMembership(me.id, g.id);
+    // Date 1 moved 30 km away on its own (scope=one); dates 2 and 3 near.
+    const dates = await seedSeries(me, g.id, [north(30), north(2), north(2)]);
+
+    const mine = (await list(`whose=mine&${AT}&within=10&limit=100`, me)).data.filter((e) => dates.includes(e.id));
+    expect(mine.map((e) => e.id)).toEqual([dates[1]]);
+    expect(mine[0]!.series).toMatchObject({ laterOnList: 1 });
+
+    // Alle by distance collapses the same way, so a nearby series does not fill the page.
+    const alle = (await list(`${AT}&within=10&sort=nearest&limit=100`, me)).data.filter((e) => dates.includes(e.id));
+    expect(alle.map((e) => e.id)).toEqual([dates[1]]);
+    expect(alle[0]!.series).toMatchObject({ laterOnList: 1 });
+    // Alle by time does not collapse.
+    const byTime = (await list(`${AT}&within=10&limit=100`, me)).data.filter((e) => dates.includes(e.id));
+    expect(byTime.map((e) => e.id)).toEqual([dates[1], dates[2]]);
+    expect(byTime.every((e) => e.series?.laterOnList === null)).toBe(true);
+    // At 50 km date 1 is on the list again, and leads.
+    const wide = (await list(`whose=mine&${AT}&within=50&limit=100`, me)).data.filter((e) => dates.includes(e.id));
+    expect(wide.map((e) => e.id)).toEqual([dates[0]]);
+    expect(wide[0]!.series).toMatchObject({ laterOnList: 2 });
   });
 });
+
+/** Three weekly dates of one series from three days ahead, each with a pin or none. */
+async function seedSeries(
+  author: SeededUser,
+  groupId: number,
+  pins: ({ lat: number; lng: number } | null)[],
+): Promise<number[]> {
+  const soon = Date.now() + 3 * 86_400_000;
+  const dates: number[] = [];
+  for (const [i, pin] of pins.entries()) {
+    const e = await seedEvent({ authorId: author.id, groupIds: [groupId], startsAt: new Date(soon + i * 7 * 86_400_000) });
+    if (pin) await pinEvent(e.id, pin);
+    dates.push(e.id);
+  }
+  // A series is named by its first date's id, as `POST /events` names it.
+  await admin`UPDATE events SET series_id = ${dates[0]!}, series_repeat = 'weekly' WHERE id IN ${admin(dates)}`;
+  return dates;
+}
 
 describe("the map point", () => {
   it("is the event's pin, else its first visible host group's, never a Skjult group's to an outsider", async () => {
@@ -286,6 +338,41 @@ describe("?lat=&lng=&within=", () => {
   });
 });
 
+describe("the place's edges", () => {
+  /** The point `km` due east of `origin` by great circle. */
+  function east(origin: { lat: number; lng: number }, km: number) {
+    const rad = Math.PI / 180;
+    const dLng = (2 * Math.asin(Math.sin(km / (2 * 6371)) / Math.cos(origin.lat * rad))) / rad;
+    return { lat: origin.lat, lng: Math.round((origin.lng + dLng) * 1e6) / 1e6 };
+  }
+
+  it.each([
+    [ANHOLT, 10],
+    [{ lat: 57.7, lng: 10.58 }, 50],
+  ])("keeps a point due east at 0.97 of the distance, not at 1.03 (%o, %i km)", async (origin, within) => {
+    const w = window();
+    const me = await user("Kant");
+    const g = await pinnedGroup("public_group", null);
+    await createMembership(me.id, g.id);
+    const inside = await seedEvent({ authorId: me.id, groupIds: [g.id], startsAt: w.at(1) });
+    await pinEvent(inside.id, east(origin, 0.97 * within));
+    const outside = await seedEvent({ authorId: me.id, groupIds: [g.id], startsAt: w.at(2) });
+    await pinEvent(outside.id, east(origin, 1.03 * within));
+    const page = await list(`${w.q}&lat=${origin.lat}&lng=${origin.lng}&within=${within}&whose=mine`, me);
+    expect(ids(page)).toEqual([inside.id]);
+  });
+
+  it("does not count a Skjult group's unplaced event for platform staff", async () => {
+    const w = window();
+    const owner = await user("SkjultUden");
+    const secret = await pinnedGroup("secret_group", null);
+    await createMembership(owner.id, secret.id, { role: "admin" });
+    await seedEvent({ authorId: owner.id, groupIds: [secret.id], startsAt: w.at(1) });
+    expect((await list(`${w.q}&${AT}`, staff)).meta).toMatchObject({ unplacedCount: 0, unplacedMore: false });
+    expect((await list(`${w.q}&${AT}`, owner)).meta).toMatchObject({ unplacedCount: 1, unplacedMore: false });
+  });
+});
+
 describe("?sort=nearest", () => {
   it("pages by distance, then time, then id, across pages, ties included", async () => {
     const w = window();
@@ -331,6 +418,41 @@ describe("?sort=nearest", () => {
       headers: { cookie: cookies.get(me.id)! },
     });
     expect(mismatch.statusCode).toBe(400);
+  });
+});
+
+describe("?past=true&sort=nearest", () => {
+  it("pages by distance, then newest first, across pages, and reaches back a year", async () => {
+    const me = await user("Fortid");
+    const g = await pinnedGroup("public_group", null);
+    await createMembership(me.id, g.id);
+    const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
+    const seed = async (km: number, ago: number) => {
+      const e = await seedEvent({ authorId: me.id, groupIds: [g.id], startsAt: daysAgo(ago) });
+      await pinEvent(e.id, north(km));
+      return e.id;
+    };
+    const nearOld = await seed(1, 200);
+    const nearNew = await seed(1, 10);
+    const midA = await seed(3, 30);
+    const midB = await seed(3, 20);
+    const far = await seed(6, 5);
+    await seed(1, 400); // more than a year ago: out of reach
+    await seed(1, -5); // upcoming: not Tidligere
+    const expected = [nearNew, nearOld, midB, midA, far];
+
+    const walked: number[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const q: string = `past=true&${AT}&sort=nearest&whose=mine&limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+      const page = await list(q, me);
+      walked.push(...ids(page));
+      cursor = page.page.nextCursor;
+      pages += 1;
+    } while (cursor && pages < 10);
+    expect(pages).toBe(3);
+    expect(walked).toEqual(expected);
   });
 });
 
@@ -393,5 +515,38 @@ describe("validation", () => {
     expect(res.statusCode, res.body).toBe(status);
     const fields = (res.json() as { error: { fields: { path: string }[] } }).error.fields;
     expect(fields.map((f) => f.path)).toContain(field);
+  });
+});
+
+describe("the definer functions (drizzle/0220)", () => {
+  it("are SECURITY DEFINER with a pinned search_path", async () => {
+    const names = ["app_event_group_pin", "app_event_ids_near", "app_event_ids_unplaced", "app_user_mine_event_ids"];
+    const fns = await admin<{ proname: string; prosecdef: boolean; proconfig: string[] | null }[]>`
+      SELECT proname, prosecdef, proconfig FROM pg_proc WHERE proname IN ${admin(names)} ORDER BY proname`;
+    expect(fns.map((f) => f.proname)).toEqual([...names].sort());
+    for (const f of fns) {
+      expect(f.prosecdef, f.proname).toBe(true);
+      expect(f.proconfig ?? [], f.proname).toContain("search_path=public, pg_temp");
+    }
+  });
+
+  it("answer nothing about somebody else's Mine or pins", async () => {
+    const w = window();
+    const me = await user("Spoerger");
+    const other = await user("Anden");
+    const secret = await pinnedGroup("secret_group", north(1));
+    await createMembership(other.id, secret.id);
+    const e = await seedEvent({ authorId: other.id, groupIds: [secret.id], startsAt: w.at(1) });
+    const asMe = await withData({ id: me.id, isStaff: false }, (ctx) =>
+      ctx.tx.execute<{ n: number; p: number }>(sql`
+        SELECT (SELECT count(*)::int FROM app_user_mine_event_ids(${other.id}::bigint, NULL, NULL)) AS n,
+               (SELECT count(*)::int FROM app_event_group_pin(${e.id}::bigint, NULL, ${other.id}::bigint)) AS p`),
+    );
+    expect([...asMe][0]).toEqual({ n: 0, p: 0 });
+    const asOther = await withData({ id: other.id, isStaff: false }, (ctx) =>
+      ctx.tx.execute<{ p: number }>(sql`
+        SELECT count(*)::int AS p FROM app_event_group_pin(${e.id}::bigint, NULL, ${other.id}::bigint)`),
+    );
+    expect([...asOther][0]).toEqual({ p: 1 });
   });
 });
