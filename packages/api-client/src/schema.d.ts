@@ -14231,7 +14231,7 @@ export interface paths {
         put?: never;
         /**
          * Accepter en kontaktanmodning.
-         * @description A request waiting on the caller: the two become contacts and the sender is told. `404` for anything else (not theirs, answered, withdrawn, or a sender who can no longer be a contact, as for `POST /me/contact-requests`). Answers `contact`.
+         * @description A request waiting on the caller: the two become contacts and the sender is told. Answers `contact`. From a sender who can no longer be a contact (as for `POST /me/contact-requests`) it is declined instead, as the decline route does, and answers `none`. `404` for anything else (not theirs, answered, withdrawn).
          */
         post: {
             parameters: {

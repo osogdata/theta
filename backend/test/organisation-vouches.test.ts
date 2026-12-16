@@ -5,6 +5,7 @@ import { clearSessionCache } from "../src/auth/session-cache.ts";
 import { resetConfig } from "../src/config.ts";
 import { buildServer } from "../src/server.ts";
 import { hashToken, mintToken } from "../src/auth/tokens.ts";
+import { jobQueue, QUEUES, RecordingQueue, setJobQueue } from "../src/modules/notifications/queue.ts";
 import { NOTIFICATION_TYPES } from "../src/modules/notifications/types.ts";
 import { createInvite } from "./auth-helpers.ts";
 import {
@@ -1087,17 +1088,34 @@ describe("Kontakter (OSO-2339)", () => {
     expect((await profileOf(bo.id, ada.cookie)).contactState).toBe("none");
   });
 
-  it("a request from somebody who since became vouched-only cannot be accepted, only declined", async () => {
+  it("accepting a request from somebody who since became vouched-only declines it", async () => {
     const email = `${uniq("bo")}@example.test`;
     const bo = await person({ verified: true, email });
     const ada = await person({ verified: true });
     const sent = dataOf<{ requestId: number }>(await request(bo.cookie, ada.id));
     await becomeVouchedOnly(bo, email);
     expect(await profileOf(bo.id, ada.cookie)).toMatchObject({ contactState: "incoming", can: { contact: false } });
-    expect((await call("POST", `/me/contact-requests/${sent.requestId}/accept`, ada.cookie)).statusCode).toBe(404);
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      const res = await call("POST", `/me/contact-requests/${sent.requestId}/accept`, ada.cookie);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(dataOf<{ state: string }>(res).state).toBe("none");
+      expect(queue.for(QUEUES.badgeSync)).toEqual([{ userId: ada.id }]);
+    } finally {
+      setJobQueue(before);
+    }
     expect(await admin`SELECT 1 FROM contacts WHERE user_a_id IN (${ada.id}, ${bo.id})`).toHaveLength(0);
-    expect((await call("POST", `/me/contact-requests/${sent.requestId}/decline`, ada.cookie)).statusCode).toBe(204);
+    expect(dataOf<{ incoming: unknown[] }>(await call("GET", "/me/contacts", ada.cookie)).incoming).toEqual([]);
+    expect(await admin`
+      SELECT 1 FROM notifications
+       WHERE user_id = ${ada.id} AND actor_id = ${bo.id}
+         AND notification_type = ${NOTIFICATION_TYPES.contactRequest} AND NOT read`).toHaveLength(0);
     expect((await profileOf(bo.id, ada.cookie)).contactState).toBe("none");
+    // Answered: accepting or declining it again is a 404.
+    expect((await call("POST", `/me/contact-requests/${sent.requestId}/accept`, ada.cookie)).statusCode).toBe(404);
+    expect((await call("POST", `/me/contact-requests/${sent.requestId}/decline`, ada.cookie)).statusCode).toBe(404);
   });
 
   it("an event's people invites leave out an organisation's account and a vouched-apart person", async () => {

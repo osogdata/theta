@@ -145,24 +145,31 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
     summary: "Accepter en kontaktanmodning.",
     description:
       "A request waiting on the caller: the two become contacts and the " +
-      "sender is told. `404` for anything else (not theirs, answered, " +
-      "withdrawn, or a sender who can no longer be a contact, as for " +
-      "`POST /me/contact-requests`). Answers `contact`.",
+      "sender is told. Answers `contact`. From a sender who can no longer be " +
+      "a contact (as for `POST /me/contact-requests`) it is declined instead, " +
+      "as the decline route does, and answers `none`. `404` for anything " +
+      "else (not theirs, answered, withdrawn).",
     schema: { params: RequestParams },
     response: { data: ContactRelationSchema },
     handler: async (request) => {
       const viewer = viewerOf(request);
-      const out = await request.data(async (ctx) => {
+      const { out, read } = await request.data(async (ctx) => {
         const row = await contactsRepo.findRequest(ctx, request.params.id);
         if (!row || row.toUserId !== viewer) throw new Problem("notFound");
-        await assertContactable(ctx, row.fromUserId);
+        if (!(await isContactable(ctx, row.fromUserId))) {
+          // Nobody to become a contact with: answered as a decline, so it leaves the list and the bell.
+          const fromUserId = await contactsRepo.declineRequest(ctx, viewer, row.id);
+          if (fromUserId == null) throw new Problem("notFound");
+          const ids = await notificationsRepo.markContactRequestNotificationsRead(ctx, fromUserId);
+          return { out: { state: "none" as const, requestId: null }, read: ids.length };
+        }
         await contactsRepo.lockPair(ctx, viewer, row.fromUserId);
         // Read again under the lock: the sender may have withdrawn meanwhile.
         const live = await contactsRepo.requestBetween(ctx, row.fromUserId, viewer);
         if (!live || live.id !== row.id || live.declinedAt || live.withdrawnAt) throw new Problem("notFound");
-        return accept(ctx, viewer, row.fromUserId);
+        return { out: await accept(ctx, viewer, row.fromUserId), read: 0 };
       });
-      if (out.state === "contact") await syncBadge(viewer);
+      if (out.state === "contact" || read > 0) await syncBadge(viewer);
       return ok(out);
     },
   });
@@ -249,12 +256,13 @@ async function accept(ctx: DataContext, viewerId: number, requesterId: number) {
 /**
  * Somebody who can be a contact at all, for sending and accepting alike: not
  * a bot, an organisation's account or a person verified only by an
- * organisation's vouch (see the top). The same `404` for each, so it tells nothing.
+ * organisation's vouch (see the top). Sending to one is the same `404` for
+ * each, so it tells nothing; accepting a request from one declines it.
  */
-async function assertContactable(ctx: DataContext, userId: number): Promise<void> {
+async function isContactable(ctx: DataContext, userId: number): Promise<boolean> {
   const user = await usersRepo.findUserProfileById(ctx, userId);
-  if (!user || !user.active || user.staged || user.isBot || user.isOrganisation) throw new Problem("notFound");
-  if (await organisationVouchesRepo.isVouchedOnly(ctx, userId)) throw new Problem("notFound");
+  if (!user || !user.active || user.staged || user.isBot || user.isOrganisation) return false;
+  return !(await organisationVouchesRepo.isVouchedOnly(ctx, userId));
 }
 
 /**
@@ -265,7 +273,7 @@ async function assertContactable(ctx: DataContext, userId: number): Promise<void
  * only then whether it really goes anywhere.
  */
 async function addContact(ctx: DataContext, viewerId: number, targetId: number) {
-  await assertContactable(ctx, targetId);
+  if (!(await isContactable(ctx, targetId))) throw new Problem("notFound");
   await contactsRepo.lockPair(ctx, viewerId, targetId);
   if (await contactsRepo.areContacts(ctx, viewerId, targetId)) return { state: "contact" as const, requestId: null };
 

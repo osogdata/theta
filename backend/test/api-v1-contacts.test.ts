@@ -207,6 +207,33 @@ describe("2. accepting", () => {
       setJobQueue(before);
     }
   });
+
+  it("declines a request from somebody since deactivated: gone from the list and the bell", async () => {
+    const tag = uniq("Deaktiv").replace(/[^A-Za-z]/g, "");
+    const [ada, bo] = [await person(`Ada ${tag}`), await person(`Bo ${tag}`)];
+    await add(bo, ada);
+    const { requestId } = await stateOf(ada, bo);
+    await admin`UPDATE users SET active = false WHERE id = ${bo.id}`;
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      const res = await req("POST", `/me/contact-requests/${requestId}/accept`, ada);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(dataOf(res)).toMatchObject({ state: "none" });
+      expect(queue.for(QUEUES.badgeSync)).toEqual([{ userId: ada.id }]);
+      // Answered once: again is the same 404 as any request not waiting.
+      expect((await req("POST", `/me/contact-requests/${requestId}/accept`, ada)).statusCode).toBe(404);
+      expect(queue.for(QUEUES.badgeSync)).toHaveLength(1);
+    } finally {
+      setJobQueue(before);
+    }
+    expect(dataOf(await req("GET", "/me/contacts", ada)).incoming).toEqual([]);
+    expect(await admin`
+      SELECT 1 FROM notifications
+       WHERE user_id = ${ada.id} AND actor_id = ${bo.id} AND notification_type = ${REQUEST} AND NOT read`).toHaveLength(0);
+    expect(await admin`SELECT 1 FROM contacts WHERE user_a_id IN (${ada.id}, ${bo.id})`).toHaveLength(0);
+  });
 });
 
 describe("3. a decline is silent", () => {

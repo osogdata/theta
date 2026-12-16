@@ -36,8 +36,8 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
   // Where the server says no (`can.contact`: an organisation's account, a vouch keeping the two
   // apart) nothing to add or accept, but a contact or a request from before stays, to remove or decline.
   const mayContact = profile.can.contact !== false;
-  // Nothing from a server that does not say; and nothing to offer somebody you have blocked (D7).
-  if (!state || (state === "none" && (!mayContact || profile.can.unblock))) return null;
+  // Nothing from a server that does not say; and nothing on somebody you have blocked (D7), as on the web.
+  if (!state || profile.can.unblock || (state === "none" && !mayContact)) return null;
   // Said and shown on every answer (a toast is read out): a request sent, or theirs accepted by it.
   const said = (a: { data: ContactRelation }) => (a.data.state === "contact" ? tm.nowContact(name) : a.data.state === "outgoing" ? tm.requestSent : null);
   const add = () => void run("add", profile.id, () => api.requestContact(profile.id), said);
