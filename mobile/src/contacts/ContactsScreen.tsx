@@ -52,7 +52,14 @@ export function ContactsRow() {
     // Out to the screen's edge: the section stands at EDGE as on any list screen, the page already did CARD_INSET.
     <View style={styles.whole}>
       <Section>
-        <NavRow label={tm.title} hint={data ? parts || tm.noneYet : undefined} badge={data?.incoming.length} onPress={() => openPath("/kontakter")} />
+        <NavRow
+          label={tm.title}
+          hint={data ? parts || tm.noneYet : undefined}
+          badge={data?.incoming.length}
+          // The hint counts the requests already: the badge's "2 venter" would say it twice.
+          accessibilityLabel={data ? `${tm.title}, ${parts || tm.noneYet}` : tm.title}
+          onPress={() => openPath("/kontakter")}
+        />
       </Section>
     </View>
   );
@@ -97,7 +104,15 @@ function ContactsList() {
   const [showAll, setShowAll] = useState(false);
   const { busy, run } = useContactWrite();
 
-  const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  /** Once: a second tap while the sheet slides away would go back a screen under it. */
+  const leaving = useRef(false);
+  const close = () => {
+    if (leaving.current) return false;
+    leaving.current = true;
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+    return true;
+  };
   useLayoutEffect(() => {
     navigation.setOptions({
       title: tm.title,
@@ -112,8 +127,7 @@ function ContactsList() {
   }, [navigation, t, tm, tc]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Leaves the sheet for `go`: the shell holds a path opened meanwhile until the tabs are in front. */
   const leave = (go: () => void) => {
-    close();
-    go();
+    if (close()) go();
   };
 
   const data = query.data;
@@ -128,7 +142,8 @@ function ContactsList() {
 
   const contactMenu = (u: UserSummary, message: () => void) =>
     sheet(nameOf(u), [
-      { text: tm.sendMessage, icon: "messages", onPress: () => leave(message) },
+      // The sheet closes once the lookup has answered (`useMessagePerson`'s `beforeOpen`), not before.
+      { text: tm.sendMessage, icon: "messages", onPress: message },
       {
         text: tm.remove,
         icon: "person-remove-outline",
@@ -192,6 +207,7 @@ function ContactsList() {
                     name={nameOf(c.user)}
                     onOpen={() => openProfile(c.user)}
                     onMenu={contactMenu}
+                    onLeave={close}
                   />
                 ))}
                 {shown.length < matching.length && <ButtonRow label={tm.showAll(matching.length)} onPress={() => setShowAll(true)} />}
@@ -247,16 +263,19 @@ function ContactRow({
   name,
   onOpen,
   onMenu,
+  onLeave,
   personRef,
 }: {
   user: UserSummary;
   name: string;
   onOpen: () => void;
   onMenu: (u: UserSummary, message: () => void) => void;
+  /** Closes the sheet, once Send besked's lookup has answered. */
+  onLeave: () => void;
   personRef?: Ref<View>;
 }) {
   const tm = useT(m);
-  const { go } = useMessagePerson(user.id, name, false);
+  const { go } = useMessagePerson(user.id, name, false, onLeave);
   return (
     <View style={styles.row}>
       <PersonLine user={user} onOpen={onOpen} pressRef={personRef} />

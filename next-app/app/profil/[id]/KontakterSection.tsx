@@ -98,29 +98,47 @@ export function KontakterSection({ hidden = false }: {
   const searchId = useId();
   const page = useLoadGate(!contacts.isPending, { once: true });
   /**
-   * Open below `lg`: what the row was last told on this visit, else whether
-   * it was arrived at by `#kontakter` (`/kontakter`, a notification, which
-   * opens it again when pressed again). The hash is read as a store, so the
-   * server's page (closed) and the hydrated one agree.
+   * Open below `lg`: the address says so. `#kontakter` is the row's state,
+   * written by its button (replaced, not pushed: no Back step per press) and
+   * by every arrival (`/kontakter`, a notification), so a reload and Back keep
+   * it, and an arrival after a close opens it again. The hash is read as a
+   * store, so the server's page (closed) and the hydrated one agree.
    */
   const visit = useSyncExternalStore(subscribeToUrlHash, getHashVisit, getServerHashVisit);
-  const [choice, setChoice] = useState<{ visit: string; open: boolean } | null>(null);
-  const open = choice?.visit === visit ? choice.open : hashOfVisit(visit) === `#${KONTAKTER_ID}`;
+  const open = hashOfVisit(visit) === `#${KONTAKTER_ID}`;
+  /** Opened by its own button: no arrival to jump to. */
+  const toggled = useRef(false);
+  const toggle = () => {
+    toggled.current = !open;
+    const { pathname, search } = window.location;
+    // Next's own `history.state` kept: its router reads it back on Back.
+    window.history.replaceState(window.history.state, "", pathname + search + (open ? "" : `#${KONTAKTER_ID}`));
+  };
 
   // Arrived by `#kontakter` (`/kontakter`, a notification): the browser's own
   // jump missed a section drawn after the profile landed. So jump once its
   // contacts are drawn (or their failure), when the page is long enough for
   // the heading to reach the top, and take focus there for a keyboard or a
-  // screen reader. Once per arrival.
+  // screen reader. Once per arrival: a later read of the list is none, a
+  // `#kontakter` the row's own button wrote is none, and one after a close is.
   const heading = useRef<HTMLHeadingElement>(null);
-  const landed = useRef(false);
+  /** The visit last jumped to (or let pass): `null` while closed. */
+  const jumped = useRef<string | null>(null);
   useEffect(() => {
-    if (!page.show || landed.current) return;
-    landed.current = true;
-    if (window.location.hash !== `#${KONTAKTER_ID}`) return;
+    if (!page.show) return;
+    if (!open) {
+      jumped.current = null;
+      return;
+    }
+    if (jumped.current === visit) return;
+    jumped.current = visit;
+    if (toggled.current) {
+      toggled.current = false;
+      return;
+    }
     heading.current?.scrollIntoView();
     heading.current?.focus({ preventScroll: true });
-  }, [page.show]);
+  }, [page.show, open, visit]);
 
   /** "Vis alle" goes as it is pressed: focus to the first row it showed, the 21st. */
   const revealed = useRef<number | null>(null);
@@ -190,12 +208,12 @@ export function KontakterSection({ hidden = false }: {
           type="button"
           aria-expanded={open}
           aria-controls={CONTENT}
-          onClick={() => setChoice({ visit, open: !open })}
+          onClick={toggle}
           className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-5 py-4 text-left lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="min-w-0 flex-1">
             <span className="block">{t.title}</span>
-            <span className="sr-only">,</span>{" "}
+            {data && <span className="sr-only">,</span>}{" "}
             {/* Its line kept while the counts load: nothing below moves when they come. */}
             <span className="block min-h-5 text-sm font-normal text-muted-foreground">
               {data && t.summary(data.contacts.length, waiting)}

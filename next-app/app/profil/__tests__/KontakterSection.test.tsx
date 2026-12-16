@@ -70,6 +70,7 @@ afterEach(() => {
   refuse = null;
   push.mockReset();
   onlineManager.setOnline(true);
+  window.history.replaceState(null, "", window.location.pathname);
 });
 afterAll(() => server.close());
 
@@ -151,8 +152,8 @@ describe("Kontakter", () => {
     ])("%i contacts and %i requests: %s", async (c, r, name) => {
       mine = { contacts: contactsOf(c), incoming: requestsOf(r), outgoing: [] };
       renderPage();
-      // Loading: the row is there already, without numbers.
-      expect(screen.getByRole("button", { name: "Kontakter," })).toBeTruthy();
+      // Loading: the row is there already, without numbers (and no comma before them).
+      expect(screen.getByRole("button", { name: "Kontakter" })).toBeTruthy();
       const row = await screen.findByRole("button", { name });
       expect(row.className).toContain("min-h-11");
     });
@@ -180,12 +181,70 @@ describe("Kontakter", () => {
       expect(content.className).toContain("max-lg:hidden");
       // At lg, shown whatever the row says.
       expect(content.className).not.toMatch(/(^| )lg:hidden/);
-      fireEvent.click(row);
+      await act(async () => fireEvent.click(row));
       expect(row.getAttribute("aria-expanded")).toBe("true");
       expect(content.className).not.toContain("hidden");
-      fireEvent.click(row);
+      await act(async () => fireEvent.click(row));
       expect(row.getAttribute("aria-expanded")).toBe("false");
       expect(content.className).toContain("max-lg:hidden");
+    });
+
+    it("keeps its state in the address: #kontakter written and removed in place, no Back step per press", async () => {
+      mine = FULL();
+      window.history.replaceState({ next: "kept" }, "", "/profil/1?fane=x");
+      const steps = window.history.length;
+      const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+      try {
+        renderPage();
+        const row = await screen.findByRole("button", { name: "Kontakter, 2 kontakter, 1 anmodning" });
+        row.focus();
+        await act(async () => fireEvent.click(row));
+        expect(window.location.pathname + window.location.search + window.location.hash).toBe("/profil/1?fane=x#kontakter");
+        // Opened by its own button: no jump, and the focus stays on it.
+        expect(scroll).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(row);
+        await act(async () => fireEvent.click(row));
+        expect(window.location.pathname + window.location.search + window.location.hash).toBe("/profil/1?fane=x");
+        expect(window.history.length).toBe(steps);
+        // Next's own state, which its router reads back on Back.
+        expect(window.history.state).toEqual({ next: "kept" });
+      } finally {
+        scroll.mockRestore();
+      }
+    });
+
+    it.each([true, false])("drawn again (a reload, Back) after it was opened by a tap: open %s", async (opened) => {
+      mine = FULL();
+      renderPage();
+      const row = await screen.findByRole("button", { name: /^Kontakter,/ });
+      await act(async () => fireEvent.click(row));
+      if (!opened) await act(async () => fireEvent.click(row));
+      cleanup();
+      renderPage();
+      const again = await screen.findByRole("button", { name: /^Kontakter,/ });
+      expect(again.getAttribute("aria-expanded")).toBe(String(opened));
+    });
+
+    it("an arrival after the row was closed opens it again, and jumps and focuses again", async () => {
+      mine = FULL();
+      const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+      window.history.replaceState(null, "", "#kontakter");
+      try {
+        renderPage();
+        const title = document.getElementById("kontakter")!;
+        await waitFor(() => expect(document.activeElement).toBe(title));
+        const row = screen.getByRole("button", { name: /^Kontakter,/ });
+        await act(async () => fireEvent.click(row));
+        expect(row.getAttribute("aria-expanded")).toBe("false");
+        act(() => row.blur());
+        // `/kontakter` again (a notification): the server sends it to the same address, with the hash.
+        await act(async () => window.history.pushState(null, "", `${window.location.pathname}#kontakter`));
+        expect(row.getAttribute("aria-expanded")).toBe("true");
+        expect(scroll).toHaveBeenCalledTimes(2);
+        expect(document.activeElement).toBe(title);
+      } finally {
+        scroll.mockRestore();
+      }
     });
   });
 

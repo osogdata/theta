@@ -18,7 +18,7 @@ import { useShell } from "../shell/Shell";
  * ITS OWN MODULE, NOT `./hooks`: it needs the shell, and the shell reaches
  * `./hooks` (through `settings/mitid.ts`), so living there made a require cycle.
  */
-export function useMessagePerson(userId: number, name: string, enabled = true) {
+export function useMessagePerson(userId: number, name: string, enabled = true, beforeOpen?: () => void) {
   const api = useApi();
   const tm = useT(m);
   const ts = useT(strangerMessages);
@@ -29,13 +29,16 @@ export function useMessagePerson(userId: number, name: string, enabled = true) {
     setBusy(true);
     try {
       const info = messaging.data ?? (await api.messaging(userId)).data;
-      // One you LEFT is offered back on "Ny besked", not opened.
-      if (info.conversationId != null) openPath(`/beskeder/${info.conversationId}`);
       // A 1:1 needs no shared group since OSO-1341: this refusal is then the
       // person's own setting, turned on after the profile said yes (OSO-1393).
-      else if (!info.canMessage && info.leftConversationId == null)
+      if (info.conversationId == null && !info.canMessage && info.leftConversationId == null) {
         Alert.alert(info.reason === "recipient_setting" ? ts.onlySharedGroups(name) : tm.sharedGroupOnly);
-      else openPath(`/beskeder/ny?til-id=${userId}`);
+        return;
+      }
+      // Answered: only now may a sheet that asked (Kontakter) close, or a refusal would be said over what was under it.
+      beforeOpen?.();
+      // One you LEFT is offered back on "Ny besked", not opened.
+      openPath(info.conversationId != null ? `/beskeder/${info.conversationId}` : `/beskeder/ny?til-id=${userId}`);
     } catch {
       Alert.alert(tm.conversationFailed);
     } finally {

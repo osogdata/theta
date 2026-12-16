@@ -123,7 +123,7 @@ type RowBase = {
 };
 
 /** A row that opens something: label, an optional value and badge, a chevron. */
-export function NavRow({ label, hint, icon, value, valueLines, badge, onPress, disabled, accessibilityHint, external, leading }: RowBase & {
+export function NavRow({ label, hint, icon, value, valueLines, badge, onPress, disabled, accessibilityHint, accessibilityLabel, external, leading }: RowBase & {
   value?: string;
   /** Only for a summary of longer text (a description): the value stops after this many lines. A setting's value is never cut. */
   valueLines?: number;
@@ -133,6 +133,8 @@ export function NavRow({ label, hint, icon, value, valueLines, badge, onPress, d
   external?: boolean;
   /** Drawn before the label in place of an icon — a person's avatar. */
   leading?: ReactNode;
+  /** What the row is called to a screen reader, where the hint already says what the badge counts. */
+  accessibilityLabel?: string;
 }) {
   const t = useTheme();
   const RowPressable = useRowPressable();
@@ -144,7 +146,7 @@ export function NavRow({ label, hint, icon, value, valueLines, badge, onPress, d
       disabled={disabled}
       accessibilityRole="button"
       // The hint too, last (what is waiting is said before it): the label replaces the row's text, so a line left out of it is never read.
-      accessibilityLabel={[label, value, count ? tm.waiting(count) : "", hint].filter(Boolean).join(", ")}
+      accessibilityLabel={accessibilityLabel ?? [label, value, count ? tm.waiting(count) : "", hint].filter(Boolean).join(", ")}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface2 }, disabled && { opacity: 0.5 }]}
