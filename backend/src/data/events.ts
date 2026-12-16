@@ -2933,6 +2933,7 @@ function listPlan(
    * this one, and a later one outside it is not counted.
    */
   const ownList = opts.groupId != null || opts.attendingOnly || opts.mine;
+  const collapsed = (ownList || nearest) && !opts.past && (window.implicit || nearest);
   const list: SeriesList | null =
     ownList || nearest
       ? {
@@ -2941,10 +2942,11 @@ function listPlan(
           mine: opts.mine,
           place: opts.place,
           unplaced: opts.unplacedOnly,
-          window: window.exact,
+          // Only a collapsed list counts its window: elsewhere `laterCount`
+          // stays "the dates after this one" on the list (review round 3).
+          window: collapsed ? window.exact : undefined,
         }
       : null;
-  const collapsed = list != null && !opts.past && (window.implicit || nearest);
   if (collapsed) {
     // An earlier date counts only if it would be on this same list (review
     // round 1), window included: a window is only ever collapsed by distance.

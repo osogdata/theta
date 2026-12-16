@@ -220,6 +220,37 @@ describe("?whose=mine", () => {
   });
 });
 
+describe("a series on a list that does not collapse", () => {
+  it("counts every remaining date after this one, window or not", async () => {
+    const me = await user("SerieHel");
+    const g = await pinnedGroup("public_group", null);
+    await createMembership(me.id, g.id);
+    const day = 86_400_000;
+    const dates: number[] = [];
+    for (const d of [-15, -8, -1, 6, 13]) {
+      dates.push((await seedEvent({ authorId: me.id, groupIds: [g.id], startsAt: new Date(Date.now() + d * day) })).id);
+    }
+    await admin`UPDATE events SET series_id = ${dates[0]!}, series_repeat = 'weekly' WHERE id IN ${admin(dates)}`;
+    const later = async (q: string) =>
+      new Map(
+        (await list(`group=${g.id}&${q}&limit=100`, me)).data
+          .filter((e) => dates.includes(e.id))
+          .map((e) => [e.id, e.series]),
+      );
+
+    const past = await later("past=true");
+    expect(past.get(dates[2]!)).toMatchObject({ laterCount: 2, laterOnList: null });
+    expect(past.get(dates[1]!)).toMatchObject({ laterCount: 3, laterOnList: null });
+
+    const from = new Date(Date.now() - 10 * day).toISOString();
+    const to = new Date(Date.now() + 3 * day).toISOString();
+    const windowed = await later(`from=${from}&to=${to}`);
+    expect([...windowed.keys()]).toEqual([dates[1], dates[2]]);
+    expect(windowed.get(dates[1]!)).toMatchObject({ laterCount: 3, laterOnList: null });
+    expect(windowed.get(dates[2]!)).toMatchObject({ laterCount: 2, laterOnList: null });
+  });
+});
+
 describe("a window with only an end", () => {
   it("reaches back as far as the list does: an event of mine two days ago", async () => {
     const me = await user("Tilbage");
