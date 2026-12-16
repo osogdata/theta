@@ -30,7 +30,7 @@ import * as Haptics from "../ui/haptics";
 import { SYSTEM_SAYS_COPIED, useToast } from "../ui/Toast";
 
 /** A comment's text: its blocks, or — before OSO-777's backfill — its html as text. */
-export const commentText = (c: CardComment) => (Array.isArray(c.bodyBlocks) ? plainText(c.bodyBlocks) : messageText({ bodyHtml: c.bodyHtml, bodyMarkdown: null }));
+export const commentText = (c: Pick<CardComment, "bodyBlocks" | "bodyHtml">) => (Array.isArray(c.bodyBlocks) ? plainText(c.bodyBlocks) : messageText({ bodyHtml: c.bodyHtml, bodyMarkdown: null }));
 
 /**
  * OSO-955: a long comment folds at 7 lines, in the feed's preview and on the
