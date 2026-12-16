@@ -14,9 +14,12 @@ import { AUTHENTICATED, defineRoute } from "../../http/define-route.ts";
 import { okPage, unchanged } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
 import { stateHit, stateOfParts, stateWithMedia } from "../../http/state.ts";
-import { assembleCards, viewersForGroups } from "../../modules/content/assemble.ts";
-import { FeedEntrySchema } from "../../schemas/feed.ts";
-import type { FeedEntry } from "../../schemas/feed.ts";
+import { assembleCards, assembleThread, viewersForGroups } from "../../modules/content/assemble.ts";
+import { defaultPermalink } from "../../modules/content/serialize.ts";
+import { bodyStart } from "../../modules/discovery/serialize.ts";
+import { groupSummary } from "../../modules/groups/serialize.ts";
+import { FeedEntrySchema, SavedItemSchema } from "../../schemas/feed.ts";
+import type { FeedEntry, SavedItem } from "../../schemas/feed.ts";
 
 /**
  * THE HOME FEED — spec §2.6 #43
@@ -328,6 +331,99 @@ export async function feedRoutes(app: FastifyInstance): Promise<void> {
           sortedAt: sortedAtFor("newest", entry.key, entry.row.feedAt),
           post: cards[index]!,
         }));
+        return { entries, hasMore: saved.hasMore, fingerprint, last: saved.last };
+      });
+
+      return okPage(
+        page.entries,
+        pageInfo({
+          limit,
+          hasMore: page.hasMore,
+          fingerprint: page.fingerprint,
+          last: page.last === null ? null : { unpinned: true, ...page.last },
+        }),
+      );
+    },
+  });
+
+  defineRoute(app, {
+    method: "GET",
+    url: "/me/saved",
+    visibility: AUTHENTICATED,
+    summary: "Dine gemte opslag og kommentarer.",
+    description:
+      "OSO-2354. Everything the caller saved (`PUT /posts/{id}/bookmark`), " +
+      "posts and comments in one list, newest saved first; `savedAt` is when. " +
+      "A `post` row carries the same `PostCard` `GET /me/bookmarks` does; a " +
+      "`comment` row carries the comment with its post's id and the start of " +
+      "its body (never its title), its group, and a permalink to " +
+      "`#kommentar-{id}`. Cursor-paged (§1.3), not pollable. Only what the " +
+      "caller can still see: a saved post or comment they lost access to is " +
+      "left out, and comes back if they regain it; so is a deleted or held " +
+      "comment, and an event's card. `q` keeps the rows whose own text, or " +
+      "whose author's name, contains it (case-insensitive; never an anonymous " +
+      "author's name); blank is no filter, and a cursor is bound to its `q`. " +
+      "`GET /me/bookmarks` stays posts only, for the clients that read it.",
+    schema: {
+      querystring: z.strictObject({
+        ...paginationFields,
+        q: z.string().trim().max(200).optional(),
+      }),
+    },
+    response: { collection: SavedItemSchema },
+    handler: async (request) => {
+      if (!request.optionalUser()) throw new Problem("unauthenticated");
+      const limit = limitOf(request.query);
+      const q = request.query.q || null;
+
+      const page = await request.data(async (ctx) => {
+        const fingerprint = cursorFingerprint("saved", request.viewer.id ?? 0, q ?? "");
+        const after = request.query.cursor ? decodeCursor(request.query.cursor, fingerprint) : null;
+        const saved = await contentRepo.savedPage(ctx, { limit, after, q });
+        const access = await groupsRepo.loadGroupAccessMany(
+          ctx,
+          saved.entries.map((e) => (e.kind === "post" ? e.row.groupId : e.groupId)),
+        );
+        const viewerOf = viewersForGroups(access, request.viewer.id);
+        const postEntries = saved.entries.flatMap((e) => (e.kind === "post" ? [e] : []));
+        const commentEntries = saved.entries.flatMap((e) => (e.kind === "comment" ? [e] : []));
+        const groupOfComment = new Map(commentEntries.map((e) => [e.row.id, e.groupId]));
+        const [cards, comments] = await Promise.all([
+          assembleCards(ctx, postEntries.map((e) => e.row), viewerOf),
+          assembleThread(
+            ctx,
+            commentEntries.map((e) => ({ ...e.row, depth: 0 })),
+            viewerOf,
+            (id) => groupOfComment.get(id)!,
+          ),
+        ]);
+        const cardById = new Map(cards.map((card) => [card.id, card]));
+        const commentById = new Map(comments.map((comment) => [comment.id, comment]));
+
+        const entries = saved.entries.flatMap((entry): SavedItem[] => {
+          const savedAt = new Date(entry.key).toISOString();
+          if (entry.kind === "post") {
+            const post = cardById.get(entry.row.id);
+            return post ? [{ kind: "post", savedAt, post }] : [];
+          }
+          const serialized = commentById.get(entry.row.id);
+          // Never a tombstone: `savedPage` drops a deleted comment.
+          if (!serialized || serialized.state !== "comment") return [];
+          const { depth: _depth, state: _state, ...comment } = serialized;
+          return [
+            {
+              kind: "comment",
+              savedAt,
+              comment: {
+                ...comment,
+                post: { id: entry.rootId, excerpt: bodyStart(entry.rootBodyHtml) },
+                group: groupSummary({ id: entry.groupId, name: entry.groupName }),
+                // The anchor a notification's link carries (and search's).
+                permalink: `${defaultPermalink({ id: entry.rootId, groupId: entry.groupId })}#kommentar-${entry.row.id}`,
+              },
+            },
+          ];
+        });
         return { entries, hasMore: saved.hasMore, fingerprint, last: saved.last };
       });
 
