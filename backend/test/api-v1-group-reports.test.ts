@@ -165,12 +165,24 @@ describe("the group's admins are never told", () => {
     expect(counted?.n).toBe(0);
     expect((await req("GET", "/admin/group-reports", groupAdmin)).statusCode).toBe(403);
     expect((await req("GET", "/admin/group-reports/counts", groupAdmin)).statusCode).toBe(403);
-    // Not a staff rule for a site moderator either: site admins only (O-20).
-    expect((await req("GET", "/admin/group-reports", siteModerator)).statusCode).toBe(403);
   });
 });
 
 describe("the staff queue", () => {
+  it("is a site moderator's too: list, count and close (drizzle/0218)", async () => {
+    const g = await createGroup({ privacyLevel: "secret_group", slug: uniq("moderator") });
+    await createMembership(member.id, g.id);
+    expect((await report(member, g, { reason: "spam" })).statusCode).toBe(201);
+    const list = await req("GET", "/admin/group-reports", siteModerator);
+    expect(list.statusCode).toBe(200);
+    const row = JSON.parse(list.body).data.find((r: { group: { id: number } | null }) => r.group?.id === g.id);
+    expect(row).toBeDefined();
+    expect(JSON.parse((await req("GET", "/admin/group-reports/counts", siteModerator)).body).data.pending).toBeGreaterThan(0);
+    const closed = await req("PATCH", `/admin/group-reports/${row.id}`, siteModerator, { status: "dismissed" });
+    expect(closed.statusCode).toBe(200);
+    expect(JSON.parse(closed.body).data.handledBy.id).toBe(siteModerator.id);
+  });
+
   it("lists a report with its group, reason, text and reporter, and counts it", async () => {
     const g = await createGroup({ privacyLevel: "secret_group", slug: uniq("skjult") });
     await createMembership(member.id, g.id);

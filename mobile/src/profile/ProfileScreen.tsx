@@ -376,7 +376,8 @@ export function ProfileScreen({ id }: { id: number }) {
             {/* The posts you saved from a card's ⋮: private, so on your own profile only. */}
             <Button variant="secondary" icon="bookmark-outline" label={tb.title} onPress={() => openPath("/gemte")} style={styles.button} />
             {/* The site administration (the web header's shield), here rather than in the dock (OSO-961). */}
-            {me?.can.administerSite && <Button variant="secondary" icon="shield-outline" label={tm.admin} onPress={() => openPath("/admin")} style={styles.button} />}
+            {/* A site moderator has the report queues and no dashboard. */}
+            {(me?.can.administerSite || me?.can.handleReports) && <Button variant="secondary" icon="shield-outline" label={tm.admin} onPress={() => openPath(me.can.administerSite ? "/admin" : "/admin/reports")} style={styles.button} />}
             {/* Besides the feed's bulb, the one other way in (OSO-1085): the bulb's own drawer. */}
             <Button variant="secondary" icon={<FeedbackIcon size={17} color={t.text} />} label={tq.menu} onPress={feedbackMenu} style={styles.button} />
             <Button variant="secondary" icon="information-circle-outline" label={tm.aboutTheta} onPress={() => openPath("/om")} style={styles.button} />

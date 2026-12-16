@@ -155,7 +155,7 @@ export function pendingMe(user: AuthUser): Me {
       unreadMessageCount: 0,
       hasUnseenDmActivity: false,
     },
-    can: { createGroup: false, administerSite: false, invite: false },
+    can: { createGroup: false, administerSite: false, handleReports: false, invite: false },
     locale: user.locale ?? null,
     theme: user.theme ?? null,
     textSize: user.textSize ?? null,
@@ -255,6 +255,8 @@ export async function buildMe(
        * capability that looks about right"; it is the same function.
        */
       administerSite: canAdministerSite(user),
+      // `Viewer.isStaff`, the `STAFF` guard on the report queues (drizzle/0218).
+      handleReports: user.admin || user.moderator,
       // The column `POST /me/invite-links` reads (OSO-454).
       invite: invitation?.canInvite ?? false,
     },

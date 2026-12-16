@@ -20,7 +20,9 @@ const en = {
   dismissHint: "The content stays. The reporters are told that Theta isn't removing it.",
   unhideHint: "It is visible again in the group. Nobody is told.",
   noteLabel: "Note (optional)",
-  noteHint: "The author and the group's admins see the note. The reporters don't.",
+  noteHint: "The note is sent to the author and the group's admins and moderators. The reporters don't get it.",
+  /** Afvis sends the note to nobody. */
+  noteHintDismiss: "Internal note: only Theta's staff can see it. It is sent to nobody.",
   failed: "That didn't work. Please try again.",
   hideFor: (what: string) => `Hide ${what}`,
   deleteFor: (what: string) => `Delete ${what}`,
@@ -85,7 +87,8 @@ export default defineMessages({
     dismissHint: "Indholdet bliver stående. De, der anmeldte, får at vide, at Theta ikke fjerner det.",
     unhideHint: "Det kan ses i gruppen igen. Ingen får besked.",
     noteLabel: "Note (valgfri)",
-    noteHint: "Forfatteren og gruppens administratorer ser noten. De, der anmeldte, gør ikke.",
+    noteHint: "Noten sendes til forfatteren og gruppens administratorer og moderatorer. De, der anmeldte, får den ikke.",
+    noteHintDismiss: "Intern note: kun Thetas medarbejdere kan se den. Den sendes ikke til nogen.",
     failed: "Det lykkedes ikke. Prøv igen.",
     hideFor: (what: string) => `Skjul ${what}`,
     deleteFor: (what: string) => `Slet ${what}`,
@@ -147,6 +150,7 @@ export default defineMessages({
     unhideHint: "Eqimattami takuneqarsinnaaleqqissaaq. Nalunaarfigineqartoqassanngilaq.",
     noteLabel: "Nalunaarsugaq (piumagaanni)",
     noteHint: "Allattup eqimattallu aqutsisuisa nalunaarsugaq takussavaat. Nalunaarutiginnittunit takuneqassanngilaq.",
+    noteHintDismiss: "Nalunaarsugaq Theta-mi sulisuinnarnit takuneqarsinnaavoq. Kimulluunniit nassiunneqassanngilaq.",
     failed: "Iluatsinngilaq. Misileeqqigit.",
     // The buttons' names: the button's own word first (WCAG 2.5.3).
     hideFor: (what) => `Isertuuguk: ${what}`,
@@ -194,7 +198,7 @@ export default defineMessages({
   klPending: [
     "anonymousAuthor", "author", "closed", "delete", "deleteFor", "deleteHint", "deleteTitle", "dismiss",
     "dismissFor", "dismissHint", "dismissTitle", "failed", "hide", "hideFor", "hideHint", "hideTitle",
-    "noCopy", "noteHint", "noteLabel", "noteShown", "reported", "state", "thePost", "theComment",
+    "noCopy", "noteHint", "noteHintDismiss", "noteLabel", "noteShown", "reported", "state", "thePost", "theComment",
     "unhide", "unhideFor", "unhideHint", "unhideTitle",
     "commentIn", "empty", "filter", "filterLabel", "pictureDescription", "postIn", "reportBy", "reportCount",
     "showLess", "showMore", "videoDescription",

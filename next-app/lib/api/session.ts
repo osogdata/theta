@@ -600,6 +600,14 @@ export interface CurrentUser {
   isOrganisation?: boolean;
 }
 
+/**
+ * May open `/admin/reports`: site admins and site moderators. `administerSite`
+ * too, for a server from before `handleReports` (a rolling deploy).
+ */
+export function canHandleReports(me: Pick<Me, "can"> | null | undefined): boolean {
+  return !!(me?.can?.administerSite || me?.can?.handleReports);
+}
+
 export function toCurrentUser(me: Me): CurrentUser {
   return {
     id: me.id,
