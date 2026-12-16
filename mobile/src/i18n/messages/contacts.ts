@@ -2,7 +2,8 @@ import { defineMessages } from "../core";
 
 /**
  * KONTAKTER (OSO-2341, the app's half of OSO-2338): Kontakter on your own
- * profile (src/contacts/ContactsSection.tsx), the profile's contact button and the
+ * profile (src/contacts/ContactsSection.tsx), its Del din profil
+ * (src/contacts/ShareProfileButton.tsx), the profile's contact button and the
  * pickers' "Kontakter". The Danish is the spec's (2026-12-13-kontakter-design).
  * Greenlandic is not reviewed: every key is on `klPending`, `kl` is the
  * English text (check-i18n forbids æøå in `kl`) and shows as Danish.
@@ -13,14 +14,11 @@ const da = {
   loading: "Indlæser kontakter",
   loadFailed: "Kontakterne kunne ikke indlæses",
   emptyTitle: "Du har ingen kontakter endnu",
-  emptyText: "Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller del din profil.",
-  // Del din profil: the link to your own profile; whoever opens it can press Tilføj som kontakt.
+  emptyText: "Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller del din profil med del-knappen øverst på siden.",
+  // Del din profil (R8): the share button beside Redigér on your own profile, and its drawer's title.
+  // The link to your own profile; whoever opens it can press Tilføj som kontakt.
   profileTitle: "Del din profil",
-  profileHelp: "Send linket til din profil til dem, du kender. Når de åbner det, kan de trykke Tilføj som kontakt.",
   share: "Del",
-  shareHint: "Del linket til din profil",
-  copy: "Kopiér",
-  copyHint: "Kopiér linket til din profil",
   copied: "Linket er kopieret",
   copyFailed: "Linket kunne ikke kopieres.",
   /** The QR code's name for a screen reader and its file, as the web's: "QR-kode til din profil". */
@@ -73,13 +71,9 @@ const en: typeof da = {
   loading: "Loading contacts",
   loadFailed: "Your contacts could not be loaded",
   emptyTitle: "You have no contacts yet",
-  emptyText: "Only you can see your contacts. Add someone with Add as contact on their profile, or share your profile.",
+  emptyText: "Only you can see your contacts. Add someone with Add as contact on their profile, or share your profile with the share button at the top of the page.",
   profileTitle: "Share your profile",
-  profileHelp: "Send the link to your profile to people you know. When they open it, they can press Add as contact.",
   share: "Share",
-  shareHint: "Share the link to your profile",
-  copy: "Copy",
-  copyHint: "Copy the link to your profile",
   copied: "Link copied",
   copyFailed: "The link could not be copied.",
   qrName: "your profile",

@@ -72,6 +72,7 @@ import { GroupTile } from "../groups/GroupTile";
 import { useMessagePerson } from "./useMessagePerson";
 import { ContactButton } from "../contacts/ContactButton";
 import { ContactsSection } from "../contacts/ContactsSection";
+import { ShareProfileButton } from "../contacts/ShareProfileButton";
 import { useContactsChanged } from "../contacts/hooks";
 import { serverMessage } from "../comments/hooks";
 import { VerifiedBadge, VouchedByBadges } from "./MitidBadge";
@@ -361,7 +362,7 @@ export function ProfileScreen({ id }: { id: number }) {
           </View>
         )}
         {/* THE WEB'S PHONE PROFILE: one card for the person — cover, picture
-            (your own: Redigér beside it), name and (your own, unverified) the
+            (your own: Del and Redigér beside it), name and (your own, unverified) the
             MitID card — then, your own, Indstillinger, Om Theta
             and Log ud under it, full width. */}
         <View style={[styles.box, { backgroundColor: t.card, borderColor: t.cardBorder }]}>
@@ -535,11 +536,13 @@ function Header({ profile, own, t, onEdit }: { profile: UserProfile; own: boolea
         </KeepColours>
       </View>
       {/* The picture, and Redigér at the right end just under the cover —
-          where an event's edit button sits (the web's profile does the same). */}
+          where an event's edit button sits (the web's profile does the same) —
+          with Del din profil beside it (spec R8). */}
       <View>
       {onEdit && (
         <View style={styles.editCorner}>
-          <IconButton label={tm.editProfile} onPress={onEdit}>
+          <ShareProfileButton userId={profile.id} style={styles.cornerButton} />
+          <IconButton label={tm.editProfile} onPress={onEdit} style={styles.cornerButton}>
             <Feather name="edit" size={18} color={t.text} />
           </IconButton>
         </View>
@@ -901,7 +904,9 @@ const styles = StyleSheet.create({
   headerButtons: { flexDirection: "row", alignItems: "center", gap: 4 },
   // The web's cropper ratio for a profile (lib/coverAspect): 16:5.
   cover: { width: "100%", aspectRatio: PROFILE_COVER_ASPECT, overflow: "hidden" },
-  editCorner: { position: "absolute", right: GUTTER, top: 16 },
+  // Under the cover, beside the picture; the 48s end above the name (the picture's lower half, 60, and the body's 10).
+  editCorner: { position: "absolute", right: GUTTER, top: 8, flexDirection: "row", gap: 8 },
+  cornerButton: { width: 48, height: 48 },
   avatarWrap: { width: AVATAR + 8, height: AVATAR + 8, borderRadius: (AVATAR + 8) / 2, borderWidth: 4, marginTop: -(AVATAR + 8) / 2, marginLeft: GUTTER },
   page: { paddingVertical: 12, paddingHorizontal: CARD_INSET },
   pageColumn: { gap: 12 },

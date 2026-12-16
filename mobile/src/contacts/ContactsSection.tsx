@@ -1,13 +1,9 @@
-import * as Clipboard from "expo-clipboard";
 import { useFocusEffect, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, View } from "react-native";
 
-import webQr from "../../../next-app/lib/i18n/messages/cQr";
-import { THETA_URL } from "../config";
 import { useApi } from "../dm/hooks";
 import type { UserSummary } from "../dm/types";
-import { share } from "../group/share";
 import { useOnReturn } from "../group/ui";
 import { useT } from "../i18n";
 import common from "../i18n/messages/common";
@@ -24,12 +20,10 @@ import { BadgeCheckIcon } from "../ui/icons";
 import { CARD_INSET, EDGE } from "../ui/layout";
 import { ButtonRow, Section, SectionHeading } from "../ui/List";
 import { Loader } from "../ui/Loading";
-import { QrSheet } from "../ui/QrSheet";
 import { MoreButton } from "../ui/MoreButton";
 import { SearchField } from "../ui/SearchField";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
-import { SYSTEM_SAYS_COPIED, useToast } from "../ui/Toast";
 import { useContactWrite, useMyContacts } from "./hooks";
 
 /** From this many contacts on, the list has a search over it; fewer are read at a glance. */
@@ -41,11 +35,12 @@ const FIRST = 20;
  * KONTAKTER (OSO-2341, spec 2026-12-13-kontakter-design D11 and R7): the
  * section under the card of your own profile, where `/kontakter` (a contact
  * request's notification, an old link) lands (src/shell/routes.ts). Top to
- * bottom: Del din profil (Del, Kopiér, QR, R3), the requests waiting on you
- * (Accepter / Afvis), your contacts A-Å (a row opens the profile; its ⋮ has
- * Send besked and Fjern som kontakt), and "Sendt", your own requests, each
- * with Træk tilbage. A contact is only ever made by a request accepted (R1).
- * Nothing at all yet: one line on what contacts are, over Del din profil.
+ * bottom: the requests waiting on you (Accepter / Afvis), your contacts A-Å
+ * (a row opens the profile; its ⋮ has Send besked and Fjern som kontakt), and
+ * "Sendt", your own requests, each with Træk tilbage. A contact is only ever
+ * made by a request accepted (R1). Del din profil is the card's share button,
+ * beside Redigér (R8, ShareProfileButton). Nothing at all yet: one line on
+ * what contacts are, pointing to that button.
  *
  * Inside the profile's own scroll view, so rows are mapped, not a virtualized
  * list; from SEARCH_FROM contacts on, the search keeps a long list short.
@@ -127,7 +122,6 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
         {tm.title}
       </Text>
       {empty && <Empty icon="people-outline" title={tm.emptyTitle} text={tm.emptyText} />}
-      <ProfileSection />
 
       {!data ? (
         query.isError ? (
@@ -284,46 +278,10 @@ function PersonLine({
   );
 }
 
-/**
- * DEL DIN PROFIL (R3, spec revision 2026-12-16): the link to your own profile,
- * where whoever opens it can press Tilføj som kontakt. Del (the share sheet),
- * Kopiér, and the QR code in its sheet. Nothing is made or written: a
- * read-only account (OSO-1577) shares its profile like anybody.
- */
-function ProfileSection() {
-  const t = useTheme();
-  const tm = useT(m);
-  const tq = useT(webQr);
-  const toast = useToast();
-  const { me } = useShell();
-  const [qr, setQr] = useState(false);
-  if (!me) return null;
-  const url = `${THETA_URL}/profil/${me.id}`;
-  const copy = () =>
-    void Clipboard.setStringAsync(url).then(
-      () => SYSTEM_SAYS_COPIED || toast(tm.copied),
-      () => toast(tm.copyFailed),
-    );
-  return (
-    <>
-      <Section title={tm.profileTitle} footer={tm.profileHelp}>
-        <Text selectable style={[styles.url, { color: t.text }]}>
-          {url}
-        </Text>
-        <ButtonRow icon="share-outline" label={tm.share} accessibilityHint={tm.shareHint} onPress={() => void share(url)} />
-        <ButtonRow icon="copy-outline" label={tm.copy} accessibilityHint={tm.copyHint} onPress={copy} />
-        <ButtonRow icon="qr-code-outline" label={tq.open} onPress={() => setQr(true)} />
-      </Section>
-      <QrSheet url={qr ? url : null} name={tm.qrName} title={tm.qrTitle} help={tm.qrHelp} onClose={() => setQr(false)} />
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
   whole: { marginHorizontal: -CARD_INSET },
   // The profile's box titles' size (17, semibold), over the sections' own small headings, at their inset.
   heading: { fontSize: 17, fontWeight: "600", marginHorizontal: EDGE + 16, marginBottom: 12 },
-  url: { paddingHorizontal: 16, paddingVertical: 12, fontSize: 14 },
   search: { marginHorizontal: EDGE, marginBottom: 8 },
   person: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 8 },
   words: { flex: 1, flexDirection: "row", alignItems: "center", gap: 4 },
