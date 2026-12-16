@@ -9,6 +9,7 @@ import { isThetaError } from "@theta/api-client";
 import { fetchInvite, redeemSignupCode, register, requestSignup } from "@/lib/api/session";
 import { meKey } from "@/lib/hooks/useCurrentUser";
 import { loginHref } from "@/lib/loginHref";
+import { redirectQuery, safeRedirect } from "@/app/login/redirect";
 import { thetaApi, dataOf } from "@/lib/api/theta";
 import type { components } from "@theta/api-client";
 import { useMe } from "@/lib/hooks/useConversations";
@@ -121,6 +122,13 @@ function SignupForm() {
    */
   const personalToken = inviteToken || linkToken || chatToken ? null : searchParams.get("personlig");
   const personalPage = personalToken ? `/invitationer/personlig/${encodeURIComponent(personalToken)}` : null;
+  /**
+   * THE WAY BACK (R4, 2026-12-16): sent to sign in from a page (`?redirect=`,
+   * a profile, say), a new account lands on that page, as a sign-in does.
+   * Same-site paths only (`safeRedirect`); an invitation's own way wins.
+   */
+  const redirectParam = inviteToken || linkToken || chatToken || personalToken ? null : searchParams.get("redirect");
+  const redirectTo = redirectParam ? safeRedirect(redirectParam) : null;
   // Back to the invitation the sign-up came from, or to the login.
   const back = {
     href: inviteToken
@@ -129,7 +137,7 @@ function SignupForm() {
         ? `/invitationer/link/${encodeURIComponent(linkToken)}`
         : chatToken
           ? `/invitationer/samtale/${encodeURIComponent(chatToken)}`
-          : (personalPage ?? "/login"),
+          : (personalPage ?? `/login${redirectQuery(redirectTo)}`),
     onClick: stepBack,
   };
   // OSO-1504: a browser can still be signed in as somebody else (the launch
@@ -369,7 +377,7 @@ function SignupForm() {
         ? await joinThroughLink(linkToken)
         : chatToken
           ? await joinThroughChatLink(chatToken)
-          : (personalPage ?? "/feed");
+          : (personalPage ?? redirectTo ?? "/feed");
       // The account's language before `GET /me` hears it, as the login does (OSO-1166).
       if (adopt(me.locale)) {
         window.location.replace(next);
@@ -707,8 +715,8 @@ function SignupForm() {
           <p className="text-center text-sm text-subtle-foreground mt-4 sm:mt-6">
             {t.haveAccount}{" "}
             <Link
-              // From an invitation: its sign-in, and back to it (`loginHref`).
-              href={back.href === "/login" ? "/login" : loginHref(back.href)}
+              // From an invitation or a page: its sign-in, and back to it (`loginHref`).
+              href={redirectTo ? loginHref(redirectTo) : back.href === "/login" ? "/login" : loginHref(back.href)}
               className="text-primary hover:text-primary-hover font-medium transition-colors"
             >
               {t.signIn}

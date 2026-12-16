@@ -20,7 +20,20 @@ import * as download from "@/lib/saveBlob";
  * what is on the screen is what the files hold. The look itself, and why it is
  * that one, is `lib/qr/draw.ts`.
  */
-export function QrDialog({ url, name, onClose }: { url: string; name?: string | null; onClose: () => void }) {
+export function QrDialog({
+  url,
+  name,
+  title,
+  help,
+  onClose,
+}: {
+  url: string;
+  name?: string | null;
+  /** In place of "QR-kode til linket" and its poster help, for a link that is no invitation (your profile). */
+  title?: string;
+  help?: string;
+  onClose: () => void;
+}) {
   const t = useT(m);
   const drawing = useMemo(() => qrFor(url), [url]);
   const [failed, setFailed] = useState(false);
@@ -38,10 +51,10 @@ export function QrDialog({ url, name, onClose }: { url: string; name?: string | 
   return (
     <Dialog open onClose={onClose} className="max-w-sm">
       <DialogHeader onClose={onClose}>
-        <DialogTitle>{t.title}</DialogTitle>
+        <DialogTitle>{title ?? t.title}</DialogTitle>
       </DialogHeader>
       <DialogBody className="space-y-3">
-        <p className="text-sm text-muted-foreground">{t.help}</p>
+        <p className="text-sm text-muted-foreground">{help ?? t.help}</p>
         <svg
           role="img"
           aria-label={t.alt(name?.trim() ?? "")}

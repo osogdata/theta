@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isThetaError } from "@theta/api-client";
 import { personNameIn } from "@/app/beskeder/participants";
 import { ShareButton } from "@/components/ShareButton";
@@ -22,26 +22,23 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   myContactsKey,
   useAcceptContactRequest,
-  useContactLink,
   useDeclineContactRequest,
   useMyContacts,
   useRemoveContact,
-  useReplaceContactLink,
   useWithdrawContactRequest,
 } from "@/lib/hooks/useContacts";
 import { useMe } from "@/lib/hooks/useCurrentUser";
 import { useSignedIn } from "@/lib/hooks/useSignedIn";
 import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
 import { SignInToSee } from "@/components/SignInToSee";
-import { useVerificationGate } from "@/lib/hooks/useVerification";
 import { errorText } from "@/lib/errors";
+import { profileHref } from "@/lib/profileHref";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/contacts";
 import share from "@/lib/i18n/messages/groupShare";
 import qr from "@/lib/i18n/messages/cQr";
-import inviter from "@/lib/i18n/messages/inviter";
 
 // Loaded on the first press: the QR encoder is not worth carrying on every visit (OSO-1543).
 const QrDialog = dynamic(() => import("@/components/QrDialog").then((mod) => mod.QrDialog), { ssr: false });
@@ -65,8 +62,8 @@ function neighbour(keys: string[], key: string): string | null {
 }
 
 /**
- * KONTAKTER (OSO-2340, spec D11), under the profile menu. Top to bottom: your
- * personal link, the requests waiting on you, your contacts A-Å with a search,
+ * KONTAKTER (OSO-2340, spec D11 and R3), under the profile menu. Top to
+ * bottom: the link to your profile, the requests waiting on you, your contacts A-Å with a search,
  * and "Sendt", the requests of yours not yet answered. Only you see any of it.
  *
  * The app shows this page in a WebView until its own screen (OSO-2341).
@@ -138,9 +135,6 @@ export function KontakterView() {
   };
   /** Drawn busy while a press is on its way (`lock` is what stops a second). */
   const busy = accept.isPending || decline.isPending || withdraw.isPending || remove.isPending;
-  // Read-only (mandatory verification, not verified): the link is a write the server refuses, so it is not asked for.
-  // Not known yet (`/me` not here): not asked either, or a refusal would open the verification sheet unasked.
-  const { readOnly, verification } = useVerificationGate();
 
   const data = contacts.data;
   const needle = term.trim().toLocaleLowerCase(locale);
@@ -154,7 +148,7 @@ export function KontakterView() {
     <div className="max-w-[548px] mx-auto px-6 py-10 sm:py-16">
       <PageHeader title={t.title} />
       <div className="flex flex-col gap-10">
-        {me?.can.invite && verification && !readOnly && <YourLink />}
+        {me && <ShareProfile userId={me.id} />}
 
         {signedIn === false ? (
           // Signed out: a way in, not "Prøv igen".
@@ -228,7 +222,7 @@ export function KontakterView() {
               {nothingYet ? (
                 <div className="pt-4 flex flex-col gap-1">
                   <p className="text-sm font-semibold text-foreground">{t.emptyTitle}</p>
-                  <p className="text-sm text-muted-foreground">{t.intro}</p>
+                  <p className="text-sm text-muted-foreground">{t.emptyBody}</p>
                 </div>
               ) : (
                 <>
@@ -374,137 +368,63 @@ function PersonRow({
   );
 }
 
+const noSubscription = () => () => {};
+
 /**
- * YOUR LINK (D3): the newest live personal link, made on the spot for
- * somebody without one. Kopiér, Del and the QR code; "Udskift linket" quiet
- * under them, behind a question. Several links with names, messages and
- * groups are "Inviter en ven"'s.
+ * DEL DIN PROFIL (R3): a contact is made only by a request, so what you send
+ * people is your profile, where they press Tilføj som kontakt. Kopiér, Del and
+ * the QR code. The origin is the browser's: the server render has no URL yet.
  */
-function YourLink() {
+function ShareProfile({ userId }: { userId: number }) {
   const t = useT(m);
   const ts = useT(share);
   const tq = useT(qr);
-  const ti = useT(inviter);
-  const shown = useContactLink(true);
-  const replace = useReplaceContactLink();
   const { statusOf, copy } = useCopyToClipboard();
-  const [replacing, setReplacing] = useState(false);
   const [showingQr, setShowingQr] = useState(false);
   const ids = useId();
-  // Being replaced, the old URL is on its way out: nothing is shown until the new one is here.
-  const url = replace.isPending ? null : (shown.data?.url ?? null);
-  const failed = !shown.isFetching && !replace.isPending && !url && (shown.isError || replace.isError);
-  const error = replace.isError ? replace.error : shown.error;
-  /** A 403 (may not invite, not verified) stays true however often it is asked: no "Prøv igen" for it. */
-  const refused = isThetaError(error) && error.status === 403;
-  /** What a failure says when the server said nothing (offline, say): a failed Udskift is not a failed read. */
-  const fallback = replace.isError ? t.replaceFailed : ts.linkFailed;
-  // Keyed by the URL: "Kopieret!" was about the old link, and goes with it.
+  const origin = useSyncExternalStore(noSubscription, () => window.location.origin, () => "");
+  const path = profileHref(userId);
+  const url = origin && path ? `${origin}${path}` : null;
   const status = statusOf(url);
 
   return (
     <section aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
       <h2 id={`${ids}-title`} className="text-base font-semibold text-foreground">
-        {t.yourLink}
+        {t.shareProfile}
       </h2>
-      <p className="text-sm text-muted-foreground">{t.linkIntro}</p>
-
-      {failed ? (
-        <div className="flex items-center justify-between gap-3">
-          <p role="alert" className="text-sm text-destructive">
-            {refused ? errorText(error, fallback) : fallback}
-          </p>
-          {!refused && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={cn("shrink-0", TAP)}
-              onClick={() => {
-                replace.reset();
-                void shown.refetch();
-              }}
-            >
-              {ts.retry}
-            </Button>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="flex gap-2">
-            <Input
-              readOnly
-              aria-label={t.linkLabel}
-              value={url ?? ""}
-              placeholder={ts.fetchingLink}
-              onFocus={(e) => e.currentTarget.select()}
-              className="h-11 min-w-0 flex-1 font-mono text-sm"
-            />
-            <Button type="button" variant="outline" className="min-h-11 shrink-0" disabled={!url} onClick={() => url && void copy(url, url)}>
-              <span aria-live="polite">{status === "copied" ? ts.copied : ts.copy}</span>
-            </Button>
-          </div>
-          {status === "failed" && (
-            <p role="alert" className="text-sm text-destructive">
-              {ts.copyFailed}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {url ? (
-              <ShareButton label={t.share} title={t.yourLink} url={url} variant="primary" size="md" className={cn("flex", TAP)} />
-            ) : (
-              <Button type="button" className={TAP} disabled>
-                {t.share}
-              </Button>
-            )}
-            <Button type="button" variant="outline" className={TAP} disabled={!url} onClick={() => setShowingQr(true)}>
-              {tq.open}
-            </Button>
-            {/* Out of the way and quiet: rarely needed. Waiting for the new
-                link it keeps its focus (`aria-disabled`): the question's
-                dialog hands focus back to it as it closes. */}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-disabled={!url || undefined}
-              className={cn("ml-auto text-muted-foreground underline underline-offset-2", BUSY, TAP)}
-              onClick={() => url && setReplacing(true)}
-            >
-              {t.replaceLink}
-            </Button>
-          </div>
-        </>
-      )}
-
-      {/* A failed replace says so even with the old link still shown (it may be dead now). */}
-      {replace.isError && url && (
+      <p className="text-sm text-muted-foreground">{t.shareProfileIntro}</p>
+      <div className="flex gap-2">
+        <Input
+          readOnly
+          aria-label={t.profileLinkLabel}
+          value={url ?? ""}
+          onFocus={(e) => e.currentTarget.select()}
+          className="h-11 min-w-0 flex-1 font-mono text-sm"
+        />
+        <Button type="button" variant="outline" className="min-h-11 shrink-0" disabled={!url} onClick={() => url && void copy(url, url)}>
+          <span aria-live="polite">{status === "copied" ? ts.copied : ts.copy}</span>
+        </Button>
+      </div>
+      {status === "failed" && (
         <p role="alert" className="text-sm text-destructive">
-          {errorText(replace.error, t.replaceFailed)}
+          {ts.copyFailed}
         </p>
       )}
-      <p role="status" className="text-sm text-muted-foreground empty:hidden">
-        {replace.isSuccess ? t.replaced : null}
-      </p>
-      <p className="text-sm text-muted-foreground">
-        {t.moreLinks}{" "}
-        <Link href="/inviter" className="text-primary underline underline-offset-2">
-          {ti.title}
-        </Link>
-      </p>
-
-      {url && showingQr && <QrDialog url={url} name={t.qrName} onClose={() => setShowingQr(false)} />}
-      <ConfirmDialog
-        open={replacing}
-        title={t.replaceTitle}
-        description={t.replaceBody}
-        confirmLabel={t.replaceLink}
-        onConfirm={() => {
-          setReplacing(false);
-          if (!replace.isPending) replace.mutate();
-        }}
-        onCancel={() => setReplacing(false)}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        {url ? (
+          <ShareButton label={t.share} title={t.shareProfile} url={url} variant="primary" size="md" className={cn("flex", TAP)} />
+        ) : (
+          <Button type="button" className={TAP} disabled>
+            {t.share}
+          </Button>
+        )}
+        <Button type="button" variant="outline" className={TAP} disabled={!url} onClick={() => setShowingQr(true)}>
+          {tq.open}
+        </Button>
+      </div>
+      {url && showingQr && (
+        <QrDialog url={url} name={t.qrName} title={t.qrTitle} help={t.qrHelp} onClose={() => setShowingQr(false)} />
+      )}
     </section>
   );
 }

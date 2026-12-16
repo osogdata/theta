@@ -1100,9 +1100,9 @@ describe("SiteHeader on an invitation", () => {
     expect(screen.getByAltText("Theta").closest("a")!.getAttribute("href")).toBe("/login");
   });
 
-  it("offers a guest Opret konto, and a Log ind back to the page, away from an invitation", () => {
+  it("offers a guest Opret konto and Log ind, both back to the page, away from an invitation", () => {
     asGuestOn("/udforsk");
-    expect(href("Opret konto")).toBe("/login/opret-konto");
+    expect(href("Opret konto")).toBe("/login/opret-konto?redirect=%2Fudforsk");
     expect(href("Log ind")).toBe("/login/log-ind?redirect=%2Fudforsk");
   });
 

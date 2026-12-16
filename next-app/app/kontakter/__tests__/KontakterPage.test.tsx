@@ -7,52 +7,42 @@ import KontakterPage from "../page";
 import { setVerificationRule, verificationSheetView } from "@/lib/verificationSheet";
 
 /**
- * KONTAKTER (OSO-2340, spec D11): your link, the requests waiting on you,
+ * KONTAKTER (OSO-2340, spec D11 and R3): Del din profil, the requests waiting on you,
  * your contacts A-Å with a search and ⋯, and "Sendt". The hooks and the
  * client are real; only the network is stubbed.
  */
 
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
+// The QR dialog drawn at once, not on the first press's import.
+vi.mock("next/dynamic", async () => {
+  const { QrDialog } = await import("@/components/QrDialog");
+  return { default: () => QrDialog };
+});
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn(), back: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/kontakter",
 }));
-const me = vi.hoisted(() => ({ canInvite: true, signedIn: true as boolean | undefined }));
+const me = vi.hoisted(() => ({ signedIn: true as boolean | undefined }));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
-  useMe: () => ({ data: me.signedIn ? { id: 1, name: "Ida", can: { invite: me.canInvite } } : null }),
+  useMe: () => ({ data: me.signedIn ? { id: 1, name: "Ida", can: { invite: true } } : null }),
 }));
 vi.mock("@/lib/hooks/useSignedIn", () => ({ useSignedIn: () => me.signedIn }));
 
 const meta = { requestId: "req_test" };
 const avatar = { small: "", medium: "", large: "" };
 const person = (id: number, name: string) => ({ id, name, avatar, nameVerified: false });
-const link = (id: number) => ({
-  link: { id, label: null, message: null, groups: [], signupCount: 0, createdAt: "2026-12-13T10:00:00Z", notifySignups: true },
-  url: `https://theta.dk/invitationer/personlig/tok${id}`,
-});
 
 let mine: { contacts: unknown[]; incoming: unknown[]; outgoing: unknown[] };
 const calls: string[] = [];
 /** What the next press answers instead of its success. */
 let refuse: { status: number; code: string; message: string } | null = null;
-let linkRefused = false;
 const refusal = (r: { status: number; code: string; message: string }) =>
   HttpResponse.json({ error: { code: r.code, message: r.message, fields: null, retryAfter: null }, meta }, { status: r.status });
 
 const server = setupServer(
   http.get("*/api/v1/me/contacts", () => HttpResponse.json({ data: mine, meta })),
-  http.post("*/api/v1/me/contact-link", () => {
-    calls.push("link");
-    if (linkRefused) return refusal({ status: 403, code: "forbidden", message: "Du kan ikke invitere lige nu." });
-    return HttpResponse.json({ data: link(3), meta });
-  }),
-  http.post("*/api/v1/me/contact-link/replace", () => {
-    calls.push("replace");
-    if (refuse) return refusal(refuse);
-    return HttpResponse.json({ data: link(4), meta });
-  }),
   http.post("*/api/v1/me/contact-requests/:id/accept", ({ params }) => {
     calls.push(`accept ${params.id}`);
     if (refuse) {
@@ -88,8 +78,6 @@ afterEach(() => {
   server.resetHandlers();
   calls.length = 0;
   refuse = null;
-  linkRefused = false;
-  me.canInvite = true;
   me.signedIn = true;
   push.mockReset();
   onlineManager.setOnline(true);
@@ -118,44 +106,52 @@ const FULL = () => ({
 });
 
 describe("Kontakter", () => {
-  it("shows your link with Kopiér, Del and QR-kode, and a way to Inviter en ven", async () => {
+  it("Del din profil: the link to your own profile, with Kopiér, Del and QR-kode, and nothing asked for it (R3)", async () => {
+    Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
     mine = { contacts: [], incoming: [], outgoing: [] };
     renderPage();
-    expect(await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok3")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Kopiér" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Del" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "QR-kode" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Inviter en ven" }).getAttribute("href")).toBe("/inviter");
-  });
-
-  it("explains contacts in one line when there are none", async () => {
-    mine = { contacts: [], incoming: [], outgoing: [] };
-    renderPage();
-    expect(await screen.findByText("Du har ingen kontakter endnu")).toBeTruthy();
-    expect(screen.getByText(/Dine kontakter kan kun ses af dig/)).toBeTruthy();
-    expect(screen.queryByRole("searchbox")).toBeNull();
-  });
-
-  it("has no link for somebody who may not invite", async () => {
-    me.canInvite = false;
-    mine = { contacts: [], incoming: [], outgoing: [] };
-    renderPage();
-    await screen.findByText("Du har ingen kontakter endnu");
-    expect(screen.queryByRole("button", { name: "Kopiér" })).toBeNull();
+    const url = `${window.location.origin}/profil/1`;
+    const section = screen.getByRole("region", { name: "Del din profil" });
+    expect(within(section).getByText(/kan de trykke Tilføj som kontakt/)).toBeTruthy();
+    expect((within(section).getByRole("textbox", { name: "Linket til din profil" }) as HTMLInputElement).value).toBe(url);
+    expect(within(section).getByRole("button", { name: "Del" })).toBeTruthy();
+    fireEvent.click(within(section).getByRole("button", { name: "Kopiér" }));
+    expect(await within(section).findByRole("button", { name: "Kopieret!" })).toBeTruthy();
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(url);
+    expect(within(section).queryByRole("button", { name: "Udskift linket" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Inviter en ven" })).toBeNull();
+    await screen.findByText("Du har ingen kontakter endnu.");
     expect(calls).toEqual([]);
   });
 
-  it("replaces the link only after asking", async () => {
+  it("QR-kode opens the code for your profile, under its own title (R3)", async () => {
     mine = { contacts: [], incoming: [], outgoing: [] };
     renderPage();
-    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok3");
-    fireEvent.click(screen.getByRole("button", { name: "Udskift linket" }));
-    expect(await screen.findByText("Vil du udskifte linket?")).toBeTruthy();
-    const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Udskift linket" }));
-    expect(await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok4")).toBeTruthy();
-    expect(calls).toEqual(["link", "replace"]);
-    expect(screen.getByText("Der er lavet et nyt link. Det gamle virker ikke længere.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "QR-kode" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "QR-kode til din profil" })).toBeTruthy();
+    expect(within(dialog).getByText("Den, der scanner koden, kommer til din profil.")).toBeTruthy();
+    expect(within(dialog).getByRole("img", { name: "QR-kode til din profil" })).toBeTruthy();
+  });
+
+  it("explains contacts when there are none: only by Tilføj som kontakt, or your profile shared", async () => {
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    renderPage();
+    expect(await screen.findByText("Du har ingen kontakter endnu.")).toBeTruthy();
+    expect(
+      screen.getByText("Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller del din profil."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Vil du lave flere links/)).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  it("shows Del din profil while read-only too, and opens no verification sheet", async () => {
+    setVerificationRule({ isVerified: false, method: null, requiredFrom: "2026-12-01", enforced: true });
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    renderPage();
+    await screen.findByText("Du har ingen kontakter endnu.");
+    expect(screen.getByRole("region", { name: "Del din profil" })).toBeTruthy();
+    expect(verificationSheetView()).toBeNull();
   });
 
   it("lists requests, contacts A-Å and Sendt, top to bottom", async () => {
@@ -241,25 +237,6 @@ describe("Kontakter", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Du har mange ubesvarede anmodninger.");
   });
 
-  it("says why the link is refused, with no Prøv igen", async () => {
-    linkRefused = true;
-    mine = { contacts: [], incoming: [], outgoing: [] };
-    renderPage();
-    expect(await screen.findByText("Du kan ikke invitere lige nu.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Prøv igen" })).toBeNull();
-    expect(calls).toEqual(["link"]);
-  });
-
-  it("asks for no link while read-only, and opens no verification sheet", async () => {
-    setVerificationRule({ isVerified: false, method: null, requiredFrom: "2026-12-01", enforced: true });
-    mine = { contacts: [], incoming: [], outgoing: [] };
-    renderPage();
-    await screen.findByText("Du har ingen kontakter endnu");
-    expect(screen.queryByRole("button", { name: "Kopiér" })).toBeNull();
-    expect(calls).toEqual([]);
-    expect(verificationSheetView()).toBeNull();
-  });
-
   it("gives focus to a heading when the answered row's section goes", async () => {
     mine = FULL();
     renderPage();
@@ -268,17 +245,6 @@ describe("Kontakter", () => {
     fireEvent.click(decline);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Anmodninger" })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Dine kontakter" })));
-  });
-
-  it("says a failed Udskift linket, with the old link still shown", async () => {
-    mine = { contacts: [], incoming: [], outgoing: [] };
-    renderPage();
-    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok3");
-    refuse = { status: 500, code: "internalError", message: "Noget gik galt." };
-    fireEvent.click(screen.getByRole("button", { name: "Udskift linket" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Udskift linket" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Noget gik galt.");
-    expect(screen.getByDisplayValue("https://theta.dk/invitationer/personlig/tok3")).toBeTruthy();
   });
 
   it("a press that changed nothing gives up its claim on focus", async () => {
@@ -325,7 +291,7 @@ describe("Kontakter", () => {
       remove.click();
     });
     await waitFor(() => expect(screen.queryByText("Bo Berg")).toBeNull());
-    expect(calls.filter((c) => !c.startsWith("link"))).toEqual(["withdraw 31", "remove 7"]);
+    expect(calls).toEqual(["withdraw 31", "remove 7"]);
   });
 
   it("offline, Fjern fails at once: said, and the dialog closes (B2)", async () => {
@@ -340,20 +306,6 @@ describe("Kontakter", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Det lykkedes ikke. Prøv igen.");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByText("Bo Berg")).toBeTruthy();
-  });
-
-  it("offline, Udskift linket fails at once and keeps the old link usable (B2)", async () => {
-    mine = { contacts: [], incoming: [], outgoing: [] };
-    server.use(http.post("*/api/v1/me/contact-link/replace", () => HttpResponse.error()));
-    renderPage();
-    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok3");
-    onlineManager.setOnline(false);
-    fireEvent.click(screen.getByRole("button", { name: "Udskift linket" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Udskift linket" }));
-    // What it was asked to do, not "could not be fetched".
-    expect((await screen.findByRole("alert")).textContent).toBe("Linket kunne ikke udskiftes. Prøv igen.");
-    expect(screen.getByDisplayValue("https://theta.dk/invitationer/personlig/tok3")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Kopiér" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("gives focus to the next row's button, or the one before on the last row (S7)", async () => {
@@ -394,33 +346,6 @@ describe("Kontakter", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Flere valg for Bo Berg" })));
   });
 
-  it("keeps Udskift linket focusable while the new link comes, for the dialog to hand focus back (S3)", async () => {
-    mine = { contacts: [], incoming: [], outgoing: [] };
-    renderPage();
-    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok3");
-    const replace = screen.getByRole("button", { name: "Udskift linket" });
-    replace.focus();
-    fireEvent.click(replace);
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Udskift linket" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(document.activeElement).toBe(replace);
-    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok4");
-    expect(document.activeElement).toBe(replace);
-  });
-
-  it("forgets Kopieret! once the link is replaced (N4)", async () => {
-    Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
-    mine = { contacts: [], incoming: [], outgoing: [] };
-    renderPage();
-    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok3");
-    fireEvent.click(screen.getByRole("button", { name: "Kopiér" }));
-    expect(await screen.findByRole("button", { name: "Kopieret!" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Udskift linket" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Udskift linket" }));
-    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok4");
-    expect(screen.getByRole("button", { name: "Kopiér" })).toBeTruthy();
-  });
-
   it("signed out, offers a way in instead of Prøv igen, and asks for nothing (S6)", async () => {
     me.signedIn = false;
     let asked = 0;
@@ -431,6 +356,7 @@ describe("Kontakter", () => {
       }),
     );
     const { qc } = renderPage();
+    expect(screen.queryByRole("region", { name: "Del din profil" })).toBeNull();
     // At once: no loader, and no error alert on its way to it.
     const signIn = screen.getByRole("link", { name: "Log ind" });
     expect(screen.queryByRole("alert")).toBeNull();

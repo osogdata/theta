@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { usePublicPersonalInviteLink } from "@/lib/hooks/useInvites";
@@ -14,12 +14,6 @@ import { Button } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/invitations";
 import auth from "@/lib/i18n/messages/auth";
-import contacts from "@/lib/i18n/messages/contacts";
-import { useAcceptLinkContact } from "@/lib/hooks/useContacts";
-import { useVerificationGate } from "@/lib/hooks/useVerification";
-import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
-import { isThetaError } from "@theta/api-client";
-import { errorText } from "@/lib/errors";
 
 /**
  * A MEMBER'S PERSONAL INVITATION LINK — OSO-454, spec 2026-10-09 §3.4.
@@ -52,9 +46,6 @@ export default function PersonalInviteClient() {
     </Suspense>
   );
 }
-
-/** The page's heading: where focus goes when the contact offer is turned down. */
-const INVITE_HEADING = "personal-invite-heading";
 
 function PersonalInviteContent() {
   const token = useParams().token as string;
@@ -89,7 +80,7 @@ function PersonalInviteContent() {
     <div className="flex flex-col items-center gap-4">
       <Avatar url={inviter.avatar.medium} name={inviter.name} alt="" size="xl" />
       <div className="w-full flex flex-col gap-4">
-        <h1 id={INVITE_HEADING} tabIndex={-1} className="text-2xl font-bold leading-8 text-center text-foreground">
+        <h1 className="text-2xl font-bold leading-8 text-center text-foreground">
           {me && groups.length > 0 ? t.recommends(inviter.name) : t.invitedToTheta(inviter.name)}
         </h1>
         {message && <p className="text-sm font-light text-foreground whitespace-pre-line break-words">{message}</p>}
@@ -101,8 +92,6 @@ function PersonalInviteContent() {
     return (
       <InvitationShell>
         {who}
-        {/* Kontakter (OSO-2340, D4): above the groups, as the reason the link was sent. */}
-        <LinkContactOffer token={token} inviterName={inviter.name ?? ""} state={link.data.contactState ?? null} />
         {groups.length > 0 ? (
           <RecommendedGroups groups={groups} signedIn tiles />
         ) : (
@@ -143,94 +132,5 @@ function PersonalInviteContent() {
 
       <GetTheApp />
     </InvitationShell>
-  );
-}
-
-/**
- * "{navn} VIL GERNE VÆRE DIN KONTAKT" (OSO-2340, spec D4), for a signed-in
- * opener of somebody else's personal link. The token is the owner's consent,
- * so Accepter makes the two contacts at once. Afvis records nothing and tells
- * nobody: it only hides the offer. Already contacts, it says so; on your own
- * link, or where either has blocked the other (`null`), there is nothing.
- *
- * Accepting is a write: known unverified, it opens the verification sheet
- * instead, and the server's `403 identityVerificationRequired` does the same.
- */
-function LinkContactOffer({
-  token,
-  inviterName,
-  state,
-}: {
-  token: string;
-  inviterName: string;
-  state: "none" | "contact" | "own" | null;
-}) {
-  const t = useT(contacts);
-  const accept = useAcceptLinkContact(token);
-  const { intercept } = useVerificationGate();
-  const [declined, setDeclined] = useState(false);
-  /** One press, from the first click: `disabled` is drawn a tick late, and a double click sent two. */
-  const lock = useSubmitLock();
-  const status = useRef<HTMLParagraphElement>(null);
-  const nowContacts = accept.isSuccess && state === "contact";
-
-  // The offer's buttons are gone once answered: focus goes to what replaced them,
-  // the "I er nu kontakter" line, or (Afvis) the page's heading.
-  useEffect(() => {
-    if (nowContacts) status.current?.focus();
-  }, [nowContacts]);
-  useEffect(() => {
-    if (declined) document.getElementById(INVITE_HEADING)?.focus();
-  }, [declined]);
-
-  // The verification sheet says its own; anything else in the server's words.
-  const failed =
-    accept.isError && !isThetaError(accept.error, "identityVerificationRequired")
-      ? errorText(accept.error, t.actionFailed)
-      : null;
-  // Answered, it waits for the page's own read to say contacts (a blocked pair's 204 made nothing).
-  const offering = state === "none" && !declined && !accept.isSuccess;
-
-  if (state == null || state === "own") return null;
-  return (
-    <>
-      {state === "contact" && !accept.isSuccess && (
-        <p className="text-sm text-center text-muted-foreground">{t.alreadyContacts}</p>
-      )}
-      {offering && (
-        <section aria-labelledby="link-contact-offer" className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4">
-          <h2 id="link-contact-offer" className="text-base font-semibold text-foreground">
-            {t.wantsToBeContact(inviterName)}
-          </h2>
-          <div className="flex gap-2">
-            <Button
-              className="min-h-11 flex-1"
-              disabled={accept.isPending}
-              onClick={() => {
-                // Accepting is a write: read-only, the verification sheet instead.
-                if (intercept() || accept.isPending) return;
-                lock(() => accept.mutateAsync());
-              }}
-            >
-              {t.accept}
-            </Button>
-            <Button variant="outline" className="min-h-11 flex-1" disabled={accept.isPending} onClick={() => setDeclined(true)}>
-              {t.decline}
-            </Button>
-          </div>
-          {failed && (
-            <p role="alert" className="text-sm text-destructive">
-              {failed}
-            </p>
-          )}
-        </section>
-      )}
-      {/* Not a live region: focus lands on it as it comes (above), which reads it, once. */}
-      {nowContacts && (
-        <p ref={status} tabIndex={-1} className="text-sm font-semibold text-center text-foreground">
-          {t.nowContacts}
-        </p>
-      )}
-    </>
   );
 }

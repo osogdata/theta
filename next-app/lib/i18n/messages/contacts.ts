@@ -2,9 +2,8 @@ import { defineMessages } from "../core";
 
 /**
  * KONTAKTER (OSO-2340): the page under the profile menu, the button on a
- * profile, the block on a personal link's page and the pickers' "Kontakt"
- * mark. Copy, Del and the link's states are `groupShare`'s words; QR-kode is
- * `cQr`'s.
+ * profile and the pickers' "Kontakt" mark. Kopiér and the link's states are
+ * `groupShare`'s words; the QR-kode button is `cQr`'s.
  */
 export default defineMessages({
   da: {
@@ -15,19 +14,15 @@ export default defineMessages({
     signInToSeeWhat: "dine kontakter",
     actionFailed: "Det lykkedes ikke. Prøv igen.",
 
-    // Your link
-    yourLink: "Dit personlige link",
-    linkIntro: "Den, der bruger dit link, kan blive din kontakt. Er de allerede på Theta, bliver de spurgt først. Er de ikke, bliver de inviteret til at oprette en konto.",
-    linkLabel: "Dit personlige link",
+    // Del din profil (R3): the link to your own profile
+    shareProfile: "Del din profil",
+    shareProfileIntro: "Send linket til din profil til dem, du kender. Når de åbner det, kan de trykke Tilføj som kontakt.",
+    profileLinkLabel: "Linket til din profil",
     share: "Del",
-    /** The QR code's name for a screen reader and its files: "QR-kode til dit personlige link". */
-    qrName: "dit personlige link",
-    replaceLink: "Udskift linket",
-    replaceTitle: "Vil du udskifte linket?",
-    replaceBody: "Det gamle link og dets QR-kode holder op med at virke. Dem, der allerede er dine kontakter, forbliver det.",
-    replaced: "Der er lavet et nyt link. Det gamle virker ikke længere.",
-    replaceFailed: "Linket kunne ikke udskiftes. Prøv igen.",
-    moreLinks: "Vil du lave flere links med en hilsen eller grupper?",
+    /** The QR code's name for a screen reader and its files: "QR-kode til din profil". */
+    qrName: "din profil",
+    qrTitle: "QR-kode til din profil",
+    qrHelp: "Den, der scanner koden, kommer til din profil.",
 
     // Requests waiting on you
     requests: "Anmodninger",
@@ -62,7 +57,8 @@ export default defineMessages({
     withdrawn: "Anmodningen er trukket tilbage.",
 
     // Nothing yet
-    emptyTitle: "Du har ingen kontakter endnu",
+    emptyTitle: "Du har ingen kontakter endnu.",
+    emptyBody: "Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller del din profil.",
 
     // A profile's button
     addContact: "Tilføj som kontakt",
@@ -72,8 +68,7 @@ export default defineMessages({
     /** "Kontakt ✓" read out: the visible word first (WCAG 2.5.3). */
     isContactLabel: "Kontakt, I er kontakter",
 
-    // A personal link's page. Not "allerede": a brand-new account made through the link is one too.
-    alreadyContacts: "I er kontakter",
+    /** Answered from a notification: the request accepted. */
     nowContacts: "I er nu kontakter",
 
     // A picker's row
@@ -86,17 +81,13 @@ export default defineMessages({
     signInToSeeWhat: "your contacts",
     actionFailed: "That didn't work. Try again.",
 
-    yourLink: "Your personal link",
-    linkIntro: "Whoever uses your link can become your contact. If they are already on Theta, they are asked first. If not, they are invited to create an account.",
-    linkLabel: "Your personal link",
+    shareProfile: "Share your profile",
+    shareProfileIntro: "Send the link to your profile to people you know. When they open it, they can press Add as contact.",
+    profileLinkLabel: "The link to your profile",
     share: "Share",
-    qrName: "your personal link",
-    replaceLink: "Replace the link",
-    replaceTitle: "Replace the link?",
-    replaceBody: "The old link and its QR code stop working. People who are already your contacts stay your contacts.",
-    replaced: "A new link has been made. The old one no longer works.",
-    replaceFailed: "The link could not be replaced. Try again.",
-    moreLinks: "Want to make more links with a greeting or groups?",
+    qrName: "your profile",
+    qrTitle: "QR code for your profile",
+    qrHelp: "Whoever scans the code comes to your profile.",
 
     requests: "Requests",
     wantsToBeContact: (name) => `${name} would like to be your contact`,
@@ -125,7 +116,8 @@ export default defineMessages({
     withdrawTo: (name) => `Withdraw: the request to ${name}`,
     withdrawn: "The request has been withdrawn.",
 
-    emptyTitle: "You have no contacts yet",
+    emptyTitle: "You have no contacts yet.",
+    emptyBody: "Only you can see your contacts. Add someone with Add as contact on their profile, or share your profile.",
 
     addContact: "Add as contact",
     requestSent: "Request sent",
@@ -133,7 +125,6 @@ export default defineMessages({
     isContact: "Contact",
     isContactLabel: "Contact, you are contacts",
 
-    alreadyContacts: "You are contacts",
     nowContacts: "You are now contacts",
 
     contactMark: "Contact",
@@ -146,17 +137,13 @@ export default defineMessages({
     signInToSeeWhat: "attavigisatit",
     actionFailed: "Iluatsinngilaq. Misileeqqigit.",
 
-    yourLink: "Linkit nammineq atugassat",
-    linkIntro: "Linkit atortoq attavigisarilersinnaavat. Theta-mi atuisuugaluarpata siullermik apeqqutigineqassapput. Atuisuunngippata kontomik pilersitsinissamut qaaqqusaassapput.",
-    linkLabel: "Linkit nammineq atugassat",
+    shareProfile: "Profilit siammaruk",
+    shareProfileIntro: "Profilinnut linki ilisimasannut nassiuguk. Ammaappassuk Attavigisatut ilanngussiguk tooruttarsinnaavaat.",
+    profileLinkLabel: "Profilinnut linki",
     share: "Siammaruk",
-    qrName: "linkit nammineq atugassat",
-    replaceLink: "Linki taarseruk",
-    replaceTitle: "Linki taarserniarpiuk?",
-    replaceBody: "Linki pisoqaq QR-kodialu atorsinnaajunnaassapput. Attavigisatit attavigisariinnassavatit.",
-    replaced: "Linki nutaaq pilersinneqarpoq. Pisoqaq atorsinnaajunnaarpoq.",
-    replaceFailed: "Linki taarserneqarsinnaanngilaq. Misileeqqigit.",
-    moreLinks: "Linkinik amerlanerusunik inuulluaqqusissutilinnik eqimattalinnilluunniit pilersitserusuppit?",
+    qrName: "profilit",
+    qrTitle: "Profilinnut QR-kodi",
+    qrHelp: "Kodimik scannerisoq profilinnut pissaaq.",
 
     requests: "Qinnuteqaatit",
     wantsToBeContact: (name) => `${name} attavigisarineqarusuppoq`,
@@ -185,7 +172,8 @@ export default defineMessages({
     withdrawTo: (name) => `Utertiguk: ${name}-mut qinnuteqaat`,
     withdrawn: "Qinnuteqaat utertinneqarpoq.",
 
-    emptyTitle: "Suli attavigisaqanngilatit",
+    emptyTitle: "Suli attavigisaqanngilatit.",
+    emptyBody: "Attavigisatit illit kisimi takusinnaavatit. Profiliani Attavigisatut ilanngussiguk atorlugu ilanngussigit, imaluunniit profilit siammaruk.",
 
     addContact: "Attavigisatut ilanngussiguk",
     requestSent: "Qinnuteqaat nassiunneqarpoq",
@@ -193,7 +181,6 @@ export default defineMessages({
     isContact: "Attavigisaq",
     isContactLabel: "Attavigisaq, attavigisariipusi",
 
-    alreadyContacts: "Attavigisariipusi",
     nowContacts: "Maanna attavigisariipusi",
 
     contactMark: "Attavigisaq",
@@ -201,14 +188,14 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646). Kontakter (OSO-2340).
   klPending: [
     "title", "intro", "loadFailed", "signInToSeeWhat", "actionFailed",
-    "yourLink", "linkIntro", "linkLabel", "share", "qrName", "replaceLink", "replaceTitle", "replaceBody", "replaced", "replaceFailed", "moreLinks",
+    "shareProfile", "shareProfileIntro", "profileLinkLabel", "share", "qrName", "qrTitle", "qrHelp",
     "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined", "requestGone",
     "yourContacts", "search", "noMatch", "contactActions", "sendMessage", "removeContact", "removeTitle", "removeBody",
     "remove", "removing", "removed",
     "sent", "withdraw", "withdrawTo", "withdrawn",
-    "emptyTitle",
+    "emptyTitle", "emptyBody",
     "addContact", "requestSent", "acceptRequest", "isContact", "isContactLabel",
-    "alreadyContacts", "nowContacts",
+    "nowContacts",
     "contactMark",
   ],
 });

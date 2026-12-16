@@ -960,6 +960,28 @@ describe("ProfileClient — Kontakter (OSO-2340, D12)", () => {
     expect(screen.queryByRole("button", { name: "Tilføj som kontakt" })).toBeNull();
   });
 
+  it("your own profile has Kontakter on every width: under the card on a phone, in the card on a computer (R5)", async () => {
+    user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
+    renderProfile(179);
+    await screen.findByRole("button", { name: "Redigér profil" });
+    const links = screen.getAllByRole("link", { name: "Kontakter" });
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/kontakter", "/kontakter"]);
+    // Exactly one shows at a time: the card's from `lg`, the list's below it.
+    expect(links.map((l) => l.parentElement!.className.split(" ").filter((c) => /^(lg:)?(hidden|flex)$/.test(c)))).toEqual([
+      ["hidden", "lg:flex"],
+      ["lg:hidden", "flex"],
+    ]);
+    // Gemte stays in the phone's list only.
+    expect(screen.getAllByRole("link").filter((l) => l.getAttribute("href") === "/gemte")).toHaveLength(1);
+  });
+
+  it("is not on somebody else's profile as a Kontakter link", async () => {
+    user.mockResolvedValue(makeProfile({ contactState: "none" } as Partial<UserProfile>));
+    renderProfile(181);
+    await screen.findByRole("button", { name: "Tilføj som kontakt" });
+    expect(screen.queryByRole("link", { name: "Kontakter" })).toBeNull();
+  });
+
   it("is not on somebody you have blocked", async () => {
     user.mockResolvedValue(makeProfile({ contactState: "none", can: { edit: false, message: false, block: false, unblock: true } } as Partial<UserProfile>));
     renderProfile(181);

@@ -488,3 +488,51 @@ describe("open sign-up from a personal invitation link", () => {
     expect(redeemed[0]).not.toHaveProperty("personalLink");
   });
 });
+
+/**
+ * THE WAY BACK (R4, 2026-12-16): sent to sign in from a page (a profile, say,
+ * to press Tilføj som kontakt), "Opret konto" carries `?redirect=` here, and
+ * the new account lands on that page, as a sign-in does. Same-site paths only.
+ */
+describe("open sign-up with a way back", () => {
+  async function signUpWith(search: string) {
+    query.value = search;
+    await fillAndSend();
+    fireEvent.change(screen.getByLabelText("Indtast kode"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
+    return routerReplace.mock.calls[0][0];
+  }
+
+  it("lands on the page it came from once the account is made", async () => {
+    expect(await signUpWith("redirect=%2Fprofil%2F5")).toBe("/profil/5");
+  });
+
+  it("offers a sign-in that goes back to the same page", async () => {
+    query.value = "redirect=%2Fprofil%2F5";
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Log ind" })).toHaveAttribute("href", "/login/log-ind?redirect=%2Fprofil%2F5");
+  });
+
+  it.each([
+    ["another site", "redirect=https%3A%2F%2Fevil.example%2Fx"],
+    ["a protocol-relative address", "redirect=%2F%2Fevil.example"],
+    ["a backslash trick", "redirect=%2F%5Cevil.example"],
+  ])("ignores %s and goes to the feed", async (_what, search) => {
+    expect(await signUpWith(search)).toBe("/feed");
+  });
+
+  it("lets a personal invitation link keep its own way back", async () => {
+    expect(await signUpWith("personlig=t0ken&redirect=%2Fprofil%2F5")).toBe("/invitationer/personlig/t0ken");
+    expect(redeemed).toEqual([expect.objectContaining({ personalLink: "t0ken" })]);
+  });
+
+  it("lets an open group link join its group first", async () => {
+    server.use(
+      http.post("/api/v1/invite-links/token/:token/join", () =>
+        HttpResponse.json({ data: { group: { id: 42, slug: "42", name: "Grøn Gade" }, alsoJoined: [] }, meta }),
+      ),
+    );
+    expect(await signUpWith("link=t0ken&redirect=%2Fprofil%2F5")).toBe("/grupper/42");
+  });
+});

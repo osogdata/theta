@@ -870,6 +870,20 @@ export default function ProfileClient({
               )}
             </div>
           )}
+          {/* KONTAKTER ON A COMPUTER (R5): your own profile's way to your
+              contacts, where somebody else's has Tilføj som kontakt. On a
+              phone it is in the list under the card instead. */}
+          {isOwn && !editing && (
+            <div className="hidden lg:flex mt-4">
+              <Link
+                href="/kontakter"
+                className="flex items-center gap-2 min-h-11 px-4 rounded-xl border border-border bg-surface text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+              >
+                <ContactsIcon size={18} />
+                {tk.title}
+              </Link>
+            </div>
+          )}
           {refusedBySetting && (
             <div className="flex flex-wrap gap-2 mt-4">
               {/* `aria-disabled`, not `disabled`: a disabled button is out of
