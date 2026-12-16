@@ -1,6 +1,6 @@
 import { useNavigation } from "expo-router";
 import { useEffect, useRef } from "react";
-import { AccessibilityInfo, findNodeHandle, type View } from "react-native";
+import { AccessibilityInfo, Platform, type View } from "react-native";
 
 import { useScreenReader } from "./useScreenReader";
 
@@ -12,10 +12,17 @@ import { useScreenReader } from "./useScreenReader";
  */
 const leftFrom = new WeakMap<object, string>();
 
-/** How long after the screen is back before the focus is moved: iOS first puts it on the screen's top itself. */
-const SETTLE_MS = 150;
+/**
+ * When the focus is moved, counted from the screen being back. iOS puts it on
+ * the screen's top itself, at no fixed moment and with no event to JS, and
+ * whoever moves it last wins: one try at 150 ms held only sometimes (a member's
+ * report, 2026-12-16). So iOS gets a second try, for when its own move came
+ * after the first. No later than this: a reader who has already swiped on
+ * would be pulled back.
+ */
+const TRIES_MS = Platform.OS === "ios" ? [300, 1000] : [150];
 
-type Nav = { addListener: (e: "transitionEnd", f: (e: { data?: { closing?: boolean } }) => void) => () => void };
+type Nav = { addListener: (e: "transitionStart" | "transitionEnd", f: (e: { data?: { closing?: boolean } }) => void) => () => void };
 
 /**
  * BACK TO WHERE THE READER WAS (VoiceOver, TalkBack): a list's element that
@@ -26,7 +33,8 @@ type Nav = { addListener: (e: "transitionEnd", f: (e: { data?: { closing?: boole
  * post they opened (a member's report, 2026-12-15).
  *
  * `ref` goes on the element that is ONE screen-reader element (the feed
- * card); `leave` marks it, called as the element opens another screen.
+ * card, an event card's button to the event); `leave` marks it, called as the
+ * element opens another screen.
  * With no screen reader on, nothing happens.
  */
 export function useReturnFocus(id: string, on = true) {
@@ -35,19 +43,30 @@ export function useReturnFocus(id: string, on = true) {
   const ref = useRef<View>(null);
   useEffect(() => {
     if (!reader || !on) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const off = navigation.addListener("transitionEnd", (e) => {
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    const cancel = () => {
+      timers.forEach(clearTimeout);
+      timers = [];
+    };
+    // Off to another screen before the last try: that screen's focus is its own.
+    const offStart = navigation.addListener("transitionStart", (e) => {
+      if (e.data?.closing) cancel();
+    });
+    const offEnd = navigation.addListener("transitionEnd", (e) => {
       // The screen appearing again; `closing` is this screen's own way out.
       if (e.data?.closing || leftFrom.get(navigation) !== id) return;
       leftFrom.delete(navigation);
-      timer = setTimeout(() => {
-        const node = findNodeHandle(ref.current);
-        if (node) AccessibilityInfo.setAccessibilityFocus(node);
-      }, SETTLE_MS);
+      cancel();
+      timers = TRIES_MS.map((ms) =>
+        setTimeout(() => {
+          if (ref.current) AccessibilityInfo.sendAccessibilityEvent(ref.current, "focus");
+        }, ms),
+      );
     });
     return () => {
-      off();
-      clearTimeout(timer);
+      offStart();
+      offEnd();
+      cancel();
     };
   }, [navigation, reader, on, id]);
   const leave = () => {

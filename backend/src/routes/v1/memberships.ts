@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { authRepo, groupsRepo, identityVerificationRepo, peopleReadsRepo } from "../../data/index.ts";
+import { authRepo, groupsRepo, identityVerificationRepo, organisationsRepo, peopleReadsRepo } from "../../data/index.ts";
 import type { MembershipRow } from "../../data/groups.ts";
 import { withData, type DataContext } from "../../data/context.ts";
 import { slugify } from "../../modules/groups/slug.ts";
@@ -67,6 +67,7 @@ import {
 } from "../../schemas/memberships.ts";
 import { t } from "../../lib/i18n.ts";
 import groupMessages from "../../messages/groups.ts";
+import organisationMessages from "../../messages/organisations.ts";
 import interopMessages from "../../messages/interop.ts";
 import { joinRequirementsFor } from "../../modules/interop/verification/rules.ts";
 
@@ -480,6 +481,8 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
     method: "PUT",
     url: "/groups/:ref/membership",
     unverified: "allowed",
+    // An organisation's vouch joins only the groups it runs (drizzle/0217).
+    vouched: "subject",
     /**
      * THE PAGE RULE: applying to a private or Skjult group from its shell is
      * the product (§1.9, OSO-932).
@@ -501,6 +504,8 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
     handler: async (request) => {
       const user = request.optionalUser();
       if (!user) throw new Problem("unauthenticated");
+      // An organisation joins only as an admin, by a group admin's invitation (drizzle/0216).
+      if (user.isOrganisation) throw new Problem("forbidden", { message: t(organisationMessages).adminOnly });
       const { access } = requireGroupScope(request);
       const body = request.body;
 
@@ -1009,6 +1014,10 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
           });
         }
         if (!canChangeRole(access, target)) throw new Problem("notFound");
+        // An organisation is only ever a group's admin (drizzle/0216): remove it instead.
+        if (role !== "admin" && (await organisationsRepo.isOrganisationAccount(ctx, userId))) {
+          throw new Problem("validationFailed", { message: t(organisationMessages).adminOnly });
+        }
 
         /**
          * G11, KEPT VERBATIM AND GENERALISED. The legacy guard fired only when

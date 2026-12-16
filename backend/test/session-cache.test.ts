@@ -223,7 +223,7 @@ describe("forgetSessionsOf", () => {
       id: userId, name: null, firstName: null, lastName: null, email: "a@example.org",
       admin: false, moderator: false, avatarUploadId: null, locale: null,
       theme: null, textSize: null, boldText: null, highContrast: null,
-      active: true, suspendedTill: null,
+      active: true, suspendedTill: null, isOrganisation: false,
     },
     sessionId: 1,
     verification: null,

@@ -27,6 +27,7 @@ import {
   buildContentRemovedEmail,
   buildStaffDmReportEmail,
   buildThetaVerifiedEmail,
+  buildOrganisationVouchEmail,
   buildVerificationAnnouncementEmail,
   buildGroupCreationConfirmEmail,
   buildSignupCodeEmail,
@@ -1001,6 +1002,15 @@ describe("templates", () => {
       buildNameChangedEmail({ to: "a@x.test", from: "Bo Hansen", name: "Hr Hansen", url: "https://x/n" }),
       // Totrinsbekræftelse's family (OSO-2223), one template for every change.
       buildTwoStepEmail({ to: "a@x.test", change: { kind: "recoveryCodeUsed", left: 9 } }),
+      // An organisation vouches for an adult in the groups it runs (OSO-2344).
+      buildOrganisationVouchEmail({
+        to: "a@x.test",
+        organisationName: "Højskolen",
+        voucherName: "Bo Hansen",
+        groupNames: ["Forårsholdet"],
+        url: "https://x/v",
+        days: 30,
+      }),
     ];
 
     /**

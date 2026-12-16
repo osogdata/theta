@@ -34,11 +34,34 @@ import {
 import vn from "@/lib/i18n/messages/verifiedName";
 import type { VerifiedNameOffer } from "@/lib/hooks/useVerifiedName";
 import { NamePicker } from "@/app/indstillinger/verificering/VerifiedNameSection";
+import {
+  ERHVERV_PURPOSE,
+  ORGANISATIONS_PATH,
+  erhvervLogin,
+  erhvervUnderWay,
+  keepErhvervLogin,
+  markErhverv,
+} from "@/lib/api/organisations";
 
 type Status = "loading" | "success" | "error";
 
 /** "Verificér med navn" (`?navn=ja`), kept through the MitID redirect as `returnTo` is. */
 const WITH_NAME_KEY = "mitid_with_name";
+
+/**
+ * This tab's sessionStorage, or none: Firefox with site storage turned off
+ * has `sessionStorage === null` (Sentry THETA-APP-9Y). MitID cannot work
+ * without it either: the SDK keeps the PKCE verifier there, and after the
+ * full-page redirect it has nothing to finish with. So the page does not
+ * start MitID and says why (`noStorage`).
+ */
+function tabStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
 
 export default function VerificerPage() {
   const t = useT(m);
@@ -74,6 +97,9 @@ export default function VerificerPage() {
 function VerificationFlow() {
   const { result, loginWithRedirect } = useCriiptoVerify();
   const queryClient = useQueryClient();
+  const t = useT(m);
+  // Rendered only on the client (`origin` is set first), so `window` is there.
+  const [noStorage] = useState(() => tabStorage() === null);
   const [status, setStatus] = useState<Status>("loading");
   const [errorReason, setErrorReason] = useState<string | null>(null);
   /** The server's own sentence, for the refusals only it can word (under 18, a banned MitID). */
@@ -94,11 +120,11 @@ function VerificationFlow() {
     if (typeof window === "undefined") return false;
     const params = new URLSearchParams(window.location.search);
     if (params.has("code") || params.has("error") || params.has("state")) {
-      return sessionStorage.getItem(NAME_PURPOSE_KEY) === NAME_PURPOSE;
+      return tabStorage()?.getItem(NAME_PURPOSE_KEY) === NAME_PURPOSE;
     }
     const wanted = params.get("formaal") === NAME_PURPOSE;
-    if (wanted) sessionStorage.setItem(NAME_PURPOSE_KEY, NAME_PURPOSE);
-    else sessionStorage.removeItem(NAME_PURPOSE_KEY);
+    if (wanted) tabStorage()?.setItem(NAME_PURPOSE_KEY, NAME_PURPOSE);
+    else tabStorage()?.removeItem(NAME_PURPOSE_KEY);
     return wanted;
   });
   /**
@@ -111,17 +137,39 @@ function VerificationFlow() {
     if (typeof window === "undefined") return false;
     const params = new URLSearchParams(window.location.search);
     if (params.has("code") || params.has("error") || params.has("state")) {
-      return sessionStorage.getItem(WITH_NAME_KEY) === "ja";
+      return tabStorage()?.getItem(WITH_NAME_KEY) === "ja";
     }
     const wanted = params.get("navn") === "ja";
-    if (wanted) sessionStorage.setItem(WITH_NAME_KEY, "ja");
-    else sessionStorage.removeItem(WITH_NAME_KEY);
+    if (wanted) tabStorage()?.setItem(WITH_NAME_KEY, "ja");
+    else tabStorage()?.removeItem(WITH_NAME_KEY);
     return wanted;
   });
   const [nameOffer, setNameOffer] = useState<VerifiedNameOffer | null>(null);
   const [nameMissing, setNameMissing] = useState(false);
   const [completed, setCompleted] = useState<VerificationCompleted | null>(null);
   const [resetOutcome, setResetOutcome] = useState<ResetOutcome | null>(null);
+  /** The server's own sentence, for a refused MitID Erhverv login (it says why). */
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
+
+  /**
+   * MITID ERHVERV FOR AN ORGANISATION ACCOUNT (backend drizzle/0216), not a
+   * verification of this person: started from Indstillinger → Organisationer
+   * with `?formaal=organisation`, remembered for this tab through the trip to
+   * MitID as the two-step reset below is. The answer goes back to that page.
+   */
+  const [erhverv] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("formaal") === ERHVERV_PURPOSE) {
+      markErhverv(true);
+      return true;
+    }
+    if (!params.has("code") && !params.has("error")) {
+      markErhverv(false);
+      return false;
+    }
+    return erhvervUnderWay();
+  });
 
   /**
    * A TWO-STEP RESET (OSO-2225, spec D7.2), not a verification: started from
@@ -157,17 +205,17 @@ function VerificationFlow() {
     const fromSearch = new URLSearchParams(window.location.search).get("return");
     if (fromSearch) {
       const safe = safeRedirect(fromSearch);
-      sessionStorage.setItem("mitid_return", safe);
+      tabStorage()?.setItem("mitid_return", safe);
       return safe;
     }
-    return safeRedirect(sessionStorage.getItem("mitid_return"));
+    return safeRedirect(tabStorage()?.getItem("mitid_return") ?? null);
   });
 
   function onVerified(verified: Awaited<ReturnType<typeof verifyIdentity>>) {
     // OSO-1577: what being verified just ran, the joins and the launch page's community that were kept.
     setCompleted(verified.completed ?? null);
-    sessionStorage.removeItem("mitid_return");
-    sessionStorage.removeItem(WITH_NAME_KEY);
+    tabStorage()?.removeItem("mitid_return");
+    tabStorage()?.removeItem(WITH_NAME_KEY);
     setNameOffer(verified.nameOffer ?? null);
     setNameMissing(withName && !verified.nameOffer);
     /**
@@ -190,9 +238,13 @@ function VerificationFlow() {
   }
 
   useEffect(() => {
-    if (result) return;
+    if (result || noStorage) return;
     const hasCode = new URLSearchParams(window.location.search).has("code");
     if (hasCode) return;
+    if (erhverv) {
+      loginWithRedirect({ acrValues: "urn:grn:authn:dk:mitid:business" });
+      return;
+    }
     const acrValues = "urn:grn:authn:dk:mitid:substantial";
     if (!resetting) {
       loginWithRedirect({ acrValues });
@@ -212,7 +264,7 @@ function VerificationFlow() {
 
   useEffect(() => {
     if (!result) return;
-    if (forName) sessionStorage.removeItem(NAME_PURPOSE_KEY);
+    if (forName) tabStorage()?.removeItem(NAME_PURPOSE_KEY);
 
     if (!("id_token" in result)) {
       // A MitID abort arrives as `access_denied` with the reason in the
@@ -233,8 +285,26 @@ function VerificationFlow() {
         setResetOutcome({ kind: "failed" });
         return;
       }
+      if (erhverv) markErhverv(false);
       setErrorReason(reason);
       setStatus("error");
+      return;
+    }
+
+    if (result.id_token && erhverv) {
+      erhvervLogin(result.id_token)
+        .then((login) => {
+          markErhverv(false);
+          keepErhvervLogin(login);
+          window.location.replace(ORGANISATIONS_PATH);
+        })
+        .catch((err: unknown) => {
+          markErhverv(false);
+          // 403/422: not granted, not verified, a private login; the server's sentence says which.
+          if (isThetaError(err) && (err.status === 403 || err.status === 422)) setErrorDetail(err.message);
+          setErrorReason(isThetaError(err) ? err.code : "internalError");
+          setStatus("error");
+        });
       return;
     }
 
@@ -242,7 +312,7 @@ function VerificationFlow() {
       /** A full session now: what was read as pending is read again, and a kept redeem is pressed again by hand. */
       const signedIn = (kind: "reset" | "alreadyOff") => {
         markMitidReset(false);
-        sessionStorage.removeItem("mitid_return");
+        tabStorage()?.removeItem("mitid_return");
         forgetResume();
         void queryClient.invalidateQueries({ queryKey: meKey });
         setResetOutcome({ kind });
@@ -272,7 +342,7 @@ function VerificationFlow() {
       fetchNameOffer(result.id_token)
         .then((offer) => {
           storeNameOffer(offer);
-          sessionStorage.removeItem("mitid_return");
+          tabStorage()?.removeItem("mitid_return");
           goToNamePicker();
         })
         .catch((err: unknown) => {
@@ -309,6 +379,21 @@ function VerificationFlow() {
     }
   }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (noStorage) {
+    // The URL is all that holds the purpose (`?formaal=`, `?navn=`) and `?return=`
+    // here, so "Prøv igen" keeps it, without an old MitID answer.
+    const search = new URLSearchParams(window.location.search);
+    for (const key of ["code", "state", "error", "error_description"]) search.delete(key);
+    const kept = search.toString();
+    return (
+      <ErrorState
+        reason="no_storage"
+        serverMessage={t.noStorage(window.location.host)}
+        returnTo={returnTo}
+        retryHref={kept ? `${window.location.pathname}?${kept}` : window.location.pathname}
+      />
+    );
+  }
   if (resetOutcome) return <TwoStepResetState outcome={resetOutcome} returnTo={returnTo} />;
   if (status === "success" && nameOffer) {
     return <NameStep offer={nameOffer} onDone={() => setNameOffer(null)} />;
@@ -318,8 +403,8 @@ function VerificationFlow() {
     return (
       <ErrorState
         reason={errorReason}
-        serverMessage={serverMessage}
-        returnTo={returnTo}
+        serverMessage={errorDetail ?? serverMessage}
+        returnTo={erhverv ? ORGANISATIONS_PATH : returnTo}
         retryHref={forName ? NAME_MITID_HREF : undefined}
       />
     );
@@ -445,9 +530,13 @@ function SuccessState({
  * production and trying again almost always works (OSO-1265), so the member
  * is told that rather than "uventet fejl". Still reported: a burst of them
  * is how a MitID outage would show.
+ *
+ * `no_storage` is ours: the browser gives the page no sessionStorage, so MitID
+ * is never started (`tabStorage`). Its sentence names the host, so the flow
+ * passes it in as `serverMessage`. The member's own setting, so not reported.
  */
 type BrokerReason = "user_aborted" | "server_error" | "temporarily_unavailable" | "name_refused";
-const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, keyof (typeof m)["da"]>> = {
+const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, Exclude<keyof (typeof m)["da"], "noStorage">>> = {
   cprAlreadyBound: "cprAlreadyBound",
   validationFailed: "notConfirmed",
   badRequest: "notConfirmed",
@@ -465,7 +554,7 @@ const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, keyof (typeof 
  */
 const SERVER_WORDED = new Set(["forbidden", "conflict"]);
 // `name_refused`: MitID for the confirmed name, refused in the server's words (another MitID, a one-word name).
-const MEMBER_REASONS = new Set(["user_aborted", "cprAlreadyBound", "rateLimited", "name_refused", ...SERVER_WORDED]);
+const MEMBER_REASONS = new Set(["user_aborted", "cprAlreadyBound", "rateLimited", "name_refused", "no_storage", ...SERVER_WORDED]);
 const KNOWN_REASONS = new Set([
   // Ours: problem codes this flow can meet, and the SDK's non-OAuth failure.
   "validationFailed", "badRequest", "unauthenticated", "integrationNotConfigured", "internalError", "auth_failed",
@@ -483,7 +572,7 @@ function ErrorState({
   reason: string | null;
   serverMessage: string | null;
   returnTo: string;
-  /** "Prøv igen" for MitID for the name, which keeps its purpose. */
+  /** "Prøv igen" that keeps the purpose: MitID for the name, or the URL when there is no storage. */
   retryHref?: string;
 }) {
   const t = useT(m);

@@ -303,6 +303,19 @@ export default defineMessages({
     replyHeading: "Svar på din feedback",
     /** "Hej der": the greeting when the submitter gave no name. */
     replyNoName: "der",
+
+    // OSO-2344 (drizzle/0217): an organisation vouches for an adult.
+    vouchSubject: (organisation: string) => `${organisation} har inviteret dig til Theta`,
+    vouchHeading: "Du er inviteret til Theta",
+    vouchBody: (organisation: string, voucher: string | null) =>
+      voucher
+        ? `${voucher} fra ${organisation} har inviteret dig og bekræfter, hvem du er.`
+        : `${organisation} har inviteret dig og bekræfter, hvem du er.`,
+    vouchGroups: (groups: readonly string[]) => `Du bliver medlem af ${listIn("og")(groups)}.`,
+    vouchScope:
+      "Bekræftelsen gælder i de grupper, organisationen driver. Vil du skrive andre steder på Theta, kan du verificere dig med MitID.",
+    vouchCta: "Se invitationen",
+    vouchFine: (days: number) => `Linket virker i ${days} dage og kun én gang.`,
   },
   en: {
     htmlLang: "en",
@@ -566,6 +579,18 @@ export default defineMessages({
     replyOriginal: "Your original message:",
     replyHeading: "Reply to your feedback",
     replyNoName: "there",
+
+    vouchSubject: (organisation) => `${organisation} has invited you to Theta`,
+    vouchHeading: "You're invited to Theta",
+    vouchBody: (organisation, voucher) =>
+      voucher
+        ? `${voucher} from ${organisation} has invited you and confirms who you are.`
+        : `${organisation} has invited you and confirms who you are.`,
+    vouchGroups: (groups) => `You will become a member of ${listIn("and")(groups)}.`,
+    vouchScope:
+      "The confirmation counts in the groups the organisation runs. To write elsewhere on Theta, you can verify with MitID.",
+    vouchCta: "See the invitation",
+    vouchFine: (days) => `The link works for ${days} days, and only once.`,
   },
   kl: {
     htmlLang: "kl",
@@ -841,6 +866,18 @@ export default defineMessages({
       `Kodi ${klNum(minutes, "-mi", "-imi")} minuttinik atuuttarpoq ataasiaannarlunilu atortagaalluni.`,
     accountCodeFine:
       "Nammineq kodimik qinnuteqarsimanngikkuit e-mail una soqutiginngiinnarsinnaavat.",
+    // English until translated: no guessed Greenlandic (klPending shows the Danish).
+    vouchSubject: (organisation) => `${organisation} has invited you to Theta`,
+    vouchHeading: "You're invited to Theta",
+    vouchBody: (organisation, voucher) =>
+      voucher
+        ? `${voucher} from ${organisation} has invited you and confirms who you are.`
+        : `${organisation} has invited you and confirms who you are.`,
+    vouchGroups: (groups) => `You will become a member of ${listIn("and")(groups)}.`,
+    vouchScope:
+      "The confirmation counts in the groups the organisation runs. To write elsewhere on Theta, you can verify with MitID.",
+    vouchCta: "See the invitation",
+    vouchFine: (days) => `The link works for ${days} days, and only once.`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
@@ -855,5 +892,6 @@ export default defineMessages({
     "signupCodeNoReply", "signupCodeSubject", "signupCodeTrouble", "signupCodeHelp",
     "nameChangedSubject", "nameChangedHeading", "nameChangedBody", "nameChangedVerifiedOffBody",
     "nameChangedNotYou", "nameChangedNotYouOff", "nameChangedCta", "nameChangedFine",
+    "vouchSubject", "vouchHeading", "vouchBody", "vouchGroups", "vouchScope", "vouchCta", "vouchFine",
   ],
 });

@@ -45,6 +45,7 @@ import { useLocale, useT } from "../i18n";
 import m from "../i18n/messages/post";
 import common from "../i18n/messages/common";
 import { LoadFailed } from "../ui/LoadFailed";
+import { scrollToIndexIfThere } from "../ui/scrollToIndex";
 import { usePageColor } from "../shell/sides";
 
 type Item = { key: string; row?: ThreadRow<Comment>; line?: ThreadLine };
@@ -194,7 +195,7 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
   // keyboard (OSO-1115). The offset moves it up by what the keyboard covers.
   const scrollToRow = (index: number, viewPosition: number) => {
     const covered = Math.max(0, -lift.value - insets.bottom);
-    list.current?.scrollToIndex({ index, animated: true, viewPosition, viewOffset: -viewPosition * covered });
+    scrollToIndexIfThere(list.current, { index, animated: true, viewPosition, viewOffset: -viewPosition * covered });
   };
   const scrollTo = (commentId: number, viewPosition: number) => {
     const index = itemsRef.current.findIndex((it) => it.row?.kind === "comment" && it.row.comment.id === commentId);
@@ -362,7 +363,7 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
         contentContainerStyle={{ paddingBottom: canComment ? 12 : insets.bottom + 12 }}
         onScrollToIndexFailed={(info) => {
           list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
-          setTimeout(() => list.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 300);
+          setTimeout(() => scrollToIndexIfThere(list.current, { index: info.index, animated: true, viewPosition: 0.5 }), 300);
         }}
       />
       {/* OSO-1105: where the box would be, the reason it is not. */}

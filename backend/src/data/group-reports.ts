@@ -9,7 +9,7 @@ import type { DataContext } from "./context.ts";
  * GROUP REPORTS TO THETA'S OWN TEAM (OSO-1527, drizzle/0152).
  *
  * The reporter files and the site admins read and close; RLS keeps every row
- * to those two (the reporter's own, or `app_is_platform_admin()`), so nothing
+ * to those two (the reporter's own, or `app_is_staff()`), so nothing
  * here can hand one to a group's admins. The routes still check the site
  * admin first (`requireSiteAdmin`), for a 403 with a message.
  */
@@ -29,6 +29,8 @@ export interface GroupReportRow {
   handledById: number | null;
   handledAt: Date | null;
   note: string | null;
+  /** Sent to the reporter with a dismissal. */
+  reply: string | null;
   createdAt: Date;
 }
 
@@ -43,6 +45,7 @@ const columns = {
   handledById: groupReports.handledById,
   handledAt: groupReports.handledAt,
   note: groupReports.note,
+  reply: groupReports.reply,
   createdAt: groupReports.createdAt,
 };
 
@@ -116,10 +119,11 @@ export async function resolveReport(
   reviewerId: number,
   status: "handled" | "dismissed",
   note: string | null,
+  reply: string | null,
 ): Promise<boolean> {
   const rows = await ctx.tx
     .update(groupReports)
-    .set({ status, handledById: reviewerId, handledAt: new Date(), note })
+    .set({ status, handledById: reviewerId, handledAt: new Date(), note, reply })
     .where(and(eq(groupReports.id, reportId), eq(groupReports.status, "pending")))
     .returning({ id: groupReports.id });
   return rows.length > 0;

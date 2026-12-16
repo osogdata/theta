@@ -66,7 +66,7 @@ const me: Me = {
     unreadMessageCount: 4,
     hasUnseenDmActivity: false,
   },
-  can: { createGroup: true, administerSite: false, invite: true },
+  can: { createGroup: true, administerSite: false, handleReports: false, invite: true },
   staffLocked: null,
   twoStepOffer: false,
 };
