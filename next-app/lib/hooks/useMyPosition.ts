@@ -46,15 +46,16 @@ export function useMyPosition(): [MyPosition, (then?: () => void) => void, Fix |
 }
 
 /**
- * Whether the browser will hand the position over without asking: a page
- * opened with Nær mig remembered re-asks only then, never with a prompt
- * nobody pressed a button for.
+ * Whether the browser will hand the position over without asking (`granted`),
+ * has been told never to (`denied`), or would ask (`prompt`, and any browser
+ * that cannot say): a page opened with Nær mig remembered re-asks only when
+ * granted, never with a prompt nobody pressed a button for.
  */
-export async function positionAllowed(): Promise<boolean> {
+export async function positionPermission(): Promise<"granted" | "denied" | "prompt"> {
   try {
     const answer = await navigator.permissions?.query({ name: "geolocation" as PermissionName });
-    return answer?.state === "granted";
+    return answer?.state === "granted" || answer?.state === "denied" ? answer.state : "prompt";
   } catch {
-    return false;
+    return "prompt";
   }
 }

@@ -94,10 +94,11 @@ function Markers({ events, onSelect }: { events: ThetaEvent[]; onSelect: (s: Sel
 }
 
 /**
- * WHAT THE MAP FRAMES, once the first answer is in and again when the place
- * or the distance changes: the chosen place's circle when there is one, else
- * every event on it, else Denmark. A new time or Mine keeps where the reader
- * panned and zoomed to. Slides there, unless the reader asked for less motion.
+ * WHAT THE MAP FRAMES, once an answer is in: the chosen place's circle when
+ * there is one, else every event on it, else Denmark. Again when the place or
+ * the distance changes; with no place, again for a new answer, unless the
+ * reader has moved the map since, which a new time or Mine then leaves be.
+ * Slides there, unless the reader asked for less motion.
  */
 function Framer({
   points,
@@ -111,11 +112,28 @@ function Framer({
   settled: boolean;
 }) {
   const map = useMap();
-  const framed = useRef<string | null>(null);
+  const framed = useRef<{ place: string; points: L.LatLng[] } | null>(null);
+  // The reader's own pan or zoom: a move this component did not start.
+  const framing = useRef(false);
+  const moved = useRef(false);
+  useEffect(() => {
+    const onMove = () => {
+      if (!framing.current) moved.current = true;
+    };
+    map.on("movestart", onMove);
+    return () => {
+      map.off("movestart", onMove);
+    };
+  }, [map]);
   const place = origin && withinKm ? `${origin.lat},${origin.lng},${withinKm}` : "";
   useEffect(() => {
-    if (!settled || framed.current === place) return;
-    framed.current = place;
+    if (!settled) return;
+    const last = framed.current;
+    const newPlace = !last || last.place !== place;
+    const newAnswer = !place && last?.points !== points && !moved.current;
+    if (!newPlace && !newAnswer) return;
+    framed.current = { place, points };
+    if (newPlace) moved.current = false;
     const animate = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const bounds =
       origin && withinKm
@@ -123,8 +141,11 @@ function Framer({
         : points.length > 0
           ? L.latLngBounds(points)
           : null;
+    // Leaflet fires `movestart` within the call, so this move is not the reader's.
+    framing.current = true;
     if (bounds) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 14, animate });
     else map.setView(DENMARK_CENTER, 7, { animate });
+    framing.current = false;
   }, [map, points, origin, withinKm, settled, place]);
   return null;
 }
@@ -158,10 +179,12 @@ export default function EventsMapInner({
   const close = useCallback(() => setSelected(null), []);
   // A card opened from the keyboard: Escape closes it and puts the focus back on its leaf.
   const leaf = selected?.leaf;
+  const region = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!leaf) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && leaf.isConnected) leaf.focus();
+      const inCard = (document.activeElement as Element | null)?.closest('[role="dialog"]');
+      if (e.key === "Escape" && inCard && region.current?.contains(inCard) && leaf.isConnected) leaf.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -179,7 +202,7 @@ export default function EventsMapInner({
 
   return (
     // `isolate`: Leaflet's panes sit at z-index 400 and up, above the app's dialogs.
-    <div role="region" aria-label={t.mapLabel} className="relative isolate h-full w-full">
+    <div ref={region} role="region" aria-label={t.mapLabel} className="relative isolate h-full w-full">
       <style>{`
         .marker-cluster { cursor: pointer; }
         .gm-cluster { background-color: color-mix(in srgb, var(--primary) 35%, transparent); }
@@ -240,8 +263,15 @@ export default function EventsMapInner({
         <SizeFollower />
       </MapContainer>
       {map && selected && (
-        <MapPopover key={selected.click} map={map} latlng={selected.latlng} label={selected.event.title} onClose={close}>
-          <EventMapCard event={selected.event} focus={!!selected.leaf} />
+        <MapPopover
+          key={selected.click}
+          map={map}
+          latlng={selected.latlng}
+          label={selected.event.title}
+          onClose={close}
+          focusFirst={!!selected.leaf}
+        >
+          <EventMapCard event={selected.event} />
         </MapPopover>
       )}
       {points.length === 0 && events.length > 0 && (
@@ -254,14 +284,9 @@ export default function EventsMapInner({
 }
 
 /** What a date leaf opens: when, what, where, and the way to the event. */
-function EventMapCard({ event, focus }: { event: ThetaEvent; focus: boolean }) {
+function EventMapCard({ event }: { event: ThetaEvent }) {
   const t = useT(m);
   const locale = useLocale();
-  // Opened from the keyboard: the focus goes to its link, so Tab does not have to find it.
-  const link = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    if (focus) link.current?.focus({ preventScroll: true });
-  }, [focus]);
   return (
     <div className="w-[260px] max-w-[calc(100vw-4rem)] p-3">
       <p className="text-xs font-medium text-primary">{eventWhen(event.startsAt, event.endsAt, locale)}</p>
@@ -272,7 +297,6 @@ function EventMapCard({ event, focus }: { event: ThetaEvent; focus: boolean }) {
         </p>
       )}
       <Link
-        ref={link}
         href={`/begivenheder/${event.id}`}
         className={`mt-2.5 inline-flex min-h-9 items-center rounded-control border border-border bg-surface px-3 text-sm font-medium text-foreground no-underline transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${BUTTON_EDGE}`}
       >

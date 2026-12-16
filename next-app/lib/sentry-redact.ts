@@ -37,15 +37,21 @@ export function redactReplayEvent<T>(event: T): T {
 }
 
 /**
- * An error's own record of the page (`request.url`, its `Referer`) and a
- * replay's list of pages (`urls`) carry the page's address too: Begivenheder's
+ * An error's own record of the page (`request.url`, `query_string`, its
+ * `Referer`, the server's `contexts.nextjs.request_path`) and a replay's list
+ * of pages (`urls`) carry the page's address too: Begivenheder's
  * place is in it (OSO-2357). The same rule, for every event the browser sends.
  */
 export function redactEvent<T extends Event>(event: T): T {
   const request = event.request;
   const urls = (event as { urls?: unknown }).urls;
-  if (!request && !Array.isArray(urls)) return event;
+  // Next's server SDK names the page again, query and all, in its own context.
+  const nextjs = event.contexts?.nextjs as { request_path?: unknown } | undefined;
+  if (!request && !Array.isArray(urls) && typeof nextjs?.request_path !== "string") return event;
   const next: T = { ...event };
+  if (nextjs && typeof nextjs.request_path === "string") {
+    next.contexts = { ...event.contexts, nextjs: { ...nextjs, request_path: redactQuery(nextjs.request_path) } };
+  }
   if (request) {
     const headers = request.headers ? { ...request.headers } : undefined;
     for (const key of ["Referer", "referer"]) {

@@ -89,6 +89,8 @@ export default defineMessages({
     /** The Tid button on a phone, for a screen reader. */
     timeButton: (current: string) => `Tidsrum: ${current}. Vælg tidsrum`,
     nearMeLost: "Vi kunne ikke finde din placering, så du ser hele Danmark.",
+    /** A remembered Nær mig the browser has not yet allowed: never a prompt nobody pressed for. */
+    nearMeAsk: "Tryk Nær mig for at se begivenheder nær dig.",
     /** Tidligere sorted by Nærmest reaches back a year only (the server's limit). */
     pastYear: "Viser det seneste år.",
     openEvent: "Se begivenheden",
@@ -213,6 +215,7 @@ export default defineMessages({
     introAnon: "Open events from all of Theta. Find them near a place and in a time span.",
     timeButton: (current) => `Time: ${current}. Choose time`,
     nearMeLost: "We could not find your location, so you see all of Denmark.",
+    nearMeAsk: "Press Near me to see events near you.",
     pastYear: "Showing the past year.",
     openEvent: "See the event",
     loadFailed: "The events could not be loaded.",
@@ -337,6 +340,7 @@ export default defineMessages({
     introAnon: "Åbne begivenheder fra hele Theta. Find dem nær et sted og i et tidsrum.",
     timeButton: (current) => `Tidsrum: ${current}. Vælg tidsrum`,
     nearMeLost: "Vi kunne ikke finde din placering, så du ser hele Danmark.",
+    nearMeAsk: "Tryk Nær mig for at se begivenheder nær dig.",
     pastYear: "Viser det seneste år.",
     openEvent: "Se begivenheden",
     loadFailed: "Begivenhederne kunne ikke hentes.",
@@ -427,6 +431,7 @@ export default defineMessages({
     "introAnon",
     "timeButton",
     "nearMeLost",
+    "nearMeAsk",
     "pastYear",
     "openEvent",
     "loadFailed",

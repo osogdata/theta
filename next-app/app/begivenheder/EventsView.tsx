@@ -13,7 +13,7 @@ import {
 } from "@/lib/hooks/useEvents";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { useTitle } from "@/lib/hooks/useTitle";
-import { useMyPosition, positionAllowed } from "@/lib/hooks/useMyPosition";
+import { useMyPosition, positionPermission } from "@/lib/hooks/useMyPosition";
 import { EventCard } from "@/components/EventCard";
 import { EventsMap } from "@/components/EventsMap";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
@@ -106,15 +106,17 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
   }, []);
-  // Nær mig remembered, and the position could not be had: said once, over all of Denmark.
-  const [lostPosition, setLostPosition] = useState(false);
+  // NÆR MIG REMEMBERED, AND NO POSITION: the page is all of Denmark, and says
+  // why once. `ask`: the browser would prompt, which only a press may start;
+  // `lost`: it was refused or could not be found.
+  const [notice, setNotice] = useState<"ask" | "lost" | null>(null);
 
   // A first visit's "Mit område" is the page's guess, not the reader's choice.
   const [guessedArea, setGuessedArea] = useState(firstVisit);
   const update = (patch: Partial<BegivenhederState>) => {
     setState((s) => ({ ...s, ...patch }));
     setTouched(true);
-    setLostPosition(false);
+    setNotice(null);
     if ("place" in patch) setGuessedArea(false);
     if ("time" in patch || "from" in patch || "to" in patch) setNow(() => Date.now());
   };
@@ -136,12 +138,12 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   useEffect(() => {
     if (!wantsPosition) return;
     let live = true;
-    void positionAllowed().then((allowed) => {
+    void positionPermission().then((permission) => {
       if (!live) return;
-      if (allowed) locate();
+      if (permission === "granted") locate();
       else {
         setState((s) => ({ ...s, place: null }));
-        setLostPosition(true);
+        setNotice(permission === "prompt" ? "ask" : "lost");
       }
     });
     return () => {
@@ -152,7 +154,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   // ...and if the browser gave it but could not find it, the same.
   if (state.place?.kind === "me" && !fix && (position.status === "failed" || position.status === "denied" || position.status === "unsupported")) {
     setState((s) => ({ ...s, place: null }));
-    setLostPosition(true);
+    setNotice("lost");
   }
 
   // WHAT IS ASKED FOR. A signed-out visitor has no Mine and no area of their own.
@@ -177,6 +179,10 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   const view = state.view;
   const listQuery = useV1Events(finding, { enabled: ready && view === "list" });
   const mapQuery = useV1EventMap(finding, { enabled: ready && view === "map" });
+  // The map keeps the last answer's markers under its loader while a new
+  // filter loads (`keepPreviousData`); nothing else may read that answer as
+  // this filter's: not its place, its count, its emptiness.
+  const mapAnswer = mapQuery.isPlaceholderData ? undefined : mapQuery.data;
   // The calendar reads whole months and no `meta`: one event's page says
   // whether the profile's area was usable.
   const probeQuery = useV1Events(
@@ -193,7 +199,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   // profile has no usable area it answers `origin: null` and the page is all
   // of Denmark, which is what the button then says.
   const firstPage: EventsPage | undefined =
-    view === "map" ? mapQuery.data?.first : view === "calendar" ? probeQuery.data?.pages[0] : listQuery.data?.pages[0];
+    view === "map" ? mapAnswer?.first : view === "calendar" ? probeQuery.data?.pages[0] : listQuery.data?.pages[0];
   const answered = firstPage !== undefined;
   const origin = firstPage?.origin ?? null;
   const noArea = place?.kind === "profile" && signedIn && answered && !origin;
@@ -253,16 +259,32 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
           ? t.noUpcomingHeading
           : t.noneInTimeHeading;
   // WHAT A NEW FILTER FOUND, said to a screen reader once it is in (WCAG
-  // 4.1.3): one region, always there, whose words change.
+  // 4.1.3): one region, always there, whose words change. A filter's first
+  // answer changes them; a refetch behind it (focus, reconnect) does not.
   const settled =
     view === "list"
-      ? ready && !listQuery.isFetching && !listQuery.isError && listQuery.data !== undefined
+      ? ready && !listQuery.isPending && !listQuery.isError
       : view === "map"
-        ? ready && !mapQuery.isFetching && !mapQuery.isError && mapQuery.data !== undefined
+        ? ready && mapAnswer !== undefined && !mapQuery.isError
         : false;
-  const found = view === "map" ? (mapQuery.data?.events.length ?? 0) : events.length;
-  const more = view === "map" ? !!mapQuery.data?.capped : !!listQuery.hasNextPage;
-  const announcement = settled ? (found > 0 ? t.resultCount(found, more) : emptyHeading) : "";
+  const found = view === "map" ? (mapAnswer?.events.length ?? 0) : events.length;
+  const more = view === "map" ? !!mapAnswer?.capped : !!listQuery.hasNextPage;
+  const noticeText =
+    notice === "lost"
+      ? t.nearMeLost
+      : notice === "ask"
+        ? position.status === "denied"
+          ? t.locationDenied
+          : position.status === "failed"
+            ? t.locationFailed
+            : position.status === "unsupported"
+              ? t.locationUnsupported
+              : t.nearMeAsk
+        : null;
+  const announcement =
+    position.status === "locating"
+      ? t.locating
+      : [noticeText, settled ? (found > 0 ? t.resultCount(found, more) : emptyHeading) : null].filter(Boolean).join(" ");
   const empty = (
     <EmptyEvents
       heading={emptyHeading}
@@ -325,12 +347,18 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
       <p role="status" className="sr-only">
         {announcement}
       </p>
-      {position.status === "locating" && (
-        <p role="status" className="mb-4 text-sm text-muted-foreground">
-          {t.locating}
-        </p>
+      {/* Seen; the region above says them. */}
+      {position.status === "locating" && <p className="mb-4 text-sm text-muted-foreground">{t.locating}</p>}
+      {noticeText && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+          <p>{noticeText}</p>
+          {notice === "ask" && position.status === "idle" && (
+            <Button variant="outline" size="sm" onClick={() => locate(() => update({ place: { kind: "me" } }))}>
+              {t.nearMe}
+            </Button>
+          )}
+        </div>
       )}
-      {lostPosition && <p className="mb-4 text-sm text-muted-foreground">{t.nearMeLost}</p>}
       {noArea && (
         <p className="mb-4 text-sm text-muted-foreground">
           {t.noProfileArea}{" "}
@@ -354,7 +382,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
 
       {view === "map" && (
         <>
-          {mapQuery.data?.capped && (
+          {mapAnswer?.capped && (
             <p role="status" className="mb-3 text-sm text-muted-foreground">
               {t.mapCapped(EVENT_MAP_CAP)}
             </p>
@@ -367,11 +395,11 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
                 events={mapQuery.data?.events ?? []}
                 origin={placed ? originPoint : null}
                 withinKm={placed ? state.within : null}
-                busy={!ready || mapQuery.isFetching}
+                busy={!ready || mapQuery.isPending || mapQuery.isPlaceholderData}
               />
             </div>
           )}
-          {mapQuery.data && mapQuery.data.events.length === 0 && <div className="mt-2">{empty}</div>}
+          {mapAnswer && mapAnswer.events.length === 0 && <div className="mt-2">{empty}</div>}
           {pastYear && <p className="mt-3 text-sm text-muted-foreground">{t.pastYear}</p>}
           {unplacedNote}
         </>

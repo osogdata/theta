@@ -30,7 +30,7 @@ const event = {
   endsAt: null,
   location: "Torvet",
   distanceKm: null,
-  mapPoint: { lat: 56.15, lng: 10.2, source: "event" },
+  mapPoint: { lat: 56.15, lng: 10.2, source: "event", groupId: null, groupName: null },
   groups: [],
 } as unknown as ThetaEvent;
 

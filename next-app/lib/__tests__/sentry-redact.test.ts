@@ -71,6 +71,10 @@ describe("redactEvent", () => {
     const e = redactEvent({ request: { url: "https://x.dk/begivenheder?sted=Vej+1&km=25", query_string: "sted=Vej+1&km=25" } });
     expect(e.request?.query_string).toBe("km=25");
   });
+  it("drops it from the server's Next context", () => {
+    const e = redactEvent({ contexts: { nextjs: { request_path: "/begivenheder?sted=Vej+1&lat=56.1&lng=10.2&tid=weekend", router_kind: "App Router" } } });
+    expect(e.contexts?.nextjs).toEqual({ request_path: "/begivenheder?tid=weekend", router_kind: "App Router" });
+  });
   it("leaves an event without either alone", () => {
     const e = { message: "x" };
     expect(redactEvent(e)).toBe(e);

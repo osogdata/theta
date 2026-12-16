@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { __resetBegivenhederUrl } from "@/lib/begivenhederUrl";
 
 /**
@@ -9,6 +9,7 @@ import { __resetBegivenhederUrl } from "@/lib/begivenhederUrl";
 
 const session = vi.hoisted(() => ({ data: null as unknown, isLoading: false }));
 const nav = vi.hoisted(() => ({ query: "" }));
+const mapState = vi.hoisted(() => ({ placeholder: false, capped: false }));
 const calls = vi.hoisted(() => ({ list: [] as Record<string, unknown>[], map: [] as Record<string, unknown>[], cal: [] as Record<string, unknown>[] }));
 const page = vi.hoisted(() => ({
   error: null as unknown,
@@ -44,7 +45,13 @@ vi.mock("@/lib/hooks/useEvents", () => ({
   },
   useV1EventMap: (filters: Record<string, unknown>, options: { enabled?: boolean } = {}) => {
     if (options.enabled !== false) calls.map.push(filters);
-    return { data: { events: [], capped: false, first: page.value }, isLoading: false, isError: false };
+    return {
+      data: { events: [], capped: mapState.capped, first: page.value },
+      isLoading: false,
+      isPending: false,
+      isPlaceholderData: mapState.placeholder,
+      isError: false,
+    };
   },
   useV1EventWindow: (filters: Record<string, unknown>, options: { enabled?: boolean } = {}) => {
     if (options.enabled !== false) calls.cal.push(filters);
@@ -69,6 +76,7 @@ beforeEach(() => {
   nav.query = "";
   page.value = { ...page.value, origin: null, unplacedCount: null, unplacedMore: false };
   page.error = null;
+  Object.assign(mapState, { placeholder: false, capped: false });
   window.history.replaceState(null, "", "/begivenheder");
   Object.assign(session, { data: null, isLoading: false });
 });
@@ -259,9 +267,37 @@ describe("Begivenheder: the filters", () => {
     expect(lastList()).toMatchObject({ place: null });
   });
 
+  it("a remembered Nær mig the browser would prompt for waits for a press", async () => {
+    localStorage.setItem("theta.events.filters", "sted=mig&v=1");
+    Object.defineProperty(navigator, "permissions", { value: { query: async () => ({ state: "prompt" }) }, configurable: true });
+    const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { latitude: 55.676, longitude: 12.568 } } as GeolocationPosition));
+    Object.defineProperty(navigator, "geolocation", { value: { getCurrentPosition }, configurable: true });
+    render(<EventsPage />);
+    expect(await screen.findByText("Tryk Nær mig for at se begivenheder nær dig.")).toBeTruthy();
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Vi kunne ikke finde/)).toBeNull();
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Nær mig" }));
+    });
+    expect(lastList()).toMatchObject({ place: { lat: 55.676, lng: 12.568 } });
+    expect(screen.queryByText("Tryk Nær mig for at se begivenheder nær dig.")).toBeNull();
+  });
+
   it("a signed-out visitor is told what they see", () => {
     render(<EventsPage />);
     expect(screen.getByText("Åbne begivenheder fra hele Theta. Find dem nær et sted og i et tidsrum.")).toBeTruthy();
+  });
+
+  it("Kort keeps the last answer's markers while loading, but reads nothing else from it", () => {
+    Object.assign(mapState, { placeholder: true, capped: true });
+    nav.query = "view=map";
+    render(<EventsPage />);
+    expect(screen.queryByText(/Kortet viser de første/)).toBeNull();
+    expect(screen.queryByText("Ingen kommende begivenheder")).toBeNull();
+    Object.assign(mapState, { placeholder: false });
+    cleanup();
+    render(<EventsPage />);
+    expect(screen.getByText(/Kortet viser de første/)).toBeTruthy();
   });
 
   it("Kort reads the same filters", () => {

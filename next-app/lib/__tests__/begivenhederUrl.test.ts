@@ -195,5 +195,7 @@ describe("begivenhederUrl: time windows in Copenhagen", () => {
       to: "2026-12-24T23:00:00.000Z",
     });
     expect(window({ time: "dates", from: null, to: null }, "2026-12-16T13:00:00Z")).toEqual({ from: "2026-12-16T13:00:00.000Z" });
+    // A Til already over has an open start: never a window that ends before it begins.
+    expect(window({ time: "dates", from: null, to: "2026-12-01" }, "2026-12-16T13:00:00Z")).toEqual({ to: "2026-12-01T23:00:00.000Z" });
   });
 });

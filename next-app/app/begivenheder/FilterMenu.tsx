@@ -14,7 +14,7 @@ const CHEVRON = (
  * A FILTER AS ONE BUTTON THAT SAYS WHAT IS CHOSEN (OSO-2357): Sted ("Aarhus
  * C, 10 km") and, on a phone, Tid ("I weekenden"). It opens a panel under it;
  * not modal: a click outside or Escape closes it and the focus goes back to
- * the button. `children` gets `close`, for a choice that is final.
+ * the button; the focus moving on past it closes it too. `children` gets `close`, for a choice that is final.
  *
  * `active`: something other than the default is chosen, said by the edge and
  * the weight, not by a fill alone.
@@ -50,7 +50,16 @@ export function FilterMenu({
     button.current?.focus();
   };
   return (
-    <div className={cn("relative min-w-0", className)}>
+    <div
+      className={cn("relative min-w-0", className)}
+      // Tabbing on past the panel closes it, so two are never open at once. A
+      // click on the panel's own background moves the focus to nothing
+      // (`relatedTarget` null): that stays open; a click outside is `useDismissable`'s.
+      onBlur={(e) => {
+        const to = e.relatedTarget as Node | null;
+        if (open && to && !e.currentTarget.contains(to)) setOpen(false);
+      }}
+    >
       <button
         ref={button}
         type="button"

@@ -157,7 +157,7 @@ export function EventCard({
  * Where an event is, and, from a place search on Begivenheder (OSO-2357), how
  * far: "Musikhuset, 3,2 km". An event placed by its host group's pin is
  * measured to the group, not the event, so it says "ca.", and with no place
- * text of its own it names the group: "Strikkeklubben, ca. 1,8 km".
+ * text of its own it names the group whose pin it is: "Strikkeklubben, ca. 1,8 km".
  */
 export function EventDistance({ event }: { event: ThetaEvent }) {
   const locale = useLocale();
@@ -167,6 +167,7 @@ export function EventDistance({ event }: { event: ThetaEvent }) {
     event.distanceKm == null
       ? null
       : new Intl.NumberFormat(INTL_TAG[locale], { style: "unit", unit: "kilometer", maximumFractionDigits: 1 }).format(event.distanceKm);
-  const where = event.location || (km && byGroup ? (event.groups[0]?.name ?? null) : null);
+  // The group whose pin placed it (`mapPoint.groupName`), not necessarily the first host.
+  const where = event.location || (km && byGroup ? (event.mapPoint?.groupName ?? null) : null);
   return <>{[where, km && (byGroup ? t.aboutDistance(km) : km)].filter(Boolean).join(", ")}</>;
 }
