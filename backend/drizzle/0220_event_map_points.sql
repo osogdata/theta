@@ -36,8 +36,9 @@
 -- rule events OUT, through pins everybody sees.
 --
 -- Expand-only: new functions the previous build never calls. Each is dropped
--- first, so the file can be applied again by hand where an earlier draft of
--- it ran (a review build on stage) and a RETURNS shape has since changed.
+-- first, so a database that ran an earlier draft of this file during review
+-- (a local one: it never reached stage) takes the RETURNS shape that changed
+-- in review when the file is applied again by hand.
 
 DROP FUNCTION IF EXISTS app_event_group_pin(bigint, bigint, bigint);--> statement-breakpoint
 -- The group, its name and its pin: `Event.mapPoint` names the co-host that
