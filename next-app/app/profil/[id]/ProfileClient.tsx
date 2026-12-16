@@ -189,11 +189,13 @@ export default function ProfileClient({
    * signed-in only, so not waiting on `me`, which the server render lacks).
    * Not on a group's bot, which cannot be a contact (the server's `404`), nor
    * on somebody the viewer has blocked (`can.unblock`): a block ends contact.
-   * Nor where the server says no (`can.contact`): an organisation's account,
-   * or a vouch that keeps the two apart, on either side.
+   * Where the server says no (`can.contact`: an organisation's account, or a
+   * vouch that keeps the two apart, on either side) there is nothing to add or
+   * accept, but a contact or a request from before stays, to remove or answer.
    */
+  const mayContact = profile?.can.contact !== false;
   const contactState =
-    profile && !isOwn && !profile.isBot && !profile.can.unblock && profile.can.contact !== false
+    profile && !isOwn && !profile.isBot && !profile.can.unblock && (mayContact || profile.contactState !== "none")
       ? (profile.contactState ?? null)
       : null;
 
@@ -852,7 +854,7 @@ export default function ProfileClient({
                 <button
                   onClick={handleSendMessage}
                   disabled={dmBusy}
-                  className="flex min-h-11 items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-muted rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+                  className={`flex min-h-11 items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-muted ${BUTTON_EDGE} rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50`}
                 >
                   <MessagesIcon size={14} />
                   {dmIsRequest ? t.replyToRequest : t.sendMessage}
@@ -865,6 +867,7 @@ export default function ProfileClient({
                   name={profile.name ?? ""}
                   state={contactState}
                   requestId={profile.contactRequestId ?? null}
+                  canAccept={mayContact}
                 />
               )}
               {dmError && (

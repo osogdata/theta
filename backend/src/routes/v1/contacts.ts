@@ -146,7 +146,8 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
     description:
       "A request waiting on the caller: the two become contacts and the " +
       "sender is told. `404` for anything else (not theirs, answered, " +
-      "withdrawn). Answers `contact`.",
+      "withdrawn, or a sender who can no longer be a contact, as for " +
+      "`POST /me/contact-requests`). Answers `contact`.",
     schema: { params: RequestParams },
     response: { data: ContactRelationSchema },
     handler: async (request) => {
@@ -154,6 +155,7 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
       const out = await request.data(async (ctx) => {
         const row = await contactsRepo.findRequest(ctx, request.params.id);
         if (!row || row.toUserId !== viewer) throw new Problem("notFound");
+        await assertContactable(ctx, row.fromUserId);
         await contactsRepo.lockPair(ctx, viewer, row.fromUserId);
         // Read again under the lock: the sender may have withdrawn meanwhile.
         const live = await contactsRepo.requestBetween(ctx, row.fromUserId, viewer);
@@ -245,6 +247,17 @@ async function accept(ctx: DataContext, viewerId: number, requesterId: number) {
 }
 
 /**
+ * Somebody who can be a contact at all, for sending and accepting alike: not
+ * a bot, an organisation's account or a person verified only by an
+ * organisation's vouch (see the top). The same `404` for each, so it tells nothing.
+ */
+async function assertContactable(ctx: DataContext, userId: number): Promise<void> {
+  const user = await usersRepo.findUserProfileById(ctx, userId);
+  if (!user || !user.active || user.staged || user.isBot || user.isOrganisation) throw new Problem("notFound");
+  if (await organisationVouchesRepo.isVouchedOnly(ctx, userId)) throw new Problem("notFound");
+}
+
+/**
  * "Tilføj som kontakt", all of D6 in one place, under the pair's lock. The
  * order matters: a contact or the other's waiting request first, then
  * anything already sent (the same answer, nothing new), then the cap (for
@@ -252,11 +265,7 @@ async function accept(ctx: DataContext, viewerId: number, requesterId: number) {
  * only then whether it really goes anywhere.
  */
 async function addContact(ctx: DataContext, viewerId: number, targetId: number) {
-  const target = await usersRepo.findUserProfileById(ctx, targetId);
-  if (!target || !target.active || target.staged || target.isBot || target.isOrganisation) throw new Problem("notFound");
-  // They could never accept it (see the top).
-  if (await organisationVouchesRepo.isVouchedOnly(ctx, targetId)) throw new Problem("notFound");
-
+  await assertContactable(ctx, targetId);
   await contactsRepo.lockPair(ctx, viewerId, targetId);
   if (await contactsRepo.areContacts(ctx, viewerId, targetId)) return { state: "contact" as const, requestId: null };
 

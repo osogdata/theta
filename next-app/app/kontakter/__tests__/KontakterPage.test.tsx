@@ -114,7 +114,12 @@ describe("Kontakter", () => {
     const section = screen.getByRole("region", { name: "Del din profil" });
     expect(within(section).getByText(/kan de trykke Tilføj som kontakt/)).toBeTruthy();
     expect((within(section).getByRole("textbox", { name: "Linket til din profil" }) as HTMLInputElement).value).toBe(url);
-    expect(within(section).getByRole("button", { name: "Del" })).toBeTruthy();
+    // The share sheet's title is a mail's subject or a chat's preview: who, not an instruction.
+    const shareSheet = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { share: shareSheet });
+    fireEvent.click(within(section).getByRole("button", { name: "Del" }));
+    await waitFor(() => expect(shareSheet).toHaveBeenCalledWith({ title: "Ida på Theta", url }));
+    Reflect.deleteProperty(navigator, "share");
     fireEvent.click(within(section).getByRole("button", { name: "Kopiér" }));
     expect(await within(section).findByRole("button", { name: "Kopieret!" })).toBeTruthy();
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(url);

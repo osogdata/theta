@@ -33,14 +33,16 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
   const state = profile.contactState;
   const requestId = profile.contactRequestId ?? null;
   const name = profile.name ?? "";
-  // Nothing from a server that does not say, nor where it says no (`can.contact`: an
-  // organisation's account, a vouch keeping the two apart); and nothing to offer somebody you have blocked (D7).
-  if (!state || profile.can.contact === false || (state === "none" && profile.can.unblock)) return null;
+  // Where the server says no (`can.contact`: an organisation's account, a vouch keeping the two
+  // apart) nothing to add or accept, but a contact or a request from before stays, to remove or decline.
+  const mayContact = profile.can.contact !== false;
+  // Nothing from a server that does not say; and nothing to offer somebody you have blocked (D7).
+  if (!state || (state === "none" && (!mayContact || profile.can.unblock))) return null;
   // Said and shown on every answer (a toast is read out): a request sent, or theirs accepted by it.
   const said = (a: { data: ContactRelation }) => (a.data.state === "contact" ? tm.nowContact(name) : a.data.state === "outgoing" ? tm.requestSent : null);
   const add = () => void run("add", profile.id, () => api.requestContact(profile.id), said);
 
-  if (state === "none") return <Button variant="secondary" icon="person-add-outline" label={tm.add} busy={busy === "add"} onPress={add} style={style} />;
+  if (state === "none") return <Button variant="secondary" icon="person-add-outline" label={tm.add} busy={busy === "add"} onPress={add} style={[styles.target, style]} />;
   if (state === "outgoing") {
     return (
       <Button
@@ -50,7 +52,7 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
         accessibilityHint={tm.requestSentHint}
         busy={busy !== null}
         onPress={() => requestId != null && sheet(undefined, [{ text: tm.withdraw, icon: "close-circle-outline", onPress: () => void run("other", profile.id, () => api.withdrawContactRequest(requestId), () => tm.withdrawn) }])}
-        style={style}
+        style={[styles.target, style]}
       />
     );
   }
@@ -58,14 +60,16 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
     return (
       <View style={[styles.pair, enlarged && styles.stacked, style]}>
         {/* Their request, answered; without its id, "Tilføj som kontakt" from this side accepts it too (D6). */}
-        <Button
-          icon="person-add-outline"
-          label={tm.acceptRequest}
-          busy={busy === "add"}
-          disabled={busy === "decline"}
-          onPress={() => void run("add", profile.id, () => (requestId != null ? api.acceptContactRequest(requestId) : api.requestContact(profile.id)), said)}
-          style={enlarged ? undefined : styles.grow}
-        />
+        {mayContact && (
+          <Button
+            icon="person-add-outline"
+            label={tm.acceptRequest}
+            busy={busy === "add"}
+            disabled={busy === "decline"}
+            onPress={() => void run("add", profile.id, () => (requestId != null ? api.acceptContactRequest(requestId) : api.requestContact(profile.id)), said)}
+            style={[styles.target, !enlarged && styles.grow]}
+          />
+        )}
         {requestId != null && (
           <Button
             variant="secondary"
@@ -74,6 +78,7 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
             busy={busy === "decline"}
             disabled={busy === "add"}
             onPress={() => void run("decline", profile.id, () => api.declineContactRequest(requestId), () => tm.declined)}
+            style={styles.target}
           />
         )}
       </View>
@@ -96,12 +101,14 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
           },
         ])
       }
-      style={style}
+      style={[styles.target, style]}
     />
   );
 }
 
 const styles = StyleSheet.create({
+  // 48dp, past the shared Button's 44 (Android's target).
+  target: { minHeight: 48 },
   pair: { flexDirection: "row", gap: 8 },
   stacked: { flexDirection: "column" },
   grow: { flex: 1 },

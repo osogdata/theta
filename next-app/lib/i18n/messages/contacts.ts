@@ -16,6 +16,8 @@ export default defineMessages({
 
     // Del din profil (R3): the link to your own profile
     shareProfile: "Del din profil",
+    /** What the share sheet sends with the link: a mail's subject, a chat's preview. */
+    shareTitle: (name: string) => `${name} på Theta`,
     shareProfileIntro: "Send linket til din profil til dem, du kender. Når de åbner det, kan de trykke Tilføj som kontakt.",
     profileLinkLabel: "Linket til din profil",
     share: "Del",
@@ -82,6 +84,7 @@ export default defineMessages({
     actionFailed: "That didn't work. Try again.",
 
     shareProfile: "Share your profile",
+    shareTitle: (name: string) => `${name} on Theta`,
     shareProfileIntro: "Send the link to your profile to people you know. When they open it, they can press Add as contact.",
     profileLinkLabel: "The link to your profile",
     share: "Share",
@@ -138,6 +141,7 @@ export default defineMessages({
     actionFailed: "Iluatsinngilaq. Misileeqqigit.",
 
     shareProfile: "Profilit siammaruk",
+    shareTitle: (name) => `${name} Theta-mi`,
     shareProfileIntro: "Profilinnut linki ilisimasannut nassiuguk. Ammaappassuk Attavigisatut ilanngussiguk tooruttarsinnaavaat.",
     profileLinkLabel: "Profilinnut linki",
     share: "Siammaruk",
@@ -188,7 +192,7 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646). Kontakter (OSO-2340).
   klPending: [
     "title", "intro", "loadFailed", "signInToSeeWhat", "actionFailed",
-    "shareProfile", "shareProfileIntro", "profileLinkLabel", "share", "qrName", "qrTitle", "qrHelp",
+    "shareProfile", "shareTitle", "shareProfileIntro", "profileLinkLabel", "share", "qrName", "qrTitle", "qrHelp",
     "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined", "requestGone",
     "yourContacts", "search", "noMatch", "contactActions", "sendMessage", "removeContact", "removeTitle", "removeBody",
     "remove", "removing", "removed",

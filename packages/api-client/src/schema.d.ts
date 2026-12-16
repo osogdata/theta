@@ -14231,7 +14231,7 @@ export interface paths {
         put?: never;
         /**
          * Accepter en kontaktanmodning.
-         * @description A request waiting on the caller: the two become contacts and the sender is told. `404` for anything else (not theirs, answered, withdrawn). Answers `contact`.
+         * @description A request waiting on the caller: the two become contacts and the sender is told. `404` for anything else (not theirs, answered, withdrawn, or a sender who can no longer be a contact, as for `POST /me/contact-requests`). Answers `contact`.
          */
         post: {
             parameters: {

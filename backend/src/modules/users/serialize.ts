@@ -12,7 +12,7 @@ import type {
   MeProfile,
   UserProfile,
 } from "../../schemas/user.ts";
-import { mayBeContacts, userCapabilities, type UserRelationship } from "./capabilities.ts";
+import { userCapabilities, type UserRelationship } from "./capabilities.ts";
 import { displayName } from "./display-name.ts";
 
 /**
@@ -91,11 +91,9 @@ export async function serializeUserProfile(
       : isPublicTier(ctx, profile.coverImageId),
     // Contracts §6. Empty with THETA_INTEROP off.
     profileBadgesFor(ctx, profile.id),
-    // Kontakter (OSO-2339): the viewer's own relation, never anybody else's;
-    // `none` for two people who cannot be contacts (an organisation, a vouch).
-    mayBeContacts(rel)
-      ? contactsRepo.stateWith(ctx, rel.viewerId, profile.id)
-      : Promise.resolve({ state: "none" as const, requestId: null }),
+    // Kontakter (OSO-2339): the viewer's own relation, never anybody else's,
+    // and the real one: a contact made before a vouch is still there to remove.
+    contactsRepo.stateWith(ctx, rel.viewerId, profile.id),
   ]);
   const organisation = profile.isOrganisation
     ? ((await organisationsRepo.factsByUserIds(ctx, [profile.id])).get(profile.id) ?? null)

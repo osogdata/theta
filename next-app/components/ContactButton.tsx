@@ -42,7 +42,8 @@ const MENU_TRIGGER =
  *   none      "Tilføj som kontakt": a request (or accepting theirs)
  *   outgoing  "Anmodning sendt", its ⋯ "Træk tilbage". A request they
  *             declined reads the same, on purpose (D6)
- *   incoming  "Accepter anmodning" and "Afvis"
+ *   incoming  "Accepter anmodning" and "Afvis"; only "Afvis" when the
+ *             sender can no longer be a contact (`canAccept`, a vouch since)
  *   contact   "Kontakt ✓", its ⋯ "Fjern som kontakt", asking first
  *
  * Sending and accepting are for verified people only, whatever the date of
@@ -55,11 +56,13 @@ export function ContactButton({
   name,
   state,
   requestId,
+  canAccept = true,
 }: {
   userId: number;
   name: string;
   state: ContactState;
   requestId: number | null;
+  canAccept?: boolean;
 }) {
   const t = useT(m);
   const { verification, intercept } = useVerificationGate();
@@ -151,15 +154,17 @@ export function ContactButton({
 
       {state === "incoming" && requestId != null && (
         <>
-          <Button
-            aria-disabled={busy || undefined}
-            className={cn(BUSY, TAP)}
-            onClick={() => {
-              if (!busy && !intercept()) lock(() => accept.mutateAsync(requestId, handlers(t.accepted(name))));
-            }}
-          >
-            {t.acceptRequest}
-          </Button>
+          {canAccept && (
+            <Button
+              aria-disabled={busy || undefined}
+              className={cn(BUSY, TAP)}
+              onClick={() => {
+                if (!busy && !intercept()) lock(() => accept.mutateAsync(requestId, handlers(t.accepted(name))));
+              }}
+            >
+              {t.acceptRequest}
+            </Button>
+          )}
           <Button
             variant="outline"
             aria-disabled={busy || undefined}

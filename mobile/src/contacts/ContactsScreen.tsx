@@ -25,7 +25,7 @@ import { EDGE } from "../ui/layout";
 import { ButtonRow, ListScreen, Section, SectionHeading } from "../ui/List";
 import { Loader } from "../ui/Loading";
 import { QrSheet } from "../ui/QrSheet";
-import { ROW_MENU_ROOM, RowMenu } from "../ui/RowMenu";
+import { MoreButton } from "../ui/MoreButton";
 import { SearchField } from "../ui/SearchField";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
@@ -165,9 +165,12 @@ function ContactRow({ user, name, onOpen, onMenu }: { user: UserSummary; name: s
   const tm = useT(m);
   const { go } = useMessagePerson(user.id, name, false);
   return (
-    <View style={{ paddingRight: ROW_MENU_ROOM }}>
+    <View style={styles.row}>
       <PersonLine user={user} onOpen={onOpen} />
-      <RowMenu label={tm.moreFor(name)} onPress={() => onMenu(user, () => void go())} />
+      {/* RowMenu's ⋮, at a finger's 48 rather than its 44. */}
+      <View style={styles.menuSlot} pointerEvents="box-none">
+        <MoreButton label={tm.moreFor(name)} onPress={() => onMenu(user, () => void go())} style={styles.menu} />
+      </View>
     </View>
   );
 }
@@ -250,4 +253,7 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingLeft: 68, paddingRight: 16, paddingBottom: 8 },
   // A finger's 48 (Android's touch target), the regular Button's 44 and a little.
   tap: { minHeight: 48 },
+  row: { paddingRight: 48 },
+  menuSlot: { position: "absolute", right: 0, top: 0, bottom: 0, width: 48, justifyContent: "center" },
+  menu: { width: 48, minHeight: 48, flex: 1 },
 });

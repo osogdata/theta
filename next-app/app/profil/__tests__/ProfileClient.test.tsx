@@ -989,6 +989,18 @@ describe("ProfileClient — Kontakter (OSO-2340, D12)", () => {
     expect(screen.queryByRole("button", { name: "Tilføj som kontakt" })).toBeNull();
   });
 
+  it("where the server says no, keeps a contact from before to remove, and a request from before to decline", async () => {
+    const can = { edit: false, message: false, block: true, unblock: false, contact: false };
+    user.mockResolvedValue(makeProfile({ contactState: "contact", can } as Partial<UserProfile>));
+    const { unmount } = renderProfile(181);
+    expect(await screen.findByRole("button", { name: "Kontakt, I er kontakter" })).toBeTruthy();
+    unmount();
+    user.mockResolvedValue(makeProfile({ contactState: "incoming", contactRequestId: 5, can } as Partial<UserProfile>));
+    renderProfile(181);
+    expect(await screen.findByRole("button", { name: "Afvis" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accepter anmodning" })).toBeNull();
+  });
+
   it("is not on somebody you have blocked", async () => {
     user.mockResolvedValue(makeProfile({ contactState: "none", can: { edit: false, message: false, block: false, unblock: true } } as Partial<UserProfile>));
     renderProfile(181);

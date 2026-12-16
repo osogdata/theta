@@ -148,7 +148,7 @@ export function KontakterView() {
     <div className="max-w-[548px] mx-auto px-6 py-10 sm:py-16">
       <PageHeader title={t.title} />
       <div className="flex flex-col gap-10">
-        {me && <ShareProfile userId={me.id} />}
+        {me && <ShareProfile userId={me.id} name={me.name} />}
 
         {signedIn === false ? (
           // Signed out: a way in, not "Prøv igen".
@@ -375,7 +375,7 @@ const noSubscription = () => () => {};
  * people is your profile, where they press Tilføj som kontakt. Kopiér, Del and
  * the QR code. The origin is the browser's: the server render has no URL yet.
  */
-function ShareProfile({ userId }: { userId: number }) {
+function ShareProfile({ userId, name }: { userId: number; name: string | null }) {
   const t = useT(m);
   const ts = useT(share);
   const tq = useT(qr);
@@ -412,7 +412,7 @@ function ShareProfile({ userId }: { userId: number }) {
       )}
       <div className="flex flex-wrap items-center gap-2">
         {url ? (
-          <ShareButton label={t.share} title={t.shareProfile} url={url} variant="primary" size="md" className={cn("flex", TAP)} />
+          <ShareButton label={t.share} title={name ? t.shareTitle(name) : t.shareProfile} url={url} variant="primary" size="md" className={cn("flex", TAP)} />
         ) : (
           <Button type="button" className={TAP} disabled>
             {t.share}

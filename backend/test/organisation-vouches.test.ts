@@ -1066,6 +1066,40 @@ describe("Kontakter (OSO-2339)", () => {
     expect(mine.incoming).toEqual([]);
   });
 
+  /** A verified person who loses that and is left with only an organisation's vouch. */
+  const becomeVouchedOnly = async (who: { id: number; cookie: string }, email: string) => {
+    const org = await organisation();
+    await admin`UPDATE user_profiles SET verified_at = NULL WHERE user_id = ${who.id}`;
+    const { token } = await invite(org, email);
+    expect((await call("POST", `/organisation-vouches/token/${token}/accept`, who.cookie)).statusCode).toBe(200);
+    clearSessionCache();
+  };
+
+  it("contacts from before a vouch stay contacts on the profile, and can be removed", async () => {
+    const email = `${uniq("bo")}@example.test`;
+    const bo = await person({ verified: true, email });
+    const ada = await person({ verified: true });
+    expect((await request(ada.cookie, bo.id)).statusCode).toBe(200);
+    expect(dataOf<{ state: string }>(await request(bo.cookie, ada.id)).state).toBe("contact");
+    await becomeVouchedOnly(bo, email);
+    expect(await profileOf(bo.id, ada.cookie)).toMatchObject({ contactState: "contact", can: { contact: false } });
+    expect((await call("DELETE", `/me/contacts/${bo.id}`, ada.cookie)).statusCode).toBe(204);
+    expect((await profileOf(bo.id, ada.cookie)).contactState).toBe("none");
+  });
+
+  it("a request from somebody who since became vouched-only cannot be accepted, only declined", async () => {
+    const email = `${uniq("bo")}@example.test`;
+    const bo = await person({ verified: true, email });
+    const ada = await person({ verified: true });
+    const sent = dataOf<{ requestId: number }>(await request(bo.cookie, ada.id));
+    await becomeVouchedOnly(bo, email);
+    expect(await profileOf(bo.id, ada.cookie)).toMatchObject({ contactState: "incoming", can: { contact: false } });
+    expect((await call("POST", `/me/contact-requests/${sent.requestId}/accept`, ada.cookie)).statusCode).toBe(404);
+    expect(await admin`SELECT 1 FROM contacts WHERE user_a_id IN (${ada.id}, ${bo.id})`).toHaveLength(0);
+    expect((await call("POST", `/me/contact-requests/${sent.requestId}/decline`, ada.cookie)).statusCode).toBe(204);
+    expect((await profileOf(bo.id, ada.cookie)).contactState).toBe("none");
+  });
+
   it("an event's people invites leave out an organisation's account and a vouched-apart person", async () => {
     const org = await organisation(2);
     // In a group with the host from before the vouch, which the organisation does not run.
