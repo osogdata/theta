@@ -34,10 +34,10 @@ const JWKS = {
 };
 const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-function idToken(sub: string): string {
+function idToken(sub: string, uuid: string = randomUUID()): string {
   const head = b64({ alg: "RS256", typ: "JWT", kid: KID });
   const now = Math.floor(Date.now() / 1000);
-  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, authenticationtype: "urn:grn:authn:dk:mitid:substantial", sub, exp: now + 300, iat: now, birthdate: "1980-01-01" });
+  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, authenticationtype: "urn:grn:authn:dk:mitid:substantial", sub, uuid, exp: now + 300, iat: now, birthdate: "1980-01-01" });
   const signer = createSign("RSA-SHA256");
   signer.update(`${head}.${body}`);
   signer.end();
@@ -87,8 +87,8 @@ async function call(method: "POST", url: string, userId: number, payload?: unkno
   });
 }
 
-const verify = (userId: number, sub: string) =>
-  call("POST", "/me/identity-verification", userId, { idToken: idToken(sub) });
+const verify = (userId: number, sub: string, uuid?: string) =>
+  call("POST", "/me/identity-verification", userId, { idToken: idToken(sub, uuid) });
 
 /** `DELETE /me`'s own step: the account deletes itself through `app_delete_account`. */
 async function selfDelete(userId: number): Promise<void> {
@@ -294,5 +294,66 @@ describe("support's Frigiv MitID", () => {
     expect(await membershipOf(b.id, g.id)).toMatchObject({ status: "banned", ban_reason: "Spam" });
     expect(await blocks(blocker.id, b.id)).toBe(true);
     expect(await carried("mitid_hash", mitidHash(otherSub))).toEqual({ bans: 1, blocks: 0 });
+  });
+});
+
+describe("the MitID uuid behind an identity (drizzle/0220)", () => {
+  const uuidHash = (uuid: string) => createHmac("sha256", MITID_SECRET).update(`mitid-uuid:${uuid}`).digest("hex");
+  const linksOf = async (sub: string) =>
+    (
+      await admin<{ uuid_hash: string }[]>`
+        SELECT uuid_hash FROM mitid_uuid_links WHERE sub_hash = ${mitidHash(sub)} ORDER BY created_at, uuid_hash`
+    ).map((r) => r.uuid_hash);
+
+  it("keeps a hash of it, whatever its case, and one row however often the person verifies", async () => {
+    const user = await createUser();
+    const [sub, uuid] = [`link-${randomUUID()}`, randomUUID()];
+    expect((await verify(user.id, sub, uuid.toUpperCase())).statusCode).toBe(201);
+    expect((await verify(user.id, sub, uuid)).statusCode).toBe(201);
+    expect(await linksOf(sub)).toEqual([uuidHash(uuid)]);
+  });
+
+  it("keeps both when the same sub comes with another uuid", async () => {
+    const user = await createUser();
+    const [sub, first, second] = [`link-${randomUUID()}`, randomUUID(), randomUUID()];
+    await verify(user.id, sub, first);
+    await verify(user.id, sub, second);
+    expect((await linksOf(sub)).sort()).toEqual([uuidHash(first), uuidHash(second)].sort());
+  });
+
+  it("verifies the person without a usable uuid, and links nothing", async () => {
+    const user = await createUser();
+    const sub = `link-${randomUUID()}`;
+    expect((await verify(user.id, sub, "not-a-uuid")).statusCode).toBe(201);
+    expect(await linksOf(sub)).toEqual([]);
+  });
+
+  it("links nothing when the identity is refused as another account's", async () => {
+    const [holder, other] = [await createUser(), await createUser()];
+    const [sub, uuid] = [`link-${randomUUID()}`, randomUUID()];
+    await verify(holder.id, sub, uuid);
+    expect((await verify(other.id, sub, randomUUID())).statusCode).toBe(409);
+    expect(await linksOf(sub)).toEqual([uuidHash(uuid)]);
+  });
+
+  it("outlives a deleted account for as long as its identity is kept, then goes with it", async () => {
+    const user = await createUser();
+    const [sub, uuid] = [`link-${randomUUID()}`, randomUUID()];
+    await verify(user.id, sub, uuid);
+    await selfDelete(user.id);
+    await runPurgeExpiredDataJob();
+    expect(await linksOf(sub)).toEqual([uuidHash(uuid)]);
+    await forgetBinding(sub);
+    expect(await linksOf(sub)).toEqual([]);
+  });
+
+  it("stays while a staff ban holds the identity", async () => {
+    const user = await createUser();
+    const [sub, uuid] = [`link-${randomUUID()}`, randomUUID()];
+    await verify(user.id, sub, uuid);
+    await admin`INSERT INTO banned_identities (kind, hash, action) VALUES ('mitid', ${mitidHash(sub)}, 'deleted')`;
+    await selfDelete(user.id);
+    await forgetBinding(sub);
+    expect(await linksOf(sub)).toEqual([uuidHash(uuid)]);
   });
 });

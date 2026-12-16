@@ -1572,6 +1572,15 @@ export async function setMitidVerification(
   return verification.verifiedAt;
 }
 
+/**
+ * Record which MitID uuid the viewer's own identity belongs to
+ * (`mitid_uuid_links`, drizzle/0220). Does nothing unless `cprHash` is the
+ * identity on the viewer's profile, so call it after the binding is written.
+ */
+export async function linkMitidUuid(ctx: DataContext, cprHash: string, uuidHash: string): Promise<void> {
+  await ctx.tx.execute(sql`SELECT app_link_mitid_uuid(${cprHash}, ${uuidHash})`);
+}
+
 // /api/v1 — INVITES (spec §2.5)
 
 /**

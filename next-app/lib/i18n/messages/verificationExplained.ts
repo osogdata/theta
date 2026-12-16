@@ -8,8 +8,9 @@ import { defineMessages } from "../core";
  * EVERY SENTENCE HERE IS A PROMISE ABOUT THE CODE. Before rewording one, read
  * what it describes:
  *  - MitID: `routes/v1/registrations.ts` asks for scope `openid`, takes the
- *    token's `sub` and stores only an HMAC of it (`mitid_cpr_hash`; the name
- *    is older than the facts, it never held a CPR number).
+ *    token's `sub` (Idura's number) and `uuid` (MitID's) and stores only an
+ *    HMAC of each (`mitid_cpr_hash`, whose name is older than the facts: it
+ *    never held a CPR number; and `mitid_uuid_links`).
  *  - The meeting: `routes/v1/identity-verification.ts` stores an HMAC of the
  *    CPR number, never the number; the request keeps its reason and when the
  *    consent was given.
@@ -39,7 +40,7 @@ const en = {
   dataHeading: "What do we do with your information?",
   data1Title: "When you use MitID",
   data1Body:
-    "You sign in at MitID through our supplier Idura. We don't get your CPR number or your address. We get a random number that belongs to your MitID, your date of birth and your name. The number could look like this: 59fe44f8-cfb7-4b8c-a335-e9dd4e08122e. We don't keep it. We turn it into a one-way code and keep only the code. We use your date of birth only to check that you are 18 or older, and we don't keep it. We keep your name only if you turn on Confirmed name yourself, and only while it is on.",
+    "You sign in at MitID through our supplier Idura. We don't get your CPR number or your address. We get two random numbers that belong to your MitID, one from MitID and one from Idura, your date of birth and your name. A number could look like this: 59fe44f8-cfb7-4b8c-a335-e9dd4e08122e. We don't keep the numbers. We turn each into a one-way code and keep only the codes. There are two so that we can still recognise your MitID if we change supplier. We use your date of birth only to check that you are 18 or older, and we don't keep it. We keep your name only if you turn on Confirmed name yourself, and only while it is on.",
   data2Title: "What is a one-way code?",
   data2Body:
     "A one-way code (also called one-way encryption, or hashing) is a calculation that turns a number into a long row of characters. The same number always gives the same code, but nobody can work backwards from the code to the number. It is a little like a fingerprint: you can see whether two prints match, but you can't tell from the print whose it is.",
@@ -77,7 +78,7 @@ export default defineMessages({
     dataHeading: "Hvad gør vi med dine oplysninger?",
     data1Title: "Når du bruger MitID",
     data1Body:
-      "Du logger ind hos MitID gennem vores leverandør Idura. Vi får ikke dit CPR-nummer eller din adresse. Vi får et tilfældigt nummer, der hører til dit MitID, din fødselsdato og dit navn. Nummeret kunne se sådan ud: 59fe44f8-cfb7-4b8c-a335-e9dd4e08122e. Det gemmer vi ikke. Vi laver det om til en envejskode og gemmer kun koden. Fødselsdatoen bruger vi kun til at se, at du er fyldt 18 år, og den gemmer vi ikke. Dit navn gemmer vi kun, hvis du selv slår Bekræftet navn til, og kun så længe det er slået til.",
+      "Du logger ind hos MitID gennem vores leverandør Idura. Vi får ikke dit CPR-nummer eller din adresse. Vi får to tilfældige numre, der hører til dit MitID, et fra MitID og et fra Idura, din fødselsdato og dit navn. Et nummer kunne se sådan ud: 59fe44f8-cfb7-4b8c-a335-e9dd4e08122e. Numrene gemmer vi ikke. Vi laver hvert af dem om til en envejskode og gemmer kun koderne. Der er to, så vi stadig kan genkende dit MitID, hvis vi skifter leverandør. Fødselsdatoen bruger vi kun til at se, at du er fyldt 18 år, og den gemmer vi ikke. Dit navn gemmer vi kun, hvis du selv slår Bekræftet navn til, og kun så længe det er slået til.",
     data2Title: "Hvad er en envejskode?",
     data2Body:
       "En envejskode (også kaldet envejskryptering eller hashing) er en regnemetode, der laver et nummer om til en lang række tegn. Det samme nummer giver altid den samme kode, men man kan ikke regne baglæns fra koden til nummeret. Det minder om et fingeraftryk: Man kan se, om to aftryk er ens, men man kan ikke se på aftrykket, hvem det tilhører.",

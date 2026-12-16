@@ -71,10 +71,12 @@ export function PolicyEn({ updated }: { updated: string }) {
               You choose whether to verify yourself. When verification is
               required to take part on Theta, you must be verified to post,
               comment, react, join groups and send messages. You can always read
-              along without it. We do not receive your CPR number. We store the
-              id the MitID service gives you, a one-way code (hash) of it, so
-              the same person cannot verify several accounts, and when you were
-              verified. We read your date of birth from MitID to check that you
+              along without it. We do not receive your CPR number. MitID
+              and our supplier Idura each give us an id for you. We do not
+              store the ids, only a one-way code (hash) of each, so the same
+              person cannot verify several accounts, and so we can still
+              recognise your MitID if we change supplier. We also store when
+              you were verified. We read your date of birth from MitID to check that you
               are 18 or older, but we do not store it. A MitID belongs to the
               account it verified, so we also store which account the code
               belongs to. If your MitID needs to move to another account, write
