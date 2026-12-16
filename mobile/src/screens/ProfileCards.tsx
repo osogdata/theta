@@ -12,7 +12,7 @@ import type { UserProfile } from "../dm/types";
 import { useT } from "../i18n";
 import { isReadOnly, openVerificationSheet } from "../verification/gate";
 import { useMyVerification } from "../verification/useMyVerification";
-import { VerifiedBadge } from "../profile/MitidBadge";
+import { VerifiedBadge, VouchedByBadges } from "../profile/MitidBadge";
 import { useShell } from "../shell/Shell";
 import { AvatarImage } from "../ui/Avatar";
 import { Button } from "../ui/Button";
@@ -66,9 +66,10 @@ export function ProfileCard({ t, profile }: { t: Theme; profile: UserProfile }) 
           <AvatarImage url={profile.avatar?.large} size={58} />
         </View>
         <Text style={[styles.profileName, { color: t.text }]}>{profile.name}</Text>
-        {/* The profile's own badges (ProfileScreen): "Bekræftet person", and "Navn bekræftet" with the full name. */}
+        {/* The profile's own badges (ProfileScreen): "Bekræftet person", "Navn bekræftet" with the full name, and "Verificeret af <organisation>". */}
         <View style={styles.badge}>
           <VerifiedBadge mitIdVerifiedAt={profile.mitIdVerifiedAt} thetaVerifiedAt={profile.thetaVerifiedAt} verifiedName={profile.verifiedName} />
+          <VouchedByBadges vouchedBy={profile.vouchedBy} />
         </View>
         {bio ? <Text numberOfLines={3} style={[styles.small, { color: t.text }]}>{bio}</Text> : null}
         {ask ? <Text style={[styles.small, styles.italic, { color: t.subtle }]}>{ask}</Text> : null}
@@ -130,7 +131,7 @@ const styles = StyleSheet.create({
   profileBody: { paddingHorizontal: 20 },
   profileFace: { marginTop: -34, marginBottom: 8, width: 64, height: 64, borderRadius: 32, borderWidth: 3, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   profileName: { fontSize: 16, fontWeight: "600" },
-  badge: { flexDirection: "row" },
+  badge: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   small: { fontSize: 14, lineHeight: 20, marginTop: 4 },
   italic: { fontStyle: "italic" },
   strong: { fontWeight: "600", marginTop: 0 },

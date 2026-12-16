@@ -6,6 +6,7 @@ import { useTheme } from "../ui/theme";
 import { useT } from "../i18n";
 import common from "../i18n/messages/common";
 import vn from "../i18n/messages/verifiedName";
+import vouches from "../../../next-app/lib/i18n/messages/organisationVouches";
 import { useShell } from "../shell/Shell";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
@@ -74,6 +75,29 @@ export function NameBadge({ size = 14 }: { size?: number }) {
         {open ? <NameSheet onClose={() => setOpen(false)} /> : null}
       </Sheet>
     </>
+  );
+}
+
+/**
+ * "VERIFICERET AF <ORGANISATION>" (backend drizzle/0211): the organisations
+ * that vouch for the person, a grey chip each, beside the green and blue
+ * pills. The web's chip (OrganisationBadge.tsx) in the app. Not a button: it
+ * says all it has to say. Nothing when nobody vouches (and from an older
+ * server, which does not send the field).
+ */
+export function VouchedByBadges({ vouchedBy }: { vouchedBy?: readonly { id: number; name: string }[] }) {
+  const t = useTheme();
+  const tv = useT(vouches);
+  if (!vouchedBy?.length) return null;
+  return (
+    <View style={styles.pills}>
+      {vouchedBy.map((o) => (
+        <View key={o.id} style={[styles.pill, styles.chip, { backgroundColor: t.fill, borderColor: t.border }]}>
+          <BadgeCheckIcon size={13} color={t.muted} />
+          <Text style={{ color: t.muted, fontSize: 13, fontWeight: "500", flexShrink: 1 }}>{tv.vouchedBy(o.name)}</Text>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -147,6 +171,8 @@ function BadgeSheet({ title, onClose, children }: { title: string; onClose: () =
 const styles = StyleSheet.create({
   pills: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignSelf: "flex-start" },
   pill: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, borderWidth: 1 },
+  // A long organisation name wraps inside its chip.
+  chip: { maxWidth: "100%" },
   text: SHEET_TEXT,
   source: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

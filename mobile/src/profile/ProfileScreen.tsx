@@ -70,7 +70,7 @@ import { profileKey, useProfile, useUpdateMe } from "./hooks";
 import { GroupTile } from "../groups/GroupTile";
 import { useMessagePerson } from "./useMessagePerson";
 import { serverMessage } from "../comments/hooks";
-import { VerifiedBadge } from "./MitidBadge";
+import { VerifiedBadge, VouchedByBadges } from "./MitidBadge";
 import verifiedNameMessages from "../i18n/messages/verifiedName";
 import { MitidAsk } from "../screens/ProfileCards";
 import { CARD_INSET, GUTTER } from "../ui/layout";
@@ -336,6 +336,7 @@ export function ProfileScreen({ id }: { id: number }) {
                 {profile.name}
               </Text>
               <VerifiedBadge mitIdVerifiedAt={profile.mitIdVerifiedAt} thetaVerifiedAt={profile.thetaVerifiedAt} verifiedName={profile.verifiedName} />
+              <VouchedByBadges vouchedBy={profile.vouchedBy} />
               {profile.bioText ? <Text style={{ color: t.muted, fontSize: 15, lineHeight: 21 }}>{profile.bioText}</Text> : null}
               {loc && (
                 <View style={styles.place}>
