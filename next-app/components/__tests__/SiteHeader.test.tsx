@@ -731,18 +731,15 @@ describe("SiteHeader user menu", () => {
     feedback.available = false;
   });
 
-  it("offers Inviter en ven only to a member who may invite (OSO-1015)", () => {
+  it("has neither Kontakter nor Inviter en ven in the avatar menu, even for a member who may invite (R7)", () => {
     currentUser.value = ida;
-    me.value = { can: { invite: false } };
-    const { unmount } = render(<SiteHeader />);
-    fireEvent.click(trigger());
-    expect(document.querySelector('#brugermenu a[href="/inviter"]')).toBeNull();
-    unmount();
-
     me.value = { can: { invite: true } };
     render(<SiteHeader />);
     fireEvent.click(trigger());
-    expect(document.querySelector('#brugermenu a[href="/inviter"]')!.textContent).toBe("Inviter en ven");
+    const menu = document.getElementById("brugermenu")!;
+    expect(menu.querySelector('a[href="/inviter"], a[href="/kontakter"]')).toBeNull();
+    expect(within(menu).queryByText("Inviter en ven")).toBeNull();
+    expect(within(menu).queryByText("Kontakter")).toBeNull();
     me.value = null;
   });
 

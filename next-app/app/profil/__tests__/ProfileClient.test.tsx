@@ -39,11 +39,19 @@ const patch = vi.fn<(path: string, init: { body: unknown }) => Promise<unknown>>
     response: { ok: true, status: 200 },
   }),
 );
+/** `GET /me/contacts`, the only read your own profile's Kontakter makes (R7). */
+const contactsRead = vi.fn<(path: string) => Promise<unknown>>(async () => ({
+  data: { data: { contacts: [], incoming: [], outgoing: [] } },
+  response: { ok: true, status: 200 },
+}));
 vi.mock("@/lib/api/theta", () => ({
   thetaApi: {
     user: (id: number) => user(id),
     userMessaging: (id: number) => userMessaging(id),
-    http: { PATCH: (path: string, init: { body: unknown }) => patch(path, init) },
+    http: {
+      PATCH: (path: string, init: { body: unknown }) => patch(path, init),
+      GET: (path: string) => contactsRead(path),
+    },
   },
   dataOf: (result: { data: { data: unknown } }) => result.data.data,
   // Reached through `useTitle`, which every screen calls and which now puts the
@@ -574,14 +582,14 @@ describe("ProfileClient", () => {
     expect(signOut.parentElement!.className).toContain("lg:hidden");
   });
 
-  it("puts Inviter en ven above Indstillinger on a phone, for a member who may invite (OSO-1015)", async () => {
+  it("has no Inviter en ven on your own profile, even for a member who may invite (R7)", async () => {
     meCan.invite = true;
     user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
     renderProfile(179);
 
-    const invite = await screen.findByRole("link", { name: "Inviter en ven" });
-    expect(invite.getAttribute("href")).toBe("/inviter");
-    expect(invite.nextElementSibling).toBe(screen.getByRole("link", { name: "Indstillinger" }));
+    await screen.findByRole("link", { name: "Indstillinger" });
+    expect(screen.queryByRole("link", { name: "Inviter en ven" })).toBeNull();
+    expect(document.querySelector('a[href="/inviter"]')).toBeNull();
   });
 
   it("puts Admin after Indstillinger on a phone, for a site admin only (OSO-1014)", async () => {
@@ -960,26 +968,29 @@ describe("ProfileClient — Kontakter (OSO-2340, D12)", () => {
     expect(screen.queryByRole("button", { name: "Tilføj som kontakt" })).toBeNull();
   });
 
-  it("your own profile has Kontakter on every width: under the card on a phone, in the card on a computer (R5)", async () => {
+  it("your own profile has the Kontakter section under the card, on every width, and no Kontakter button (R7)", async () => {
     user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
     renderProfile(179);
-    await screen.findByRole("button", { name: "Redigér profil" });
-    const links = screen.getAllByRole("link", { name: "Kontakter" });
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/kontakter", "/kontakter"]);
-    // Exactly one shows at a time: the card's from `lg`, the list's below it.
-    expect(links.map((l) => l.parentElement!.className.split(" ").filter((c) => /^(lg:)?(hidden|flex)$/.test(c)))).toEqual([
-      ["hidden", "lg:flex"],
-      ["lg:hidden", "flex"],
-    ]);
-    // Gemte stays in the phone's list only.
-    expect(screen.getAllByRole("link").filter((l) => l.getAttribute("href") === "/gemte")).toHaveLength(1);
+    const section = await screen.findByRole("region", { name: "Kontakter" });
+    expect(within(section).getByRole("heading", { level: 2, name: "Kontakter" }).id).toBe("kontakter");
+    expect(await within(section).findByText("Du har ingen kontakter endnu.")).toBeTruthy();
+    expect(contactsRead).toHaveBeenCalledWith("/me/contacts");
+    // Right under the card (the h1's), above the phone's list; hidden on no width.
+    const card = screen.getByRole("heading", { level: 1 }).closest(".rounded-2xl")!;
+    expect(card.nextElementSibling).toBe(section);
+    expect(section.className).not.toMatch(/(^|\s)(lg:)?hidden/);
+    expect(screen.queryByRole("link", { name: "Kontakter" })).toBeNull();
+    expect(document.querySelector('a[href="/kontakter"]')).toBeNull();
   });
 
-  it("is not on somebody else's profile as a Kontakter link", async () => {
+  it("somebody else's profile has no Kontakter section, and reads nobody's contacts", async () => {
+    contactsRead.mockClear();
     user.mockResolvedValue(makeProfile({ contactState: "none" } as Partial<UserProfile>));
     renderProfile(181);
     await screen.findByRole("button", { name: "Tilføj som kontakt" });
+    expect(screen.queryByRole("region", { name: "Kontakter" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Kontakter" })).toBeNull();
+    expect(contactsRead).not.toHaveBeenCalled();
   });
 
   it("is not where the server says no: an organisation's account, a vouch", async () => {

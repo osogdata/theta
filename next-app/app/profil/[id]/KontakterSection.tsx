@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
-import { PageHeader } from "@/components/ui/PageHeader";
 import { cn } from "@/components/ui/cn";
 import { EllipsisGlyph } from "@/components/ui/Glyph";
 import type { UserSummary } from "@/lib/api/messages";
@@ -27,14 +26,10 @@ import {
   useRemoveContact,
   useWithdrawContactRequest,
 } from "@/lib/hooks/useContacts";
-import { useMe } from "@/lib/hooks/useCurrentUser";
-import { useSignedIn } from "@/lib/hooks/useSignedIn";
 import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
-import { SignInToSee } from "@/components/SignInToSee";
 import { errorText } from "@/lib/errors";
 import { profileHref } from "@/lib/profileHref";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
-import { useTitle } from "@/lib/hooks/useTitle";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/contacts";
 import share from "@/lib/i18n/messages/groupShare";
@@ -46,6 +41,8 @@ const QrDialog = dynamic(() => import("@/components/QrDialog").then((mod) => mod
 /** A refusal the person needs no sentence for: gone already (the list is read again), or the verification sheet says it. */
 const quiet = (error: unknown) => isThetaError(error, "notFound") || isThetaError(error, "identityVerificationRequired");
 
+/** The section's own heading: `/kontakter` and every contact notification land on it (R7). */
+export const KONTAKTER_ID = "kontakter";
 const SECTION_TITLE = "text-sm font-semibold text-muted-foreground pb-3 border-b border-border";
 const REQUESTS = "kontakter-anmodninger";
 const MINE = "kontakter-mine";
@@ -62,24 +59,19 @@ function neighbour(keys: string[], key: string): string | null {
 }
 
 /**
- * KONTAKTER (OSO-2340, spec D11 and R3), under the profile menu. Top to
- * bottom: the link to your profile, the requests waiting on you, your contacts A-Å with a search,
- * and "Sendt", the requests of yours not yet answered. Only you see any of it.
- *
- * The app shows this page in a WebView until its own screen (OSO-2341).
+ * KONTAKTER (OSO-2340, spec D11, R3 and R7), on your own profile under its
+ * card, and only there: `/kontakter` redirects here. Top to bottom: the link
+ * to your profile, the requests waiting on you, your contacts A-Å with a
+ * search, and "Sendt", the requests of yours not yet answered. Only you see
+ * any of it. The profile has the page's h1; this is an h2, its parts h3.
  */
-export function KontakterView() {
+export function KontakterSection({ userId, name: ownName }: { userId: number; name: string | null }) {
   const t = useT(m);
   const ts = useT(share);
-  useTitle(t.title);
   const router = useRouter();
   const locale = useLocale();
   const name = personNameIn(locale);
-  const { data: me } = useMe();
-  const signedIn = useSignedIn();
-  // Not asked signed out: the 401 is no news. Asked while that is not known
-  // (`/me` failed, or still on its way), so a failure still says "Prøv igen".
-  const contacts = useMyContacts({ enabled: signedIn !== false });
+  const contacts = useMyContacts();
   const queryClient = useQueryClient();
   const accept = useAcceptContactRequest();
   const decline = useDeclineContactRequest();
@@ -94,6 +86,12 @@ export function KontakterView() {
   const [term, setTerm] = useState("");
   const searchId = useId();
   const page = useLoadGate(!contacts.isPending, { once: true });
+
+  // Arrived by `#kontakter` (`/kontakter`, a notification): the browser's own
+  // jump missed a section drawn after the profile landed, so jump once it is.
+  useEffect(() => {
+    if (window.location.hash === `#${KONTAKTER_ID}`) document.getElementById(KONTAKTER_ID)?.scrollIntoView();
+  }, []);
 
   /**
    * WHERE FOCUS GOES WHEN ITS ROW LEAVES. A row answered (accepted, declined,
@@ -145,15 +143,14 @@ export function KontakterView() {
   const contactKeys = shown.map((c) => `c${c.user.id}`);
 
   return (
-    <div className="max-w-[548px] mx-auto px-6 py-10 sm:py-16">
-      <PageHeader title={t.title} />
-      <div className="flex flex-col gap-10">
-        {me && <ShareProfile userId={me.id} name={me.name} />}
+    <section aria-labelledby={KONTAKTER_ID} className="bg-surface rounded-2xl border border-border p-5 shadow-sm">
+      <h2 id={KONTAKTER_ID} className="scroll-mt-20 mb-5 font-semibold text-foreground">
+        {t.title}
+      </h2>
+      <div className="flex flex-col gap-8">
+        <ShareProfile userId={userId} name={ownName} />
 
-        {signedIn === false ? (
-          // Signed out: a way in, not "Prøv igen".
-          <SignInToSee what={t.signInToSeeWhat} className="py-0 text-left" />
-        ) : !page.show ? (
+        {!page.show ? (
           <Loader />
         ) : !data ? (
           <div className="flex items-center justify-between gap-3">
@@ -165,7 +162,7 @@ export function KontakterView() {
             </Button>
           </div>
         ) : (
-          <div className={cn("flex flex-col gap-10", page.fade && "animate-arrive")}>
+          <div className={cn("flex flex-col gap-8", page.fade && "animate-arrive")}>
             {failed && (
               <p role="alert" className="text-sm text-destructive">
                 {failed}
@@ -174,9 +171,9 @@ export function KontakterView() {
 
             {data.incoming.length > 0 && (
               <section aria-labelledby={REQUESTS}>
-                <h2 id={REQUESTS} tabIndex={-1} className={SECTION_TITLE}>
+                <h3 id={REQUESTS} tabIndex={-1} className={SECTION_TITLE}>
                   {t.requests}
-                </h2>
+                </h3>
                 <ul>
                   {data.incoming.map((r) => {
                     return (
@@ -216,9 +213,9 @@ export function KontakterView() {
             )}
 
             <section aria-labelledby={MINE}>
-              <h2 id={MINE} tabIndex={-1} className={SECTION_TITLE}>
+              <h3 id={MINE} tabIndex={-1} className={SECTION_TITLE}>
                 {t.yourContacts}
-              </h2>
+              </h3>
               {nothingYet ? (
                 <div className="pt-4 flex flex-col gap-1">
                   <p className="text-sm font-semibold text-foreground">{t.emptyTitle}</p>
@@ -268,9 +265,9 @@ export function KontakterView() {
 
             {data.outgoing.length > 0 && (
               <section aria-labelledby={SENT}>
-                <h2 id={SENT} tabIndex={-1} className={SECTION_TITLE}>
+                <h3 id={SENT} tabIndex={-1} className={SECTION_TITLE}>
                   {t.sent}
-                </h2>
+                </h3>
                 <ul>
                   {data.outgoing.map((r) => (
                     <PersonRow key={r.id} rowKey={`s${r.id}`} user={r.user} stacked>
@@ -319,7 +316,7 @@ export function KontakterView() {
         onCancel={() => setRemoving(null)}
       />
       <Notice notice={notice} />
-    </div>
+    </section>
   );
 }
 
@@ -389,9 +386,9 @@ function ShareProfile({ userId, name }: { userId: number; name: string | null })
 
   return (
     <section aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
-      <h2 id={`${ids}-title`} className="text-base font-semibold text-foreground">
+      <h3 id={`${ids}-title`} className={SECTION_TITLE}>
         {t.shareProfile}
-      </h2>
+      </h3>
       <p className="text-sm text-muted-foreground">{t.shareProfileIntro}</p>
       <div className="flex gap-2">
         <Input

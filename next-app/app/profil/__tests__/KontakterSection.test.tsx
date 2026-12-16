@@ -1,0 +1,419 @@
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from "vitest";
+import { act, render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { KontakterSection } from "../[id]/KontakterSection";
+import { setVerificationRule, verificationSheetView } from "@/lib/verificationSheet";
+
+/**
+ * KONTAKTER (OSO-2340, spec D11, R3 and R7), the section on your own profile:
+ * Del din profil, the requests waiting on you, your contacts A-Å with a search
+ * and ⋯, and "Sendt". The hooks and the client are real; only the network is
+ * stubbed. Which profile shows it is `ProfileClient.test.tsx`'s.
+ */
+
+// The QR dialog drawn at once, not on the first press's import.
+vi.mock("next/dynamic", async () => {
+  const { QrDialog } = await import("@/components/QrDialog");
+  return { default: () => QrDialog };
+});
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace: vi.fn(), back: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/profil/1",
+}));
+
+const meta = { requestId: "req_test" };
+const avatar = { small: "", medium: "", large: "" };
+const person = (id: number, name: string) => ({ id, name, avatar, nameVerified: false });
+
+let mine: { contacts: unknown[]; incoming: unknown[]; outgoing: unknown[] };
+const calls: string[] = [];
+/** What the next press answers instead of its success. */
+let refuse: { status: number; code: string; message: string } | null = null;
+const refusal = (r: { status: number; code: string; message: string }) =>
+  HttpResponse.json({ error: { code: r.code, message: r.message, fields: null, retryAfter: null }, meta }, { status: r.status });
+
+const server = setupServer(
+  http.get("*/api/v1/me/contacts", () => HttpResponse.json({ data: mine, meta })),
+  http.post("*/api/v1/me/contact-requests/:id/accept", ({ params }) => {
+    calls.push(`accept ${params.id}`);
+    if (refuse) {
+      // Withdrawn meanwhile: the request is gone from the list too.
+      mine = { ...mine, incoming: [] };
+      return refusal(refuse);
+    }
+    mine = { ...mine, incoming: [], contacts: [{ user: person(8, "Carla Krog"), since: "2026-12-13T10:00:00Z" }, ...mine.contacts] };
+    return HttpResponse.json({ data: { state: "contact", requestId: null }, meta });
+  }),
+  http.post("*/api/v1/me/contact-requests/:id/decline", ({ params }) => {
+    calls.push(`decline ${params.id}`);
+    if (refuse) return refusal(refuse);
+    mine = { ...mine, incoming: [] };
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("*/api/v1/me/contact-requests/:id", ({ params }) => {
+    calls.push(`withdraw ${params.id}`);
+    mine = { ...mine, outgoing: [] };
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("*/api/v1/me/contacts/:userId", ({ params }) => {
+    calls.push(`remove ${params.userId}`);
+    mine = { ...mine, contacts: mine.contacts.filter((c) => (c as { user: { id: number } }).user.id !== Number(params.userId)) };
+    return new HttpResponse(null, { status: 204 });
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeEach(() => setVerificationRule({ isVerified: true, method: "mitid", requiredFrom: null, enforced: false }));
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+  calls.length = 0;
+  refuse = null;
+  push.mockReset();
+  onlineManager.setOnline(true);
+});
+afterAll(() => server.close());
+
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return {
+    qc,
+    ...render(
+      <QueryClientProvider client={qc}>
+        <KontakterSection userId={1} name="Ida" />
+      </QueryClientProvider>,
+    ),
+  };
+}
+
+const FULL = () => ({
+  contacts: [
+    { user: person(6, "Anna Andersen"), since: "2026-12-01T10:00:00Z" },
+    { user: person(7, "Bo Berg"), since: "2026-12-02T10:00:00Z" },
+  ],
+  incoming: [{ id: 21, user: person(8, "Carla Krog"), createdAt: "2026-12-12T10:00:00Z" }],
+  outgoing: [{ id: 31, user: person(9, "Dina Dahl"), createdAt: "2026-12-11T10:00:00Z" }],
+});
+
+describe("Kontakter", () => {
+  it("is an h2 Kontakter at #kontakter, its parts h3 under it (R7)", async () => {
+    mine = FULL();
+    renderPage();
+    await screen.findByRole("region", { name: "Anmodninger" });
+    const section = screen.getByRole("region", { name: "Kontakter" });
+    const title = within(section).getByRole("heading", { level: 2 });
+    expect(title.textContent).toBe("Kontakter");
+    expect(title.id).toBe("kontakter");
+    expect(within(section).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "Del din profil",
+      "Anmodninger",
+      "Dine kontakter",
+      "Sendt",
+    ]);
+  });
+
+  it("arrived by #kontakter, scrolls itself into view once it is drawn", () => {
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    window.history.replaceState(null, "", "#kontakter");
+    try {
+      renderPage();
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll.mock.contexts[0]).toBe(screen.getByRole("heading", { name: "Kontakter" }));
+    } finally {
+      window.history.replaceState(null, "", window.location.pathname);
+      scroll.mockRestore();
+    }
+  });
+
+  it("Del din profil: the link to your own profile, with Kopiér, Del and QR-kode, and nothing asked for it (R3)", async () => {
+    Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    renderPage();
+    const url = `${window.location.origin}/profil/1`;
+    const section = screen.getByRole("region", { name: "Del din profil" });
+    expect(within(section).getByText(/kan de trykke Tilføj som kontakt/)).toBeTruthy();
+    expect((within(section).getByRole("textbox", { name: "Linket til din profil" }) as HTMLInputElement).value).toBe(url);
+    // The share sheet's title is a mail's subject or a chat's preview: who, not an instruction.
+    const shareSheet = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { share: shareSheet });
+    fireEvent.click(within(section).getByRole("button", { name: "Del" }));
+    await waitFor(() => expect(shareSheet).toHaveBeenCalledWith({ title: "Ida på Theta", url }));
+    Reflect.deleteProperty(navigator, "share");
+    fireEvent.click(within(section).getByRole("button", { name: "Kopiér" }));
+    expect(await within(section).findByRole("button", { name: "Kopieret!" })).toBeTruthy();
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(url);
+    expect(within(section).queryByRole("button", { name: "Udskift linket" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Inviter en ven" })).toBeNull();
+    await screen.findByText("Du har ingen kontakter endnu.");
+    expect(calls).toEqual([]);
+  });
+
+  it("QR-kode opens the code for your profile, under its own title (R3)", async () => {
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "QR-kode" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "QR-kode til din profil" })).toBeTruthy();
+    expect(within(dialog).getByText("Den, der scanner koden, kommer til din profil.")).toBeTruthy();
+    expect(within(dialog).getByRole("img", { name: "QR-kode til din profil" })).toBeTruthy();
+  });
+
+  it("explains contacts when there are none: only by Tilføj som kontakt, or your profile shared", async () => {
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    renderPage();
+    expect(await screen.findByText("Du har ingen kontakter endnu.")).toBeTruthy();
+    expect(
+      screen.getByText("Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller del din profil."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Vil du lave flere links/)).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  it("shows Del din profil while read-only too, and opens no verification sheet", async () => {
+    setVerificationRule({ isVerified: false, method: null, requiredFrom: "2026-12-01", enforced: true });
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    renderPage();
+    await screen.findByText("Du har ingen kontakter endnu.");
+    expect(screen.getByRole("region", { name: "Del din profil" })).toBeTruthy();
+    expect(verificationSheetView()).toBeNull();
+  });
+
+  it("lists requests, contacts A-Å and Sendt, top to bottom", async () => {
+    mine = FULL();
+    renderPage();
+    const requests = await screen.findByRole("region", { name: "Anmodninger" });
+    expect(within(requests).getByText("Carla Krog vil gerne være din kontakt")).toBeTruthy();
+    const contacts = screen.getByRole("region", { name: "Dine kontakter" });
+    const names = within(contacts).getAllByRole("link").map((a) => a.textContent);
+    expect(names).toEqual(["Anna Andersen", "Bo Berg"]);
+    expect(within(contacts).getAllByRole("link")[0].getAttribute("href")).toBe("/profil/6");
+    const sent = screen.getByRole("region", { name: "Sendt" });
+    expect(within(sent).getByText("Dina Dahl")).toBeTruthy();
+  });
+
+  it("accepts a request, and the person moves to the contacts", async () => {
+    mine = FULL();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Accepter: Carla Krog" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Anmodninger" })).toBeNull());
+    expect(calls).toContain("accept 21");
+    const contacts = screen.getByRole("region", { name: "Dine kontakter" });
+    expect(within(contacts).getByText("Carla Krog")).toBeTruthy();
+    // Said out loud: the row moving is nothing to a screen reader.
+    expect(screen.getByText("Carla Krog er nu din kontakt.")).toBeTruthy();
+  });
+
+  it("declines a request silently", async () => {
+    mine = FULL();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Afvis: Carla Krog" }));
+    await waitFor(() => expect(calls).toContain("decline 21"));
+  });
+
+  it("withdraws a request it sent", async () => {
+    mine = FULL();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Træk tilbage: anmodningen til Dina Dahl" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Sendt" })).toBeNull());
+    expect(calls).toContain("withdraw 31");
+  });
+
+  it("searches the contacts", async () => {
+    mine = FULL();
+    renderPage();
+    fireEvent.change(await screen.findByRole("searchbox", { name: "Søg i dine kontakter" }), { target: { value: "bo" } });
+    const contacts = screen.getByRole("region", { name: "Dine kontakter" });
+    expect(within(contacts).getAllByRole("link").map((a) => a.textContent)).toEqual(["Bo Berg"]);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Søg i dine kontakter" }), { target: { value: "zz" } });
+    expect(screen.getByText("Ingen kontakter passer på søgningen.")).toBeTruthy();
+  });
+
+  it("⋯ sends a message, or removes the contact after asking", async () => {
+    mine = FULL();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Flere valg for Bo Berg" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Send besked" }));
+    expect(push).toHaveBeenCalledWith("/beskeder/ny?til-id=7");
+
+    fireEvent.click(screen.getByRole("button", { name: "Flere valg for Bo Berg" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+    expect(await screen.findByText("Vil du fjerne Bo Berg som kontakt?")).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Fjern" }));
+    await waitFor(() => expect(screen.queryByText("Bo Berg")).toBeNull());
+    expect(calls).toContain("remove 7");
+  });
+
+  it("drops a request withdrawn meanwhile, saying nothing (a 404 on Accepter)", async () => {
+    mine = FULL();
+    refuse = { status: 404, code: "notFound", message: "Findes ikke." };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Accepter: Carla Krog" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Anmodninger" })).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Carla Krog er nu din kontakt.")).toBeNull();
+  });
+
+  it("says a refusal in the server's words", async () => {
+    mine = FULL();
+    refuse = { status: 422, code: "validationFailed", message: "Du har mange ubesvarede anmodninger." };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Afvis: Carla Krog" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Du har mange ubesvarede anmodninger.");
+  });
+
+  it("gives focus to a heading when the answered row's section goes", async () => {
+    mine = FULL();
+    renderPage();
+    const decline = await screen.findByRole("button", { name: "Afvis: Carla Krog" });
+    decline.focus();
+    fireEvent.click(decline);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Anmodninger" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Dine kontakter" })));
+  });
+
+  it("a press that changed nothing gives up its claim on focus", async () => {
+    mine = FULL();
+    refuse = { status: 422, code: "validationFailed", message: "Det kan du ikke." };
+    const { qc } = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Afvis: Carla Krog" }));
+    await screen.findByRole("alert");
+    // Later, and unrelated: the reader is elsewhere, and a read brings a new request.
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    refuse = null;
+    mine = { ...mine, incoming: [...mine.incoming, { id: 22, user: person(10, "Erik Eng"), createdAt: "2026-12-13T11:00:00Z" }] };
+    await act(() => qc.invalidateQueries({ queryKey: ["v1", "me", "contacts"] }));
+    expect(await screen.findByText("Erik Eng")).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
+  });
+  it("sends one request for a double click, and still says it (S1)", async () => {
+    mine = FULL();
+    renderPage();
+    const accept = await screen.findByRole("button", { name: "Accepter: Carla Krog" });
+    // In one act: React draws nothing between the two, as a real double click lands before `isPending` is drawn.
+    act(() => {
+      accept.click();
+      accept.click();
+    });
+    expect(await screen.findByText("Carla Krog er nu din kontakt.")).toBeTruthy();
+    expect(calls.filter((c) => c.startsWith("accept"))).toEqual(["accept 21"]);
+  });
+
+  it("sends one withdraw and one remove for a double click (S1)", async () => {
+    mine = FULL();
+    renderPage();
+    const withdraw = await screen.findByRole("button", { name: "Træk tilbage: anmodningen til Dina Dahl" });
+    act(() => {
+      withdraw.click();
+      withdraw.click();
+    });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Sendt" })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Flere valg for Bo Berg" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+    const remove = within(await screen.findByRole("dialog")).getByRole("button", { name: "Fjern" });
+    act(() => {
+      remove.click();
+      remove.click();
+    });
+    await waitFor(() => expect(screen.queryByText("Bo Berg")).toBeNull());
+    expect(calls).toEqual(["withdraw 31", "remove 7"]);
+  });
+
+  it("offline, Fjern fails at once: said, and the dialog closes (B2)", async () => {
+    mine = FULL();
+    server.use(http.delete("*/api/v1/me/contacts/:userId", () => HttpResponse.error()));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Flere valg for Bo Berg" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+    await screen.findByRole("dialog");
+    onlineManager.setOnline(false);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Fjern" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Det lykkedes ikke. Prøv igen.");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Bo Berg")).toBeTruthy();
+  });
+
+  it("gives focus to the next row's button, or the one before on the last row (S7)", async () => {
+    const dina = { id: 31, user: person(9, "Dina Dahl"), createdAt: "2026-12-11T10:00:00Z" };
+    const erik = { id: 32, user: person(10, "Erik Eng"), createdAt: "2026-12-11T11:00:00Z" };
+    const finn = { id: 33, user: person(11, "Finn Fisk"), createdAt: "2026-12-11T12:00:00Z" };
+    mine = { ...FULL(), outgoing: [dina, erik, finn] };
+    server.use(
+      http.delete("*/api/v1/me/contact-requests/:id", ({ params }) => {
+        mine = { ...mine, outgoing: mine.outgoing.filter((r) => (r as { id: number }).id !== Number(params.id)) };
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderPage();
+    const first = await screen.findByRole("button", { name: "Træk tilbage: anmodningen til Dina Dahl" });
+    first.focus();
+    fireEvent.click(first);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Træk tilbage: anmodningen til Erik Eng" })),
+    );
+    const last = screen.getByRole("button", { name: "Træk tilbage: anmodningen til Finn Fisk" });
+    last.focus();
+    fireEvent.click(last);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Træk tilbage: anmodningen til Erik Eng" })),
+    );
+  });
+
+  it("after Fjern, focus goes to the next contact's ⋯, not the page (S7)", async () => {
+    mine = FULL();
+    renderPage();
+    const menu = await screen.findByRole("button", { name: "Flere valg for Anna Andersen" });
+    menu.focus();
+    fireEvent.click(menu);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Fjern" }));
+    await waitFor(() => expect(screen.queryByText("Anna Andersen")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Flere valg for Bo Berg" })));
+  });
+
+  it("answering a request here marks its bell row read where it is loaded, as the server does", async () => {
+    mine = FULL();
+    const { qc } = renderPage();
+    const row = (id: number, contactRequestId: number) => ({
+      id,
+      notificationType: "contact_request",
+      isRead: false,
+      unreadCount: 1,
+      template: { key: "contact_request", params: { contactRequestId } },
+      can: { markRead: true, delete: true },
+    });
+    qc.setQueryData(["v1", "notifications"], { pages: [{ items: [row(70, 21), row(71, 99)] }], pageParams: [null] });
+    fireEvent.click(await screen.findByRole("button", { name: "Afvis: Carla Krog" }));
+    await waitFor(() => expect(calls).toContain("decline 21"));
+    const items = () => (qc.getQueryData(["v1", "notifications"]) as { pages: { items: { id: number; isRead: boolean }[] }[] }).pages[0].items;
+    await waitFor(() => expect(items().find((n) => n.id === 70)?.isRead).toBe(true));
+    // Another request's row is not this answer's.
+    expect(items().find((n) => n.id === 71)?.isRead).toBe(false);
+    expect(qc.getQueryState(["v1", "notifications"])?.isInvalidated).toBe(false);
+  });
+
+  it("a read that failed shows the load error with Prøv igen, not an endless loader", async () => {
+    server.use(http.get("*/api/v1/me/contacts", () => refusal({ status: 403, code: "forbidden", message: "Nej." })));
+    renderPage();
+    expect(await screen.findByText("Dine kontakter kunne ikke hentes.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Prøv igen" })).toBeTruthy();
+  });
+
+  it("Sendt rows put their button under the name on a narrow phone (S9)", async () => {
+    mine = FULL();
+    renderPage();
+    const sent = await screen.findByRole("region", { name: "Sendt" });
+    expect(within(sent).getByRole("listitem").className).toContain("flex-col");
+  });
+
+  it("names a request's link by the person alone (N1)", async () => {
+    mine = FULL();
+    renderPage();
+    const requests = await screen.findByRole("region", { name: "Anmodninger" });
+    expect(within(requests).getByRole("link", { name: "Carla Krog" })).toBeTruthy();
+  });
+});

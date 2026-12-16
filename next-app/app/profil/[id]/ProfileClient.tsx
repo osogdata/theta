@@ -35,13 +35,11 @@ import m from "@/lib/i18n/messages/profile";
 import orgMessages from "@/lib/i18n/messages/organisations";
 import common from "@/lib/i18n/messages/common";
 import strangerMessages from "@/lib/i18n/messages/strangerDms";
-import inviterMessages from "@/lib/i18n/messages/inviter";
-import contactsMessages from "@/lib/i18n/messages/contacts";
 import bookmarkMessages from "@/lib/i18n/messages/bookmarks";
 import headerMessages from "@/lib/i18n/messages/cSiteHeader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EditButton } from "@/components/EditButton";
-import { AdminIcon, BookmarkIcon, ContactsIcon, InviteIcon } from "@/components/HeaderIcons";
+import { AdminIcon, BookmarkIcon } from "@/components/HeaderIcons";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { ProfileLinkList, ProfileLinksEditor } from "@/components/ProfileLinks";
 import { GroupInitial } from "@/components/GroupInitial";
@@ -50,6 +48,7 @@ import { linkDrafts, linkProblem, linksBody, linksDiffer, type ProfileLinkDraft 
 import { NOTICE_MS } from "@/lib/notice";
 import { CoverButton } from "@/components/CoverButton";
 import { ContactButton } from "@/components/ContactButton";
+import { KontakterSection } from "./KontakterSection";
 
 /**
  * THE PROFILE PAGE, ON /api/v1 AND ADDRESSED BY ID
@@ -107,9 +106,7 @@ export default function ProfileClient({
 }) {
   const locale = useLocale();
   const tc = useT(common);
-  const ti = useT(inviterMessages);
   const tb = useT(bookmarkMessages);
-  const tk = useT(contactsMessages);
   const th = useT(headerMessages);
   const { data: me } = useMe();
   const tr = useT(roleMessages);
@@ -877,20 +874,6 @@ export default function ProfileClient({
               )}
             </div>
           )}
-          {/* KONTAKTER ON A COMPUTER (R5): your own profile's way to your
-              contacts, where somebody else's has Tilføj som kontakt. On a
-              phone it is in the list under the card instead. */}
-          {isOwn && !editing && (
-            <div className="hidden lg:flex mt-4">
-              <Link
-                href="/kontakter"
-                className="flex items-center gap-2 min-h-11 px-4 rounded-xl border border-border bg-surface text-sm font-semibold text-foreground hover:bg-muted transition-colors"
-              >
-                <ContactsIcon size={18} />
-                {tk.title}
-              </Link>
-            </div>
-          )}
           {refusedBySetting && (
             <div className="flex flex-wrap gap-2 mt-4">
               {/* `aria-disabled`, not `disabled`: a disabled button is out of
@@ -960,6 +943,10 @@ export default function ProfileClient({
         </section>
       )}
 
+      {/* KONTAKTER (R7): yours, under your own card, on every width; never on
+          anybody else's. `/kontakter` and the contact notifications land here. */}
+      {isOwn && <KontakterSection userId={profile.id} name={profile.name} />}
+
       {/* Under the card on a phone, full width, one above the other; on a
           computer they are in the header's menu. Log ud is red and asks first. */}
       {isOwn && !editing && (
@@ -968,16 +955,6 @@ export default function ProfileClient({
             <BookmarkIcon size={18} />
             {tb.title}
           </Link>
-          <Link href="/kontakter" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
-            <ContactsIcon size={18} />
-            {tk.title}
-          </Link>
-          {me?.can.invite && (
-            <Link href="/inviter" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
-              <InviteIcon size={18} />
-              {ti.title}
-            </Link>
-          )}
           <Link href="/indstillinger/konto" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3" />

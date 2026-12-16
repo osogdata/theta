@@ -1,7 +1,7 @@
 import { defineMessages } from "../core";
 
 /**
- * KONTAKTER (OSO-2340): the page under the profile menu, the button on a
+ * KONTAKTER (OSO-2340): the section on your own profile, the button on a
  * profile and the pickers' "Kontakt" mark. Kopiér and the link's states are
  * `groupShare`'s words; the QR-kode button is `cQr`'s.
  */
