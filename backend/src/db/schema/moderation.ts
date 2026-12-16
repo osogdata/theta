@@ -167,6 +167,8 @@ export const groupReports = pgTable(
     note: text(),
     /** Sent to the reporter with a dismissal (drizzle/0219); the note never is. */
     reply: text(),
+    /** When the operator's morning mail covered it (drizzle/0222); NULL until then. */
+    operatorAlertedAt: ts(),
     ...timestamps,
   },
   (t) => [

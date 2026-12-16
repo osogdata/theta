@@ -33,9 +33,11 @@ import {
  * ones a report about the group is often about. Anybody signed in who can open
  * the group's page may file one (`group:exists`, the page rule), member or
  * not. One open report per person per group; once the team has closed it, the
- * same person may report again. The team marks it handled or dismissed with a
- * note on `/admin/reports`, and the reporter then gets a bell row. Acting on
- * the group itself happens by hand, outside the queue, for now.
+ * same person may report again, up to 10 a person a day (OSO-2216). Each one
+ * is counted in the operator's morning mail (`theta.operator-digest`). The
+ * team marks it handled or dismissed with a note on `/admin/reports`, and the
+ * reporter then gets a bell row. Acting on the group itself happens by hand,
+ * outside the queue, for now.
  *
  * The staff half is the DM staff queue's (`dm-reports.ts`, OSO-1341): site
  * admins and site moderators (`STAFF`), `pending` not accepted on PATCH, and a
@@ -75,7 +77,8 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
       "who can open the group's page. One OPEN report per person per group: " +
       "a second while the first is pending is `409 conflict`; once it is " +
       "handled or dismissed they may report again. Capped at 10 a day " +
-      "(`429 rateLimited`).",
+      "(`429 rateLimited`). Counted per reason in the operator's morning " +
+      "mail, never with the group's name or the reporter's text (OSO-1721).",
     schema: { params: RefParams, body: CreateGroupReportBodySchema },
     response: { data: GroupReportReceiptSchema },
     handler: async (request) => {
