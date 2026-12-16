@@ -174,10 +174,17 @@ describe("MitID Erhverv", () => {
 
   it("is refused as a person's own MitID", async () => {
     const member = await createUser({ name: "Privat Person" });
+    // A real Erhverv token states the business level: the business sentence, not the level check's generic one.
     const res = await call("POST", "/me/identity-verification", await signIn(member.id), {
-      idToken: business(cvrNumber(), "signatory"),
+      idToken: idToken({
+        sub: `{${randomUUID()}}`,
+        cvrNumberIdentifier: cvrNumber(),
+        companySignatory: "true",
+        authenticationtype: "urn:grn:authn:dk:mitid:business",
+      }),
     });
     expect(res.statusCode).toBe(422);
+    expect(res.json<{ error: { message: string } }>().error.message).toBe("Brug dit private MitID her, ikke MitID Erhverv.");
     const [profile] = await admin<{ verified_at: Date | null }[]>`
       SELECT verified_at FROM user_profiles WHERE user_id = ${member.id}`;
     expect(profile?.verified_at ?? null).toBeNull();

@@ -78,6 +78,19 @@ export async function verifiedMitidToken(
       message: t(authMessages).mitidUnverifiable,
     });
   }
+
+  /**
+   * A MITID ERHVERV LOGIN IS NOT A PERSON'S MITID (drizzle/0215). Its `sub`
+   * is the business identity, which a person must not bind as their own, nor
+   * use to reset their two-step. The client asks for a private login; this is
+   * the check that it got one. Before the level check: an Erhverv token's
+   * level is the business one, which that check would refuse with the
+   * generic sentence and report as a change at Idura.
+   */
+  if (isBusinessLogin(claims)) {
+    throw new Problem("validationFailed", { message: t(organisationMessages).personalNotBusiness });
+  }
+
   if (!mitidLevelAccepted(claims)) {
     // The level claims only, never the person's: how a change at Idura shows.
     const levels = LEVEL_CLAIMS.map((claim) => `${claim}=${JSON.stringify(claims[claim] ?? null)}`).join(" ");
@@ -88,16 +101,6 @@ export async function verifiedMitidToken(
     throw new Problem("validationFailed", {
       message: t(authMessages).mitidUnverifiable,
     });
-  }
-
-  /**
-   * A MITID ERHVERV LOGIN IS NOT A PERSON'S MITID (drizzle/0215). Its `sub`
-   * is the business identity, which a person must not bind as their own, nor
-   * use to reset their two-step. The client asks for a private login; this is
-   * the check that it got one.
-   */
-  if (isBusinessLogin(claims)) {
-    throw new Problem("validationFailed", { message: t(organisationMessages).personalNotBusiness });
   }
 
   const subject = typeof claims.sub === "string" ? claims.sub.trim() : "";
