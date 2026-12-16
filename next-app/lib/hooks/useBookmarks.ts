@@ -73,14 +73,18 @@ interface Removed {
  * `/gemte` the row that asked is gone before the answer comes.
  *
  * A comment is saved with its thread's root (`comment`): the thread and the
- * cards that preview it are what to read again.
+ * post are what to read again.
  */
 export function useSetBookmarked(id: number, comment?: { rootId: number }) {
   const t = useT(m);
   const queryClient = useQueryClient();
   const key = comment ? `comment:${id}` : `post:${id}`;
   const postId = comment ? comment.rootId : id;
-  const touched = [postKey(postId), homeFeedKey, ["v1", "group-posts"], ...(comment ? [commentsKey(postId)] : [])];
+  // A comment's flag is read again from its thread and its post; a feed card's
+  // preview keeps the optimistic patch until its own next read.
+  const touched = comment
+    ? [postKey(postId), commentsKey(postId)]
+    : [postKey(postId), homeFeedKey, ["v1", "group-posts"], eventPostsPrefix];
   const patch = (on: boolean) =>
     comment
       ? patchCommentEverywhere(queryClient, id, { isBookmarked: on })
@@ -132,7 +136,7 @@ export function useSetBookmarked(id: number, comment?: { rootId: number }) {
     },
     // A feed read that crossed the write may have brought the old flag back.
     onSettled: () => {
-      for (const queryKey of [savedKey, ...touched, eventPostsPrefix]) void queryClient.invalidateQueries({ queryKey });
+      for (const queryKey of [savedKey, ...touched]) void queryClient.invalidateQueries({ queryKey });
     },
   });
 }

@@ -298,7 +298,9 @@ describe("/gemte with saved comments (OSO-2354)", () => {
     const link = screen.getByRole("link", { name: /Kommentar nummer 5/ });
     expect(link).toHaveAttribute("href", "/grupper/1/opslag/1#kommentar-5");
     expect(within(link).getByText("Kommentator 5")).toBeInTheDocument();
-    expect(within(link).getByText("Kommentar i Haveforeningen")).toBeInTheDocument();
+    // "Kommentar" once: the group alone on the line under the author.
+    expect(within(link).getByText("Haveforeningen")).toBeInTheDocument();
+    expect(within(link).queryByText(/Kommentar i/)).toBeNull();
     expect(within(link).getByText("Kommentar til “Hvem har en trillebør”")).toBeInTheDocument();
 
     // Anonymous, under a post with no text to quote.
@@ -333,12 +335,87 @@ describe("/gemte with saved comments (OSO-2354)", () => {
 
     fireEvent.change(field, { target: { value: "cykel" } });
     await waitFor(() =>
-      expect(screen.getByText("Ingen gemte opslag eller kommentarer passer på “cykel”")).toBeInTheDocument(),
+      expect(screen.getByRole("status")).toHaveTextContent("Ingen gemte opslag eller kommentarer passer på “cykel”"),
     );
-    expect(screen.getByRole("status")).toHaveTextContent("Ingen gemte opslag eller kommentarer passer på “cykel”");
+    expect(screen.getAllByText("Ingen gemte opslag eller kommentarer passer på “cykel”")).toHaveLength(2);
     expect(screen.queryByText(/Du har ikke gemt noget endnu/)).toBeNull();
     // The field stays, to search again.
     expect(screen.getByRole("searchbox", { name: "Søg i gemte" })).toHaveValue("cykel");
+  });
+
+  function serveSearch(answer: (q: string | null) => SavedItem[] | Promise<SavedItem[]>) {
+    server.use(
+      http.get("/api/v1/me/saved", async ({ request }) =>
+        HttpResponse.json({
+          data: await answer(new URL(request.url).searchParams.get("q")),
+          page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
+          meta: { requestId: "req_test" },
+        }),
+      ),
+    );
+  }
+
+  it("says no match only for the search it answers: the next one waits on its own answer", async () => {
+    let release = () => {};
+    serveSearch((q) =>
+      q === null
+        ? [makeComment(5), entry(makePost(1))]
+        : q === "trillebør"
+          ? new Promise((done) => (release = () => done([makeComment(5)])))
+          : [],
+    );
+    renderWith(<BookmarksView />);
+    await screen.findByText("Opslag nummer 1");
+    const field = screen.getByRole("searchbox", { name: "Søg i gemte" });
+    field.focus();
+
+    fireEvent.change(field, { target: { value: "cykel" } });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("passer på “cykel”"));
+
+    fireEvent.change(field, { target: { value: "trillebør" } });
+    // Past the pause, the answer held back: no "Ingen … trillebør", seen or heard.
+    await new Promise((done) => setTimeout(done, 450));
+    expect(screen.queryByText(/passer på “trillebør”/)).toBeNull();
+    expect(screen.getByRole("status")).not.toHaveTextContent("trillebør");
+    expect(screen.queryByText(/Du har ikke gemt noget endnu/)).toBeNull();
+    // The field never left, nor did focus.
+    expect(document.activeElement).toBe(field);
+
+    act(() => release());
+    await screen.findByText("Kommentar nummer 5");
+    expect(screen.getByRole("status")).toHaveTextContent("1 fundet");
+  });
+
+  it("reads a search's count once, and again for the next search that finds as many", async () => {
+    let remaining = [makeComment(5), makeComment(6)];
+    server.use(
+      http.delete("/api/v1/posts/:id/bookmark", ({ params }) => {
+        remaining = remaining.filter((e) => !(e.kind === "comment" && String(e.comment.id) === String(params.id)));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    serveSearch((q) => (q === null ? [...remaining, entry(makePost(1))] : remaining));
+    renderWith(<BookmarksView />);
+    await screen.findByText("Opslag nummer 1");
+    const field = screen.getByRole("searchbox", { name: "Søg i gemte" });
+
+    fireEvent.change(field, { target: { value: "kommentar" } });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("2 fundet"));
+    const first = screen.getByRole("status").firstElementChild;
+
+    // Taking one off during the search says "Fjernet fra gemte", not a new count.
+    fireEvent.click(screen.getByRole("button", { name: "Handlinger for kommentar fra Kommentator 5" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fjern fra gemte" }));
+    await waitFor(() => expect(screen.queryByText("Kommentar nummer 5")).toBeNull());
+    await waitFor(() => expect(currentNotice()?.text).toBe("Fjernet fra gemte"));
+    expect(screen.getByRole("status")).toHaveTextContent("2 fundet");
+    expect(screen.getByRole("status").firstElementChild).toBe(first);
+
+    remaining = [makeComment(7), makeComment(8)];
+    fireEvent.change(field, { target: { value: "kommentar nummer" } });
+    await screen.findByText("Kommentar nummer 8");
+    await waitFor(() => expect(screen.getByRole("status").firstElementChild).not.toBe(first));
+    expect(screen.getByRole("status")).toHaveTextContent("2 fundet");
   });
 
   it("takes a comment off at once from its ⋮, and hands focus on", async () => {

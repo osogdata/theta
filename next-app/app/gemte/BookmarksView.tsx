@@ -5,6 +5,7 @@ import { PostCard } from "@/components/PostCard";
 import { SignInToSee } from "@/components/SignInToSee";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { MyGroupsSearchField } from "@/components/PageLoading";
 import { Loader } from "@/components/ui/Loading";
 import { PAGE_TITLE } from "@/components/ui/PageHeader";
 import { savedItemKey, useSaved } from "@/lib/hooks/useBookmarks";
@@ -34,16 +35,27 @@ export function BookmarksView() {
   const { data, isLoading, isError, isPlaceholderData, hasNextPage, isFetchingNextPage, fetchNextPage } = useSaved(q);
   const sentinel = useInfiniteScrollRef(hasNextPage, isFetchingNextPage, fetchNextPage);
   const entries = data?.pages.flatMap((page) => page.items) ?? [];
-  // Nothing saved at all: no search to offer, only how to save something.
-  const searchable = search !== "" || q !== "" || entries.length > 0;
+  // Nothing saved at all: no search to offer, only how to save something. A
+  // new search's wait counts as searchable, so the field never unmounts under focus.
+  const searchable = search !== "" || q !== "" || entries.length > 0 || isPlaceholderData;
+  // The answer for `q` itself, not the last search's list shown while it comes.
+  const settled = !isLoading && !isPlaceholderData && !isError;
   // A search that found nothing: said in the list's place, not as "nothing saved".
-  const noMatches = q !== "" && entries.length === 0 && !isLoading && !isError;
-  // What a search found, read out once it has landed (the list itself is silent).
-  const found = noMatches
-    ? t.noMatches(q)
-    : q !== "" && entries.length > 0 && !isPlaceholderData
-      ? t.found(entries.length, hasNextPage)
-      : "";
+  const noMatches = q !== "" && entries.length === 0 && settled;
+
+  /**
+   * WHAT A SEARCH FOUND, READ OUT ONCE PER SEARCH, when its answer lands: not
+   * again as more pages come or a row is taken off meanwhile. `nth` keys the
+   * text, so a second search finding as many is a new node, read out too.
+   */
+  const [said, setSaid] = useState<{ q: string; text: string; nth: number } | null>(null);
+  if (q === "" ? said !== null : settled && said?.q !== q) {
+    setSaid(
+      q === ""
+        ? null
+        : { q, text: entries.length > 0 ? t.found(entries.length, hasNextPage) : t.noMatches(q), nth: (said?.nth ?? 0) + 1 },
+    );
+  }
 
   /**
    * A ROW TAKEN OFF THE LIST TAKES ITS ⋮ WITH IT, and focus with it to the
@@ -99,22 +111,30 @@ export function BookmarksView() {
           {t.title}
         </h1>
         {!isLoading && searchable && (
-          <Input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            // Escape empties it, as the group search's does.
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && search !== "") setSearch("");
-            }}
-            placeholder={t.search}
-            aria-label={t.search}
-            // The server's own limit on `q`: a longer paste would be refused.
-            maxLength={200}
-            className="mb-4 h-10"
-          />
+          <div className="mb-4">
+            <MyGroupsSearchField>
+              <Input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                // Escape empties it, as the group search's does.
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && search !== "") setSearch("");
+                }}
+                placeholder={t.search}
+                aria-label={t.search}
+                // The server's own limit on `q`: a longer paste would be refused.
+                maxLength={200}
+                className="h-10 pl-9"
+              />
+            </MyGroupsSearchField>
+          </div>
         )}
-        {isLoading ? (
+        {/* Always mounted, so a screen reader hears each answer as it lands. */}
+        <p role="status" className="sr-only">
+          {said && <span key={said.nth}>{said.text}</span>}
+        </p>
+        {isLoading || (entries.length === 0 && isPlaceholderData) ? (
           <Loader />
         ) : entries.length > 0 ? (
           <div className="space-y-4">
@@ -134,7 +154,11 @@ export function BookmarksView() {
             {hasNextPage && <div ref={sentinel} className="h-10" />}
             {isFetchingNextPage && <Loader fill={false} label={tf.loadingMore} className="py-4" />}
           </div>
-        ) : noMatches ? null : (
+        ) : noMatches ? (
+          <Card className="p-6 text-center">
+            <p className="text-sm text-muted-foreground">{t.noMatches(q)}</p>
+          </Card>
+        ) : (
           <Card className="p-6 text-center">
             {/* A failed read is not an empty one: an expired session's 401 most often. */}
             {isError && signedIn === false ? (
@@ -149,14 +173,6 @@ export function BookmarksView() {
             )}
           </Card>
         )}
-        {/* Always mounted, so a screen reader hears each answer as it lands;
-            seen only when it is the answer: nothing found. */}
-        <p
-          role="status"
-          className={noMatches ? "rounded-card border border-border bg-surface p-6 text-center text-sm text-muted-foreground" : "sr-only"}
-        >
-          {found}
-        </p>
       </div>
     </div>
   );
