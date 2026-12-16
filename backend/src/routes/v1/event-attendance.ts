@@ -307,6 +307,7 @@ export async function eventAttendanceRoutes(app: FastifyInstance): Promise<void>
     method: "POST",
     url: "/events/:id/people-invites",
     visibility: AUTHENTICATED,
+    vouched: "organiser",
     summary: "Inviter personer på Theta til en begivenhed.",
     description:
       "\"Inviter personer\": the event's organizers only (`can.edit`), on any " +

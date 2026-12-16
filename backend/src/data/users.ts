@@ -552,6 +552,12 @@ export interface MessagingFacts {
    * drizzle/0217): no direct message, either way.
    */
   vouchedApart: boolean;
+  /**
+   * The viewer or the subject is verified ONLY by an organisation's vouch
+   * (`app_vouched_only`): their writes outside its groups are refused, so
+   * neither can send or accept a contact request (Kontakter, OSO-2339).
+   */
+  eitherVouchedOnly: boolean;
 }
 
 /**
@@ -573,6 +579,7 @@ export async function messagingFactsFor(
       dmStrangersRevoked: users.dmStrangersRevoked,
       dmSharedGroupsOnly: userProfiles.dmSharedGroupsOnly,
       vouchedApart: dmRefusedSql(sql`${viewerId}::bigint`, sql`${users.id}`),
+      vouchedOnly: vouchedOnlySql(sql`${users.id}`),
     })
     .from(users)
     .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
@@ -593,6 +600,7 @@ export async function messagingFactsFor(
           // Organisations take part in no direct conversation (drizzle/0216).
           eitherIsOrganisation: viewer?.isOrganisation === true || subject?.isOrganisation === true,
           vouchedApart: subject?.vouchedApart === true,
+          eitherVouchedOnly: viewer?.vouchedOnly === true || subject?.vouchedOnly === true,
         },
       ];
     }),

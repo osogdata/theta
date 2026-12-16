@@ -1,6 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { contactsRepo, notificationsRepo, usersRepo, type DataContext } from "../../data/index.ts";
+import {
+  contactsRepo,
+  notificationsRepo,
+  organisationVouchesRepo,
+  usersRepo,
+  type DataContext,
+} from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -12,6 +18,7 @@ import {
   CreateContactRequestBodySchema,
   MyContactsSchema,
 } from "../../schemas/contacts.ts";
+import organisationMessages from "../../messages/organisations.ts";
 import userMessages from "../../messages/users.ts";
 
 /**
@@ -29,6 +36,15 @@ import userMessages from "../../messages/users.ts";
  *
  * An accepted request is the only way two people become contacts: a personal
  * invite link makes none (spec revision R1).
+ *
+ * NOT FOR ORGANISATIONS OR THEIR VOUCHES (drizzle/0216, 0217). An
+ * organisation's account takes part in no direct conversation, so it sends no
+ * request and is sent none. Somebody verified only by an organisation's vouch
+ * writes only inside its groups, and every write here is under `/me/`, so the
+ * scope gate refuses them sending and accepting alike (`403
+ * organisationScopeOnly`): no request goes to them either, and a request that
+ * reached them before the vouch is not shown. Both are public on the profile
+ * (`can.contact`), so the `404` tells nothing.
  */
 
 /** D6: what the sender may have outstanding at once. */
@@ -54,6 +70,8 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
     response: { data: MyContactsSchema },
     handler: async (request) => {
       const viewer = viewerOf(request);
+      // A request they cannot accept (vouched only, see the top) is not offered.
+      const mayAccept = request.authVerification !== "organisation";
       const out = await request.data(async (ctx) => {
         const [mine, requests] = await Promise.all([
           contactsRepo.contactsOf(ctx, viewer),
@@ -75,7 +93,7 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
         };
         return {
           contacts,
-          incoming: requests.incoming.flatMap((r) => asRequest(r, r.fromUserId)),
+          incoming: mayAccept ? requests.incoming.flatMap((r) => asRequest(r, r.fromUserId)) : [],
           outgoing: requests.outgoing.flatMap((r) => asRequest(r, r.toUserId)),
         };
       });
@@ -98,12 +116,17 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
       "of the two has blocked, and one within 30 days of the person " +
       "declining the caller's last, answers `outgoing` too and goes nowhere. " +
       "`422` past 50 of the caller's own not withdrawn. `404` for an id that " +
-      "names nobody who can be a contact.",
+      "names nobody who can be a contact: a bot, an organisation's account, " +
+      "somebody verified only by an organisation's vouch (`can.contact`). " +
+      "`403` for an organisation's account.",
     schema: { body: CreateContactRequestBodySchema },
     response: { data: ContactRelationSchema },
     handler: async (request) => {
       const viewer = viewerOf(request);
       if (request.authVerification === null) throw new Problem("identityVerificationRequired");
+      if (request.optionalUser()?.isOrganisation) {
+        throw new Problem("forbidden", { message: t(organisationMessages).personOnly });
+      }
       const targetId = request.body.userId;
       if (targetId === viewer) {
         throw new Problem("validationFailed", { message: t(userMessages).cannotContactSelf });
@@ -230,7 +253,9 @@ async function accept(ctx: DataContext, viewerId: number, requesterId: number) {
  */
 async function addContact(ctx: DataContext, viewerId: number, targetId: number) {
   const target = await usersRepo.findUserProfileById(ctx, targetId);
-  if (!target || !target.active || target.staged || target.isBot) throw new Problem("notFound");
+  if (!target || !target.active || target.staged || target.isBot || target.isOrganisation) throw new Problem("notFound");
+  // They could never accept it (see the top).
+  if (await organisationVouchesRepo.isVouchedOnly(ctx, targetId)) throw new Problem("notFound");
 
   await contactsRepo.lockPair(ctx, viewerId, targetId);
   if (await contactsRepo.areContacts(ctx, viewerId, targetId)) return { state: "contact" as const, requestId: null };

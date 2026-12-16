@@ -33,8 +33,9 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
   const state = profile.contactState;
   const requestId = profile.contactRequestId ?? null;
   const name = profile.name ?? "";
-  // Nothing from a server that does not say; and nothing to offer somebody you have blocked (D7).
-  if (!state || (state === "none" && profile.can.unblock)) return null;
+  // Nothing from a server that does not say, nor where it says no (`can.contact`: an
+  // organisation's account, a vouch keeping the two apart); and nothing to offer somebody you have blocked (D7).
+  if (!state || profile.can.contact === false || (state === "none" && profile.can.unblock)) return null;
   // Said and shown on every answer (a toast is read out): a request sent, or theirs accepted by it.
   const said = (a: { data: ContactRelation }) => (a.data.state === "contact" ? tm.nowContact(name) : a.data.state === "outgoing" ? tm.requestSent : null);
   const add = () => void run("add", profile.id, () => api.requestContact(profile.id), said);

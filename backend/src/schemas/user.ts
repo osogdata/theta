@@ -571,6 +571,14 @@ export const UserProfileCapabilitiesSchema = z
     block: z.boolean(),
     /** `DELETE /me/blocks/{userId}`: signed in, not yourself, currently blocked. */
     unblock: z.boolean(),
+    /**
+     * Kontakter (OSO-2339): draw "Tilføj som kontakt". Not yourself, a bot,
+     * somebody the viewer blocked, nor when either side is an organisation's
+     * account or verified only by an organisation's vouch (`POST
+     * /me/contact-requests` answers `404` for such a person). OPTIONAL on
+     * the wire so a profile an older app build kept on disk still matches.
+     */
+    contact: z.boolean().optional(),
   })
   .meta({ id: "UserProfileCapabilities" });
 

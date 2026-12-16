@@ -518,6 +518,8 @@ describe("open sign-up with a way back", () => {
     ["another site", "redirect=https%3A%2F%2Fevil.example%2Fx"],
     ["a protocol-relative address", "redirect=%2F%2Fevil.example"],
     ["a backslash trick", "redirect=%2F%5Cevil.example"],
+    ["the login", "redirect=%2Flogin"],
+    ["a page under the login", "redirect=%2Flogin%2Flog-ind%3Fredirect%3D%252Fprofil%252F5"],
   ])("ignores %s and goes to the feed", async (_what, search) => {
     expect(await signUpWith(search)).toBe("/feed");
   });

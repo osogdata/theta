@@ -14084,7 +14084,7 @@ export interface paths {
         put?: never;
         /**
          * Tilføj som kontakt.
-         * @description VERIFIED CALLERS ONLY (D6), whatever the date of mandatory verification: `403 identityVerificationRequired` otherwise. Answers where the two now stand. If the person has a request to the caller waiting, this accepts it (`contact`). Otherwise it is a request (`outgoing`), and the person is told once. Sending again is the same answer and tells nobody again. A request to or from somebody either of the two has blocked, and one within 30 days of the person declining the caller's last, answers `outgoing` too and goes nowhere. `422` past 50 of the caller's own not withdrawn. `404` for an id that names nobody who can be a contact.
+         * @description VERIFIED CALLERS ONLY (D6), whatever the date of mandatory verification: `403 identityVerificationRequired` otherwise. Answers where the two now stand. If the person has a request to the caller waiting, this accepts it (`contact`). Otherwise it is a request (`outgoing`), and the person is told once. Sending again is the same answer and tells nobody again. A request to or from somebody either of the two has blocked, and one within 30 days of the person declining the caller's last, answers `outgoing` too and goes nowhere. `422` past 50 of the caller's own not withdrawn. `404` for an id that names nobody who can be a contact: a bot, an organisation's account, somebody verified only by an organisation's vouch (`can.contact`). `403` for an organisation's account.
          */
         post: {
             parameters: {
@@ -62167,6 +62167,7 @@ export interface components {
             message: boolean;
             block: boolean;
             unblock: boolean;
+            contact?: boolean;
         };
         ProfileLink: {
             url: string;

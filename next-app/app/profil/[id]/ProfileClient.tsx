@@ -189,9 +189,13 @@ export default function ProfileClient({
    * signed-in only, so not waiting on `me`, which the server render lacks).
    * Not on a group's bot, which cannot be a contact (the server's `404`), nor
    * on somebody the viewer has blocked (`can.unblock`): a block ends contact.
+   * Nor where the server says no (`can.contact`): an organisation's account,
+   * or a vouch that keeps the two apart, on either side.
    */
   const contactState =
-    profile && !isOwn && !profile.isBot && !profile.can.unblock ? (profile.contactState ?? null) : null;
+    profile && !isOwn && !profile.isBot && !profile.can.unblock && profile.can.contact !== false
+      ? (profile.contactState ?? null)
+      : null;
 
   // Editing state
   const [editing, setEditing] = useState(false);

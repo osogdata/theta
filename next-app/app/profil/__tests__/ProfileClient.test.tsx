@@ -982,6 +982,13 @@ describe("ProfileClient — Kontakter (OSO-2340, D12)", () => {
     expect(screen.queryByRole("link", { name: "Kontakter" })).toBeNull();
   });
 
+  it("is not where the server says no: an organisation's account, a vouch", async () => {
+    user.mockResolvedValue(makeProfile({ contactState: "none", can: { edit: false, message: false, block: true, unblock: false, contact: false } } as Partial<UserProfile>));
+    renderProfile(181);
+    await screen.findByText("Rigtig Bruger");
+    expect(screen.queryByRole("button", { name: "Tilføj som kontakt" })).toBeNull();
+  });
+
   it("is not on somebody you have blocked", async () => {
     user.mockResolvedValue(makeProfile({ contactState: "none", can: { edit: false, message: false, block: false, unblock: true } } as Partial<UserProfile>));
     renderProfile(181);

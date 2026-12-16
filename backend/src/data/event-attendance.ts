@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { thetaVerifiedAtOf } from "../db/verified.ts";
+import { dmRefusedSql, thetaVerifiedAtOf } from "../db/verified.ts";
 import { eventInvitees, eventRsvps, users } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
 import type { DbRsvpStatus, EventCursorPosition } from "./events.ts";
@@ -338,7 +338,9 @@ export async function replaceInvitees(
  *   not a person      the organizer, a deleted, deactivated or staged account
  *   not findable      the people picker's own rule (`GET /users?messageableBy=me`):
  *                     a shared group, or somebody who takes messages from
- *                     strangers (`writableStranger`). No block is asked here:
+ *                     strangers (`writableStranger`); never an organisation's
+ *                     account, nor anybody an organisation's vouch keeps apart
+ *                     from the caller (`dmRefusedSql`). No block is asked here:
  *                     a block must not change who lands on the list.
  *   removed           taken off this (groupless) event by its organizers
  *   a closed group    `app_event_invitable` (drizzle/0220): never past one,
@@ -368,6 +370,8 @@ export async function addNamedInvitees(
      WHERE ${users.id} IN ${[...new Set(userIds)]}
        AND ${users.id} <> ${viewer}
        AND ${users.active} AND NOT ${users.staged} AND ${users.deletedAt} IS NULL
+       AND NOT ${users.isOrganisation}
+       AND NOT ${dmRefusedSql(sql`${viewer}::bigint`, sql`${users.id}`)}
        AND (${sharesGroup} OR ${writableStranger(ctx, users.id)})
        AND NOT app_event_removed(${eventId}, ${users.id})
        AND app_event_invitable(${eventId}, ${users.id})

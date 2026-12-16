@@ -125,10 +125,12 @@ function SignupForm() {
   /**
    * THE WAY BACK (R4, 2026-12-16): sent to sign in from a page (`?redirect=`,
    * a profile, say), a new account lands on that page, as a sign-in does.
-   * Same-site paths only (`safeRedirect`); an invitation's own way wins.
+   * Same-site paths only (`safeRedirect`), never the login or below it (as
+   * `signUpHref`); an invitation's own way wins.
    */
   const redirectParam = inviteToken || linkToken || chatToken || personalToken ? null : searchParams.get("redirect");
-  const redirectTo = redirectParam ? safeRedirect(redirectParam) : null;
+  const safeTo = redirectParam ? safeRedirect(redirectParam) : null;
+  const redirectTo = safeTo && !/^\/login(?:[/?#]|$)/.test(safeTo) ? safeTo : null;
   // Back to the invitation the sign-up came from, or to the login.
   const back = {
     href: inviteToken

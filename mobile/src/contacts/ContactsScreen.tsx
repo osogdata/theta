@@ -234,7 +234,7 @@ function ProfileSection() {
         <ButtonRow icon="copy-outline" label={tm.copy} accessibilityHint={tm.copyHint} onPress={copy} />
         <ButtonRow icon="qr-code-outline" label={tq.open} onPress={() => setQr(true)} />
       </Section>
-      <QrSheet url={qr ? url : null} name={me.name} title={tm.qrTitle} help={tm.qrHelp} onClose={() => setQr(false)} />
+      <QrSheet url={qr ? url : null} name={tm.qrName} title={tm.qrTitle} help={tm.qrHelp} onClose={() => setQr(false)} />
     </>
   );
 }

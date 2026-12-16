@@ -23,6 +23,8 @@ const da = {
   copyHint: "Kopiér linket til din profil",
   copied: "Linket er kopieret",
   copyFailed: "Linket kunne ikke kopieres.",
+  /** The QR code's name for a screen reader and its file, as the web's: "QR-kode til din profil". */
+  qrName: "din profil",
   qrTitle: "QR-kode til din profil",
   qrHelp: "Den, der scanner koden, kommer til din profil.",
   // Requests to you.
@@ -78,6 +80,7 @@ const en: typeof da = {
   copyHint: "Copy the link to your profile",
   copied: "Link copied",
   copyFailed: "The link could not be copied.",
+  qrName: "your profile",
   qrTitle: "QR code for your profile",
   qrHelp: "Whoever scans the code comes to your profile.",
   requests: "Requests",
