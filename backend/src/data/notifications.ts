@@ -126,6 +126,11 @@ export interface NotificationRow {
   inBell: boolean;
   actorName: string | null;
   actorAvatarUploadId: number | null;
+  /**
+   * The event whose discussion `postId` is in, `null` when it is in none. Left
+   * out when this read did not see the post: `linkedEventIds` then looks it up.
+   */
+  subjectEventId?: number | null;
 }
 
 export interface PreferencesRow {
@@ -258,6 +263,9 @@ const notificationColumns = {
   /** Read for the identity resolution below, never returned. */
   subjectPostAnonymous: posts.isAnonymous,
 };
+
+/** The same row for a reader that already holds the subject post's facts. */
+const { subjectPostAnonymous: _joinsPosts, ...notificationColumnsWithoutPost } = notificationColumns;
 
 /* Identity is resolved when the notification is READ, not when it is written */
 
@@ -826,23 +834,43 @@ export async function exactPersonCounts(
  * read paths now lead to a user's eyes (the bell, this, the push job and the
  * email bundle) and a rule four callers have to remember is a rule the fifth
  * will forget.
+ *
+ * `members`, from `notificationMemberActorsByIds` over (at least) the same ids,
+ * spares this read its `posts` join: see there for what one costs. An id
+ * missing from it is treated as a post the reader cannot see, which hides the
+ * author.
  */
 export async function notificationsByIds(
   ctx: DataContext,
   ids: readonly number[],
+  members?: ReadonlyMap<number, NotificationMemberActor>,
 ): Promise<NotificationRow[]> {
   const viewerId = ctx.viewer.id;
   const unique = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
   if (viewerId == null || unique.length === 0) return [];
 
-  const rows = await ctx.tx
-    .select(notificationColumns)
-    .from(notifications)
-    .leftJoin(users, eq(users.id, notifications.actorId))
-    .leftJoin(posts, eq(posts.id, notifications.postId))
-    .where(
-      and(eq(notifications.userId, viewerId), inArray(notifications.id, unique)),
-    );
+  const mine = and(eq(notifications.userId, viewerId), inArray(notifications.id, unique));
+  const rows = members
+    ? (
+        await ctx.tx
+          .select(notificationColumnsWithoutPost)
+          .from(notifications)
+          .leftJoin(users, eq(users.id, notifications.actorId))
+          .where(mine)
+      ).map((row) => {
+        const post = members.get(row.id)?.subjectPost;
+        return {
+          ...row,
+          subjectPostAnonymous: post?.anonymous ?? null,
+          ...(post ? { subjectEventId: post.eventId } : {}),
+        };
+      })
+    : await ctx.tx
+        .select(notificationColumns)
+        .from(notifications)
+        .leftJoin(users, eq(users.id, notifications.actorId))
+        .leftJoin(posts, eq(posts.id, notifications.postId))
+        .where(mine);
 
   return openDmExcerpts(
     ctx,
@@ -864,6 +892,14 @@ export interface NotificationMemberActor {
   /** A reply to one of the viewer's comments, not a comment on their post. */
   replyToComment: boolean;
   read: boolean;
+  /** What `postId` says about itself; `null` when the viewer cannot read it. */
+  subjectPost: {
+    anonymous: boolean;
+    /** The event whose discussion it is in. */
+    eventId: number | null;
+    /** Its reactions may be shown. Asked for `reactionsOf` only, else `false`. */
+    reactionsReadable: boolean;
+  } | null;
 }
 
 /**
@@ -879,7 +915,7 @@ export interface NotificationMemberActor {
  * actor is, for the avatar stack and the person count. On a read whose own
  * response advertises `pollAfterMs: 5000`.
  *
- * This is that one field. Two integers per member, one join (`posts`, for the
+ * This is that one field. A few scalars per member, one join (`posts`, for the
  * anonymity re-check, which cannot be skipped — see `resolveIdentity`) and no
  * `users` join at all, because the names are fetched in one batch afterwards
  * for the two actors a row actually renders.
@@ -887,10 +923,19 @@ export interface NotificationMemberActor {
  * IT APPLIES THE SAME RULE AS `notificationsByIds` AND MUST KEEP DOING SO. If
  * these two ever disagree about whether an author is hidden, a collapsed row
  * counts a person its avatar stack refuses to show, or worse.
+ *
+ * THE PAGE'S ONE READ OF `posts`. Its RLS policy builds the list of every group
+ * the viewer may read, once per mention of `posts` in a statement and however
+ * few rows are asked for, so each extra read costs the polled bell that list
+ * again. What the page needs from its posts is therefore answered here, for the
+ * primaries too: anonymity, the event, and (for `reactionsOf`, the primaries)
+ * whether the post's reactions may be shown, by the rule `visiblePost` in
+ * `data/reactions.ts` applies.
  */
 export async function notificationMemberActorsByIds(
   ctx: DataContext,
   ids: readonly number[],
+  reactionsOf: readonly number[] = [],
 ): Promise<NotificationMemberActor[]> {
   const viewerId = ctx.viewer.id;
   const unique = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
@@ -906,6 +951,21 @@ export async function notificationMemberActorsByIds(
       read: notifications.read,
       subjectPostAnonymous: posts.isAnonymous,
       sharedByHand: sql<boolean>`coalesce((${notifications.data}->>'shared')::boolean, false)`,
+      containerType: posts.containerType,
+      containerId: posts.containerId,
+      reactionsReadable: sql<boolean>`CASE
+        WHEN "notifications"."notification_type" = ${NOTIFICATION_TYPES.reaction}
+         AND "notifications"."id" = ANY(${sql.param([...reactionsOf])}::bigint[])
+        THEN "posts"."deleted_at" IS NULL
+         AND ${publishedRow(sql`"posts"."published_at"`, sql`"posts"."author_id"`, ctx.viewer)}
+         AND ${postReadable(
+           sql`"posts"."group_id"`,
+           sql`"posts"."container_type"`,
+           sql`"posts"."container_id"`,
+           viewerId,
+           sql`"posts"."id"`,
+         )}
+        ELSE false END`,
     })
     .from(notifications)
     .leftJoin(posts, eq(posts.id, notifications.postId))
@@ -919,6 +979,14 @@ export async function notificationMemberActorsByIds(
     postId: row.postId,
     replyToComment: row.replyToComment === true,
     read: row.read,
+    subjectPost:
+      row.subjectPostAnonymous == null
+        ? null
+        : {
+            anonymous: row.subjectPostAnonymous,
+            eventId: row.containerType === "event" ? Number(row.containerId) : null,
+            reactionsReadable: row.reactionsReadable === true,
+          },
   }));
 }
 

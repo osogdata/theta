@@ -600,6 +600,28 @@ describe("GET /api/v1/notifications", () => {
     }
   });
 
+  it("lists no emojis on a deleted post, nor on one still waiting on its transcode", async () => {
+    const gone = await createPost({ groupId: publicG.id, authorId: ada.id, bodyRaw: "Slettet" });
+    const waiting = await createPost({ groupId: publicG.id, authorId: bo.id, bodyRaw: "Video på vej" });
+    const mine = await createPost({ groupId: publicG.id, authorId: ada.id, bodyRaw: "Min egen video" });
+    try {
+      await admin`UPDATE posts SET deleted_at = now() WHERE id = ${gone}`;
+      await admin`UPDATE posts SET published_at = NULL WHERE id IN (${waiting}, ${mine})`;
+      for (const postId of [gone, waiting, mine]) {
+        await admin`INSERT INTO reactions (post_id, user_id, emoji) VALUES (${postId}, ${cecilie.id}, '👍')`;
+        await seedNotification({ userId: ada.id, type: NOTIFICATION_TYPES.reaction, actorId: cecilie.id, groupId: publicG.id, rootPostId: postId, postId });
+      }
+      const { body } = await bell(ada);
+      const of = (postId: number) => body.data.find((r: any) => r.commentId === postId).reactionEmojis;
+      expect(of(gone)).toEqual([]);
+      expect(of(waiting)).toEqual([]);
+      // Her own waiting post is on her own screen.
+      expect(of(mine)).toEqual([{ emoji: "👍", url: null }]);
+    } finally {
+      await admin`DELETE FROM posts WHERE id IN (${gone}, ${waiting}, ${mine})`;
+    }
+  });
+
   it("does NOT collapse reactions to two different comments (OSO-382)", async () => {
     for (const postId of [commentA, commentB]) {
       await seedNotification({
@@ -2907,9 +2929,9 @@ describe("the cost of one page of the bell", () => {
       expect(fullRows).toHaveBeenCalledTimes(1);
       expect(fullRows.mock.calls[0]?.[1]).toHaveLength(3);
 
-      // The other thirty-three are read two columns wide.
+      // All thirty-six are read a few scalars wide.
       expect(memberActors).toHaveBeenCalledTimes(1);
-      expect(memberActors.mock.calls[0]?.[1]).toHaveLength(33);
+      expect(memberActors.mock.calls[0]?.[1]).toHaveLength(36);
 
       // And names are looked up for the actors that can be RENDERED — the
       // three primaries plus the head of each row's other-actor list — never
