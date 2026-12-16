@@ -1,6 +1,7 @@
 "use client";
 
 import { useT } from "@/lib/i18n/client";
+import { cn } from "@/components/ui/cn";
 import m from "@/lib/i18n/messages/cUnread";
 
 /**
@@ -55,15 +56,14 @@ export function UnreadSlot({ children }: { children?: React.ReactNode }) {
  * passes `getByLabelText` in a test and says nothing at all to the person who
  * needs it. Every mark here names itself through a role that can carry a name.
  */
-export function Dot({ label, className }: { label: string; className?: string }) {
+export function Dot({ label, className }: { label?: string; className?: string }) {
   return (
     <span
-      role="img"
-      aria-label={label}
-      title={label}
+      // No label: the thing it marks already says it in words (a new comment's "Ny").
+      {...(label ? { role: "img", "aria-label": label, title: label } : { "aria-hidden": true })}
       // `forced-colors`: high-contrast mode drops background colours, and a
       // dot that is only a background vanished — unread looked like read.
-      className={`w-2.5 h-2.5 bg-blue-500 forced-colors:bg-[CanvasText] rounded-full shrink-0${className ? ` ${className}` : ""}`}
+      className={cn("size-2.5 bg-blue-500 forced-colors:bg-[CanvasText] rounded-full shrink-0", className)}
     />
   );
 }

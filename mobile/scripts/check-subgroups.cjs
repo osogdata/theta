@@ -161,7 +161,7 @@ eq(M.en.becomesOpen, "The group becomes open to everyone.");
 // "Kun for medlemmer af X") is in klPending (OSO-1646), so `M.kl` is the Danish until reviewed.
 eq(M.kl.membersOnlyMarker("Horne Land"), M.da.membersOnlyMarker("Horne Land"));
 
-// No em-dash in any of it (AGENTS.md: user-facing copy), in any language.
+// No em-dash in any of it (CONVENTIONS.md: user-facing copy), in any language.
 for (const [lang, msgs] of Object.entries(M)) {
   for (const [key, v] of Object.entries(msgs)) {
     const text = typeof v === "function" ? String(key === "removalAlso" || key === "inviteeAlsoJoins" ? v("X", ["Y", "Z"]) : v.length >= 2 ? v(2, 1) : v("X")) : v;
@@ -170,7 +170,7 @@ for (const [lang, msgs] of Object.entries(M)) {
 }
 
 // --- web and app are one product: the same line in every language -----------------
-// (AGENTS.md "Web and native"). The web's copy is next-app/lib/i18n/messages/cSubGroupTree.ts.
+// (CONVENTIONS.md "Web and native"). The web's copy is next-app/lib/i18n/messages/cSubGroupTree.ts.
 const W = require(path.resolve("../next-app/lib/i18n/messages/cSubGroupTree.ts")).default;
 const P = "Horne Land";
 for (const lang of ["da", "en", "kl"]) {

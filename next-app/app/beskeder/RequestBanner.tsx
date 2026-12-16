@@ -7,6 +7,7 @@ import { formatMonthYear } from "@/lib/dates";
 import { firstName, personNameIn, requestSender } from "./participants";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/dms";
+import { AttachmentKindText } from "./AttachmentKind";
 import mp from "@/lib/i18n/messages/cProfile";
 import sm from "@/lib/i18n/messages/strangerDms";
 import { RequestActions } from "./RequestActions";
@@ -88,7 +89,7 @@ export function RequestBanner({
       {opening && (
         <Card className="px-3 py-2.5">
           <p className="text-sm text-foreground whitespace-pre-wrap break-words">
-            {preview || t.imageOnly}
+            {preview || (opening.attachments[0] && <AttachmentKindText kind={opening.attachments[0].kind} name={t.attachmentKind(opening.attachments[0].kind)} />)}
           </p>
           {extraCount > 0 && (
             <p className="mt-1 text-xs text-muted-foreground">

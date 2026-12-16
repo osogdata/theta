@@ -192,3 +192,24 @@ describe("NotificationsPage when the list cannot be fetched", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 });
+
+// OSO-1643: a new post in a groupless event's discussion. No group: the row is
+// the server's sentence and its link to the post under the event.
+describe("NotificationsPage event_post", () => {
+  it("draws the row with its href to the post", () => {
+    rows = [
+      row({
+        notificationType: "event_post",
+        text: "Anna skrev et nyt opslag i «Loppemarked»",
+        href: "/begivenheder/8/opslag/31",
+        actor: { id: 21, name: "Anna", avatar: { small: null, medium: null, large: null } },
+        group: null,
+      }),
+    ];
+    render(<NotificationsPage />);
+    expect(screen.getByText("Anna skrev et nyt opslag i «Loppemarked»").closest("a")).toHaveAttribute(
+      "href",
+      "/begivenheder/8/opslag/31",
+    );
+  });
+});

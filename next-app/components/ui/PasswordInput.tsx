@@ -82,7 +82,7 @@ export const PasswordInput = forwardRef<
         // The whole right end is the target (44px wide, as tall as the field);
         // the focus ring is a circle round the eye, so it fits a field of any
         // height or corner.
-        className="group absolute inset-y-0 right-0 w-11 flex items-center justify-center text-violet-500 hover:text-violet-700 dark:hover:text-violet-300 transition-colors focus-visible:outline-none forced-colors:text-[color:ButtonText]"
+        className="group absolute inset-y-0 right-0 w-11 flex items-center justify-center text-violet-500 hover:text-primary-muted-foreground transition-colors focus-visible:outline-none forced-colors:text-[color:ButtonText]"
       >
         <span className="flex size-8 items-center justify-center rounded-full group-focus-visible:outline-2 group-focus-visible:outline-primary forced-colors:group-focus-visible:outline-[color:Highlight]">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

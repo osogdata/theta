@@ -25,15 +25,31 @@ export default defineMessages({
       hours === null ? "Indtil jeg slår den til" : hours === 1 ? "I 1 time" : `I ${hours} timer`,
     /** An inbox row's ⋯ (OSO-1640), named by the conversation. */
     rowActions: (title: string) => `Handlinger for samtalen: ${title}`,
-    postCardPush: "Notifikationer om nye opslag",
+    /**
+     * A group's own chat: the mute as a switch, on = not muted. Off is "until
+     * I turn it back on"; a timed mute shows off, with `chatMutedUntil` under it.
+     */
+    chatNotifications: "Notifikationer fra chatten",
+    chatMutedUntil: (time: string, weekday: string | null) =>
+      `Lyd slået fra til ${weekday ? `${weekday} ` : ""}${time}`,
+    /** OSO-1612: only the push of a post's card; "Notifikationer fra chatten" is the chat's own. */
+    postCardPush: "Notifikationer om opslag delt i chatten",
+    /** Under the post-card switch while the chat is muted: a muted seat gets no card pushes, whatever the switch says. */
+    postCardPushNotInEffect: "Gælder, når notifikationer fra chatten er slået til.",
     rename: "Ret samtalens navn",
     giveName: "Giv samtalen et navn",
     addParticipants: "Tilføj deltagere",
+    /** A 1:1's "Tilføj deltagere": a 1:1 never grows, so it starts a new group conversation. */
+    startGroup: "Start en gruppe",
+    /** Under the title of a 1:1's "Start en gruppe": what the people picked are for. */
+    startGroupIntro: (name: string) => `Vælg, hvem der skal med i en ny gruppesamtale med dig og ${name}.`,
     unblock: "Fjern blokering",
     blockUser: "Bloker bruger",
     reportParticipant: "Anmeld en deltager",
     reportSpam: "Anmeld for spam",
     leaveConversation: "Forlad samtalen",
+    /** A group's own chat (group chat opt-in): left in one press, joined again from the group's Chat tab. */
+    leaveGroupChat: "Forlad chatten",
 
     nameDialog: "Navngiv samtalen",
     nameIntro: "Alle i samtalen ser navnet. Lad feltet stå tomt for at bruge deltagernes navne igen.",
@@ -80,15 +96,21 @@ export default defineMessages({
     muteFor: (hours) =>
       hours === null ? "Until I turn it back on" : hours === 1 ? "For 1 hour" : `For ${hours} hours`,
     rowActions: (title) => `Actions for the conversation: ${title}`,
-    postCardPush: "Notifications about new posts",
+    chatNotifications: "Notifications from the chat",
+    chatMutedUntil: (time, weekday) => `Muted until ${weekday ? `${weekday} ` : ""}${time}`,
+    postCardPush: "Notifications about posts shared in the chat",
+    postCardPushNotInEffect: "Applies when notifications from the chat are on.",
     rename: "Rename the conversation",
     giveName: "Name the conversation",
     addParticipants: "Add participants",
+    startGroup: "Start a group",
+    startGroupIntro: (name) => `Pick who joins you and ${name} in a new group conversation.`,
     unblock: "Unblock",
     blockUser: "Block user",
     reportParticipant: "Report a participant",
     reportSpam: "Report as spam",
     leaveConversation: "Leave the conversation",
+    leaveGroupChat: "Leave the chat",
 
     nameDialog: "Name the conversation",
     nameIntro: "Everyone in the conversation sees the name. Leave it empty to use the participants' names again.",
@@ -125,7 +147,6 @@ export default defineMessages({
     addFailed: "Peqataasut ilanngunneqarsinnaanngillat. Misileeqqigit.",
 
     whomToReport: "Kina nalunaarutiginiarpiuk?",
-    // Unreviewed Greenlandic (2026-11-30, OSO-1640): "lyd" is the glossary's nipi.
     unmute: "Nipaa ikiguk",
     mute: "Nipaa qamiguk",
     unmuteUntil: (time, weekday) => `Nipaa ikiguk (${weekday ? `${weekday} ` : ""}${time} tikillugu qaminngavoq)`,
@@ -136,49 +157,49 @@ export default defineMessages({
           ? "Nalunaaquttap akunnerani ataatsimi"
           : `Nalunaaquttap akunnerini ${hours}-ni`,
     rowActions: (title) => `Oqaloqatigiinnermut iliuutsit: ${title}`,
-    // Unreviewed Greenlandic (OSO-1612).
-    postCardPush: "Allagarsiussat nutaat pillugit nalunaarutit",
+    // Unreviewed drafts (klPending).
+    chatNotifications: "Oqaloqatigiinnermit nalunaarutit",
+    chatMutedUntil: (time, weekday) => `Nipaa ${weekday ? `${weekday} ` : ""}${time} tikillugu qaminngavoq`,
+    postCardPush: "Oqaloqatigiinnermi allagarsiussat siammarterneqartut pillugit nalunaarutit",
+    postCardPushNotInEffect: "Oqaloqatigiinnermit nalunaarutit ikkunneqarsimappata atuuppoq.",
     rename: "Oqaloqatigiinnerup aqqa allanngortiguk",
     giveName: "Oqaloqatigiinneq atseruk",
     addParticipants: "Peqataasunik ilanngussigit",
+    // Unreviewed drafts (Start en gruppe); klPending.
+    startGroup: "Eqimattamik aallartitsigit",
+    startGroupIntro: (name) => `Kikkut ${name} peqatigalugu eqimattami oqaloqatigiinnermi nutaami peqataassanersut toqqakkit.`,
     unblock: "Assersimajunnaarsiguk",
     blockUser: "Atuisoq assersoruk",
     reportParticipant: "Peqataasoq nalunaarutigiuk",
     reportSpam: "Spam pillugu nalunaarutigiuk",
     leaveConversation: "Oqaloqatigiinneq qimaguk",
+    leaveGroupChat: "Oqaloqatigiinneq qimaguk",
 
     nameDialog: "Oqaloqatigiinneq atseruk",
     nameIntro: "Oqaloqatigiinnermi tamarmik ateq takusinnaavaat. Peqataasut atii atoqqinniarlugit immikkoortoq imaqartinnagu qimaguk.",
     nameField: "Oqaloqatigiinnerup aqqa",
     adding: "Ilanngunneqarpoq…",
     selectAllFrom: (group) => `${group}: ilaasortat tamaasa toqqakkit`,
-    // Unreviewed Greenlandic (2026-11-23).
     addSeesHistory: (names) =>
-      `${joinList(names, "aamma")} oqaloqatigiinnermi oqariartuutit siusinnerusut tamaasa takusinnaavaat.`,
-    addAnyway: "Taamaattoq ilanngussigit",
-    newGroupChatInstead: "Taarsiullugu eqimattatut oqaloqatigiinnermik nutaamik pilersitsigit",
-    // Unreviewed Greenlandic (OSO-1576).
+      `${klCase(joinList(names, "aamma"), "-mi", "-imi")} siornatigut oqariartuutit oqaloqatigiinnermiittut tamarmik takuneqarsinnaapput.`,
+    addAnyway: "Taamaattoq ilannguguk",
+    newGroupChatInstead: "Taarsiullugu eqimattami oqaloqatigiinnermik nutaamik pilersitsigit",
     addAsRequest: (names) =>
-      `${joinList(names, "aamma")} oqaloqatigiinneq qinnuteqaatitut tigussavaat, siornatigut allaffigeqatigiinnginnassi.`,
+      `${klCase(joinList(names, "aamma"), "-p", "-ip")} oqaloqatigiinnersi qinnuteqaatitut paasissavaa, siornatigut allaffigeqatigiissimannginnassi.`,
 
     blockTitle: (name) => `${name ?? "Inuk"} assersorniarpiuk?`,
     blockBody: (name) =>
       `${name ? klCase(name, "-p", "-ip") : "Inuup"} oqariartuutinik nassissinnaajunnaarpaatit oqaloqatigiinnerlu oqariartuutinit peerneqassaaq. Mattusimaneqarneq ugguuna iluarsisinnaavat.`,
     leaveTitle: "Oqaloqatigiinneq qimanniarpiuk?",
-    // Unreviewed Greenlandic (2026-10-21).
     leaveBody:
-      "Oqaloqatigiinneq oqariartuutinnit peerneqassaaq, nalunaarutinillu tassannga pissarsissanngilatit. Inuit taakku allaffigeqqikkukkit, oqaloqatigiinnermut uteqqissaatit.",
-    // Unreviewed Greenlandic (2026-10-21).
+      "Oqaloqatigiinneq oqariartuutinnit peerneqassaaq nalunaarutinillu tassanngaanit pissarsissanngilatit. Inuit taakku allaffigeqqikkukkit oqaloqatigiinneq uterfigeqqissavat.",
     leaveBodyDirect:
-      "Oqaloqatigiinneq oqariartuutinnit peerneqassaaq, nalunaarutinillu tassannga pissarsissanngilatit. Inuk taanna allaffigeqqikkukku, oqaloqatigiinnermut uteqqissaatit.",
+      "Oqaloqatigiinneq oqariartuutinnit peerneqassaaq nalunaarutinillu pissarsisarunnaassaatit. Inuk taanna allaffigeqqinniarukku oqaloqatigiinnermut uteqqissaatit.",
     block: "Assersoruk",
     leave: "Qimaguk",
     blocking: "Assersorneqarpoq…",
     leaving: "Qimanneqarpoq…",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "addAnyway", "addAsRequest", "addSeesHistory", "leaveBody", "leaveBodyDirect", "mute",
-    "muteFor", "newGroupChatInstead", "postCardPush", "rowActions", "unmute", "unmuteUntil",
-  ],
+  klPending: ["leaveGroupChat", "chatNotifications", "chatMutedUntil", "postCardPush", "postCardPushNotInEffect", "startGroup", "startGroupIntro"],
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createContext, useContext } from "react";
 import { formatShortDateTime } from "@/lib/dates";
 import { TimeAgo } from "@/components/TimeAgo";
 import { domainOf } from "@/lib/linkDetect";
@@ -56,13 +57,26 @@ import { profileHref } from "@/lib/profileHref";
  */
 
 /**
- * Capped and centred, and shared with `LinkPreview`, the other card shape a
+ * Capped, and shared with `LinkPreview`, the other card shape a
  * body can produce. Both are placed by whatever renders that body — a feed
  * post, a comment, a DM bubble — so a cap applied by the caller would have to
  * be applied by every caller, and the one that forgot would be the DM, where
  * the card was wider than the chat dock itself.
+ *
+ * It sits at the left, on the text's edge (OSO-1675). Centred, it was a third
+ * alignment in a post whose text is indented and whose gallery runs edge to edge.
  */
-export const LINK_CARD_FRAME = "mx-auto w-full max-w-[400px]";
+export const LINK_CARD_FRAME = "w-full max-w-[400px]";
+
+/**
+ * THE CARD BESIDE PICTURES OF THE POST'S OWN (OSO-1675). A post with images or
+ * a video already has its big picture; a 1.91:1 link card above it was a
+ * second one competing with it. Then the card keeps the phone's side-by-side
+ * shape at every width and spans the column, so the link reads as a reference
+ * under the text rather than a second headline. The card it applies to is the
+ * strip-shaped one: an embedded post (OSO-760) keeps its own shape.
+ */
+const Compact = createContext(false);
 
 interface ExternalPreviewData {
   title?: string | null;
@@ -82,12 +96,14 @@ function Shell({
   children: React.ReactNode;
   className?: string;
 }) {
+  const compact = useContext(Compact);
   // `flex-row-reverse` puts the image — always the first child — on the RIGHT
   // of the strip, which is the side `LinkPreview` has always kept it on.
   const className = cn(
     `${LINK_CARD_FRAME} flex flex-row-reverse overflow-hidden rounded-card border border-border ` +
-      "sm:block bg-surface transition-colors hover:bg-surface-2 focus-visible:outline-2 " +
+      "bg-surface transition-colors hover:bg-surface-2 focus-visible:outline-2 " +
       "focus-visible:outline-offset-2 focus-visible:outline-primary",
+    compact ? "max-w-none" : "sm:block",
     extra,
   );
   // An internal link stays in the app — sending someone to another Theta page
@@ -102,8 +118,9 @@ function Shell({
 }
 
 function Image({ src, alt = "", className }: { src: string; alt?: string; className?: string }) {
+  const compact = useContext(Compact);
   return (
-    <div className={cn("w-[120px] shrink-0 bg-muted sm:aspect-[1.91/1] sm:w-full", className)}>
+    <div className={cn("w-[120px] shrink-0 bg-muted", !compact && "sm:aspect-[1.91/1] sm:w-full", className)}>
       <img
         src={src}
         alt={alt}
@@ -131,8 +148,9 @@ function Strip({
   sub?: string | null;
   className?: string;
 }) {
+  const compact = useContext(Compact);
   return (
-    <div className={cn("min-w-0 flex-1 px-3 py-2.5 sm:border-t sm:border-border", className)}>
+    <div className={cn("min-w-0 flex-1 px-3 py-2.5", !compact && "sm:border-t sm:border-border", className)}>
       <div className="truncate text-[0.6875rem] uppercase tracking-wide text-muted-foreground">
         {eyebrow}
       </div>
@@ -215,7 +233,15 @@ export function isDrawableLinkPreview(preview: ThetaLinkPreview): boolean {
  * target the server answers 404 and the caller falls back to a plain link, so
  * this component never has to decide what to hide. It should not start.
  */
-export function ThetaShareCard({ preview }: { preview: ThetaLinkPreview }) {
+export function ThetaShareCard({ preview, compact = false }: { preview: ThetaLinkPreview; compact?: boolean }) {
+  return (
+    <Compact.Provider value={compact && preview.kind !== "post"}>
+      <ShareCard preview={preview} />
+    </Compact.Provider>
+  );
+}
+
+function ShareCard({ preview }: { preview: ThetaLinkPreview }) {
   const locale = useLocale();
   const t = useT(m);
   if (preview.kind === "external") {

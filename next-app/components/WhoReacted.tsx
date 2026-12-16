@@ -169,8 +169,8 @@ function ReactorList({
         // (Thea, 2026-11-23). Past the card's height its names scroll anyway.
         Array.from({ length: Math.min(PLACEHOLDER_ROWS, Math.max(0, total - (mineHere ? 1 : 0))) }, (_, i) => (
           <li key={`wait-${i}`} aria-hidden="true" className={cn("flex items-center", compact ? "gap-2 px-2 py-1 text-sm" : "gap-3 px-4 py-2 text-base")}>
-            <span className={cn("shrink-0 rounded-full bg-muted/70", compact ? "h-6 w-6" : "h-10 w-10")} />
-            <span className="h-[1lh] w-full max-w-28 rounded bg-muted/70 animate-pulse motion-reduce:animate-none" />
+            <span className={cn("shrink-0 rounded-full bg-muted/70 placeholder-edge", compact ? "h-6 w-6" : "h-10 w-10")} />
+            <span className="h-[1lh] w-full max-w-28 rounded bg-muted/70 placeholder-edge animate-pulse motion-reduce:animate-none" />
           </li>
         ))
       ) : isFetchingNextPage ? (
@@ -504,7 +504,7 @@ function PillTip({ open, touch, className }: { open: boolean; touch: boolean; cl
   if (!show) return null;
   return (
     <div aria-hidden="true" className={cn("rounded-card border border-border bg-surface p-3", className)}>
-      <span className="inline-block rounded-full border border-transparent bg-primary-muted px-3 py-1 text-xs font-semibold text-primary forced-colors:border-[Highlight]">
+      <span className="inline-block rounded-full border border-transparent bg-primary-muted px-3 py-1 text-xs font-semibold text-primary [.dark.high-contrast_&]:text-primary-muted-foreground forced-colors:border-[Highlight]">
         {tf.tipsChip}
       </span>
       <p className="mt-2 text-xs leading-relaxed text-foreground">{t.pillTip(touch)}</p>

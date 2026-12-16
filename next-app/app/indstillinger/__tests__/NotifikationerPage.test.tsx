@@ -9,6 +9,8 @@ import NotifikationerPage from "../notifikationer/page";
  */
 
 const mutate = vi.fn();
+// The "Nyheder fra Theta" switches read their own endpoint; ThetaNewsSwitches.test.tsx is their test (OSO-2326).
+vi.mock("@/components/thetaNews/ThetaNewsSwitches", () => ({ ThetaNewsSwitches: () => null }));
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 vi.mock("@/components/SettingsSidebar", () => ({
   SettingsPage: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -40,5 +42,25 @@ describe("the notification settings table", () => {
 
     expect(screen.getAllByRole("switch", { name: /^I appen: / })).toHaveLength(8);
     expect(screen.queryByRole("switch", { name: "I appen: Beskeder" })).toBeNull();
+  });
+
+  it("has news about Theta by e-mail, off until ticked, with its help text as description", () => {
+    render(<NotifikationerPage />);
+    const news = screen.getByRole("switch", { name: "Nyheder om Theta på email" });
+    expect(news.getAttribute("aria-checked")).toBe("false");
+    expect(news.getAttribute("aria-describedby")).toBeTruthy();
+    expect(document.getElementById(news.getAttribute("aria-describedby")!)?.textContent).toMatch(/nye versioner/);
+    fireEvent.click(news);
+    expect(mutate).toHaveBeenCalledWith({ emailNews: true });
+  });
+
+  it("says what each of the three columns is (OSO-1686)", () => {
+    render(<NotifikationerPage />);
+    const terms = screen.getAllByRole("term").map((t) => t.textContent);
+    expect(terms).toEqual(["Push:", "Email:", "I appen:"]);
+    const means = screen.getAllByRole("definition").map((d) => d.textContent);
+    expect(means[0]).toMatch(/browser eller Theta-appen på telefonen/);
+    expect(means[1]).toMatch(/indbakke/);
+    expect(means[2]).toMatch(/Klokken/);
   });
 });

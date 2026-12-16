@@ -24,13 +24,13 @@ import type {
 
 /**
  * The shipped inherited positions: posts off, events off (a new event is
- * opt-in on both instant channels — OSO-391), digest on.
+ * opt-in on both instant channels — OSO-391), digest off (opt-in, drizzle/0191).
  */
 const DEFAULTS: AccountDefaults = {
   posts: false,
   comments: false,
   events: false,
-  digest: true,
+  digest: false,
 };
 
 function prefs(over: Partial<NotificationPreferences> = {}): NotificationPreferences {
@@ -184,7 +184,7 @@ describe("the switch body", () => {
     expect(checked("Ved alle nye begivenheder")).toBe("false");
     expect(checked("Når det angår mig")).toBe("true");
     expect(screen.getByRole("group", { name: "Skal gruppen med i den daglige email?" })).toBeInTheDocument();
-    expect(checked("Ja, inkludér nyheder fra gruppen i min daglige email")).toBe("true");
+    expect(checked("Ja, inkludér nyheder fra gruppen i min daglige email")).toBe("false");
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -204,7 +204,7 @@ describe("the switch body", () => {
       "Gruppen er lydløs. Du får ingen notifikationer herfra.",
     );
     // The daily e-mail is its own question and stays on.
-    expect(checked("Ja, inkludér nyheder fra gruppen i min daglige email")).toBe("true");
+    expect(checked("Ja, inkludér nyheder fra gruppen i min daglige email")).toBe("false");
   });
 
   it("offers a reset only where the surface passes one", () => {

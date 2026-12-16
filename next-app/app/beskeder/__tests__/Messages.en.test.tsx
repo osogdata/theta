@@ -40,6 +40,7 @@ function user(id: number, name: string | null): UserSummary {
     name,
     avatar: { small: "/s.png", medium: "/m.png", large: "/l.png" },
     isBot: false,
+    nameVerified: false,
   };
 }
 
@@ -68,9 +69,11 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
     isRequest: false,
     muted: false,
     postCardPush: null,
+    activeCall: null,
     unreadCount: 0,
     hasUnseenActivity: false,
     lastReadMessageId: null,
+    preview: false,
     can: {
       reply: true,
       accept: true,
@@ -80,8 +83,13 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
       markRead: true,
       markUnread: true,
       addParticipants: false,
+      startGroup: false,
+      inviteLink: false,
+      removeParticipants: false,
+      call: false,
       rename: true,
       report: true,
+      join: false,
     },
     ...overrides,
   };

@@ -298,6 +298,20 @@ describe("GET /api/v1/groups/{ref}", () => {
     expect(asMember.json<Envelope<Counts>>().data.pendingCounts).toBeNull();
   });
 
+  /**
+   * The count is computed only where `app_is_group_moderator` holds (it read
+   * every membership of every listed group before, 2026-12-07). That SQL rule
+   * must admit everyone the serializer's `canModerate` does, or a moderator
+   * gets the badge with a 0 in it: the INHERITED admin of a parent included.
+   */
+  it("counts the queue for an admin inherited from the parent group", async () => {
+    const applicant = await createUser({ name: "Ansoeger Barn" });
+    await createMembership(applicant.id, childG.id, { status: "pending" });
+    const res = await get(`/api/v1/groups/${childG.slug}`, "parentAdmin");
+    type Counts = { pendingCounts: { requests: number | null } | null };
+    expect(res.json<Envelope<Counts>>().data.pendingCounts?.requests).toBe(1);
+  });
+
   it("counts a private group's members for the stranger the shell exists for (F-3)", async () => {
     const res = await get(`/api/v1/groups/${privateG.slug}`, "stranger");
     const { data } = res.json<Envelope<{ memberCount: number; memberCountBasis: string }>>();

@@ -8,11 +8,13 @@ import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/settings";
 import common from "@/lib/i18n/messages/common";
 import channelMessages from "@/experiments/channels/messages";
+import callMessages from "@/experiments/calls/messages";
 import { SettingsPage } from "@/components/SettingsSidebar";
 
 export default function EksperimenteltPage() {
   const t = useT(m);
   const tc = useT(channelMessages);
+  const tCalls = useT(callMessages);
   const tCommon = useT(common);
   useTitle(t.experimentalTitle);
   const { data: me, isLoading: meLoading } = useMe();
@@ -24,6 +26,8 @@ export default function EksperimenteltPage() {
   const setNews = useSetExperiment("news");
   const channels = useExperiment("channels");
   const setChannels = useSetExperiment("channels");
+  const calls = useExperiment("calls");
+  const setCalls = useSetExperiment("calls");
 
   return (
     <SettingsPage path="/indstillinger/eksperimentelt" ready={!meLoading}>
@@ -66,9 +70,23 @@ export default function EksperimenteltPage() {
         </div>
       )}
 
+      {calls.granted && (
+        <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm space-y-3">
+          <h3 className="text-base font-semibold text-foreground">{tCalls.cardTitle}</h3>
+          <p className="text-sm text-muted-foreground">{tCalls.cardIntro}</p>
+          <Checkbox
+            label={tCalls.cardTitle}
+            checked={calls.active}
+            disabled={setCalls.isPending}
+            onChange={(e) => setCalls.mutate(e.target.checked)}
+          />
+          {setCalls.isError && <p role="alert" className="text-sm text-destructive">{tCommon.somethingWentWrongTryAgain}</p>}
+        </div>
+      )}
+
       {/* Nothing while `/me` is loading, so a granted person never sees this
           flash. In the app a channel-mode grant alone leaves nothing to show. */}
-      {me && !news.granted && (
+      {me && !news.granted && !calls.granted && (
         <p className={`text-sm text-muted-foreground${channels.granted ? " hidden native:block" : ""}`}>
           {t.experimentalNone}
         </p>

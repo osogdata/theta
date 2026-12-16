@@ -8,7 +8,7 @@ import { Facepile } from "../Facepile";
  *
  * The row drops anyone `profileHref` refuses — id `0`, a negative id, a
  * non-safe integer — because ruling O-21a leaves no address to send them to.
- * Neither of today's two callers can send one, but AGENTS.md now points every
+ * Neither of today's two callers can send one, but CONVENTIONS.md now points every
  * future caller at this component, and the event serializer already puts an
  * `id: 0` placeholder on the wire for a deleted creator. Counted as drawn and
  * then not drawn, such a person disappears from BOTH halves of the row at

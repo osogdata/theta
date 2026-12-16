@@ -17,7 +17,8 @@ import m from "@/lib/i18n/messages/events";
  * DRAFT ARRIVING BY LINK — the bot's `propose_event` tool hands a member one
  * (backend/src/modules/llm-bot/tools/propose-event.ts) — seeds the fields
  * (`titel`, `beskrivelse`, `sted`, `start`, `slut`), read once: the form is the
- * person's from then on. Done, sent or not, it goes back where it came from.
+ * person's from then on. Sent, it opens the new event in this page's place;
+ * cancelled, it goes back where it came from.
  */
 export default function OpretBegivenhedPage() {
   return (
@@ -60,7 +61,8 @@ function OpretBegivenhed() {
   return (
     // No padding of its own: the layout's 16px, as a group's admin pages.
     <div className="max-w-2xl mx-auto">
-      <EventComposer open onClose={leave} draft={draft} defaultGroupId={groupId} />
+      {/* Opened from a group ("+" on its page) it is that group's; from anywhere else, "Personlig" (OSO-1714). */}
+      <EventComposer open onClose={leave} draft={draft} defaultGroupId={groupId} defaultGroupless={groupId === undefined} />
     </div>
   );
 }

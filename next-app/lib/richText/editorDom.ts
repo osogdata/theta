@@ -83,7 +83,7 @@ function appendTextWithUrlHighlights(el: HTMLElement, text: string): void {
  * byte-identical and the token stays literal. That is the same promotion this
  * file already refuses for `Hej@[292]`, at the one other place it can happen.
  *
- * ponytail: IT ASKS `serializeEditorToRaw` RATHER THAN PREDICTING IT. The
+ * Kept simple: IT ASKS `serializeEditorToRaw` RATHER THAN PREDICTING IT. The
  * question is "what will the serializer be holding when it reaches this
  * chip", and the DOM built so far IS that answer — this builds left to right
  * and never revisits — so running the real serializer over the real tree
@@ -693,7 +693,7 @@ function mentionChip(userId: number, displayName: string, short = false): HTMLSp
 }
 
 /**
- * BACKSPACE INTO A MENTION DROPS ITS LAST WORD (OSO-1127, Facebook's gesture):
+ * BACKSPACE INTO A MENTION DROPS ITS LAST WORD (OSO-1127, a familiar gesture):
  * "@Lisa Hansen" becomes "@Lisa", still a mention, stored as `@[id|Lisa]`.
  * Only for a person's chip with more than one word directly before a collapsed
  * caret; otherwise null, and the browser deletes as it always did. Returns the
@@ -1358,6 +1358,23 @@ export type MentionLabels = ReadonlyMap<string, string>;
  * construction — every caller is in a click handler behind `"use client"`.
  */
 const EMPTY: MentionLabels = new Map();
+
+/**
+ * The same map read off the editor's own chips: what a `@[id]` it is about to
+ * send reads as, for the comment placeholder drawn while it is in flight. A
+ * trimmed chip (OSO-1127) carries its label in the token, so the longest per
+ * id is kept here too.
+ */
+export function mentionLabelsFromEditor(root: HTMLElement): MentionLabels {
+  const labels = new Map<string, string>();
+  for (const el of root.querySelectorAll<HTMLElement>(".theta-mention")) {
+    if (el.dataset.mentionAll) labels.set("alle", "alle");
+    const id = el.dataset.userId;
+    const label = (el.textContent ?? "").replace(/^@/, "").trim();
+    if (id && label.length > (labels.get(id)?.length ?? 0)) labels.set(id, label);
+  }
+  return labels;
+}
 
 export function mentionLabelsFromHtml(html: string | null | undefined): MentionLabels {
   if (!html || !html.includes("mention")) return EMPTY;

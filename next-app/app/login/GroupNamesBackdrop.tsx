@@ -2,12 +2,13 @@
 
 import { useEffect, useRef } from "react";
 import { HIGH_CONTRAST_CLASS, MORE_CONTRAST_QUERY } from "@/lib/appearance";
-import { BACKDROP_GROUPS, layoutLines } from "./backdropGroups";
+import { BACKDROP_GROUPS, BACKDROP_VALUES, layoutLines } from "./backdropGroups";
 
 /**
  * THE SIGN-IN SCREEN'S GREY HALF: a faint field of flickering characters that,
- * under the pointer, settle into the names of real groups on Theta
- * (`BACKDROP_GROUPS`) in bold and the brand violet, and dissolve again
+ * under the pointer, settle into the names of kinds of group
+ * (`BACKDROP_GROUPS`) in bold and the brand violet, with what Theta stands
+ * for (`BACKDROP_VALUES`) among them in havgrøn, and dissolve again
  * behind it. Without a pointer — a phone, or a mouse left still — the spot
  * wanders on its own. It fills its parent, which must be positioned
  * (`relative`) and `isolate`: the canvas sits under the parent's content.
@@ -36,6 +37,8 @@ const SPOT = 95;
 const REVEAL = 0.45;
 /** A revealed name's colour: violet-500 (globals.css). Solid — Theta has no brand gradients. */
 const NAME_INK = "rgb(123,89,254)";
+/** A revealed value's colour: havgroen-500 (globals.css). */
+const VALUE_INK = "rgb(45,153,125)";
 
 export function GroupNamesBackdrop({ className }: { className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -55,6 +58,8 @@ export function GroupNamesBackdrop({ className }: { className?: string }) {
     let cols = 0;
     let rows = 0;
     let lines: string[] = [];
+    /** 1 where a cell is part of a value, row by row. */
+    let valueCell = new Uint8Array(0);
     let glyph = new Uint8Array(0);
     let revealed = new Float32Array(0);
     let ink = "#111827";
@@ -80,7 +85,12 @@ export function GroupNamesBackdrop({ className }: { className?: string }) {
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
       cols = Math.ceil(W / CELL_W) + 1;
       rows = Math.ceil(H / CELL_H) + 1;
-      lines = layoutLines(BACKDROP_GROUPS, cols, rows);
+      const laid = layoutLines(BACKDROP_GROUPS, cols, rows, Math.random, BACKDROP_VALUES);
+      lines = laid.map((l) => l.text);
+      valueCell = new Uint8Array(cols * rows);
+      laid.forEach((l, r) => {
+        for (const [from, to] of l.values) valueCell.fill(1, r * cols + Math.min(from, cols), r * cols + Math.min(to, cols));
+      });
       glyph = Uint8Array.from({ length: cols * rows }, () => Math.floor(Math.random() * GLYPHS.length));
       revealed = new Float32Array(cols * rows);
       p.x = p.tx = W / 2;
@@ -148,7 +158,7 @@ export function GroupNamesBackdrop({ className }: { className?: string }) {
           if (ch === " ") continue;
           const ambient = clamp01((noise(c * 0.08, r * 0.12, t * 0.25) - 0.4) * 2.5);
           ctx!.globalAlpha = vis * (named ? 0.25 + 0.6 * rv : 0.03 + 0.09 * ambient + 0.3 * rv);
-          ctx!.fillStyle = rv > 0.3 ? NAME_INK : ink;
+          ctx!.fillStyle = rv > 0.3 ? (valueCell[i] ? VALUE_INK : NAME_INK) : ink;
           const want = named ? bold : font;
           if (want !== current) ctx!.font = current = want;
           ctx!.fillText(ch, x, y);
@@ -219,6 +229,7 @@ export function GroupNamesBackdrop({ className }: { className?: string }) {
     };
   }, []);
 
+  // eslint-disable-next-line jsx-a11y/no-aria-hidden-on-focusable -- a <canvas> without tabIndex is not focusable; jsx-a11y counts every canvas as interactive
   return <canvas ref={ref} aria-hidden className={`pointer-events-none absolute inset-0 -z-10 h-full w-full${className ? ` ${className}` : ""}`} />;
 }
 

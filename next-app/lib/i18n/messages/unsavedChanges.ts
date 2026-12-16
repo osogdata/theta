@@ -23,17 +23,13 @@ export default defineMessages({
     stay: "Keep editing",
   },
   kl: {
-    unsaved: "Allannguutitit suli toqqorneqanngillat",
+    unsaved: "Allannguuteqarpoq toqqorsimanngisannik",
     undo: "Peqqissimigit",
     save: "Toqqoruk",
     saving: "Toqqorneqarpoq…",
-    leaveTitle: "Toqqornagu qimanniarpiuk?",
-    leaveBody: "Allannguutitit suli toqqorneqanngillat. Maanna qimassagukku annaassavatit.",
-    leave: "Qimaguk",
+    leaveTitle: "Toqqornagit qupperneq qimanniarpiuk?",
+    leaveBody: "Allannguutissat suliatit toqqorsimanngillat. Quppernermiikkunnaaruit annaassavatit.",
+    leave: "Qupperneq qimaguk",
     stay: "Allatat nangiguk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "leave", "leaveBody", "leaveTitle", "unsaved",
-  ],
 });

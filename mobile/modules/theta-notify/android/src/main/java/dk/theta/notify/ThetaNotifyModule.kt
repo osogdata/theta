@@ -1,5 +1,7 @@
 package dk.theta.notify
 
+import android.content.Context
+import android.os.Build
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -21,7 +23,24 @@ class ThetaNotifyModule : Module() {
     Function("clearAll") {
       DmNotifier.clearAll(context())
     }
+
+    // Who installed the app (OSO-1682): Google Play's update cannot replace the
+    // APK from theta.dk (another signing key), so the feed's update card sends
+    // each phone back to where its app came from. Null when nobody says.
+    Function("installerPackage") { installerPackage(context()) }
   }
 
   private fun context() = requireNotNull(appContext.reactContext) { "No React context" }.applicationContext
+
+  @Suppress("DEPRECATION")
+  private fun installerPackage(ctx: Context): String? =
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        ctx.packageManager.getInstallSourceInfo(ctx.packageName).installingPackageName
+      } else {
+        ctx.packageManager.getInstallerPackageName(ctx.packageName)
+      }
+    } catch (e: Exception) {
+      null
+    }
 }

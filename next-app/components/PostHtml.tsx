@@ -10,6 +10,7 @@ import {
   type HoverCardCoords,
 } from "./ProfileHoverCard";
 import { useHoverCardKeyboard } from "@/lib/hooks/useHoverCardKeyboard";
+import { fromTouch } from "@/lib/touchInput";
 
 interface EmojiTooltip {
   x: number;
@@ -249,6 +250,8 @@ export function PostHtml({
 
       if (mentionCloseTimer.current) clearTimeout(mentionCloseTimer.current);
       if (mentionHover?.userId === userId) return;
+      // A tap fires mouseover too; on touch the card stays shut (`touchInput`).
+      if (fromTouch()) return;
 
       if (mentionOpenTimer.current) clearTimeout(mentionOpenTimer.current);
       const anchor = mentionAnchor as HTMLAnchorElement;
@@ -285,6 +288,8 @@ export function PostHtml({
     const mentionAnchor = target.closest<HTMLAnchorElement>("a.mention");
     const userId = mentionAnchor ? mentionUserId(mentionAnchor) : null;
     if (userId === null) return;
+    // A tap focuses the link too; on touch the card stays shut (`touchInput`).
+    if (fromTouch()) return;
 
     if (mentionCloseTimer.current) clearTimeout(mentionCloseTimer.current);
     if (mentionOpenTimer.current) clearTimeout(mentionOpenTimer.current);

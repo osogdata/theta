@@ -19,6 +19,7 @@ import { EmojiSuggestionDropdown } from "./EmojiSuggestionDropdown";
 import { rankEmojiSuggestions, type EmojiSuggestion } from "@/lib/emoji/suggestions";
 import { emojiPermissions } from "@/lib/emoji/permissions";
 import { useUserSearch } from "@/lib/hooks/useUserSearch";
+import { useGrouplessEventId, useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 import { hasKeyboardPointer, recordSubmitShortcutUse } from "@/lib/hooks/useSubmitShortcut";
 import { getCustomEmojis } from "@/lib/api/emojis";
 import { useEmojiCatalog } from "@/lib/hooks/useEmojiCatalog";
@@ -42,8 +43,8 @@ import {
   trimMentionBeforeCaret,
   applyLeadingHighlight,
 } from "@/lib/richText/editorDom";
-import { customEmojiImg, mentionLabelsFromHtml } from "@/lib/richText/editorDom";
-import type { InlineTag } from "@/lib/richText/editorDom";
+import { customEmojiImg, mentionLabelsFromEditor, mentionLabelsFromHtml } from "@/lib/richText/editorDom";
+import type { InlineTag, MentionLabels } from "@/lib/richText/editorDom";
 import { activeBlock, liftBlockAtStart, splitBlockAtCaret, toggleBlock, type BlockFormat } from "@/lib/richText/blocks";
 import { pasteBlocks, pastedCustomEmojis, pastedHtmlToEditor } from "@/lib/richText/paste";
 import { RichTextLinkForm } from "./RichTextLinkForm";
@@ -58,10 +59,12 @@ import { pastedAltTexts } from "@/lib/pastedAltText";
 export interface RichTextInputHandle {
   /** Return the text with @DisplayName mentions converted to `@[id]` and inline emoji imgs to :shortcode:. */
   getRaw: () => string;
+  /** The names the mention chips show, keyed by the `@[…]` token's body: for the comment placeholder. */
+  getMentionLabels: () => MentionLabels;
   /** Clear internal state — called after a successful submit. */
   clearMentions: () => void;
   /** Focus the input. */
-  focus: () => void;
+  focus: (options?: FocusOptions) => void;
   /** Take focus off the input, leaving its text alone. */
   blur: () => void;
   /**
@@ -112,12 +115,14 @@ interface RichTextInputProps {
    * that construct the component directly do not have to.
    */
   ariaLabel?: string;
+  /** The field's own error or hint, by id: said with the field, as `Field` does for an input. */
+  ariaDescribedBy?: string;
   disabled?: boolean;
   className?: string;
   /** Announce the field as multiline to assistive tech. Enter inserts a newline (unless `submitOnEnter`). */
   multiline?: boolean;
-  /** Min height for the editable area in px. */
-  minHeight?: number;
+  /** Min height for the editable area: px, or a CSS length (`calc(3lh + 1rem)`) that follows the text size. */
+  minHeight?: number | string;
   /** Reserved — contenteditable always autosizes. */
   autoResize?: boolean;
   autoFocus?: boolean;
@@ -159,7 +164,7 @@ interface RichTextInputProps {
    * editor's verdict on "is this a mention" identical to the page's; see
    * `mentionLabelsFromHtml`.
    *
-   * ponytail: the html rather than a prepared map, so callers hand over the
+   * Kept simple: the html rather than a prepared map, so callers hand over the
    * field they already hold and the one `useMemo` here covers all of them.
    *
    * A composer that starts empty passes nothing: there is no stored text to
@@ -295,6 +300,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
       onRawChange,
       placeholder,
       ariaLabel,
+      ariaDescribedBy,
       disabled,
       className,
       multiline,
@@ -303,8 +309,8 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
       onSubmit,
       submitOnEnter = false,
       onEscape,
-      groupId,
-      groupSlug,
+      groupId: groupIdProp,
+      groupSlug: groupSlugProp,
       hideMentionAll,
       mentionSourceHtml,
       onPasteFiles,
@@ -317,6 +323,16 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
     ref
   ) {
     const t = useT(m);
+    /**
+     * In a groupless event's discussion (OSO-1643) the group a card names is
+     * the hidden host, which answers nothing: its members, emoji and `@alle`
+     * are not asked for, and `@` names the event's people instead.
+     */
+    const grouplessEventId = useGrouplessEventId();
+    // A Nyt post's group (OSO-2326) is hidden too, and has no event to ask instead.
+    const hiddenGroup = useHiddenGroup();
+    const groupId = hiddenGroup ? undefined : groupIdProp;
+    const groupSlug = hiddenGroup ? undefined : groupSlugProp;
     const editorRef = useRef<HTMLDivElement>(null);
     /** The last text representation we computed and emitted via onChange — used to detect external value changes. */
     const lastEmitted = useRef<string>("");
@@ -355,7 +371,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
     const [mentionStart, setMentionStart] = useState(-1);
     const [mentionIndex, setMentionIndex] = useState(0);
     const prevMentionQuery = useRef("");
-    const mentionUsers = useUserSearch(mentionQuery, groupId, engaged);
+    const mentionUsers = useUserSearch(mentionQuery, groupId, engaged, grouplessEventId);
 
     /**
      * The group document, for ONE bit: `can.moderate` gates the `@alle`
@@ -708,11 +724,13 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
         if (!el) return value;
         return serializeEditorToRaw(el);
       },
+      getMentionLabels: () =>
+        editorRef.current ? mentionLabelsFromEditor(editorRef.current) : new Map(),
       clearMentions: () => {
         // No-op: with contenteditable, mention state is in the DOM and clears
         // when the editor is reset to "".
       },
-      focus: () => editorRef.current?.focus(),
+      focus: (options) => editorRef.current?.focus(options),
       blur: () => editorRef.current?.blur(),
       insertEmoji: (text) => {
         const el = editorRef.current;
@@ -1136,7 +1154,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
           // open "@niels" must not swallow Enter for good); emoji are waiting
           // for the catalog.
           const mentionPending =
-            groupId !== undefined && mentionStart >= 0 && mentionQuery.length > 0 && mentionRows.length === 0;
+            (groupId !== undefined || grouplessEventId != null) && mentionStart >= 0 && mentionQuery.length > 0 && mentionRows.length === 0;
           const emojiPending = emojiLoading && (emojiQuery?.length ?? 0) >= 2;
           const queryOpen = mentionPending || emojiPending;
           if (
@@ -1208,6 +1226,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
         mentionStart,
         mentionQuery,
         groupId,
+        grouplessEventId,
         onEscape,
         handleInput,
         applyInlineToggle,
@@ -1339,6 +1358,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
           suppressContentEditableWarning
           role="textbox"
           aria-label={ariaLabel}
+          aria-describedby={ariaDescribedBy}
           aria-multiline={multiline ? "true" : "false"}
           data-placeholder={placeholder ?? ""}
           data-empty={isEmpty ? "true" : "false"}

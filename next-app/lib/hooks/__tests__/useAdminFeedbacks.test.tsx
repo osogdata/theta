@@ -28,6 +28,7 @@ function feedback(over: Record<string, unknown> = {}) {
     imageUrls: [],
     transcript: null,
     transcribedAt: null,
+    clientInfo: null as string | null,
     status: "open",
     linearIssueIdentifier: null,
     linearIssueUrl: null,

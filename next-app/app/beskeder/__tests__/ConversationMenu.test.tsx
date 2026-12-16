@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Conversation, UserSummary } from "@/lib/api/messages";
 import { ThetaError } from "@theta/api-client";
 
-const { renameConversationMock, getBlocksMock, setMutedMock, setPostCardPushMock, searchRecipientsMock, addParticipantsMock, routerPush } =
+const { renameConversationMock, getBlocksMock, setMutedMock, setPostCardPushMock, searchRecipientsMock, addParticipantsMock, startConversationMock, leaveConversationMock, routerPush } =
   vi.hoisted(() => ({
+    leaveConversationMock: vi.fn(),
     routerPush: vi.fn(),
     renameConversationMock: vi.fn(),
     getBlocksMock: vi.fn(),
@@ -14,6 +15,7 @@ const { renameConversationMock, getBlocksMock, setMutedMock, setPostCardPushMock
     setPostCardPushMock: vi.fn(),
     searchRecipientsMock: vi.fn(),
     addParticipantsMock: vi.fn(),
+    startConversationMock: vi.fn(),
   }));
 
 vi.mock("@/lib/api/messages", async (importOriginal) => ({
@@ -24,6 +26,8 @@ vi.mock("@/lib/api/messages", async (importOriginal) => ({
   setPostCardPush: setPostCardPushMock,
   searchRecipients: searchRecipientsMock,
   addParticipants: addParticipantsMock,
+  startConversation: startConversationMock,
+  leaveConversation: leaveConversationMock,
 }));
 
 // Whom an add reaches as a request (OSO-1576): each person's own answer.
@@ -33,7 +37,15 @@ vi.mock("@/lib/hooks/useUserMessaging", async (importOriginal) => ({
   useUsersMessaging: (ids: number[]) => ids.map((id) => ({ data: { firstMessageIsRequest: requestFor.ids.has(id) } })),
 }));
 
+// The link part is its own business (ConversationInvite.test): here, where the dialog shows it.
+vi.mock("../ConversationInviteLink", () => ({
+  ConversationInviteLink: ({ conversationId, name, createAtOnce }: { conversationId: number; name: string; createAtOnce?: boolean }) => (
+    <div data-testid="invite-link" data-conversation={conversationId} data-name={name} data-at-once={String(!!createAtOnce)} />
+  ),
+}));
+
 import { ConversationMenu } from "../ConversationMenu";
+import { arrivedForLink, arrivingForLink } from "../AddParticipantsDialog";
 
 // A chat's "Anmeld" and "Om samtalen" go to their pages on a phone through
 // the router (OSO-1532); here there is no app router to ask.
@@ -54,6 +66,7 @@ function user(id: number, name: string): UserSummary {
     name,
     avatar: { small: "/s.png", medium: "/m.png", large: "/l.png" },
     isBot: false,
+    nameVerified: false,
   };
 }
 
@@ -83,9 +96,11 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
     isRequest: false,
     muted: false,
     postCardPush: null,
+    activeCall: null,
     unreadCount: 0,
     hasUnseenActivity: false,
     lastReadMessageId: null,
+    preview: false,
     can: {
       reply: true,
       accept: true,
@@ -95,8 +110,13 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
       markRead: true,
       markUnread: true,
       addParticipants: false,
+      startGroup: false,
+      inviteLink: false,
+      removeParticipants: false,
+      call: false,
       rename: true,
       report: true,
+      join: false,
     },
     ...overrides,
   };
@@ -249,7 +269,7 @@ describe("ConversationMenu — naming the conversation", () => {
 });
 
 // OSO-1612: a group chat member's own switch for the push of a post's card.
-describe("ConversationMenu — Notifikationer om nye opslag", () => {
+describe("ConversationMenu — Notifikationer om opslag delt i chatten", () => {
   it("is a switch that shows the seat's setting and writes the other one", async () => {
     setPostCardPushMock.mockReset();
     setPostCardPushMock.mockResolvedValue({ ...conversation(), postCardPush: false });
@@ -257,7 +277,7 @@ describe("ConversationMenu — Notifikationer om nye opslag", () => {
     render(<ConversationMenu conversation={conversation({ postCardPush: true })} />, { wrapper });
 
     openMenu();
-    const toggle = screen.getByRole("switch", { name: "Notifikationer om nye opslag" });
+    const toggle = screen.getByRole("switch", { name: "Notifikationer om opslag delt i chatten" });
     expect(toggle).toBeChecked();
     fireEvent.click(toggle);
 
@@ -274,7 +294,7 @@ describe("ConversationMenu — Notifikationer om nye opslag", () => {
     render(<ConversationMenu conversation={conversation({ postCardPush: true })} />, { wrapper });
 
     openMenu();
-    const toggle = screen.getByRole("switch", { name: "Notifikationer om nye opslag" });
+    const toggle = screen.getByRole("switch", { name: "Notifikationer om opslag delt i chatten" });
     fireEvent.click(toggle);
 
     const alert = await screen.findByRole("alert");
@@ -295,7 +315,7 @@ describe("ConversationMenu — Notifikationer om nye opslag", () => {
     render(<ConversationMenu conversation={conversation({ postCardPush: true })} />, { wrapper });
 
     openMenu();
-    const toggle = screen.getByRole("switch", { name: "Notifikationer om nye opslag" });
+    const toggle = screen.getByRole("switch", { name: "Notifikationer om opslag delt i chatten" });
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle).not.toBeChecked());
     fireEvent.click(toggle);
@@ -312,6 +332,159 @@ describe("ConversationMenu — Notifikationer om nye opslag", () => {
 
     openMenu();
     expect(screen.queryByRole("switch")).toBeNull();
+  });
+});
+
+// A group's own chat: the mute as a switch, above the post-card one. Members
+// flipped the post-card switch thinking it silenced the chat.
+describe("ConversationMenu — Notifikationer fra chatten", () => {
+  const groupChat = (overrides: Partial<Conversation> = {}) =>
+    conversation({
+      group: { id: 7 as NonNullable<Conversation["group"]>["id"], slug: "7", name: "Haveklubben" },
+      postCardPush: true,
+      ...overrides,
+    });
+  const seat = (muted: boolean) => ({ ...groupChat(), muted, mutedUntil: null });
+
+  it("is there in a group's chat, on while not muted, above the post-card switch", () => {
+    render(<ConversationMenu conversation={groupChat()} />, { wrapper });
+    openMenu();
+    const switches = screen.getAllByRole("switch");
+    expect(switches.map((s) => s.getAttribute("aria-labelledby"))).toEqual([
+      "chat-notifications-1",
+      "post-card-push-1",
+    ]);
+    expect(screen.getByRole("switch", { name: "Notifikationer fra chatten" })).toBeChecked();
+  });
+
+  it("is not there in a group conversation that is not a group's chat, nor where muting is not allowed", () => {
+    const { unmount } = render(<ConversationMenu conversation={conversation()} />, { wrapper });
+    openMenu();
+    expect(screen.queryByRole("switch", { name: "Notifikationer fra chatten" })).toBeNull();
+    unmount();
+
+    render(
+      <ConversationMenu conversation={groupChat({ can: { ...conversation().can, mute: false } })} />,
+      { wrapper },
+    );
+    openMenu();
+    expect(screen.queryByRole("switch", { name: "Notifikationer fra chatten" })).toBeNull();
+  });
+
+  it("off mutes until turned back on, and the menu stays open", async () => {
+    setMutedMock.mockResolvedValue(seat(true));
+    render(<ConversationMenu conversation={groupChat()} />, { wrapper });
+    openMenu();
+    fireEvent.click(screen.getByRole("switch", { name: "Notifikationer fra chatten" }));
+    await waitFor(() => expect(setMutedMock).toHaveBeenCalledWith(1, null));
+    expect(screen.getByRole("switch", { name: "Notifikationer fra chatten" })).toBeInTheDocument();
+  });
+
+  it("on unmutes", async () => {
+    setMutedMock.mockResolvedValue(seat(false));
+    render(<ConversationMenu conversation={groupChat({ muted: true, mutedUntil: null })} />, { wrapper });
+    openMenu();
+    const toggle = screen.getByRole("switch", { name: "Notifikationer fra chatten" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(setMutedMock).toHaveBeenCalledWith(1, false));
+  });
+
+  it("a timed mute shows off, with its end under the switch", () => {
+    const until = new Date(Date.now() + 3_600_000).toISOString();
+    render(<ConversationMenu conversation={groupChat({ muted: true, mutedUntil: until })} />, { wrapper });
+    openMenu();
+    const toggle = screen.getByRole("switch", { name: "Notifikationer fra chatten" });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(/^Lyd slået fra til /);
+  });
+
+  /**
+   * The menu as the thread draws it: its conversation read from the cache, so
+   * what the server's answer writes there (or does not, on a failure) is what
+   * the switches show next.
+   */
+  function LiveMenu({ initial }: { initial: Conversation }) {
+    const [c, setC] = useState(initial);
+    useEffect(
+      () =>
+        queryClient.getQueryCache().subscribe(() => {
+          const next = queryClient.getQueryData<Conversation>(["v1", "conversation", 1]);
+          if (next) setC(next);
+        }),
+      [],
+    );
+    return <ConversationMenu conversation={c} />;
+  }
+  function renderLive(initial: Conversation) {
+    queryClient.setQueryData(["v1", "conversation", 1], initial);
+    render(<LiveMenu initial={initial} />, { wrapper });
+    openMenu();
+  }
+  function deferred<T>() {
+    let resolve!: (v: T) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<T>((res, rej) => ((resolve = res), (reject = rej)));
+    return { promise, resolve, reject };
+  }
+  const cardSwitch = () => screen.getByRole("switch", { name: "Notifikationer om opslag delt i chatten" });
+  const NOT_IN_EFFECT = "Gælder, når notifikationer fra chatten er slået til.";
+
+  it("shows the value pressed while it saves, and the server's answer after", async () => {
+    const save = deferred<ReturnType<typeof seat>>();
+    setMutedMock.mockReturnValue(save.promise);
+    renderLive(groupChat());
+    const toggle = screen.getByRole("switch", { name: "Notifikationer fra chatten" });
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    // Already off while it saves: the card switch says it is not in effect.
+    expect(cardSwitch()).toHaveAccessibleDescription(NOT_IN_EFFECT);
+
+    save.resolve(seat(true));
+    await waitFor(() =>
+      expect(queryClient.getQueryData<Conversation>(["v1", "conversation", 1])?.muted).toBe(true),
+    );
+    expect(toggle).not.toBeChecked();
+    expect(cardSwitch()).toHaveAccessibleDescription(NOT_IN_EFFECT);
+  });
+
+  it("muted, the post-card switch keeps its value but shows it is not in effect, and why", () => {
+    renderLive(groupChat({ muted: true, mutedUntil: null, postCardPush: true }));
+    const card = cardSwitch();
+    // Its own setting is untouched: still on, drawn grey (the Switch's `muted`), with the hint under it.
+    expect(card).toBeChecked();
+    expect(card.className).toContain("bg-control-muted");
+    expect(card).toHaveAccessibleDescription(NOT_IN_EFFECT);
+    expect(screen.getByText(NOT_IN_EFFECT)).toBeInTheDocument();
+  });
+
+  it("not muted, the post-card switch is drawn as working, with no hint", () => {
+    renderLive(groupChat());
+    const card = cardSwitch();
+    expect(card).toBeChecked();
+    expect(card.className).not.toContain("bg-control-muted");
+    expect(card).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByText(NOT_IN_EFFECT)).toBeNull();
+  });
+
+  it("says a failed save under the switch, and puts the switch back", async () => {
+    const save = deferred<ReturnType<typeof seat>>();
+    setMutedMock.mockReturnValue(save.promise);
+    renderLive(groupChat());
+    const toggle = screen.getByRole("switch", { name: "Notifikationer fra chatten" });
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+
+    save.reject(new Error("nope"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Indstillingen kunne ikke gemmes. Prøv igen.");
+    expect(menuPanel().contains(alert)).toBe(true);
+    // Back on, as the server still has it, and the card switch is in effect again.
+    expect(toggle).toBeChecked();
+    expect(queryClient.getQueryData<Conversation>(["v1", "conversation", 1])?.muted).toBe(false);
+    expect(screen.queryByText(NOT_IN_EFFECT)).toBeNull();
   });
 });
 
@@ -579,6 +752,37 @@ describe("ConversationMenu — Forlad samtalen", () => {
   });
 });
 
+/**
+ * A GROUP'S OWN CHAT IS LEFT IN ONE CLICK (group chat opt-in): joining again
+ * is one click too, so there is nothing to ask. The server answers the
+ * preview, which the thread turns into in place — so the frame is not told
+ * the conversation is gone.
+ */
+describe("ConversationMenu — Forlad chatten", () => {
+  const groupChat = () => conversation({ group: { id: 5, slug: "5", name: "Alfa" } as Conversation["group"] });
+
+  it("Forlad chatten leaves a group chat without asking", async () => {
+    const onGone = vi.fn();
+    leaveConversationMock.mockReset().mockResolvedValue({ ...groupChat(), preview: true, state: "left" });
+    render(<ConversationMenu conversation={groupChat()} onGone={onGone} />, { wrapper });
+    openMenu();
+    expect(screen.queryByText("Forlad samtalen")).toBeNull();
+    fireEvent.click(screen.getByText("Forlad chatten"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(leaveConversationMock).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(queryClient.getQueryData(["v1", "conversation", 1])).toMatchObject({ preview: true }));
+    expect(onGone).not.toHaveBeenCalled();
+  });
+
+  it("says so when leaving fails", async () => {
+    leaveConversationMock.mockReset().mockRejectedValue(new Error("nope"));
+    render(<ConversationMenu conversation={groupChat()} />, { wrapper });
+    openMenu();
+    fireEvent.click(screen.getByText("Forlad chatten"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Samtalen kunne ikke forlades. Prøv igen.");
+  });
+});
+
 describe("ConversationMenu — a note to yourself", () => {
   it("is one row, with no divider and no empty section under it", () => {
     const self = conversation({ isGroup: false });
@@ -607,5 +811,188 @@ describe("ConversationMenu — Escape", () => {
     fireEvent.keyDown(screen.getByText("Forlad samtalen"), { key: "Escape" });
     expect(screen.queryByText("Forlad samtalen")).toBeNull();
     expect(document.activeElement).toBe(screen.getByLabelText("Samtaleindstillinger"));
+  });
+});
+
+// OSO-1713: people and the link are one entry, "Tilføj deltagere", and one dialog.
+describe("Tilføj deltagere: the search and the link in one dialog", () => {
+  const withCan = (can: Partial<Conversation["can"]>) => conversation({ name: "Fredagsholdet", can: { ...conversation().can, ...can } });
+
+  it("is not in the menu when the viewer may neither pick people nor share a link", () => {
+    render(<ConversationMenu conversation={conversation()} />, { wrapper });
+    openMenu();
+    expect(screen.queryByText("Tilføj deltagere")).not.toBeInTheDocument();
+    // The separate entry is gone.
+    expect(screen.queryByText("Inviter med link")).not.toBeInTheDocument();
+  });
+
+  it("has the link on top and the search under it, each a labelled part, and makes no link by opening", () => {
+    render(<ConversationMenu conversation={withCan({ addParticipants: true, inviteLink: true })} />, { wrapper });
+    openMenu();
+    expect(screen.queryByText("Inviter med link")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Tilføj deltagere"));
+
+    const dialog = screen.getByRole("dialog");
+    const linkPart = within(dialog).getByRole("region", { name: "Del et link" });
+    const people = within(dialog).getByRole("region", { name: "Tilføj personer på Theta" });
+    const part = within(linkPart).getByTestId("invite-link");
+    expect(part.dataset.conversation).toBe("1");
+    expect(part.dataset.name).toBe("Fredagsholdet");
+    expect(part.dataset.atOnce).toBe("false");
+    // Link, then search: the page's order is the keyboard's.
+    expect(linkPart.compareDocumentPosition(people) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const search = within(people).getByRole("combobox");
+    expect(document.activeElement).not.toBe(search);
+    expect(within(dialog).getByRole("button", { name: "Tilføj" })).toBeDisabled();
+  });
+
+  it("is the link part alone in a full conversation, and the search alone where a link is not the viewer's to share", () => {
+    const full = render(<ConversationMenu conversation={withCan({ inviteLink: true })} />, { wrapper });
+    openMenu();
+    fireEvent.click(screen.getByText("Tilføj deltagere"));
+    expect(screen.getByTestId("invite-link")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tilføj" })).not.toBeInTheDocument();
+    full.unmount();
+
+    render(<ConversationMenu conversation={withCan({ addParticipants: true })} />, { wrapper });
+    openMenu();
+    fireEvent.click(screen.getByText("Tilføj deltagere"));
+    expect(screen.queryByTestId("invite-link")).not.toBeInTheDocument();
+    // Alone, the search has the caret at once and no heading of its own.
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+    expect(screen.queryByText("Tilføj personer på Theta")).not.toBeInTheDocument();
+  });
+
+  describe("in a 1:1", () => {
+    const oneToOne = () =>
+      conversation({
+        isGroup: false,
+        participants: conversation().participants.slice(0, 2),
+        participantCount: 2,
+        can: { ...conversation().can, addParticipants: false, startGroup: true },
+      });
+
+    beforeEach(() => {
+      startConversationMock.mockReset();
+      addParticipantsMock.mockReset();
+      routerPush.mockReset();
+    });
+
+    function openLinkPart() {
+      render(<ConversationMenu conversation={oneToOne()} />, { wrapper });
+      openMenu();
+      fireEvent.click(screen.getByText("Start en gruppe"));
+      return within(screen.getByRole("dialog")).getByRole("region", { name: "Del et link" });
+    }
+
+    it("says a link starts a new group chat and the 1:1 stays private, and makes nothing by opening", () => {
+      const linkPart = openLinkPart();
+      expect(
+        within(linkPart).getByText(
+          "Et link starter en ny gruppesamtale med dig og Bo Bendtsen. Din samtale med Bo Bendtsen forbliver privat.",
+        ),
+      ).toBeInTheDocument();
+      // No link of the 1:1's own.
+      expect(screen.queryByTestId("invite-link")).not.toBeInTheDocument();
+      // Link, then search, as in a group: the search is a labelled part and does not take the caret.
+      const people = screen.getByRole("region", { name: "Tilføj personer på Theta" });
+      expect(linkPart.compareDocumentPosition(people) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(document.activeElement).not.toBe(within(people).getByRole("combobox"));
+      expect(startConversationMock).not.toHaveBeenCalled();
+    });
+
+    it("starts one new group chat with the two of them, however fast it is pressed, and goes there with the link open", async () => {
+      let answer: (c: { id: number }) => void = () => {};
+      startConversationMock.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+      const press = within(openLinkPart()).getByRole("button", { name: "Del et link" });
+      fireEvent.click(press);
+      fireEvent.click(press);
+      await waitFor(() => expect(startConversationMock).toHaveBeenCalled());
+      answer({ id: 77 });
+      // Nothing in the address says "make a link": the arrival is handed over in memory, once.
+      await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/beskeder/77"));
+      expect(arrivingForLink(77)).toBe(true);
+      expect(arrivingForLink(1)).toBe(false);
+      arrivedForLink();
+      expect(arrivingForLink(77)).toBe(false);
+      expect(startConversationMock).toHaveBeenCalledTimes(1);
+      // No name and no message: the two of them, as a group.
+      expect(startConversationMock.mock.calls[0]![0]).toEqual({ startAsGroup: true, recipientUserIds: [2] });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("says so when the chat cannot be started, and stays", async () => {
+      startConversationMock.mockRejectedValue(new Error("nope"));
+      fireEvent.click(within(openLinkPart()).getByRole("button", { name: "Del et link" }));
+      expect((await screen.findByRole("alert")).textContent).toBe("Samtalen kunne ikke oprettes. Prøv igen.");
+      expect(routerPush).not.toHaveBeenCalled();
+    });
+
+    // A group started with no message is refused where the other would get it as a request.
+    it("says a refusal in the server's own words, and the search is still there", async () => {
+      const refusal = "Du har ikke skrevet med Bo Bendtsen før. Skriv en første besked for at starte samtalen.";
+      startConversationMock.mockRejectedValue(new ThetaError({ code: "forbidden", message: refusal, status: 403 }));
+      fireEvent.click(within(openLinkPart()).getByRole("button", { name: "Del et link" }));
+      expect((await screen.findByRole("alert")).textContent).toBe(refusal);
+      expect(routerPush).not.toHaveBeenCalled();
+      expect(arrivingForLink(77)).toBe(false);
+      expect(screen.getByRole("combobox")).toBeInTheDocument();
+    });
+
+    it("is a NEW group with the other person and whoever is picked, and adds nobody to the 1:1", async () => {
+      searchRecipientsMock.mockResolvedValue({ items: [user(4, "Dina Dahl")], hasMore: false, nextCursor: null });
+      openLinkPart();
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByRole("heading", { name: "Start en gruppe" })).toBeInTheDocument();
+      expect(within(dialog).getByText("Vælg, hvem der skal med i en ny gruppesamtale med dig og Bo Bendtsen.")).toBeInTheDocument();
+      const submit = within(dialog).getByRole("button", { name: "Start en gruppe" });
+      expect(submit).toBeDisabled();
+      fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "Dina" } });
+      fireEvent.click(await within(dialog).findByText("Dina Dahl"));
+      fireEvent.click(submit);
+      // No question about the history: the new group has none. Straight to Ny besked with both.
+      expect(routerPush).toHaveBeenCalledWith("/beskeder/ny?til-ids=2,4");
+      expect(addParticipantsMock).not.toHaveBeenCalled();
+    });
+
+    it("is not there in a 1:1 with a bot, which a new conversation would leave out", () => {
+      const withBot = oneToOne();
+      const bot = { ...withBot.participants[1]!, user: { ...withBot.participants[1]!.user, isBot: true } };
+      render(<ConversationMenu conversation={{ ...withBot, participants: [withBot.participants[0]!, bot] }} />, { wrapper });
+      openMenu();
+      expect(screen.queryByText("Start en gruppe")).not.toBeInTheDocument();
+      expect(screen.queryByText("Tilføj deltagere")).not.toBeInTheDocument();
+    });
+
+    it("is not there in a note to yourself, which neither grows nor starts groups", () => {
+      const self = {
+        ...oneToOne(),
+        isSelfConversation: true,
+        participants: oneToOne().participants.slice(0, 1),
+        can: { ...oneToOne().can, startGroup: false },
+      };
+      render(<ConversationMenu conversation={self} />, { wrapper });
+      openMenu();
+      expect(screen.queryByText("Start en gruppe")).not.toBeInTheDocument();
+      expect(screen.queryByText("Tilføj deltagere")).not.toBeInTheDocument();
+    });
+  });
+
+  it("opens on the link alone, made at once, on a chat arrived at from a 1:1's link part", () => {
+    render(<ConversationMenu conversation={withCan({ addParticipants: true, inviteLink: true })} addAtStart />, { wrapper });
+    expect(screen.getByTestId("invite-link").dataset.atOnce).toBe("true");
+    // The reader asked for a link: no search and no "Tilføj", only the way on.
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tilføj personer på Theta")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tilføj" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Gå til samtalen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // From the menu afterwards it is the whole dialog, and makes nothing by opening.
+    openMenu();
+    fireEvent.click(screen.getByText("Tilføj deltagere"));
+    expect(screen.getByRole("combobox")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tilføj" })).toBeInTheDocument();
   });
 });

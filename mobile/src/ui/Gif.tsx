@@ -8,6 +8,7 @@ import { useT } from "../i18n";
 // The web's words for the button (cImage), one wording on both.
 import m from "../../../next-app/lib/i18n/messages/cImage";
 import { isGif } from "../../../next-app/lib/gif";
+import { KeepColours } from "./KeepColours";
 
 /**
  * A GIF THAT CAN BE STOPPED (OSO-1339, WCAG 2.2.2), as on the web
@@ -41,7 +42,7 @@ export function GifImage({ paused, ...props }: { paused: boolean } & ImageProps)
     const image = ref.current;
     (paused ? image?.stopAnimating() : image?.startAnimating())?.catch(() => {});
   }, [paused]);
-  return <Image ref={ref} autoplay={!paused} {...props} />;
+  return <Image accessibilityIgnoresInvertColors ref={ref} autoplay={!paused} {...props} />;
 }
 
 /**
@@ -53,7 +54,8 @@ export function GifPauseButton({ paused, onToggle, style }: { paused: boolean; o
   const t = useT(m);
   return (
     <Pressable onPress={onToggle} style={[styles.hit, style]} accessibilityRole="button" accessibilityLabel={paused ? t.playGif : t.pauseGif}>
-      <View style={styles.mark}>
+      {/* Always on a picture: kept with it under Smart Invert (ui/KeepColours). */}
+      <View style={styles.mark} accessibilityIgnoresInvertColors collapsable={false}>
         <Svg width={18} height={18} viewBox="0 0 24 24">
           <Path fill="#fff" d={paused ? "M8 5v14l11-7z" : "M6 19h4V5H6v14zm8-14v14h4V5h-4z"} />
         </Svg>
@@ -86,8 +88,10 @@ export function GifCell({
   return (
     <View style={style}>
       <Pressable onPress={onPress} style={StyleSheet.absoluteFill} accessibilityRole="imagebutton" accessibilityLabel={label}>
-        <GifImage paused={paused} source={{ uri }} style={StyleSheet.absoluteFill} contentFit={fit} transition={120} />
-        {children}
+        <KeepColours>
+          <GifImage paused={paused} source={{ uri }} style={StyleSheet.absoluteFill} contentFit={fit} transition={120} />
+          {children}
+        </KeepColours>
       </Pressable>
       <GifPauseButton paused={paused} onToggle={toggle} />
     </View>

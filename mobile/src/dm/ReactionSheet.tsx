@@ -361,6 +361,7 @@ function PillTip({ open, t }: { open: boolean; t: Theme }) {
           setOpening((o) => ({ ...o, show: false }));
         }}
         hitSlop={10}
+        accessibilityRole="button"
       >
         <Text style={[styles.tipOk, { color: t.primary }]}>{tm.pillTipOk}</Text>
       </Pressable>

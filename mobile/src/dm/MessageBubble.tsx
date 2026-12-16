@@ -4,13 +4,16 @@ import { Keyboard, Platform, Pressable, StyleSheet, View, type ViewStyle } from 
 import { Gesture, GestureDetector, type ComposedGesture, type GestureType } from "react-native-gesture-handler";
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 
-import { Avatar } from "../ui/Avatar";
+import { Avatar, mediaUrl } from "../ui/Avatar";
+import { markWords } from "../../../next-app/lib/messageSearch";
+import { searchMarkStyle } from "./searchMark";
 import { authorLabel, botGreeting, isJumboEmoji, messageText, separatorLabel, shortTime, type ClusterPos } from "./format";
 import type { Theme } from "../ui/theme";
 import type { Attachment, Message } from "./types";
 import { MediaStack } from "./MediaStack";
 import { MEDIA_RADIUS, VideoAttachment } from "./VideoAttachment";
 import { bodyLinks, openLink, previewLink } from "../post/blocks";
+import { shortLinkText, stripTrackers } from "../../../next-app/lib/linkText";
 import { useLinkPreview, useSelfId } from "../post/hooks";
 import { authorLabel as postAuthorLabel } from "../post/Author";
 import { faceAt, ReactionChips, type BarFrame } from "../post/Reactions";
@@ -19,6 +22,8 @@ import { LinkPreviewCard, describe } from "../post/LinkPreviewCard";
 import { ChatPostCard, LinkedCardView, useLinkedCard, type PostReaction } from "./ChatPostCard";
 import { splitMedia, type MediaSplit, type Tap } from "../post/Media";
 import { Described } from "../post/VideoDescription";
+import { AudioClip, veilFor } from "../post/AudioClip";
+import { AttachmentKindText } from "./AttachmentKind";
 import { Text } from "../ui/Text";
 import { DOUBLE_TAP_MS } from "../../../next-app/lib/doubleTap";
 import { useDoubleTap } from "../ui/useDoubleTap";
@@ -93,21 +98,98 @@ const URL_RE = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'])/g;
  * body's `openLink`. `lead` is drawn first, outside the link search: a group
  * DM's "Kære <navn>" (`botGreeting`).
  */
-function Linked({ text, lead, style, linkColor, onOpenPath }: { text: string; lead?: ReactElement | false; style: object; linkColor: string; onOpenPath: (path: string) => void }) {
+function Linked({ text, lead, style, linkColor, onOpenPath, marked, t }: { text: string; lead?: ReactElement | false; style: object; linkColor: string; onOpenPath: (path: string) => void; marked?: string; t: Theme }) {
   const parts = text.split(URL_RE);
+  // The words a search found here (OSO-815), marked in the text and in a
+  // link's text alike; a marked run inside a link stays part of the link.
+  const mark = (p: string, i: number) =>
+    marked
+      ? markWords(p, marked).map((r, j) =>
+          r.marked ? (
+            <Text key={`${i}.${j}`} style={searchMarkStyle(t)}>
+              {r.text}
+            </Text>
+          ) : (
+            r.text
+          ),
+        )
+      : p;
   return (
     <Text style={style}>
       {lead}
       {parts.map((p, i) =>
         i % 2 === 1 ? (
-          <Text key={i} style={{ color: linkColor, textDecorationLine: "underline" }} onPress={() => openLink(p, onOpenPath)}>
-            {p}
+          // Short, and without its trackers (OSO-1675, the web's `tidyBodyLinks`).
+          <Text key={i} style={{ color: linkColor, textDecorationLine: "underline" }} onPress={() => openLink(stripTrackers(p), onOpenPath)}>
+            {mark(shortLinkText(p), i)}
           </Text>
         ) : (
-          p
+          mark(p, i)
         ),
       )}
     </Text>
+  );
+}
+
+type Who = Pick<Message, "author" | "importedAuthorName">;
+
+/** The same person wrote both: the same account, or the same unclaimed Messenger name. */
+function sameAuthor(a: Who, b: Who): boolean {
+  if (a.author || b.author) return a.author?.id != null && a.author.id === b.author?.id;
+  return !!a.importedAuthorName && a.importedAuthorName === b.importedAuthorName;
+}
+
+/**
+ * What a reply quotes, as the web's QuotedMessage: ABOVE the bubble, not in
+ * it — a muted line saying who answered whom ("Thea svarede dig"), then the
+ * quoted words in a grey bubble on the reply's side, at most two lines, its
+ * foot tucked 8 under the reply's bubble. A tap goes to the original. Screen
+ * readers hear "Svar til <name>: <text>".
+ */
+function ReplyQuote({ message, t, onPress }: { message: Message; t: Theme; onPress?: (id: number) => void }) {
+  const locale = useLocale();
+  const tm = useT(m);
+  const selfId = useSelfId();
+  const quote = message.replyTo;
+  const fromYou = message.isMine;
+  const from = authorLabel(message, locale);
+  let line: string;
+  let label: string;
+  if (!quote) {
+    line = fromYou ? tm.repliedGoneYou : tm.repliedGone(from);
+    label = tm.quoteGone;
+  } else {
+    const self = sameAuthor(message, quote);
+    const toYou = (fromYou && self) || (selfId != null && quote.author?.id === selfId);
+    const to = authorLabel(quote, locale);
+    line = fromYou ? (self ? tm.repliedYouSelf : tm.repliedYouTo(to)) : self ? tm.repliedSelf(from) : toYou ? tm.repliedToYou(from) : tm.repliedTo(from, to);
+    // A message with no words reads as what it carries ("Billede"), or a neutral word, as on the web.
+    const text = quote.excerpt || (quote.attachmentKind ? tm.attachmentKind(quote.attachmentKind) : tm.quoteNoWords);
+    label = toYou ? tm.quoteLabelYou(text) : tm.quoteLabel(to, text);
+  }
+  const press = quote && onPress ? () => onPress(quote.id) : undefined;
+  return (
+    <View style={[styles.quoteWrap, { alignItems: fromYou ? "flex-end" : "flex-start" }]}>
+      <View style={styles.quoteLine} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Ionicons name="arrow-undo" size={12} color={t.muted} />
+        <Text style={[styles.quoteLineText, { color: t.muted }]} numberOfLines={1}>
+          {line}
+        </Text>
+      </View>
+      <Pressable
+        onPress={press}
+        disabled={!press}
+        accessibilityRole={press ? "button" : "text"}
+        accessibilityLabel={label}
+        style={[styles.quote, { backgroundColor: t.quote }, t.contrast && { borderWidth: 1, borderColor: t.border }]}
+      >
+        <Text style={[styles.quoteText, { color: t.quoteText }, !quote && styles.italic]} numberOfLines={2}>
+          {quote
+            ? quote.excerpt || <AttachmentKindText kind={quote.attachmentKind} name={quote.attachmentKind ? tm.attachmentKind(quote.attachmentKind) : tm.quoteNoWords} />
+            : tm.quoteGone}
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -134,9 +216,13 @@ export function BubbleBody({
   taps,
   tap,
   tapOrigin,
+  clipTouch,
   onOpenMedia,
   reaction,
+  marked,
 }: {
+  /** The words a search found in this message (OSO-815): marked where they occur. */
+  marked?: string;
   /** A post's card (OSO-1610): the post's reactions with their write; absent on the lifted copy. */
   reaction?: PostReaction;
   message: Message;
@@ -152,17 +238,21 @@ export function BubbleBody({
   tap?: Tap;
   /** Where the tapped part lies in this view (under the media), for the heart a double tap draws. */
   tapOrigin?: { current: { x: number; y: number } };
+  /**
+   * When a touch last began on a sound clip in the bubble: its buttons are the
+   * clip's, so the bubble's own taps (the time, the double-tap heart) stand
+   * down for that touch (Thea, 2026-11-30).
+   */
+  clipTouch?: { current: number };
   /** The thread's lightbox, over all the conversation's pictures and videos (OSO-1445); else this message's own. */
   onOpenMedia?: (a: Attachment) => void;
 }) {
-  const locale = useLocale();
-  const tm = useT(m);
   const tc = useT(common);
   // Frozen at the tap, as Attachments': a poll that re-signs a URL must not move the open lightbox.
   const [box, setBox] = useState<{ items: Attachment[]; index: number } | null>(null);
   const mine = message.isMine;
   const text = messageText(message);
-  const jumbo = !message.replyTo && message.attachments.length === 0 && isJumboEmoji(text);
+  const jumbo = message.replyToMessageId == null && message.attachments.length === 0 && isJumboEmoji(text);
   const fg = mine ? t.mineText : t.theirText;
   const greeting = botGreeting(message.bodyHtml);
   const lead = greeting && text.startsWith(greeting) ? greeting : null;
@@ -196,7 +286,7 @@ export function BubbleBody({
   // Pictures and videos stand over both, on their own (OSO-1447).
   const { grid, videos } = media;
   const files = message.attachments.filter((a) => !grid.includes(a) && !videos.includes(a));
-  const hasBubble = !!message.replyTo || files.length > 0 || !!text;
+  const hasBubble = files.length > 0 || !!text;
   const shape = bubbleCorners(mine, pos);
   const n = (hasBubble ? 1 : 0) + (card ? 1 : 0);
   const bubbleShape = hasBubble ? pieceCorners(shape, 0, n) : null;
@@ -204,6 +294,7 @@ export function BubbleBody({
 
   return (
     <View style={[styles.body, { alignItems: mine ? "flex-end" : "flex-start" }]}>
+      {message.replyToMessageId != null && <ReplyQuote message={message} t={t} onPress={onQuotePress} />}
       {/* One picture whole, several as a stack (OSO-1447); the lightbox opens on the first. */}
       {grid.length > 0 && (
         <MediaStack items={grid} t={t} onOpen={() => (onOpenMedia ? onOpenMedia(grid[0]) : setBox({ items: grid, index: 0 }))} tap={tap} />
@@ -226,25 +317,32 @@ export function BubbleBody({
             tapped(
           <View>
             {bubbleShape && (
-              <View style={[styles.bubble, bubbleShape, { backgroundColor: mine ? t.mineBubble : t.theirBubble }]}>
-                {message.replyTo && (
-                  <Pressable onPress={() => onQuotePress?.(message.replyTo!.id)} style={[styles.quote, { borderLeftColor: mine ? "rgba(255,255,255,0.7)" : t.primary, backgroundColor: mine ? MINE_TINT : "rgba(0,0,0,0.05)" }]}>
-                    <Text style={[styles.quoteAuthor, { color: mine ? "#fff" : t.primary }]} numberOfLines={1}>
-                      {message.replyTo.author?.id === message.author?.id && mine ? tm.yourselfQuote : authorLabel(message.replyTo, locale)}
-                    </Text>
-                    <Text style={{ color: mine ? "#fff" : t.muted, fontSize: 14 }} numberOfLines={2}>
-                      {message.replyTo.excerpt}
-                    </Text>
-                  </Pressable>
+              <View style={[styles.bubble, bubbleShape, { backgroundColor: mine ? t.mineBubble : t.theirBubble }, mine && t.solidEdge ? { borderWidth: 1, borderColor: t.solidEdge } : null]}>
+                {files.map((a) =>
+                  // A sound clip plays as in a post (and as on the web).
+                  a.kind === "audio" && a.url ? (
+                    <View key={a.id} style={styles.clip} onTouchStart={() => clipTouch && (clipTouch.current = Date.now())}>
+                      <AudioClip
+                        url={mediaUrl(a.url)!}
+                        filename={a.filename}
+                        durationSeconds={a.durationSeconds}
+                        waveform={a.waveform}
+                        unplayable={a.unplayable}
+                        active
+                        t={t}
+                        // On the bubble itself, in its own text colour, mine or theirs: never a box in a box.
+                        bare={{ fg, bg: mine ? t.mineBubble : t.theirBubble, field: mine ? veilFor(fg) : veilFor(t.primary), accent: mine ? undefined : t.primary }}
+                      />
+                    </View>
+                  ) : (
+                    <View key={a.id} style={[styles.file, { backgroundColor: mine ? MINE_TINT : "rgba(0,0,0,0.05)" }]}>
+                      <Ionicons name="document-outline" size={20} color={fg} />
+                      <Text style={{ color: fg, flexShrink: 1 }} numberOfLines={1}>
+                        {a.filename}
+                      </Text>
+                    </View>
+                  ),
                 )}
-                {files.map((a) => (
-                  <View key={a.id} style={[styles.file, { backgroundColor: mine ? MINE_TINT : "rgba(0,0,0,0.05)" }]}>
-                    <Ionicons name="document-outline" size={20} color={fg} />
-                    <Text style={{ color: fg, flexShrink: 1 }} numberOfLines={1}>
-                      {a.filename}
-                    </Text>
-                  </View>
-                ))}
                 {!!text && (
                   <Linked
                     text={lead ? text.slice(lead.length) : text}
@@ -252,6 +350,8 @@ export function BubbleBody({
                     style={[styles.text, { color: fg }]}
                     linkColor={fg}
                     onOpenPath={onOpenPath}
+                    marked={marked}
+                    t={t}
                   />
                 )}
               </View>
@@ -285,6 +385,8 @@ type Props = {
   showName: boolean;
   showAvatar: boolean;
   highlighted: boolean;
+  /** The words a search found in this message (OSO-815). */
+  marked?: string;
   t: Theme;
   onReply: (m: Message) => void;
   /**
@@ -307,6 +409,8 @@ type Props = {
   onOpenMedia?: (a: Attachment) => void;
   /** A post's card (OSO-1610): the post's reactions, which the card's pills show and write. */
   reaction?: PostReaction;
+  /** A group chat's preview (group chat opt-in): the pills are counts, not who reacted. */
+  preview?: boolean;
 };
 
 export const MessageBubble = memo(function MessageBubble(p: Props) {
@@ -353,7 +457,7 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
     // picture, whose place in the wrap is not known here: measured where it is (`off` 0).
     frame.value = null;
     hoverSV.value = null;
-    wrap.current?.measureInWindow((_x, by) => openMenu(pageY, (pageY - by) / (scale.value || 1)));
+    wrap.current?.measureInWindow((_x, by) => openMenu(pageY, (pageY - by) / drawnScale()));
   });
   const ref = useRef<View>(null);
   /** The wrap the gestures are on: a finger's place in it is what `openMenu` corrects the measure by. */
@@ -362,7 +466,22 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
   const tick = () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   // A touch that closes a menu or a bar does nothing else (ui/Floating).
   const guard = useTouchGuard();
-  const begin = guard.begin;
+  /**
+   * The swipe's and the hold's moving parts (below) are tied to the bubble
+   * only from the first touch on it. Tied to every bubble from the start, a
+   * long thread had some 180 of them, each updated by the animation library
+   * as the thread was built and again as it closed, the screen standing still
+   * meanwhile. A touch ties them before the finger has moved far enough to swipe.
+   */
+  const [live, setLive] = useState(false);
+  // What is drawn: until the moving parts are tied, the bubble is not shrunk, whatever `scale` holds.
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const drawnScale = () => (liveRef.current ? scale.value || 1 : 1);
+  const begin = () => {
+    guard.begin();
+    setLive(true);
+  };
   const acts = guard.acts;
   /**
    * `fingerY`, `boxY`: the finger in the window and in the wrap (`wrap`,
@@ -393,13 +512,13 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
       return;
     }
     if (fingerY === null) return measure(0, noBar);
-    wrap.current?.measureInWindow((_bx, by) => measure(fingerY - (by + boxY * (scale.value || 1)), noBar));
+    wrap.current?.measureInWindow((_bx, by) => measure(fingerY - (by + boxY * drawnScale()), noBar));
   };
   /** `off`: how far the measure is from where the bubble really is (above). */
   const measure = (off: number, noBar: boolean) => {
     // Measured mid-press, while the bubble is shrunk: undo the scale (it is
     // around the centre) so the bar lands by the bubble's real edge.
-    const s = scale.value || 1;
+    const s = drawnScale();
     ref.current?.measureInWindow((mx, my, w, h) => {
       const width = w / s;
       const height = h / s;
@@ -481,7 +600,7 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
   const tapOrigin = useRef({ x: 0, y: 0 });
   // A double tap opens what a hold opens (Thea, 2026-11-22), at the finger as a hold does.
   const openAt = (absoluteY: number, y: number) => {
-    if (!doubleGuard.acts()) return;
+    if (onClip() || !doubleGuard.acts()) return;
     frame.value = null;
     hoverSV.value = null;
     openMenu(absoluteY, y + tapOrigin.current.y);
@@ -494,7 +613,10 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
     .onEnd((e) => {
       runOnJS(openAt)(e.absoluteY, e.y);
     });
-  const toggleTime = () => acts() && setShowTime(!showTime);
+  // A touch that began on a sound clip's buttons is the clip's (BubbleBody's `clipTouch`).
+  const clipTouch = useRef(0);
+  const onClip = () => Date.now() - clipTouch.current < CLIP_TOUCH_MS;
+  const toggleTime = () => !onClip() && acts() && setShowTime(!showTime);
   const single = Gesture.Tap()
     .onBegin(() => runOnJS(begin)())
     .onEnd(() => {
@@ -529,7 +651,7 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
    * with it is placed as one without.
    */
   const more = (
-    <Animated.View style={[styles.moreSlot, moreStyle]}>
+    <Animated.View style={[styles.moreSlot, live && moreStyle]}>
       <MoreButton
         label={post ? tp.postActions(postAuthorLabel(post, selfId, locale).name) : tm.messageActionsFrom(authorLabel(message, locale), separatorLabel(message.createdAt, locale))}
         onPressIn={begin}
@@ -562,7 +684,7 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
       <View style={[styles.line, mine ? styles.lineMine : styles.lineTheirs]}>
         {!mine && !post && <View style={styles.avatarSlot}>{p.showAvatar && <Avatar user={message.author} size={28} />}</View>}
         {/* In the space the bubble leaves: its start edge (after the avatar), or the right margin for mine. */}
-        <Animated.View style={[styles.replyArrow, mine ? { right: 18 } : { left: post ? 18 : 54 }, arrowStyle]}>
+        <Animated.View style={[styles.replyArrow, mine ? { right: 18 } : { left: post ? 18 : 54 }, live ? arrowStyle : styles.unswiped]}>
           <Ionicons name="arrow-undo" size={18} color={t.muted} />
         </Animated.View>
         {mine && more}
@@ -572,10 +694,10 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
             ref={wrap}
             collapsable={false}
             onLayout={(e) => setBubbleWidth(e.nativeEvent.layout.width)}
-            style={[post ? styles.cardWrap : styles.bubbleWrap, wide && styles.wide, rowStyle, p.highlighted && styles.highlight]}
+            style={[post ? styles.cardWrap : styles.bubbleWrap, wide && styles.wide, live && rowStyle, p.highlighted && styles.highlight]}
           >
             <View ref={ref} collapsable={false} style={[styles.measured, awaitingVideo && styles.awaiting]}>
-              <BubbleBody message={message} pos={pos} t={t} onQuotePress={p.onQuotePress} onOpenPath={p.onOpenPath} media={media} taps={taps} tap={doubleTap.press} tapOrigin={tapOrigin} onOpenMedia={p.onOpenMedia} reaction={p.reaction} />
+              <BubbleBody message={message} pos={pos} t={t} onQuotePress={p.onQuotePress} onOpenPath={p.onOpenPath} media={media} taps={taps} tap={doubleTap.press} tapOrigin={tapOrigin} clipTouch={clipTouch} onOpenMedia={p.onOpenMedia} reaction={p.reaction} marked={p.marked} />
             </View>
           </Animated.View>
         </GestureDetector>
@@ -584,12 +706,13 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
       {/* A pill per emoji under the message, on its side (Thea, 2026-11-22): a tap shows who, a double tap is yours on or off.
           Over the bubble's bottom edge when they fit under it, ringed in the thread's colour, so they are plainly this
           message's (OSO-1632), and moved with it by a swipe; under them, the edited line. */}
-      <Animated.View style={[styles.pillsSlot, !measured && styles.unmeasured, pillsStyle]}>
+      <Animated.View style={[styles.pillsSlot, !measured && styles.unmeasured, live && pillsStyle]}>
         <ReactionChips
           counts={message.reactions}
           t={t}
           ring={t.bg}
           onRowWidth={setPillsWidth}
+          readOnly={p.preview}
           onWho={(emoji) => p.onReactionsPress(message, emoji)}
           onToggle={(emoji, url) => (message.can.react ? p.onToggleReaction(message, emoji, url) : p.onReactionsPress(message, emoji))}
           style={[styles.pills, !overlap && styles.pillsUnder, mine ? styles.pillsMine : styles.pillsTheirs]}
@@ -616,6 +739,9 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
 const PILLS_OVERLAP = 8;
 const PILLS_INSET = 10;
 
+/** How long after a touch began on a sound clip the bubble's taps still count it as the clip's (a double tap's span). */
+const CLIP_TOUCH_MS = 600;
+
 const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 12 },
   lineMine: { justifyContent: "flex-end" },
@@ -636,13 +762,22 @@ const styles = StyleSheet.create({
   text: { fontSize: 16, lineHeight: 21 },
   jumbo: { fontSize: 44, lineHeight: 52, paddingHorizontal: 2 },
   name: { fontSize: 12, marginLeft: 60, marginBottom: 2 },
-  quote: { borderLeftWidth: 3, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5, marginBottom: 6 },
-  quoteAuthor: { fontSize: 13, fontWeight: "600", marginBottom: 1 },
+  // The reply's bubble overlaps the quote's foot by 8 (the body's gap is 4); its
+  // padding leaves the words clear of it.
+  quoteWrap: { maxWidth: "100%", marginBottom: -12 },
+  quoteLine: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 4, marginBottom: 2 },
+  quoteLineText: { fontSize: 12, flexShrink: 1 },
+  quote: { maxWidth: "100%", borderRadius: 16, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 14 },
+  quoteText: { fontSize: 13, lineHeight: 18 },
+  italic: { fontStyle: "italic" },
   // The pictures over the bubble, a little apart from it (OSO-1447).
   body: { gap: 4 },
   stretch: { alignSelf: "stretch" },
+  clip: { width: 260, maxWidth: "100%", marginBottom: 4 },
   file: { flexDirection: "row", alignItems: "center", gap: 6, padding: 8, borderRadius: 10, marginBottom: 4 },
   replyArrow: { position: "absolute", bottom: 8 },
+  // The arrow before any swipe: unseen, as its animated style starts it.
+  unswiped: { opacity: 0 },
   highlight: { opacity: 0.55 },
   // The web's opacity-60 on a message waiting for its video.
   awaiting: { opacity: 0.6 },

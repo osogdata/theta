@@ -45,7 +45,7 @@ def get_linear_key():
     """The Linear key: `LINEAR_API_KEY`, else the nearest `.linear-api-key`.
 
     The key is gitignored, so it exists in the main clone and NOT in the git
-    worktree AGENTS.md tells you to work in. Walking up from this file finds
+    worktree CONVENTIONS.md tells you to work in. Walking up from this file finds
     the clone's copy from a worktree under it as well as from the clone
     itself; `~/.linear-api-key` is the last resort.
     """

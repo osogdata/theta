@@ -5,6 +5,7 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/c
 import { Button } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cKrea";
+import { isHeicFile } from "@/lib/heic";
 
 /**
  * A file dropped beside a drop zone is opened by the browser in place of the
@@ -65,7 +66,8 @@ export function CoverPickDialog({
 
   const take = (file: File | undefined) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) return setNotImage(true);
+    // An iPhone photo can come with no type at all outside Safari: known by its name (OSO-1759).
+    if (!file.type.startsWith("image/") && !isHeicFile(file)) return setNotImage(true);
     setNotImage(false);
     onFile(file);
   };

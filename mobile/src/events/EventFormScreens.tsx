@@ -76,7 +76,8 @@ export function EditEventScreen({ id }: { id: number }) {
     );
   }
   // The groups are the organizers' (OSO-1228): a co-editor sent to them has nothing to edit.
-  if (!event.can.edit || (section === "groups" && !event.can.manageEditors)) {
+  // A groupless event has none, and stays without (OSO-1643): who can find it is with its lines ("info").
+  if (!event.can.edit || (section === "groups" && (!event.can.manageEditors || event.groupless))) {
     return (
       <View style={[styles.center, { backgroundColor: t.ground }]}>
         {title}

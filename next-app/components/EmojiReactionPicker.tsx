@@ -22,6 +22,7 @@ import { customEmojisKey } from "@/lib/hooks/useGroupPage";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cEmoji";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
+import { useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 
 // The line at the foot of the panel naming the emoji pointed at (`EmojiNameBar`).
 // Drawn only where something can hover (`EmojiNameBar`), so budgeted only there:
@@ -155,7 +156,7 @@ export function EmojiReactionPicker({
   children,
   hoverMode,
   onQuickLike,
-  groupId,
+  groupId: groupIdProp,
   conversationId,
   startExpanded = false,
   closeOnEscape = false,
@@ -163,6 +164,8 @@ export function EmojiReactionPicker({
   handleRef,
 }: EmojiReactionPickerProps) {
   const t = useT(m);
+  // A groupless event's discussion (OSO-1643) or a Nyt post (OSO-2326): a hidden group has no emoji to ask for.
+  const groupId = useHiddenGroup() ? undefined : groupIdProp;
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [openAbove, setOpenAbove] = useState(true);

@@ -8,6 +8,7 @@ import type { UserSummary } from "@theta/api-client";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cMentions";
 import { OverlayScrollArea, PANEL_INSET } from "./ui/OverlayScrollArea";
+import { CHOSEN_FILL } from "./ui/forcedColors";
 
 /**
  * A MENTION IS AN ID AND A DISPLAY NAME (O-21/O-22).
@@ -94,7 +95,7 @@ export function MentionDropdown({
           onClick={() => onSelect({ kind: "user", userId: user.id, displayName: user.name ?? "" })}
           className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors ${
             i + (allRank === "first" ? 1 : 0) === selectedIndex
-              ? "bg-primary-muted"
+              ? `bg-primary-muted ${CHOSEN_FILL}`
               : "hover:bg-muted"
           }`}
         >
@@ -132,13 +133,13 @@ function MentionAllRow({
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => onSelect({ kind: "all" })}
       className={`w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors ${
-        selected ? "bg-primary-muted" : "hover:bg-muted"
+        selected ? `bg-primary-muted ${CHOSEN_FILL}` : "hover:bg-muted"
       }`}
     >
       {/* Same footprint as an avatar, so the column of names lines up. */}
       <span
         aria-hidden="true"
-        className="w-8 h-8 shrink-0 rounded-full bg-primary-muted text-primary flex items-center justify-center text-sm font-semibold"
+        className="w-8 h-8 shrink-0 rounded-full bg-primary-muted text-primary [.dark.high-contrast_&]:text-primary-muted-foreground flex items-center justify-center text-sm font-semibold"
       >
         @
       </span>

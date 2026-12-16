@@ -7,6 +7,8 @@ import { TimeAgo } from "@/components/TimeAgo";
 import { BackLink, BackLinkPlaceholder } from "@/components/BackLink";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/decisions";
+import illegalMessages from "@/lib/i18n/messages/illegalReport";
+import { ILLEGAL_CONTENT_CATEGORIES, type IllegalContentCategory } from "@/lib/api/contentReports";
 import { Card } from "@/components/ui/Card";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
 
@@ -47,6 +49,7 @@ export default function DecisionClient({ id }: { id: string }) {
   const { data: notification, isLoading, isError } = useNotification(notificationId);
   const gate = useLoadGate(!isLoading, { once: true });
   const t = useT(m);
+  const ti = useT(illegalMessages);
 
   const templateParams: Params = notification?.template.params ?? {};
   const isComment = templateParams["isComment"] === true;
@@ -54,6 +57,10 @@ export default function DecisionClient({ id }: { id: string }) {
   const rulePosition = num(templateParams, "rulePosition");
   const ruleTitle = str(templateParams, "ruleTitle");
   const reviewNote = str(templateParams, "reviewNote");
+  /** OSO-1595: removed by Theta's team after a report of illegal content, not by the group. */
+  const byTheta = templateParams["byTheta"] === true;
+  const rawCategory = str(templateParams, "category") as IllegalContentCategory | null;
+  const category = ti.category(rawCategory && ILLEGAL_CONTENT_CATEGORIES.includes(rawCategory) ? rawCategory : "other");
 
   /**
    * The same three-way split as the bell's sentence, and deliberately the
@@ -61,10 +68,9 @@ export default function DecisionClient({ id }: { id: string }) {
    * "blev afvist". `null` is a row written before OSO-666 recorded which
    * removal it was — it keeps the sentence it was written with.
    */
-  const heading = t.heading(
-    isComment,
-    removal === "hidden" || removal === "deleted" ? removal : null,
-  );
+  const heading = byTheta
+    ? t.thetaHeading(isComment, removal === "deleted")
+    : t.heading(isComment, removal === "hidden" || removal === "deleted" ? removal : null);
 
   const group = notification?.group ?? null;
   /**
@@ -135,39 +141,47 @@ export default function DecisionClient({ id }: { id: string }) {
             </div>
           )}
 
-          <div>
-            <p className="text-xs font-medium text-subtle-foreground mb-1">{t.reason}</p>
-            {rulePosition != null && ruleTitle ? (
-              <p className="text-sm text-foreground">
-                <span className="font-medium">
-                  {t.rule(rulePosition, ruleTitle)}
-                </span>
-              </p>
-            ) : (
-              <p className="text-sm text-foreground">
-                {t.noRule}
-              </p>
-            )}
-            {reviewNote && (
-              <p className="text-sm text-muted-foreground mt-1">
-                {t.moderatorNote(reviewNote)}
-              </p>
-            )}
-            {group && (
-              <Link
-                href={`/grupper/${group.slug}`}
-                className="text-sm text-primary hover:underline mt-1 inline-block"
-              >
-                {t.seeRules}
-              </Link>
-            )}
-          </div>
+          {byTheta ? (
+            <div>
+              <p className="text-xs font-medium text-subtle-foreground mb-1">{t.reason}</p>
+              <p className="text-sm font-medium text-foreground">{t.thetaReason(category)}</p>
+              {reviewNote && <p className="text-sm text-muted-foreground mt-1">{t.thetaNote(reviewNote)}</p>}
+            </div>
+          ) : (
+            <div>
+              <p className="text-xs font-medium text-subtle-foreground mb-1">{t.reason}</p>
+              {rulePosition != null && ruleTitle ? (
+                <p className="text-sm text-foreground">
+                  <span className="font-medium">
+                    {t.rule(rulePosition, ruleTitle)}
+                  </span>
+                </p>
+              ) : (
+                <p className="text-sm text-foreground">
+                  {t.noRule}
+                </p>
+              )}
+              {reviewNote && (
+                <p className="text-sm text-muted-foreground mt-1">
+                  {t.moderatorNote(reviewNote)}
+                </p>
+              )}
+              {group && (
+                <Link
+                  href={`/grupper/${group.slug}`}
+                  className="text-sm text-primary hover:underline mt-1 inline-block"
+                >
+                  {t.seeRules}
+                </Link>
+              )}
+            </div>
+          )}
 
           {/* THE WAY FORWARD, which is the whole reason this page is worth a
               visit: the author is not being shown a dead end. */}
           <div className="rounded-lg bg-muted px-4 py-3">
             <p className="text-sm text-foreground">
-              {t.rephrase(isComment)}
+              {byTheta ? t.thetaWayForward : t.rephrase(isComment)}
             </p>
           </div>
 

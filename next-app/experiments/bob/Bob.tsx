@@ -150,6 +150,7 @@ function BobLayer({
 
   return (
     <>
+      {/* eslint-disable-next-line jsx-a11y/no-aria-hidden-on-focusable -- a <canvas> without tabIndex is not focusable; jsx-a11y counts every canvas as interactive */}
       <canvas
         ref={canvasRef}
         aria-hidden

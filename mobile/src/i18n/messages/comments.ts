@@ -1,4 +1,4 @@
-import { defineMessages } from "../core";
+import { defineMessages, klCase } from "../core";
 
 /** The post screen's comment box, and the mention and link-preview pieces it shares with the post composer. */
 export default defineMessages({
@@ -56,7 +56,7 @@ export default defineMessages({
   kl: {
     loadFailed: "Oqaaseqaat aaneqarsinnaanngilaq. Misileeqqigit.",
     saveFailed: "Oqaaseqaat toqqorneqarsinnaanngilaq. Misileeqqigit.",
-    heldAfterEdit: "Oqaaseqaatit nakkutilliisumit allannguutip misissorneqarnissaata tungaanut isertorneqarpoq.",
+    heldAfterEdit: "Oqaaseqaatit takuneqarsinnaanngilaq, nakkutilliisup allannguummik misissuinissaata tungaanut.",
     sendFailed: "Oqaaseqaat nassiunneqarsinnaanngilaq. Misileeqqigit.",
     loadingComment: "Oqaaseqaat aaneqarpoq…",
     editingComment: "Oqaaseqaat aaqqissorneqarpoq",
@@ -67,7 +67,7 @@ export default defineMessages({
     writeCommentDots: "Oqaaseqaammik allagit...",
     writeReply: "Akissummik allagit",
     writeComment: "Oqaaseqaammik allagit",
-    mentionTrimmed: (name: string) => `Taaneqarneq naatsunngortinneqarpoq: ${name}`,
+    mentionTrimmed: (name: string) => `Taaneqartoq ${klCase(name, "-mut", "-imut")} naalisarneqarpoq`,
     saveChanges: "Allannguutit toqqukkit",
     sendReply: "Akissut nassiuguk",
     sendComment: "Oqaaseqaat nassiuguk",
@@ -78,8 +78,4 @@ export default defineMessages({
     commentAnonymously: "Ateqanngitsutut oqaaseqarit",
     removePreview: "Siumoortumik takutitaq peeruk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "heldAfterEdit", "mentionTrimmed",
-  ],
 });

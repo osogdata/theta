@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-03",
+  "tilfoejet": [
+    "**Inviter-knap på gruppens side** — kan du invitere til en gruppe, står der nu en \"Inviter\"-knap ved gruppens navn. Den åbner gruppens åbne invitationslink og et felt, hvor du kan invitere en person ved navn eller e-mailadresse.",
+    "**Vælg hvem der kan invitere** — i en privat eller skjult gruppe kan administratorerne nu under Administration › Invitationer vælge, om alle medlemmer, moderatorer og administratorer eller kun administratorer kan invitere. Grupper starter med kun administratorer. I en offentlig gruppe kan alle medlemmer invitere, og i en undergruppe kun for medlemmer kan kun administratorerne, fordi invitationen også giver adgang til den overordnede gruppe."
+  ],
+  "aendret": [
+    "**Opret link kopierer linket** — når du opretter en gruppes åbne invitationslink, bliver det nu kopieret med det samme.",
+    "**Del gruppen** — menuen er nu kun til at dele gruppen. \"Åbent invitationslink\" og \"Inviter til Theta med denne gruppe\" er erstattet af Inviter-knappen."
+  ]
+}

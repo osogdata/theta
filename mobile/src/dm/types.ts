@@ -18,8 +18,13 @@ export type UserProfile = S["UserProfile"];
 export type GroupSummary = S["GroupSummary"];
 export type SharedGroup = S["TenuredGroup"];
 export type Conversation = S["Conversation"];
+/** A message that holds the searched words (OSO-815). */
+export type MessageSearchHit = S["MessageSearchHit"];
 export type ConversationCapabilities = S["ConversationCapabilities"];
 export type Message = S["Message"];
+/** A group conversation's invite link, and what its page shows somebody who holds it (OSO-1713). */
+export type ConversationInviteLink = S["ConversationInviteLink"];
+export type ConversationInvitePreview = S["PublicConversationInviteLink"];
 export type MessageReaction = S["MessageReaction"];
 export type Attachment = S["Attachment"];
 export type Reactor = S["Reactor"];

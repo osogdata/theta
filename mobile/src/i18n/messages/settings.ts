@@ -1,4 +1,4 @@
-import { defineMessages } from "../core";
+import { defineMessages, klCase } from "../core";
 
 /** Indstillinger: the list, Udseende, Konto, Skift adgangskode and Slet konto (src/settings). */
 export default defineMessages({
@@ -94,7 +94,16 @@ export default defineMessages({
     loading: "Henter…",
     loadFailed: "Kunne ikke hente oplysningerne. Prøv igen senere.",
     blocked: "Du kan ikke slette din konto endnu.",
-    soleAdmin: "Du er den eneste administrator af disse grupper. Gør en anden til administrator først:",
+    groupsDeleted: (n: number): string => (n === 1 ? "Gruppen bliver også slettet" : "Grupperne bliver også slettet"),
+    soleAdminDeleted:
+      "Du er den eneste administrator af disse grupper, så de bliver slettet sammen med din konto — med alle opslag, dokumenter og medlemmer. Vil du beholde en gruppe, så gør en anden til administrator af den først:",
+    confirmGroupsDeleted: (n: number): string => (n === 1 ? "Ja, slet også gruppen" : "Ja, slet også grupperne"),
+    confirmGroupsFirst: (n: number): string =>
+      n === 1
+        ? "Sæt flueben ovenfor for at bekræfte, at gruppen skal slettes."
+        : "Sæt flueben ovenfor for at bekræfte, at grupperne skal slettes.",
+    enterPassword: "Skriv din adgangskode.",
+    enterCode: "Bekræft med koden fra din mail.",
     lastSiteAdmin: "Du er den sidste administrator af Theta. Gør en anden til administrator først.",
     immediate: "Din konto slettes med det samme. Det kan ikke fortrydes.",
     postsAndMessages: (posts: number, messages: number) =>
@@ -206,7 +215,16 @@ export default defineMessages({
     loading: "Loading…",
     loadFailed: "Couldn't load the details. Please try again later.",
     blocked: "You can't delete your account yet.",
-    soleAdmin: "You're the only admin of these groups. Make someone else an admin first:",
+    groupsDeleted: (n) => (n === 1 ? "The group will be deleted too" : "The groups will be deleted too"),
+    soleAdminDeleted:
+      "You're the only admin of these groups, so they'll be deleted along with your account — with all their posts, documents and members. To keep a group, make someone else its admin first:",
+    confirmGroupsDeleted: (n) => (n === 1 ? "Yes, delete the group too" : "Yes, delete the groups too"),
+    confirmGroupsFirst: (n) =>
+      n === 1
+        ? "Tick the box above to confirm the group should be deleted."
+        : "Tick the box above to confirm the groups should be deleted.",
+    enterPassword: "Enter your password.",
+    enterCode: "Confirm with the code from your email.",
     lastSiteAdmin: "You're the last admin of Theta. Make someone else an admin first.",
     immediate: "Your account is deleted straight away. This can't be undone.",
     postsAndMessages: (posts, messages) =>
@@ -254,27 +272,25 @@ export default defineMessages({
     themeDark: "Taartoq",
 
     textSizeHeading: "Allakkat angissusaat",
-    textSizeIntro: "Allakkat millisikkit allisikkilluunniit, oqarasuaatip nammineq allakkanik angissusaata saniatigut.",
+    textSizeIntro: "Allakkat millisikkit allisillugilluunniit oqarasuaammi naqinnernik allisitsiut atorlugu.",
     textSizeSmall: "Mikisoq",
     textSizeNormal: "Nalinginnaasoq",
-    textSizeLarge: "Angisoq",
+    textSizeLarge: "Angisooq",
     textSizeLarger: "Anginerusoq",
     boldTextHeading: "Allakkat erseqqinnerusut",
-    boldTextIntro: "Allakkat tamarmik erseqqinnerulissapput, atuarnissaat oqinnerulersillugu.",
-    boldTextFromPhone: "Ikumavoq, oqarasuaatip inissiiffiini Fed tekst ikumammat.",
-    highContrastHeading: "Kontrasti annertooq",
-    // Unreviewed Greenlandic (OSO-1300).
-    highContrastIntro: "Allakkat qasertut qernertunngussapput (tema taartumi qaqortunngussapput) allakkallu ersarinnerulissapput. Sinaakkutit erseqqissarneqassapput linkillu ataatigut titarneqassapput. Tema qaamasumi taartumilu atuuppoq.",
-    highContrastFromPhone: "Ikumavoq, oqarasuaat kontrastimut annertunerusumut inissinneqarsimammat.",
-    // Unreviewed Greenlandic (OSO-1339)
-    sampleHeading: "Assersuut: allagaq qalipaatillu",
+    boldTextIntro: "Allakkat tamarmik erseqqinnerulissapput, atuaruminarsillutik.",
+    boldTextFromPhone: "Ikeqqavoq, pissutaalluni oqarasuaatip inissiiffiini Erseqqissakkamik allataq ikumammat.",
+    highContrastHeading: "Assigiinngissut annerusoq",
+    highContrastIntro: "Naqinnerit qasertut qernertunngussapput (taarnerusup qaamanertai) allattallu erseqqinnerulerlutik. Sinai erseqqississapput linkillu erseqqissagaalerlutik. Qaamasumut taartumullu atuuppoq.",
+    highContrastFromPhone: "Ikumavoq oqarasuaammi inissinneqarsimammat assigiinngissutsip erseqqinnerulernissaanut.",
+    sampleHeading: "Allatat qalipaatillu assersuutitaat",
     sampleName: "Karen Holm",
-    sampleTime: "minutsit 5 matuma siorna",
-    sampleText: "Arfininngornermi nal. 10 naatsiivimmi ataatsimoorussami naapissaagut uanitsunillu ikkussuilluta. Aaqqatinik nassarniaritsi, uagut kaffiliussaagut.",
+    sampleTime: "Minuttit tallimat qaangiupput",
+    sampleText: "Arfininngorpat nal. 10 naatsivitsinni naapissaagut uanitsunillu ikkussuilluta. Aaqqatinik nassarisi, uagut kaffiliussaagut.",
     sampleLink: "Pilersaarut tamaat takuuk",
 
     hapticsHeading: "Sajukulaarnerit",
-    hapticsIntro: "Sajukulaarnerit mikisut, assersuutigalugu qisuariaraangavit oqariartuummillu nassiussigaangavit. Oqarasuaammi matumani kisimi atuupput. Nalunaarutit sajukulaarnerat oqarasuaatip inissiiffiini aqunneqarpoq.",
+    hapticsIntro: "Sajukulaarneerannguit, soorlu qisuariaraangavit iml. oqariartuummik nassitsigaangavit. Taamaallaat oqarasuaammi. Sajukulaarnerit oqarasuaatippit inissiiffiini aqunneqarsinnaapput.",
 
     languageHeading: "Oqaatsit · Sprog · Language",
     languageIntro: "Theta-mi oqaatsit takutinneqartut toqqakkit. Inuit allataat nutserneqassanngillat. Kalaallisut suli tamakkiisumik nutserneqanngilaq. Nutserneqanngitsut qallunaatut takutinneqarput.",
@@ -322,7 +338,16 @@ export default defineMessages({
     loading: "Utaqqilaarit…",
     loadFailed: "Paasissutissat aaneqarsinnaanngillat. Kingusinnerusukkut misileeqqigit.",
     blocked: "Kontot suli peersinnaanngilat.",
-    soleAdmin: "Eqimattani ukunani aqutsisuuvutit kisivit. Siullermik alla aqutsisunngortiguk:",
+    groupsDeleted: (n) => (n === 1 ? "Eqimattaq aamma peerneqassaaq" : "Eqimattat aamma peerneqassapput"),
+    soleAdminDeleted:
+      "Eqimattani ukunani kisivit aqutsisuuvutit, taamaattumik kontutit peerneqarneranut ilanngullugit peerneqassapput — allagarsiussat, allakkiat ilaasortallu tamarmik ilanngullugit. Eqimattaq pigiinnarusukkukku, siullermik alla aqutsisunngortiguk:",
+    confirmGroupsDeleted: (n) => (n === 1 ? "Aap, eqimattaq aamma peeruk" : "Aap, eqimattat aamma peerukkit"),
+    confirmGroupsFirst: (n) =>
+      n === 1
+        ? "Eqimattap peerneqarnissaa uppernarsarniarlugu qulaani ammassaq toqqaruk."
+        : "Eqimattat peerneqarnissaat uppernarsarniarlugu qulaani ammassaq toqqaruk.",
+    enterPassword: "Isissutissat allaguk.",
+    enterCode: "Kodi e-mailimeersoq atorlugu uppernarsaruk.",
     lastSiteAdmin: "Theta-mi aqutsisuuvutit kingulleq. Siullermik alla aqutsisunngortiguk.",
     immediate: "Kontot erniinnaq peerneqassaaq. Utertinneqarsinnaanngilaq.",
     postsAndMessages: (posts, messages) =>
@@ -336,26 +361,21 @@ export default defineMessages({
 
     choosePassword: "Isissutissamik toqqaagit",
     choose: "Toqqaruk",
-    choosePasswordIntro: "E-mailikkut linkimik iserputit. Isissutissaq atorlugu aamma iserusukkuit, isissutissamik toqqaagit.",
+    choosePasswordIntro: "Linki e-mailimeersoq isissutigaat. Isissutissamik toqqaagit taanna atorlugu iserusukkuit.",
     passwordChosen: "Isissutissat toqqarneqarpoq.",
     deletionCodeIntro: (email) => `Isissutissaqanngilatit, taamaattumik kodimik ${email}-mut nassiussatsinnik uppernarsaassaatit.`,
-    passwordCodeIntro: (email) => `Illit tassaanerit uppernarsaruk, kodi uunga nassiutissarput atorlugu: ${email}.`,
-    emailProofIntro: (email) => `Siullermik kodi najukkannut maannakkut atukkannut, ${email}, atorlugu illit tassaanerit uppernarsaruk.`,
-    sendProofCode: "Kodi najukkannut maannakkut atukkannut nassiuguk",
+    passwordCodeIntro: (email) => `Illiunerit uppernarsaruk, kodi ${klCase(email, "-kkut", "-ikkut")} nassiussarput atorlugu.`,
+    emailProofIntro: (email) => `Siullermik uppernarsaagit kodi ${klCase(email, "-mi", "-imi")} nassiunneqartoq atorlugu.`,
+    sendProofCode: "Kodi maanna nassitsiffittut atukkannut nassiuguk",
     proofCode: "Kodi e-mailimeersoq",
     sendingCode: "Nassiunneqarpoq...",
     sendAgain: "Nassiuteqqiguk",
     checkCode: "Kodi misissoruk misileeqqillutillu.",
     sendCodeFailed: "Kodi nassiunneqarsinnaanngilaq. Misileeqqigit.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
-    "boldTextFromPhone", "boldTextHeading", "boldTextIntro", "checkCode", "choose",
-    "choosePasswordIntro", "dangerZone", "deletionCodeIntro", "editName", "emailProofIntro",
-    "hapticsHeading", "hapticsIntro", "highContrastFromPhone", "highContrastHeading",
-    "highContrastIntro", "languageIntro", "passwordChosen", "passwordCodeIntro", "proofCode",
-    "sampleHeading", "sampleLink", "sampleName", "sampleText", "sampleTime", "sendAgain",
-    "sendCodeFailed", "sendProofCode", "textSizeIntro", "textSizeLarge", "textSizeLarger",
-    "textSizeNormal", "textSizeSmall",
+    "groupsDeleted", "soleAdminDeleted", "confirmGroupsDeleted", "confirmGroupsFirst", "enterPassword",
+    "enterCode",
   ],
 });

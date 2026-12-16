@@ -34,7 +34,7 @@ export async function runCompleteHeldJob(): Promise<{ people: number; joins: num
   let groups = 0;
   for (const userId of userIds) {
     const done = await completeHeld(userId, log, { exhausted: false });
-    joins += done.joins.length;
+    joins += done.joins.length + done.conversationJoins.length;
     groups += done.createdGroups.length;
   }
   return { people: userIds.length, joins, groups };

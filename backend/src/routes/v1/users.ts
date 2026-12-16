@@ -8,7 +8,7 @@ import {
   uploadsRepo,
   usersRepo,
 } from "../../data/index.ts";
-import { endSession } from "../../auth/session.ts";
+import { endSession, rereadAuthUser } from "../../auth/session.ts";
 import { reportError } from "../../sentry.ts";
 import { AUTHENTICATED, defineRoute, VIEWER_SCOPED } from "../../http/define-route.ts";
 import {
@@ -51,6 +51,7 @@ import {
 import { cookieLocale } from "../../http/locale.ts";
 import { DEFAULT_LOCALE, t, withLocale } from "../../lib/i18n.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
+import { mailNameUndo } from "../../modules/users/name-undo.ts";
 import userMessages from "../../messages/users.ts";
 import sharedMessages from "../../messages/shared.ts";
 import uploadMessages from "../../messages/uploads.ts";
@@ -392,21 +393,22 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
 
           /**
            * Would a NEW conversation seat them `pending`? The same query
-           * `createConversation` seats them with: an accepted seat in ANY
-           * conversation with the viewer (a group chat too) means no.
+           * `createConversation` seats them with (`usersWithPriorContact`):
+           * an accepted seat in a 1:1 with the viewer, or a declined one they
+           * wrote in, means no. A group conversation or a group's chat they
+           * share does not.
            *
            * A BLOCK MUST NOT MOVE IT (see above), and a block declines the
            * blocker's seat in every 1:1 with the viewer. So: `false` whenever
            * there is a 1:1 to open or rejoin (no new conversation is made, and
-           * both clients read this only when there is none), and a conversation
-           * the blocker wrote in, declined by the block, still counts.
+           * both clients read this only when there is none); the declined
+           * seat they wrote in is the query's own, block or no block.
            */
           const viewerId = ctx.viewer.id!;
           const firstMessageIsRequest =
             subjectId !== viewerId &&
             existing == null &&
-            !(await dmsRepo.usersWithPriorContact(ctx, viewerId, [subjectId])).has(subjectId) &&
-            !(await dmsRepo.blockDeclinedConversationTheyWroteIn(ctx, subjectId, viewerId));
+            !(await dmsRepo.usersWithPriorContact(ctx, viewerId, [subjectId])).has(subjectId);
 
           return {
             canMessage: verdict.canMessage,
@@ -469,7 +471,11 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "§1.7: a key that is absent is untouched, `null` clears. The answer is " +
       "the full `Me` document, so the settings screens splice instead of " +
       "refetching. Editing SOMEBODY ELSE'S profile has no route at all: the " +
-      "legacy platform-admin path is deliberately not replaced.",
+      "legacy platform-admin path is deliberately not replaced. Changing a " +
+      "name the account already had spends its one free name change " +
+      "(`Me.nameChangesLeft`, drizzle/0201; `422` with none left) and mails " +
+      "the account a link that undoes the change and gives it back " +
+      "(`POST /name-changes/undo`); naming an unnamed account does neither.",
     schema: { body: UpdateMeBodySchema },
     response: { data: MeSchema },
     handler: async (request) => {
@@ -512,6 +518,16 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
               fields,
             });
           }
+          // OSO-2229: the profile cover is public like the avatar, so it gets the same check.
+          if (body.coverUploadId != null) {
+            await checkUploadUsable(ctx, {
+              uploadId: body.coverUploadId,
+              userId: user.id,
+              path: "coverUploadId",
+              scope: "profile_cover",
+              fields,
+            });
+          }
 
           /**
            * The profile row is created HERE, not by the read.
@@ -524,6 +540,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           await authRepo.ensureProfile(ctx, user.id);
 
           const patch = profilePatch(body);
+          // A cover refused above is not written (and not reported twice).
+          if (fields.some((f) => f.path === "coverUploadId")) delete patch.coverImageId;
           if (Object.keys(patch).length > 0) {
             const applied = await authRepo.updateProfile(ctx, user.id, patch);
             if (!applied) {
@@ -553,10 +571,24 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           }
 
           if (body.firstName !== undefined || body.lastName !== undefined) {
-            await authRepo.setUserName(ctx, user.id, {
+            const named = await authRepo.setUserName(ctx, user.id, {
               firstName: body.firstName,
               lastName: body.lastName,
             });
+            // One free change per account (`Me.nameChangesLeft`); the whole patch is refused.
+            if ("noChangesLeft" in named) {
+              throw new Problem("validationFailed", { message: t(userMessages).nameChangeUsed, expected: true });
+            }
+            if ("verifiedNameOn" in named) {
+              throw new Problem("validationFailed", {
+                message: t(userMessages).nameIsVerified,
+                expected: true,
+              });
+            }
+            // A real change mails its "Fortryd" link (drizzle/0200).
+            if (named.previous) {
+              await mailNameUndo(ctx, request.log, { userId: user.id, previous: named.previous });
+            }
           }
 
           if (body.locale !== undefined) {
@@ -595,7 +627,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
            * profile stanza, the serializer drops it and this answer is
            * identity + badges only.
            */
-          return buildMe(ctx, fresh);
+          return buildMe(ctx, rereadAuthUser(user, fresh));
         })),
       );
     },
@@ -725,10 +757,11 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     summary: "Hvad en sletning af min konto vil fjerne.",
     description:
       "The counts the confirmation dialog warns with, and the two things " +
-      "that make `DELETE /me` answer `409`: groups the caller is the ONLY " +
+      "that need the member's attention: groups the caller is the ONLY " +
       "admin of (another admin of the group, or of its parent group, keeps " +
-      "it administrable) and being the last site admin. The counts are what " +
-      "the caller can still see.",
+      "it administrable), which `DELETE /me` deletes with the account once " +
+      "it names them in `deleteGroupIds`, and being the last site admin, " +
+      "which refuses it. The counts are what the caller can still see.",
     response: { data: AccountDeletionPreviewSchema },
     handler: async (request) => {
       const viewer = request.optionalUser();
@@ -754,9 +787,17 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "`emailCode` instead, the code `POST /me/account-code` mailed it: " +
       "a wrong, spent or expired one is a `422` on `emailCode`, and an " +
       "account with a password cannot use one. " +
-      "`409 lastAdmin` naming the groups when the caller is the only admin " +
-      "of any (see `GET /me/deletion-preview`); `409 conflict` when they are " +
-      "the last site admin. Otherwise, in one transaction: the caller's " +
+      "The groups the caller is the only admin of (`soleAdminGroups` in " +
+      "`GET /me/deletion-preview`) are DELETED WITH THE ACCOUNT, exactly as " +
+      "`DELETE /groups/{ref}` would — but only when `deleteGroupIds` names " +
+      "every one of them: one it leaves out is `409 lastAdmin` naming it, " +
+      "so a group that became the caller's alone after the dialog was drawn " +
+      "is never deleted unseen, and a client that does not know the field " +
+      "is refused as before. A named group that has since gained another " +
+      "admin is kept, and an id that is not a sole-admin group is ignored. " +
+      "`409 conflict` when such a group has a sub-group that would outlive " +
+      "it, and when the caller is the last site admin. Otherwise, in one " +
+      "transaction: those groups are deleted, the caller's " +
       "events (not those a group organizes, which stay without a creator) " +
       "and group documents are deleted, every post, comment and " +
       "message becomes a \"slettet\" placeholder (others' replies survive), " +
@@ -780,16 +821,38 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         }
         await usersRepo.lockAccountDeletions(ctx);
         const preview = await usersRepo.accountDeletionPreview(ctx, viewer.id);
-        if (preview.soleAdminGroups.length > 0) {
-          const names = preview.soleAdminGroups.map((g) => g.name).join(", ");
+        /**
+         * THE SOLE-ADMIN GROUPS GO WITH THE ACCOUNT, BUT ONLY ONES THE MEMBER
+         * WAS SHOWN. Decided from the preview read under the lock, never from
+         * the ids sent: an id that is not one of the caller's sole-admin
+         * groups deletes nothing, and one of them the client did not name
+         * (it became theirs alone after the dialog was drawn) refuses.
+         */
+        const confirmed = new Set(request.body.deleteGroupIds ?? []);
+        const unconfirmed = preview.soleAdminGroups.filter((g) => !confirmed.has(g.id));
+        if (unconfirmed.length > 0) {
           throw new Problem("lastAdmin", {
-            message: t(userMessages).soleGroupAdmin(names),
+            message: t(userMessages).soleGroupAdmin(unconfirmed.map((g) => g.name).join(", ")),
           });
         }
         if (preview.lastSiteAdmin) {
           throw new Problem("conflict", {
             message: t(userMessages).lastSiteAdmin,
           });
+        }
+        const doomed = preview.soleAdminGroups.map((g) => g.id);
+        const withSubGroups = await usersRepo.groupsWithSurvivingSubGroups(ctx, doomed);
+        if (withSubGroups.length > 0) {
+          throw new Problem("conflict", {
+            message: t(userMessages).soleAdminGroupHasSubGroups(
+              withSubGroups.map((g) => g.name).join(", "),
+            ),
+          });
+        }
+        // While the caller is still their admin: RLS lets a group's admin
+        // delete it, and the account deletion takes the memberships.
+        for (const groupId of doomed) {
+          if (!(await groupsRepo.deleteGroup(ctx, groupId))) throw new Problem("forbidden");
         }
         await usersRepo.deleteAccount(ctx, viewer.id);
         return "deleted" as const;
@@ -871,12 +934,12 @@ async function checkUploadUsable(
     uploadId: number;
     userId: number;
     path: string;
-    scope: "avatar";
+    scope: "avatar" | "profile_cover";
     fields: ProblemField[];
   },
 ): Promise<void> {
-  // Ruling R6: the ONE authorization entry point for a scope. `avatar` names
-  // no subject, so this is "is there a viewer at all" — asked through the
+  // Ruling R6: the ONE authorization entry point for a scope. Neither scope
+  // names a subject, so this is "is there a viewer at all" — asked through the
   // shared function rather than assumed, so a later tightening reaches here.
   if (!(await canWriteToScope(ctx, input.scope, null))) {
     throw new Problem("forbidden");
@@ -895,7 +958,10 @@ async function checkUploadUsable(
     input.fields.push({
       path: input.path,
       code: "notOwned",
-      message: t(uploadMessages).notUploadedAsAvatar,
+      message:
+        input.scope === "avatar"
+          ? t(uploadMessages).notUploadedAsAvatar
+          : t(sharedMessages).fileNotFoundOrNotOwned,
     });
   }
 }

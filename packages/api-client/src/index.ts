@@ -1,5 +1,6 @@
 import createOpenApiClient, { type Middleware } from "openapi-fetch";
 import type { components, paths } from "./schema";
+import { createPositionTracker, POSITION_HEADER } from "./position";
 
 /**
  * @theta/api-client — the only code that knows how to talk to the API
@@ -160,12 +161,6 @@ export class ThetaError extends Error {
   readonly fields: ErrorField[];
   readonly requestId: string | null;
   readonly retryAfter: number | null;
-  /**
-   * `cprAlreadyBound` from the MitID routes (OSO-1606): the MitID verifies
-   * another account and may be moved here. A masked address of that account,
-   * and the token `POST /me/identity-verification/takeover` redeems.
-   */
-  readonly takeover: { maskedEmail: string; token: string } | null;
 
   constructor(init: {
     code: ProblemCode;
@@ -174,7 +169,6 @@ export class ThetaError extends Error {
     fields?: ErrorField[] | null;
     requestId?: string | null;
     retryAfter?: number | null;
-    takeover?: { maskedEmail: string; token: string } | null;
   }) {
     super(init.message);
     this.name = "ThetaError";
@@ -183,7 +177,6 @@ export class ThetaError extends Error {
     this.fields = init.fields ?? [];
     this.requestId = init.requestId ?? null;
     this.retryAfter = init.retryAfter ?? null;
-    this.takeover = init.takeover ?? null;
   }
 }
 
@@ -225,6 +218,12 @@ export interface ThetaClientOptions {
   clientId: string;
   /** Injectable for tests and for React Native. */
   fetch?: typeof globalThis.fetch;
+  /**
+   * Send back the furthest database position seen (OSO-1924, ./position.ts).
+   * For a client that is one person's: the browser's. Never for a server-side
+   * client shared by everyone's requests, whose positions would mix.
+   */
+  trackPosition?: boolean;
 }
 
 /** POSTs that create something get an `Idempotency-Key` whether or not you ask (D13). */
@@ -232,6 +231,7 @@ const IDEMPOTENT_METHODS = new Set(["POST"]);
 
 export function createThetaClient(options: ThetaClientOptions) {
   const auth = options.auth ?? { mode: "cookie" as const };
+  const position = options.trackPosition ? createPositionTracker() : null;
 
   const http = createOpenApiClient<paths>({
     baseUrl: options.baseUrl ?? "/api/v1",
@@ -252,7 +252,13 @@ export function createThetaClient(options: ThetaClientOptions) {
       if (IDEMPOTENT_METHODS.has(request.method) && !request.headers.has("Idempotency-Key")) {
         request.headers.set("Idempotency-Key", newIdempotencyKey());
       }
+      const seen = position?.current();
+      if (seen) request.headers.set(POSITION_HEADER, seen);
       return request;
+    },
+    onResponse({ response }) {
+      position?.note(response.headers.get(POSITION_HEADER));
+      return response;
     },
   };
   http.use(headers);
@@ -512,7 +518,6 @@ function unwrap<T>(result: {
         message?: string;
         fields?: ErrorField[] | null;
         retryAfter?: number | null;
-        takeover?: { maskedEmail: string; token: string };
       };
       meta?: { requestId?: string };
     };
@@ -523,7 +528,6 @@ function unwrap<T>(result: {
       fields: body.error?.fields ?? [],
       requestId: body.meta?.requestId ?? null,
       retryAfter: body.error?.retryAfter ?? null,
-      takeover: body.error?.takeover ?? null,
     });
   }
   return data as T;

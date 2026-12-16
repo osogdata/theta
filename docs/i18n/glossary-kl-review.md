@@ -2,7 +2,7 @@
 
 > **Answered (2026-10-08).** A professional translator reviewed every string
 > in the review app
-> ([theta-translation-review](https://github.com/ogtal/theta-translation-review)),
+> ([theta-translation-review](https://github.com/osogdata/theta-translation-review), private),
 > where each question below was pinned on the strings it is about; her answers are in the code and in
 > [glossary-kl.md](glossary-kl.md). This file is kept as the record of what the
 > first draft doubted.

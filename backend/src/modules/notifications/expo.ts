@@ -93,6 +93,26 @@ export async function sendExpoTraySync(tokens: string[], traySync: TraySync): Pr
   return postToExpo(tokens, tokens.map((token) => ({ to: token, data: { traySync }, priority: "normal" })));
 }
 
+/**
+ * A HIGH-PRIORITY DATA-ONLY MESSAGE (OSO-1655): a call's ring or its cancel.
+ * Android tokens whose build said `calls` only, by the caller: the app's FCM
+ * service hands it to the native call UI, which draws the ring itself. High,
+ * unlike the tray sync, because a ring must wake a dozing phone, and it does
+ * show something. `ttlSeconds` is Expo's `ttl`: without it FCM keeps a message
+ * for an offline phone for weeks, and a ring is stale after a minute.
+ */
+export async function sendExpoData(
+  tokens: string[],
+  data: Record<string, unknown>,
+  options: { ttlSeconds: number },
+): Promise<ExpoTicketOutcome[]> {
+  if (tokens.length === 0) return [];
+  return postToExpo(
+    tokens,
+    tokens.map((token) => ({ to: token, data, priority: "high", _contentAvailable: true, ttl: options.ttlSeconds })),
+  );
+}
+
 async function postToExpo(tokens: string[], messages: Record<string, unknown>[]): Promise<ExpoTicketOutcome[]> {
   try {
     const response = await fetch(notificationsConfig().THETA_EXPO_PUSH_URL, {

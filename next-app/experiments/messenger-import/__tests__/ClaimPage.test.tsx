@@ -53,7 +53,7 @@ describe("a Messenger invitation, signed out", () => {
     expect((screen.getByLabelText("Fornavn(e)") as HTMLInputElement).value).toBe("Esther Marie");
     expect((screen.getByLabelText("Efternavn(e)") as HTMLInputElement).value).toBe("Udenfor");
     expect(screen.getByRole("link", { name: "Log ind" }).getAttribute("href")).toBe(
-      `/login?redirect=${encodeURIComponent("/invitationer/messenger/tok")}`,
+      `/login/log-ind?redirect=${encodeURIComponent("/invitationer/messenger/tok")}`,
     );
 
     fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "esther@example.com" } });
@@ -76,7 +76,7 @@ describe("a Messenger invitation, signed out", () => {
     renderPage();
     expect(await screen.findByText("Linket er allerede brugt, eller importen er fortrudt.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Log ind" }).getAttribute("href")).toBe(
-      `/login?redirect=${encodeURIComponent("/beskeder")}`,
+      `/login/log-ind?redirect=${encodeURIComponent("/beskeder")}`,
     );
   });
 });

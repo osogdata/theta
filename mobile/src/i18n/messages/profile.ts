@@ -11,7 +11,7 @@ export default defineMessages({
     // The site administration (the web header's shield): a site administrator's own profile.
     admin: "Administration af Theta",
     aboutTheta: "Om Theta",
-    /** The accessibility statement's header (a web page, Danish only). */
+    /** The accessibility statement's header (a web page, in Danish or English). */
     accessibility: "Tilgængelighed",
     copyLink: "Kopiér link",
     copied: "Kopieret ✓",
@@ -29,7 +29,7 @@ export default defineMessages({
     welcome: "Velkommen til Theta!",
     welcomeIntro: "Tilføj et profilbillede og en kort bio, så andre kan lære dig at kende.",
     editProfile: "Redigér profil",
-    verifiedWithMitid: "Verificeret med MitID",
+    verifiedWithMitid: "Bekræftet person",
     coverUpdated: "Coverbillede er opdateret.",
     avatarUpdated: "Profilbillede er opdateret.",
     coverFailed: "Kunne ikke uploade coverbillede. Prøv igen.",
@@ -59,6 +59,9 @@ export default defineMessages({
     saveFailed: "Kunne ikke gemme profilen. Prøv igen.",
     name: "Navn",
     realNameHint: "Vi anbefaler at du bruger dit rigtige navn",
+    /** A name already set changes once per account for free (the server's rule, `PATCH /me`, `Me.nameChangesLeft`). */
+    nameChangeOnce: "Du kan skifte navn én gang. Vi sender en mail, så du kan fortryde, hvis det ikke var dig.",
+    nameChangeUsed: "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
     firstNames: "Fornavn(e)",
     lastNames: "Efternavn(e)",
     bio: "Om dig",
@@ -95,7 +98,7 @@ export default defineMessages({
     welcome: "Welcome to Theta!",
     welcomeIntro: "Add a profile picture and a short bio so others can get to know you.",
     editProfile: "Edit profile",
-    verifiedWithMitid: "Verified with MitID",
+    verifiedWithMitid: "Confirmed person",
     coverUpdated: "Cover photo updated.",
     avatarUpdated: "Profile picture updated.",
     coverFailed: "Couldn't upload the cover photo. Please try again.",
@@ -125,6 +128,8 @@ export default defineMessages({
     saveFailed: "Couldn't save your profile. Please try again.",
     name: "Name",
     realNameHint: "We recommend using your real name",
+    nameChangeOnce: "You can change your name once. We send an email so you can undo it if it wasn't you.",
+    nameChangeUsed: "You have used your free name change. Write to support@theta.dk if you need to change your name again.",
     firstNames: "First name(s)",
     lastNames: "Last name(s)",
     bio: "About you",
@@ -162,7 +167,7 @@ export default defineMessages({
     welcome: "Theta-mut tikilluarit!",
     welcomeIntro: "Profilimut assimik imminullu naatsumik ilisaritinnermik ilanngussigit, taava allat ilisarisinnaalissavaatsit.",
     editProfile: "Profili aaqqissoruk",
-    verifiedWithMitid: "MitID-ikkut uppernarsagaq",
+    verifiedWithMitid: "Bekræftet person",
     coverUpdated: "Saqqaani asseq nutarterneqarpoq.",
     avatarUpdated: "Profilip assitaa nutarterneqarpoq.",
     coverFailed: "Saqqaani asseq ikkunneqarsinnaanngilaq. Misileeqqigit.",
@@ -192,6 +197,9 @@ export default defineMessages({
     saveFailed: "Profili toqqorneqarsinnaanngilaq. Misileeqqigit.",
     name: "Ateq",
     realNameHint: "Atit ilumoortoq atoqqullugu kajumissaarpatsigit",
+    // Drafts, not yet reviewed (klPending): readers see the Danish.
+    nameChangeOnce: "Du kan skifte navn én gang. Vi sender en mail, så du kan fortryde, hvis det ikke var dig.",
+    nameChangeUsed: "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
     firstNames: "Ateq(atit)",
     lastNames: "Naggat(it)",
     bio: "Imminut ilisaritinneq",
@@ -205,7 +213,5 @@ export default defineMessages({
     clear: "Peeruk",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "accessibility", "admin", "bio", "changeCover", "editProfile",
-  ],
+  klPending: ["nameChangeOnce", "nameChangeUsed", "verifiedWithMitid"],
 });

@@ -130,7 +130,7 @@ export default defineMessages({
     tooLarge: (noun, size, limitMb) => `${noun} (${size}). Killissaa ${limitMb} MB.`,
 
     wholeCountry: "Danmark tamakkerlugu",
-    municipality: (name) => (name === "København" ? "Københavns Kommune" : `${name} Kommune`),
+    municipality: (name) => (name === "København" ? "Københavnip kommunia" : `${name} Kommune`),
     tierCountry: "Nuna tamakkerlugu",
     tierRegion: "Nunap immikkoortua",
     tierMunicipality: "Kommune",
@@ -138,6 +138,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "comment", "municipality", "reaction",
+    "comment", "reaction",
   ],
 });

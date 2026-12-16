@@ -22,7 +22,7 @@ import { ROOM } from "@/app/login/AuthCard";
  * lets the logo stay put while the card's contents change under it.
  *
  * NOT in `components/ui/`: that directory is the published design system, and
- * a primitive added there needs a preview in `.design-sync/previews/` or it
+ * a primitive added there needs a design-sync preview (team tooling) or it
  * ships importable with no card. This is a layout the app happens to reuse,
  * not a piece of the system.
  */

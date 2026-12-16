@@ -21,9 +21,9 @@ import { CHROME_SCALE } from "./Media";
  *
  * The cut fades out over its last line rather than chopping a line in half:
  * into `fadeTo`, the colour behind the text (a card, a bubble, an unread
- * bubble's highlight).
+ * bubble's highlight). `tinted`: that highlight, a new comment's.
  */
-export function Fold({ long, lines, expanded, onToggle, fadeTo, t, children }: { long: boolean; lines: number; expanded: boolean; onToggle: () => void; fadeTo: string; t: Theme; children: ReactNode }) {
+export function Fold({ long, lines, expanded, onToggle, fadeTo, tinted = false, t, children }: { long: boolean; lines: number; expanded: boolean; onToggle: () => void; fadeTo: string; tinted?: boolean; t: Theme; children: ReactNode }) {
   const tc = useT(common);
   // A line is the body's, grown by the phone's text size and Udseende's (src/ui/Text.tsx).
   const line = BODY_LINE * PixelRatio.getFontScale() * useLook().scale;
@@ -35,7 +35,9 @@ export function Fold({ long, lines, expanded, onToggle, fadeTo, t, children }: {
         {!expanded && <LinearGradient pointerEvents="none" colors={[clearOf(fadeTo), fadeTo]} style={[styles.fade, { height: line }]} />}
       </View>
       <Pressable onPress={onToggle} hitSlop={10} style={styles.fold} accessibilityRole="button" accessibilityState={{ expanded }}>
-        <Text style={[styles.foldText, { color: t.primary }]} maxFontSizeMultiplier={CHROME_SCALE}>
+        {/* On a new comment's tint under Høj kontrast the violet is under 7:1:
+            the text's own ink, underlined so it still reads as a control. */}
+        <Text style={[styles.foldText, t.contrast && tinted ? { color: t.text, textDecorationLine: "underline" } : { color: t.primary }]} maxFontSizeMultiplier={CHROME_SCALE}>
           {expanded ? tc.showLess : tc.showMore}
         </Text>
       </Pressable>

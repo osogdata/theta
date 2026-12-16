@@ -4,9 +4,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState, Platform } from "react-native";
 
 import { forgetEverything, ME, readStored, writeStored } from "../cache";
+import ThetaCalls from "../../modules/theta-calls";
+import { forgetVoipSubscription } from "../experiments/calls/voip";
 import { forgetDmNotifications, getPushToken, pushCapabilities, pushProblem } from "../push";
 import { takeOldLoginLinks } from "../shell/routes";
 import { apiFetch, errorCode } from "./http";
+import { isTwoStepRequired, offerAfterSignIn, serverSentence, verifyTwoStep, type TwoStep, type TwoStepMethod, type VerifyRefusal } from "./twoStep";
+import { afterRead, readStoredSession } from "./storedSession";
 import { noSavedLoginsSheet } from "./savedLogins";
 import { forgetDockCounts, freshCounts, waitForFreshCounts } from "../shell/dockCounts";
 
@@ -28,7 +32,7 @@ export type Me = {
   /** `unreadMessageCount` moves with every new message, also in a conversation already unread (optional: older servers omit it). */
   badges: { unreadNotificationCount: number; unreadConversationCount: number; unreadMessageCount?: number };
   /** `invite`: may make personal invitation links (OSO-454; optional: older servers omit it). */
-  can: { administerSite: boolean; invite?: boolean };
+  can: { administerSite: boolean; handleReports?: boolean; invite?: boolean };
   /** The UI language the person chose (Udseende, in the app or on the web); null until they choose (optional: older servers omit it). */
   locale?: string | null;
   /** The colour theme the person chose (Udseende, in the app or on the web); null until they choose (optional: older servers omit it). */
@@ -55,20 +59,53 @@ export type Me = {
    * (src/verification/gate.ts). Optional: older servers omit it.
    */
   verification?: { isVerified: boolean; method: "mitid" | "theta" | null; requiredFrom: string | null; enforced: boolean };
+  /**
+   * Offer two-step after a sign-in and in the welcome (the server decides: live, none on, MitID-verified,
+   * not turned down twice, the last time 30+ days ago). Optional: older servers omit it.
+   */
+  twoStepOffer?: boolean;
+  /**
+   * How many more times a name already set may change (drizzle/0201): one free change per account, and
+   * support may give another. 0: the name fields are read-only. Optional: older servers omit it.
+   */
+  nameChangesLeft?: number;
+  /**
+   * "Navn bekræftet" (tier 2): the legal name, from MitID or typed by Theta from an ID, while the
+   * person shows a confirmed name; null when off. Only on Me and the profile (optional: older servers omit it).
+   */
+  verifiedName?: VerifiedName | null;
 };
+
+/** A confirmed name's legal name and where it came from. */
+export type VerifiedName = { legalName: string; source: "mitid" | "theta" };
 
 /** Why the login screen is showing, when it is not a plain launch: worded in src/i18n/messages/auth.ts. */
 export type SignedOutNotice = "loggedOut" | "loginBroken" | "accountDeleted" | "linkRetired";
-export type LoginError = "invalidCredentials" | "invalidCode" | "rateLimited" | "offline" | "unknown";
+export type LoginError = "invalidCredentials" | "invalidCode" | "rateLimited" | "offline" | "unknown" | "appUpdateRequired" | "twoStepRequired" | SignupCodeRefusal;
+/**
+ * Why open sign-up's code was refused (2026-12-08): the 401's `fields[0].code`
+ * (backend signup-requests.ts). A server that gives none is `invalidCode`.
+ */
+export type SignupCodeRefusal = "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries";
+const SIGNUP_REFUSALS: readonly SignupCodeRefusal[] = ["signupCodeWrong", "signupCodeExpired", "signupCodeTooManyTries"];
 /** What open sign-up's form can be refused for, beyond a login's: a field the server named (`422`). */
 export type SignupError = LoginError | { field: "firstName" | "lastName" | "email" | "password" | null; message: string };
 
-type AuthState =
+export type AuthState =
   | { status: "loading" }
   /** A stored session that could not be checked — no network. Not a logout. */
   | { status: "offline" }
   | { status: "signedOut"; notice?: SignedOutNotice }
-  | { status: "signedIn"; token: string; me: Me };
+  | { status: "signedIn"; token: string; me: Me }
+  /**
+   * TOTRINSBEKRÆFTELSE (OSO-2226, spec D4): a session of an account with
+   * two-step that has not passed it. The token is stored (it IS the session),
+   * but the server answers nothing but the two-step routes and Log ud: the
+   * login screen shows its two-step card. A sign-in lands here, and so does a
+   * signed-in app whose owner turned two-step on somewhere else (a `403
+   * twoStepRequired` from any call): never signed out for it.
+   */
+  | { status: "pending"; token: string; email: string | null };
 
 type AuthApi = {
   state: AuthState;
@@ -90,8 +127,11 @@ type AuthApi = {
    * this phone's key for the request (the code is spent only with it), or what
    * went wrong. No account exists until `signupWithCode`.
    */
-  requestSignup: (input: { firstName: string; lastName: string; email: string; password: string }) => Promise<{ request: string } | { error: SignupError }>;
-  /** Open sign-up, step two: the code makes the account (or signs the address's account in). Every refusal is `invalidCode`. */
+  requestSignup: (input: { firstName: string; lastName: string; email: string; password: string; confirmedAdult: true; request?: string }) => Promise<{ request: string } | { error: SignupError }>;
+  /**
+   * Open sign-up, step two: the code makes the account (or signs the address's account in). A refusal is
+   * why, when the server says (`SignupCodeRefusal`), else `invalidCode`.
+   */
   signupWithCode: (email: string, code: string, request: string) => Promise<LoginError | null>;
   /**
    * "Jeg har glemt min adgangskode": a mail with a link to set a new one
@@ -110,6 +150,20 @@ type AuthApi = {
   refreshMe: () => Promise<void>;
   /** Register this device for push if it is not yet (after the phone's permission was granted). */
   registerPush: () => void;
+  /**
+   * The guard `registerPush` keeps (OSO-839), for a registration made elsewhere
+   * (calls' VoIP row): taken when it starts, it answers false once a logout has
+   * begun or the session was signed out since.
+   */
+  sessionGuard: () => () => boolean;
+  /** A call was refused with `403 twoStepRequired`: this session is pending (the two-step card). */
+  twoStepRequired: () => void;
+  /** The pending session's second factor; null once it passed and the app is signed in. */
+  passTwoStep: (method: TwoStepMethod, code?: string, onPassed?: (doc: TwoStep | null) => void) => Promise<VerifyRefusal | null>;
+  /** The pending session has passed some other way (MitID took two-step off): read `/me` and sign in. */
+  twoStepDone: () => Promise<boolean>;
+  /** The passkey sign-in (D3): the credential answering `POST /sessions/passkey/options`. */
+  loginWithPasskey: (credential: Record<string, unknown>) => Promise<LoginError | null>;
 };
 
 const TOKEN_KEY = "theta.session";
@@ -168,9 +222,21 @@ export function useSessionToken(): string | null {
   return state.status === "signedIn" ? state.token : null;
 }
 
+/**
+ * The server's own sentence for `appUpdateRequired` (D13: this app is too old
+ * for the account's two-step), shown in place of ours when it sent one.
+ */
+let updateSentence: string | null = null;
+export const appUpdateSentence = () => updateSentence;
+
 function loginError(status: number, body: unknown): LoginError {
   const code = errorCode(body);
   if (code === "invalidCredentials") return "invalidCredentials";
+  if (code === "appUpdateRequired") {
+    updateSentence = serverSentence(body);
+    return "appUpdateRequired";
+  }
+  if (code === "twoStepRequired") return "twoStepRequired";
   if (code === "rateLimited" || status === 429) return "rateLimited";
   if (status === 0) return "offline";
   return "unknown";
@@ -204,8 +270,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOutLocally = useCallback(async (notice?: SignedOutNotice) => {
     pushSession.current++;
+    const s = stateRef.current;
     await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
     await SecureStore.deleteItemAsync(PUSH_KEY).catch(() => {});
+    // Calls (OSO-1657): the native copy of the session goes, and the VoIP row with
+    // the token that made it, best-effort and not waited for (a logout already took it, before the revoke).
+    ThetaCalls?.setSession(null);
+    // The call kept for "Hvordan var opkaldet?" was this account's: the next one must not be asked about it.
+    if (typeof ThetaCalls?.takeEndedCall === "function") ThetaCalls.takeEndedCall();
+    void forgetVoipSubscription(s.status === "signedIn" ? s.token : null);
     // forgetEverything removes the file: the next sign-in writes it again.
     keptMe.current = null;
     forgetDockCounts();
@@ -223,6 +296,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     forgetDmNotifications();
   }, [state.status]);
 
+  // The stored session could not be read on a locked phone (OSO-1657): how many
+  // launches waited for the front, and whether one waits now.
+  const lockedRetries = useRef(0);
+  const unreadable = useRef(false);
+
   // A stored token is only a session if the server still agrees. No answer at
   // all is "offline", not "logged out": the token stays, and logging in again
   // would only make a second session.
@@ -232,8 +310,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // launch after an update), the launch waits for the answer, as before.
   const check = useCallback(async () => {
     setState({ status: "loading" });
-    const token = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
-    if (!token) return setState({ status: "signedOut" });
+    const stored = await readStoredSession(TOKEN_KEY);
+    // A locked phone (a VoIP push launched the app in the background, OSO-1657):
+    // not signed out. It stays loading and reads again when the app comes to the
+    // front; any other refused read is a sign-out, as before.
+    const next = afterRead(stored, { os: Platform.OS, appState: AppState.currentState, retries: lockedRetries.current });
+    if (next === "wait") {
+      lockedRetries.current++;
+      unreadable.current = true;
+      return;
+    }
+    if (stored.status !== "found") return setState({ status: "signedOut" });
+    lockedRetries.current = 0;
+    const token = stored.token;
     const kept = readStored<Me>(ME);
     if (kept) {
       // The dock waits for the server's counts before it compares (OSO-1339).
@@ -268,6 +357,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (asked > meApplied.current) setOffline(true);
       return;
     }
+    // Two-step was turned on elsewhere, or the app was closed on the two-step card: not signed out.
+    if (isTwoStepRequired(res.status, res.body)) {
+      setOffline(false);
+      return setState({ status: "pending", token, email: kept?.email ?? null });
+    }
     // Kept, the member was looking at the app: say why it went.
     await signOutLocally(kept ? "loggedOut" : undefined);
   }, [signOutLocally]);
@@ -285,6 +379,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     check();
   }, [check]);
 
+  // The session could not be read at launch (locked): again once the app is in front.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s !== "active" || !unreadable.current) return;
+      unreadable.current = false;
+      check();
+    });
+    return () => sub.remove();
+  }, [check]);
+
   const refreshMe = useCallback(async () => {
     const s = stateRef.current;
     if (s.status !== "signedIn") return;
@@ -296,6 +400,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const now = stateRef.current;
     if (now.status !== "signedIn" || now.token !== token) return;
     if (res.status === 401) return signOutLocally("loggedOut");
+    if (isTwoStepRequired(res.status, res.body)) return setState({ status: "pending", token, email: now.me.email });
     // The poll is also how the app learns the line is gone, or back — not a
     // server error (a deploy), and not an older read than one that answered.
     if (res.status === 0) {
@@ -308,6 +413,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     freshCounts(me);
     meMisses.current = 0;
     setOffline(false);
+    // The same answer keeps the same state: a new object every poll (15 s)
+    // changed this context for everything under it, and every row and message
+    // on screen was drawn again for nothing (Thea, 2026-12-03).
+    if (JSON.stringify(now.me) === JSON.stringify(me)) return;
     setState({ status: "signedIn", token, me });
   }, [signOutLocally]);
 
@@ -402,19 +511,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     registerPush();
   }, [state.status === "signedIn" ? state.token : null, registerPush]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const sessionGuard = useCallback(() => {
+    const session = pushSession.current;
+    return () => !loggingOut.current && pushSession.current === session;
+  }, []);
+
   // A password, a code and a link end the same way: an AuthenticatedSession whose
   // bearer token goes to SecureStore.
-  const signIn = useCallback(async (path: string, body: unknown): Promise<LoginError | null> => {
-    const res = await apiFetch(path, { method: "POST", body });
-    const data = (res.body as { data?: { token?: string; user?: Me } } | null)?.data;
-    if (res.status >= 200 && res.status < 300 && data?.token && data.user) {
-      await SecureStore.setItemAsync(TOKEN_KEY, data.token);
-      loggingOut.current = false;
-      setState({ status: "signedIn", token: data.token, me: data.user });
-      return null;
-    }
-    return loginError(res.status, res.body);
-  }, []);
+  /** `refusal`: what a refusal is, when the caller reads more of the answer than `loginError` does. */
+  const signIn = useCallback(
+    async (path: string, body: unknown, refusal: (status: number, body: unknown) => LoginError = loginError): Promise<LoginError | null> => {
+      const res = await apiFetch(path, { method: "POST", body });
+      const data = (res.body as { data?: { token?: string; user?: Me; twoStepRequired?: boolean } } | null)?.data;
+      if (res.status >= 200 && res.status < 300 && data?.token && data.user) {
+        await SecureStore.setItemAsync(TOKEN_KEY, data.token);
+        loggingOut.current = false;
+        // One factor of two (OSO-2226): its `user` is the identity alone; `/me` is read once it passes.
+        if (data.twoStepRequired) setState({ status: "pending", token: data.token, email: data.user.email ?? null });
+        else {
+          offerAfterSignIn();
+          setState({ status: "signedIn", token: data.token, me: data.user });
+        }
+        return null;
+      }
+      return refusal(res.status, res.body);
+    },
+    [],
+  );
 
   const login = useCallback(
     (loginName: string, password: string) => signIn("/sessions", { login: loginName.trim(), password }),
@@ -440,10 +563,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const requestSignup = useCallback(
-    async (input: { firstName: string; lastName: string; email: string; password: string }): Promise<{ request: string } | { error: SignupError }> => {
+    async (input: { firstName: string; lastName: string; email: string; password: string; confirmedAdult: true; request?: string }): Promise<{ request: string } | { error: SignupError }> => {
       const res = await apiFetch("/signup-requests", {
         method: "POST",
-        body: { firstName: input.firstName.trim(), lastName: input.lastName.trim(), email: input.email.trim(), password: input.password },
+        body: {
+          firstName: input.firstName.trim(),
+          lastName: input.lastName.trim(),
+          email: input.email.trim(),
+          password: input.password,
+          confirmedAdult: input.confirmedAdult,
+          // The key this phone already holds: its earlier codes keep working (backend signup-requests.ts).
+          ...(input.request ? { request: input.request } : {}),
+        },
       });
       const body = res.body as { data?: { request?: string }; error?: { code?: string; message?: string; fields?: { path?: string; message?: string }[] | null } } | null;
       if (res.status >= 200 && res.status < 300 && body?.data?.request) return { request: body.data.request };
@@ -461,8 +592,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signupWithCode = useCallback(
     async (email: string, code: string, request: string): Promise<LoginError | null> => {
-      const error = await signIn("/signup-requests/redeem-code", { email: email.trim(), code, request });
-      return error === "invalidCredentials" ? "invalidCode" : error;
+      return signIn("/signup-requests/redeem-code", { email: email.trim(), code, request }, (status, body) => {
+        const error = loginError(status, body);
+        if (error !== "invalidCredentials") return error;
+        const fields = (body as { error?: { fields?: { path?: string; code?: string }[] | null } } | null)?.error?.fields;
+        const reason = fields?.find((f) => f.path === "code")?.code;
+        return SIGNUP_REFUSALS.find((r) => r === reason) ?? "invalidCode";
+      });
     },
     [signIn],
   );
@@ -498,13 +634,115 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const late = !!pending && !(await Promise.race([pending.then(() => true), wait(PUSH_SETTLE_MS, false)]));
         const pushId = (await savedPush())?.id;
         if (pushId) await apiFetch(`/me/push-subscriptions/${encodeURIComponent(pushId)}`, { method: "DELETE", token: s.token });
+        await forgetVoipSubscription(s.token, { wait: true });
         const revoke = () => apiFetch("/sessions/current", { method: "DELETE", token: s.token });
         if (late) void Promise.race([pending, wait(PUSH_LATE_MS, null)]).then(revoke);
         else await revoke();
+      } else if (s.status === "pending") {
+        // As signed in: this phone's push and VoIP rows go BEFORE the session
+        // (a signed-in app the server made pending still has them). A server
+        // from before the pending session could remove them answers 403: the
+        // rows then go with the session's end on the server, as before.
+        loggingOut.current = true;
+        pushSession.current++;
+        const pushId = (await savedPush())?.id;
+        if (pushId) await apiFetch(`/me/push-subscriptions/${encodeURIComponent(pushId)}`, { method: "DELETE", token: s.token }).catch(() => {});
+        await forgetVoipSubscription(s.token, { wait: true });
+        // A pending session may always sign out (D4).
+        await apiFetch("/sessions/current", { method: "DELETE", token: s.token }).catch(() => {});
       }
       await signOutLocally(notice);
     },
     [signOutLocally],
+  );
+
+  const twoStepRequired = useCallback(() => {
+    const s = stateRef.current;
+    if (s.status === "signedIn") setState({ status: "pending", token: s.token, email: s.me.email });
+  }, []);
+
+  /**
+   * The pending session whose factor has passed: a code is spent once it has,
+   * so the next Bekræft after a `/me` that did not answer only reads `/me` again.
+   * Cleared once `/me` answers, either way: signed in, or pending once more
+   * (two-step turned off and on again elsewhere), when a code is asked again.
+   */
+  const passedToken = useRef<string | null>(null);
+
+  // Calls (OSO-1657): a pending session is no session to ring. The native copy
+  // goes; the shell's calls bridge sets it again when the app is signed in.
+  useEffect(() => {
+    if (state.status === "pending") ThetaCalls?.setSession(null);
+  }, [state.status]);
+
+  /** The pending session's `/me`, once it has passed: signed in, with what the account holds. */
+  const twoStepDone = useCallback(async (): Promise<boolean> => {
+    const s = stateRef.current;
+    if (s.status !== "pending") return false;
+    const res = await apiFetch("/me", { token: s.token });
+    const now = stateRef.current;
+    if (now.status !== "pending" || now.token !== s.token) return false;
+    const me = (res.body as { data?: Me | null } | null)?.data;
+    if (res.status === 200 && me) {
+      passedToken.current = null;
+      meApplied.current = ++meAsked.current;
+      freshCounts(me);
+      setState({ status: "signedIn", token: s.token, me });
+      return true;
+    }
+    if (isTwoStepRequired(res.status, res.body)) passedToken.current = null;
+    if (res.status === 401) await signOutLocally("loggedOut");
+    return false;
+  }, [signOutLocally]);
+
+  /**
+   * After a pass: the `/me` the shell opens with, a few times over a bad line.
+   * "again": the server says the session is pending (the pass was undone), so the factor is asked again.
+   */
+  const settlePass = useCallback(
+    async (token: string): Promise<VerifyRefusal | null | "again"> => {
+      for (const pause of [0, 800, 2000]) {
+        if (pause) await wait(pause, null);
+        if (await twoStepDone()) return null;
+        if (stateRef.current.status !== "pending") return null;
+        if (passedToken.current !== token) return "again";
+      }
+      return { kind: "offline", message: null };
+    },
+    [twoStepDone],
+  );
+
+  const passTwoStep = useCallback(
+    async (method: TwoStepMethod, code?: string, onPassed?: (doc: TwoStep | null) => void): Promise<VerifyRefusal | null> => {
+      const s = stateRef.current;
+      if (s.status !== "pending") return null;
+      // Passed before, `/me` not read: only `/me` again, unless the server asks for the factor once more.
+      if (passedToken.current === s.token) {
+        const settled = await settlePass(s.token);
+        if (settled !== "again") return settled;
+      }
+      const refused = await verifyTwoStep(s.token, method, code, onPassed);
+      // Two-step was taken off meanwhile (a reset): nothing is asked any more.
+      if (refused?.kind === "notOn") return (await twoStepDone()) ? null : { kind: "offline", message: null };
+      if (refused?.kind === "signedOut") {
+        await signOutLocally("loggedOut");
+        return null;
+      }
+      if (refused) return refused;
+      passedToken.current = s.token;
+      const settled = await settlePass(s.token);
+      return settled === "again" ? { kind: "unknown", message: null } : settled;
+    },
+    [twoStepDone, settlePass, signOutLocally],
+  );
+
+  const loginWithPasskey = useCallback(
+    async (credential: Record<string, unknown>) => {
+      // Every refusal is one `401 invalidCredentials`, whose words are about a password.
+      const error = await signIn("/sessions/passkey", { credential });
+      return error === "invalidCredentials" ? "unknown" : error;
+    },
+    [signIn],
   );
 
   const expired = useCallback(() => {
@@ -521,8 +759,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [signOutLocally]);
 
   const api = useMemo(
-    () => ({ state, offline, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset, logout, expired, accountDeleted, retry: check, refreshMe, registerPush }),
-    [state, offline, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset, logout, expired, accountDeleted, check, refreshMe, registerPush],
+    () => ({ state, offline, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset, logout, expired, accountDeleted, retry: check, refreshMe, registerPush, sessionGuard, twoStepRequired, passTwoStep, twoStepDone, loginWithPasskey }),
+    [state, offline, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset, logout, expired, accountDeleted, check, refreshMe, registerPush, sessionGuard, twoStepRequired, passTwoStep, twoStepDone, loginWithPasskey],
   );
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>;
 }

@@ -58,11 +58,15 @@ import { readFileSync } from "node:fs";
  */
 const HAND_WRITTEN_ONLY = {
   views: ["broadcast_admin_details", "effective_memberships_source"],
+  // CONSTRAINT TRIGGERS live in pg_constraint (contype 't'), and drizzle's DSL
+  // has no triggers. Migration 0166's deferred feed-version bumps.
+  constraintTriggers: ["group_feed_version"],
   indexes: [
     "feedbacks_linear_issue_unrecorded_idx",
     "feedbacks_voice_upload_id_idx",
     "groups_name_lower_idx",
     "memberships_group_joined_idx",
+    "memberships_group_role_joined_idx",
     "memberships_group_roster_idx",
     "posts_feed_group_created_idx",
     "posts_feed_group_pinned_bumped_idx",
@@ -214,7 +218,9 @@ describe("the schema and the migration chain", () => {
       const fromSchema = await catalogue(reference, query);
 
       const allowed = (line: string) =>
-        kind === "indexes" && HAND_WRITTEN_ONLY.indexes.some((n) => line.includes(` ${n} `));
+        (kind === "indexes" && HAND_WRITTEN_ONLY.indexes.some((n) => line.includes(` ${n} `))) ||
+        (kind === "constraints" &&
+          HAND_WRITTEN_ONLY.constraintTriggers.some((n) => line.includes(` ${n} TRIGGER`)));
 
       const inSchema = new Set(fromSchema);
       expect(

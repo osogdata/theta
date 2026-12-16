@@ -4,7 +4,7 @@ import type { Me } from "../auth/AuthProvider";
 import type { ApiRequest, ApiResponse } from "../dm/transport";
 import type { Group } from "../groups/api";
 import { handlePostRequest } from "../post/fixtures";
-import type { MyInviteLink, UserProfile } from "./api";
+import type { UserProfile } from "./api";
 import { STORE_SHOTS } from "../config";
 import { isHeldNotDone, isOpenToUnverified } from "../verification/openWrites";
 
@@ -104,11 +104,11 @@ export const FIXTURE_ME: Me = {
 const ok = (data: unknown, extra: object = {}): ApiResponse => ({ status: 200, body: { data, meta: {}, ...extra } });
 
 // --- groups -----------------------------------------------------------------------
-const SHARED = ["faelleshaven", "cykelvaerkstedet", "groenne-nabofaellesskaber", "lastcykellauget"];
+const SHARED = ["faelleshaven", "cykelvaerkstedet", "groenne-gaardlaug", "lastcykellauget"];
 const postGroup = (slug: string) => (handlePostRequest({ method: "GET", path: `/groups/${slug}` })!.body as { data: Group }).data;
 
 function extra(id: number, slug: string, name: string, o: Partial<Group>): Group {
-  const base = postGroup("groenne-nabofaellesskaber");
+  const base = postGroup("groenne-gaardlaug");
   return {
     ...base,
     id: eid<"group">(id),
@@ -189,25 +189,12 @@ function listGroups(query: ApiRequest["query"] = {}): ApiResponse {
   return ok(rows, { page: { hasMore: false, nextCursor: null } });
 }
 
-// --- personal invitation links (OSO-975) -----------------------------------------
-let inviteSeq = 900;
-function newInviteLink(label: string | null, groupIds: number[], signupCount: number, daysAgo: number, notifySignups = true): MyInviteLink {
-  const groups = allGroups().filter((g) => groupIds.includes(g.id)).map((g) => ({ id: g.id, slug: g.slug, name: g.name }));
-  return { id: eid<"personalInviteLink">(inviteSeq++), label, groups, signupCount, notifySignups, createdAt: new Date(Date.now() - 86_400_000 * daysAgo).toISOString() };
-}
-// One named, recommending a Skjult group too; one with a single group; one with none.
-const inviteLinks: MyInviteLink[] = [
-  newInviteLink("Naboerne i opgangen", [71, 74], 3, 2),
-  newInviteLink(null, [72], 1, 9),
-  newInviteLink(null, [], 0, 30),
-];
-
 // --- profiles ---------------------------------------------------------------------
 const ROLES: Record<number, [string, "member" | "moderator" | "admin"][]> = {
   1: [["faelleshaven", "admin"], ["cykelvaerkstedet", "member"], ["haveudvalget", "member"]],
   2: [["faelleshaven", "admin"], ["cykelvaerkstedet", "moderator"]],
   3: [["faelleshaven", "member"]],
-  4: [["faelleshaven", "member"], ["groenne-nabofaellesskaber", "member"]],
+  4: [["faelleshaven", "member"], ["groenne-gaardlaug", "member"]],
   5: [["cykelvaerkstedet", "member"]],
   6: [["faelleshaven", "moderator"]],
 };
@@ -255,6 +242,7 @@ function profile(id: number): UserProfile | null {
     createdAt: new Date(Date.now() - 86_400_000 * 400).toISOString(),
     mitIdVerifiedAt: p.verified ? new Date(Date.now() - 86_400_000 * 60).toISOString() : null,
     thetaVerifiedAt: null,
+    verifiedName: null,
     postCount: 12,
     commentCount: 40,
     groups: shared,
@@ -285,7 +273,7 @@ export function handleProfileRequest({ method, path, query, body }: ApiRequest):
     const g = EXTRAS.find((x) => x.slug === decodeURIComponent(m![1]));
     if (g) {
       g.viewerMembership = method === "PUT" ? MEMBER : null;
-      g.can = { ...postGroup(method === "PUT" ? "cykelvaerkstedet" : "groenne-nabofaellesskaber").can };
+      g.can = { ...postGroup(method === "PUT" ? "cykelvaerkstedet" : "groenne-gaardlaug").can };
       return method === "PUT" ? ok(null) : { status: 204, body: null };
     }
   }
@@ -318,37 +306,10 @@ export function handleProfileRequest({ method, path, query, body }: ApiRequest):
     const rec = (g: Group) => ({ id: g.id, slug: g.slug, name: g.name, privacyLevel: g.privacyLevel, coverImageUrl: g.coverImageUrl });
     return ok({
       inviter: { name: "Anna Holm", avatar: av("anna") },
-      groups: ["groenne-nabofaellesskaber", "lastcykellauget", "cykelvaerkstedet"].map((slug) => rec(postGroup(slug))),
+      groups: ["groenne-gaardlaug", "lastcykellauget", "cykelvaerkstedet"].map((slug) => rec(postGroup(slug))),
     });
   }
   if (method === "POST" && path === "/me/welcome/seen") return { status: 204, body: null };
-  // "Inviter til Theta" (OSO-975): Jakob's own links, as the server keeps them.
-  // A copy: the query cache must not hold the array a DELETE splices.
-  if (method === "GET" && path === "/me/invite-links") return ok([...inviteLinks]);
-  if (method === "POST" && path === "/me/invite-links") {
-    const ids = (b.groupIds as number[] | undefined) ?? [];
-    const mine = allGroups().filter((g) => g.viewerMembership?.status === "active");
-    if (ids.some((id) => !mine.some((g) => g.id === id))) {
-      return { status: 422, body: { error: { code: "validation_failed", message: "Du kan kun anbefale grupper, du selv er med i." } } };
-    }
-    const link = newInviteLink(typeof b.label === "string" && b.label.trim() ? b.label.trim() : null, ids, 0, 0, b.notifySignups !== false);
-    inviteLinks.unshift(link);
-    return { status: 201, body: { data: link, meta: {} } };
-  }
-  const one = path.match(/^\/me\/invite-links\/(\d+)(\/link)?$/);
-  if (one) {
-    const at = inviteLinks.findIndex((l) => l.id === +one[1]);
-    if (at < 0) return { status: 404, body: { error: { code: "not_found", message: "Ikke fundet" } } };
-    if (method === "POST" && one[2]) return ok({ url: `https://app.theta.dk/invitationer/personlig/fixture-${one[1]}` });
-    if (method === "PATCH" && !one[2]) {
-      inviteLinks[at] = { ...inviteLinks[at], notifySignups: b.notifySignups === true };
-      return ok(inviteLinks[at]);
-    }
-    if (method === "DELETE" && !one[2]) {
-      inviteLinks.splice(at, 1);
-      return { status: 204, body: null };
-    }
-  }
   // OSO-1577: how Jakob is verified, his request for the meeting, and what is kept for him.
   if (method === "GET" && path === "/me/verification") {
     const mitid = PEOPLE[FIXTURE_ME.id].verified;
@@ -380,10 +341,6 @@ export function handleProfileRequest({ method, path, query, body }: ApiRequest):
   if (method === "POST" && path === "/me/identity-verification/app-flow/complete") {
     PEOPLE[FIXTURE_ME.id].verified = true;
     return ok({ verifiedAt: new Date().toISOString(), completed: { joins: held.splice(0).map((h) => ({ group: h.group, status: "active" })), createdGroups: [] } });
-  }
-  if (method === "POST" && path === "/me/identity-verification/takeover") {
-    PEOPLE[FIXTURE_ME.id].verified = true;
-    return ok({ verifiedAt: new Date().toISOString(), completed: { joins: [], createdGroups: [] } });
   }
   if ((m = path.match(/^\/me\/blocks\/(\d+)$/))) {
     if (method === "PUT") blocked.add(+m[1]);

@@ -1,0 +1,123 @@
+# Accessibility, in two checks (CONVENTIONS.md "Accessibility rules CI enforces").
+#
+#   Accessibility AA           Every WCAG 2.1 level A and AA criterion, which
+#                              Theta promises. BLOCKS MERGING (a required check
+#                              on main). scripts/a11y/wcag-map.mjs says what
+#                              guards each of the 50: a scan of the files
+#                              (contrast of the colour tokens, web and Native,
+#                              and the scanners in scripts/a11y/aa-scan.mjs),
+#                              jsx-a11y lint or vitest (axe on rendered parts).
+#                              Only machines judge: no box for the author to
+#                              tick. The job summary prints that table with
+#                              each result, and which criteria no machine
+#                              checks yet.
+#   Theta accessibility rules  Theta's stricter rules: 7:1 text everywhere,
+#                              edges you can see in Høj kontrast, colour tokens
+#                              instead of raw colours, Windows high contrast,
+#                              pictures under iPhone's Smart Invert. Goes red
+#                              with what broke, where and how to fix it, but is
+#                              NOT required, so it does not block.
+#
+# NO PATH FILTER, on purpose: a required check whose workflow a `paths:` filter
+# skipped never reports, and GitHub blocks the PR forever.
+
+name: CI Accessibility
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-a11y-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  aa:
+    name: Accessibility AA
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # As ci-frontend.yml: pnpm from next-app/package.json, one root lockfile.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: next-app/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      # The contrast maths, the scanners and the map, tested before they judge.
+      - name: The checks' own tests
+        run: node --test scripts/a11y/*.test.mjs
+
+      # Contrast of the colour tokens (1.4.3, 1.4.11) and the source scanners
+      # (2.1.4, 2.4.1, 2.4.2, 2.4.7, 2.5.2, 2.5.4, 1.3.4, 1.4.2, 1.4.4, 3.1.1, 4.1.2).
+      # Every step below runs even when one above failed, so all breaks show at once.
+      - name: Contrast and source scans
+        id: scan
+        if: ${{ !cancelled() }}
+        run: node scripts/a11y/check.mjs aa --results "$RUNNER_TEMP/aa.json"
+
+      - name: Install
+        id: install
+        if: ${{ !cancelled() }}
+        working-directory: next-app
+        run: pnpm install --frozen-lockfile
+
+      # jsx-a11y as errors, every other lint rule off (next-app/eslint.a11y.config.mjs).
+      # What was there when a rule came is listed in eslint-suppressions.json.
+      # setup-node's problem matcher puts each error on its line.
+      - name: Accessibility lint (jsx-a11y)
+        id: lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: next-app
+        run: |
+          pnpm exec eslint --config eslint.a11y.config.mjs --suppressions-location eslint-suppressions.json \
+            --pass-on-unpruned-suppressions --report-unused-disable-directives-severity off . || {
+            echo "::error title=Accessibility lint (WCAG A/AA)::jsx-a11y found a break (each error is annotated on its line; the rule name is in the message). Fix it as the rule's page says (github.com/jsx-eslint/eslint-plugin-jsx-a11y/tree/main/docs/rules). scripts/a11y/wcag-map.mjs lists which criterion each rule guards."
+            exit 1
+          }
+
+      # contrastTokens (1.4.3) and focusRings (2.4.7) read the stylesheet and
+      # the source; app/__tests__/axe/ renders Theta's main parts (a post with
+      # comments, a comment, a chat, the ⋮ menu, the side menu, a poll, login
+      # and sign-up, a switch) and runs axe-core's WCAG 2.0/2.1 A and AA rules.
+      - name: Accessibility tests (vitest)
+        id: tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: next-app
+        run: pnpm exec vitest run $(node ../scripts/a11y/wcag-map.mjs --test-files)
+
+      - name: WCAG table
+        if: ${{ always() }}
+        env:
+          LINT: ${{ steps.lint.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+        run: node scripts/a11y/wcag-map.mjs --aa "$RUNNER_TEMP/aa.json" --lint "$LINT" --tests "$TESTS"
+
+  house:
+    name: Theta accessibility rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Contrast 7:1, colour tokens, Windows high contrast
+        run: node scripts/a11y/check.mjs house
+      # Runs even when the step above failed, so every broken rule shows at once.
+      # Pictures, videos and maps keep their colours under iPhone's Smart Invert.
+      - name: Pictures under Smart Invert
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        run: node scripts/check-smart-invert.cjs

@@ -35,7 +35,7 @@ export function HiddenChip() {
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
         // 24px to tap, around a chip drawn 20px tall.
-        className="relative text-xs bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400 px-1.5 py-0.5 rounded shrink-0 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 before:absolute before:-inset-y-0.5 before:inset-x-0 before:content-['']"
+        className="relative text-xs bg-warning-muted text-warning-muted-foreground px-1.5 py-0.5 rounded shrink-0 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 before:absolute before:-inset-y-0.5 before:inset-x-0 before:content-['']"
       >
         {t.hidden}
       </button>

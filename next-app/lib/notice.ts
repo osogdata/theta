@@ -24,6 +24,8 @@ export const NOTICE_MS = 5000;
 let current: Notice | null = null;
 let nextId = 1;
 let timer: ReturnType<typeof setTimeout> | null = null;
+/** How long the current notice holds: `NOTICE_MS`, or what `showNotice` was asked for. */
+let holdMs = NOTICE_MS;
 const listeners = new Set<() => void>();
 
 function publish(next: Notice | null) {
@@ -36,15 +38,17 @@ function startTimer() {
   timer = setTimeout(() => {
     timer = null;
     publish(null);
-  }, NOTICE_MS);
+  }, holdMs);
 }
 
 /**
  * A notice with a link does not fade by itself: somebody on a keyboard or a
  * screen reader needs the time to get to the link (WCAG 2.2.1). It stays
  * until it is closed (`dismissNotice`, its ×) or the next notice replaces it.
+ * `opts.ms` holds a notice without a link longer than `NOTICE_MS` (the full call's 8 s).
  */
-export function showNotice(text: string, link?: Notice["link"]): void {
+export function showNotice(text: string, link?: Notice["link"], opts?: { ms?: number }): void {
+  holdMs = opts?.ms ?? NOTICE_MS;
   publish({ id: nextId++, text, link, path: typeof location === "undefined" ? undefined : location.pathname });
   if (link) {
     if (timer) clearTimeout(timer);

@@ -65,7 +65,9 @@ export function EventDiscussionScreen({ id }: { id: number }) {
     // servers send no `readDiscussion`, which is every reader's.
     enabled: !!event.data && event.data.can.readDiscussion !== false,
   });
-  const rows = posts.data?.pages.flatMap((p) => p.rows) ?? [];
+  // Disabled once the reader may not read (removed, OSO-1643), a query keeps
+  // what it had: nothing of it is shown then.
+  const rows = event.data?.can.readDiscussion === false ? [] : (posts.data?.pages.flatMap((p) => p.rows) ?? []);
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: tm.discussion, headerStyle: { backgroundColor: t.bg } });
@@ -183,7 +185,7 @@ function WriteEventPost({ eventId, onPosted }: { eventId: number; onPosted: () =
   return (
     <View style={styles.writeWrap}>
       <View style={styles.writeRow}>
-        <Avatar user={me ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar ?? NO_AVATAR, isBot: false } : null} size={36} />
+        <Avatar user={me ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar ?? NO_AVATAR, isBot: false, nameVerified: !!me.verifiedName } : null} size={36} />
         {readOnly ? (
           // Read-only until verified (OSO-1577): the field's look, and the sheet at its press.
           <Pressable onPress={() => void gateBlocks()} accessibilityRole="button" accessibilityLabel={tg.writeSomething} accessibilityHint={tv.gatedHint} style={[styles.writeField, styles.writeStub, { borderColor: t.border, backgroundColor: t.card }]}>

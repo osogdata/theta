@@ -11,6 +11,7 @@ import {
   createMembership,
   createPost,
   createUser,
+  joinAs,
   uniq,
   type SeededGroup,
   type SeededUser,
@@ -476,10 +477,12 @@ describe("the paths beside the feed", () => {
     }
   });
 
-  it("the group's own chat: keeps the seat, reads, and is not offered or allowed a reply", async () => {
+  it("the group's own chat: may join, reads, and is not offered or allowed a reply", async () => {
     const chat = await write("PUT", `/api/v1/groups/${group.id}/chat`, "owner");
     expect(chat.statusCode).toBe(200);
     const conversationId = chat.json<{ data: { conversationId: number } }>().data.conversationId;
+    // Seats are opt-in (drizzle/0193), and a suspended member may still join.
+    await joinAs(victim, conversationId);
 
     const conv = await get(`/api/v1/conversations/${conversationId}`, "victim");
     expect(conv.statusCode).toBe(200);

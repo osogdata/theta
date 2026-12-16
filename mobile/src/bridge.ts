@@ -1,4 +1,4 @@
-import { APP_VERSION } from "./config";
+import { APP_VERSION, THETA_ORIGIN } from "./config";
 
 /**
  * The JS contract between the shell and the pages inside it. Everything here
@@ -80,6 +80,45 @@ export function parseBridgeMessage(data: string): BridgeMessage | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * ONLY THETA'S OWN PAGES TALK TO THE APP. A WebView can show other sites too
+ * (MitID's pages, `config.ts` `staysInApp`; an embed's frame), and every
+ * frame can reach the message handler, so a message counts only when the
+ * frame it came from is on Theta's origin. `url` is the message event's
+ * `nativeEvent.url`, which react-native-webview (13.16) fills differently:
+ * - iOS: the sending frame's own address (`WKScriptMessage.frameInfo`), a
+ *   subframe's included;
+ * - Android, on a WebView with `WEB_MESSAGE_LISTENER` (any current one): the
+ *   sending frame's origin, "null" for an opaque one;
+ * - Android without it (an old system WebView): the top page's address, so a
+ *   frame inside one of Theta's pages cannot be told from the page.
+ * Neither platform says whether the frame was the top one, so a frame on
+ * Theta's origin counts as the page.
+ */
+export function fromTheta(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    return new URL(url).origin === THETA_ORIGIN;
+  } catch {
+    return false;
+  }
+}
+
+/** What a page may hand to the phone to open outside the app: a web page, a mail, a call. */
+export function opensOutside(url: string): boolean {
+  return /^(https?|mailto|tel):/i.test(url);
+}
+
+/**
+ * Hands the session cookie to a page that lost it (Shell.tsx), and reloads
+ * `start`. The page checks its own origin when it runs: a WebView may have
+ * moved on to another site since the message that asked for it.
+ */
+export function sessionCookieScript(token: string, start: string): string {
+  const secure = THETA_ORIGIN.startsWith("https:") ? "; secure" : "";
+  return `if(location.origin===${JSON.stringify(THETA_ORIGIN)}){document.cookie=${JSON.stringify(`_t=${token}; path=/; samesite=lax${secure}`)};location.replace(${JSON.stringify(start)});}true;`;
 }
 
 /**

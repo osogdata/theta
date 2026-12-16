@@ -35,6 +35,7 @@ vi.mock("@/components/ModerationQueue", () => ({
   ModerationQueue: () => null,
   moderationTab: () => "pending",
   moderationQueueQuery: () => emptyList("queue"),
+  hiddenPostsQuery: () => emptyList("hidden"),
 }));
 vi.mock("@/components/WordlistManager", () => ({
   WordlistManager: () => null,
@@ -71,6 +72,7 @@ function group(viewerMembership: unknown) {
     customEmojisEnabled: false,
     customEmojisWhoCanAdd: "admins_only",
     documentsWhoCanUpload: "moderators_only",
+    whoCanInvite: "admins",
     documentCount: 0,
     customEmojiCount: 0,
     isFavourite: false,

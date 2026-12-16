@@ -30,6 +30,7 @@ const EMAIL_KEYS = [
   "emailMentions",
   "emailMessages",
   "emailModeration",
+  "emailNews",
   "emailPosts",
   "emailReactions",
 ];
@@ -117,6 +118,10 @@ describe("GET/PATCH /email-preferences/{token}", () => {
     expect(refused.statusCode).toBe(422);
     const quiet = await app.inject({ method: "PATCH", url, headers: CLIENT, payload: { quietHoursStart: 1 } });
     expect(quiet.statusCode).toBe(422);
+    // News mail is consent; a forwarded link may only take it away.
+    const optIn = await app.inject({ method: "PATCH", url, headers: CLIENT, payload: { emailNews: true } });
+    expect(optIn.statusCode).toBe(422);
+    expect(await prefsRow(ada.id)).toBeUndefined();
 
     const res = await app.inject({ method: "PATCH", url, headers: CLIENT, payload: { emailPosts: true } });
     expect(res.statusCode).toBe(200);

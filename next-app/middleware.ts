@@ -4,6 +4,8 @@ import { isComposerRoute } from "./lib/groupSlug";
 import { applyLegacyPlan, planLegacyRedirect } from "./lib/legacyPaths";
 import { resolveLegacyId } from "./lib/api/legacy-ids";
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, isLocale } from "./lib/i18n/core";
+import { followsSchemeRedirect, handoffPage } from "./lib/mitidHandoff";
+import { PAGE_HEADER } from "./lib/twoStep";
 
 /** Routes that don't require authentication. */
 const PUBLIC_PATHS = [
@@ -12,12 +14,19 @@ const PUBLIC_PATHS = [
   "/adgang",
   /** An event sign-up's confirmation link (OSO-785): its reader has no session yet. */
   "/tilmelding",
+  /**
+   * A name change's "Fortryd" link (backend drizzle/0200): pressing it signs
+   * every session of the account out, and its reader may have none.
+   */
+  "/navn/fortryd",
   "/om",
   "/u/activate-account",
   "/u/password-reset",
   "/begivenheder",
   /** Read before signing up, so it cannot sit behind a login (OSO-698). */
   "/privatlivspolitik",
+  /** The terms of use: read before signing up, as the privacy policy. */
+  "/vilkaar-for-brug",
   /** How to use Theta with a screen reader, and how to report what fails: read before signing up too (OSO-1339). */
   "/tilgaengelighed",
   /** Linked from Google Play's child safety form, which requires it public (OSO-891). */
@@ -36,15 +45,24 @@ const PUBLIC_PATHS = [
    * page's own signup form is what they came for. Without this entry the
    * feature redirects its entire audience to /login.
    *
-   * Not `/invitationer` — an emailed invitation to a new address goes to
-   * `/login/opret-konto?invite=`, and `/invitationer/[token]` is for somebody
-   * who already has an account and therefore a session.
+   * And `/invitationer/[token]`, a personal group invitation, since open
+   * sign-up (2026-12-02): an emailed invitation to a new address now opens it
+   * rather than the sign-up form, and the page has its own signed-out arm
+   * ("Log ind på Theta" / "Ny på Theta? Opret konto").
    */
   "/invitationer/link",
   /** A member's personal link onto Theta (OSO-454): the same audience, the same reason. */
   "/invitationer/personlig",
+  /** A group conversation's invitation link (OSO-1713): sent to friends who are not on Theta yet. */
+  "/invitationer/samtale",
   /** A Messenger name's claim link (OSO-1021): sent to people who are not on Theta yet. */
   "/invitationer/messenger",
+  /**
+   * An organisation's invitation (backend drizzle/0217, OSO-2344): mailed to
+   * people who are mostly not on Theta yet; the page signs them up. Outside
+   * `/invitationer` because the shipped app claims that path.
+   */
+  "/organisationsinvitation",
   /**
    * Group pages (OSO-698, on OSO-695's visibility model). The privacy policy
    * says a public group's posts "kan læses af alle, også uden login", and the
@@ -132,6 +150,8 @@ const API_PREFIXES = [
 
 function isPublic(pathname: string) {
   if (pathname.endsWith("/opengraph-image")) return true;
+  // A personal group invitation (see "/invitationer/link" above): one segment, the token.
+  if (/^\/invitationer\/[^/]+\/?$/.test(pathname)) return true;
   if (
     isComposerRoute(pathname) ||
     SESSION_ONLY_PATHS.some(
@@ -225,8 +245,9 @@ function isBrowserNavigation(request: NextRequest) {
 async function legacyRedirect(request: NextRequest): Promise<NextResponse | null> {
   const parts = planLegacyRedirect(request.nextUrl.pathname, request.nextUrl.searchParams);
   if (parts.length === 0) return null;
-  const cookie = request.headers.get("cookie");
-  const resolved = await Promise.all(parts.map((p) => resolveLegacyId(p.kind, p.old, cookie)));
+  const resolved = await Promise.all(
+    parts.map((p) => resolveLegacyId(p.kind, p.old, request.headers)),
+  );
   const target = applyLegacyPlan(parts, resolved, request.nextUrl);
   return target ? NextResponse.redirect(target, 308) : null;
 }
@@ -243,12 +264,28 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
    * Chrome Custom Tabs may refuse a JS jump to a custom scheme without a user
    * gesture; and FIRST, because the auth session carries no `_t` cookie and
    * would otherwise be sent to /login below.
+   *
+   * Not on Android: some Android browsers drop that redirect silently, so
+   * they get a page with a button instead (lib/mitidHandoff.ts).
    */
   if (
     pathname === "/verificer" &&
     request.nextUrl.searchParams.get("state")?.startsWith("app.")
   ) {
-    return NextResponse.redirect(`theta://verificer${request.nextUrl.search}`, 302);
+    const ua = request.headers.get("user-agent");
+    if (followsSchemeRedirect(ua)) {
+      return NextResponse.redirect(`theta://verificer${request.nextUrl.search}`, 302);
+    }
+    const cookieLocale = request.cookies.get(LOCALE_COOKIE)?.value;
+    return new NextResponse(handoffPage(request.nextUrl.search, ua, isLocale(cookieLocale) ? cookieLocale : "da"), {
+      status: 200,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        // The query carries a one-time code: never cached, never sent on.
+        "cache-control": "no-store",
+        "referrer-policy": "no-referrer",
+      },
+    });
   }
 
   /**
@@ -323,7 +360,12 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.next();
+  // A signed-in page load: its server reads send a session that has not passed
+  // two-step to the two-step screen, and this is where it comes back to
+  // (OSO-2225, `lib/api/theta-server.ts`).
+  const headers = new Headers(request.headers);
+  headers.set(PAGE_HEADER, `${pathname}${request.nextUrl.search}`);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {
@@ -340,9 +382,10 @@ export const config = {
      * (`… (via ggpht.com GoogleImageProxy)`) and Thunderbird send — so a
      * cookieless fetch of an unlisted asset is answered with a 307 to
      * `/login`, the proxy follows it, and the reader gets login HTML where the
-     * picture should be. `email-header.png` is the header of every system
-     * mail we send (`email-header-dark.png` the digest's, in dark mode) and
-     * is always fetched exactly that way.
+     * picture should be. `email-header-2.png` is the header of every system
+     * mail we send (`email-header-dark-2.png` the digest's, in dark mode) and
+     * is always fetched exactly that way. The un-suffixed indigo lockups stay
+     * listed: mail already sent still points at them.
      *
      * `/kanal` IS SENTRY'S TUNNEL (`app/kanal/route.ts`, and `SENTRY_TUNNEL`
      * in lib/sentry-shared.ts, which the middleware test holds this to). The
@@ -352,12 +395,14 @@ export const config = {
      * a page that merely starts with the word.
      *
      * `.well-known/` IS THE APP LINK HANDSHAKE (lib/appLinks.ts). Apple's CDN
-     * refuses a redirect, and the files are the same for every caller.
+     * refuses a redirect, and the files are the same for every caller. It also
+     * serves security.txt (lib/securityTxt.ts), which must reach a signed-out
+     * reader, so keep the whole prefix exempt.
      *
      * `emoji/noto/` ARE THE REACTION FACES (OSO-1293, lib/emoji/noto.ts),
      * which the app fetches with expo-image: a cookieless request with no
      * `Sec-Fetch-Dest`, the same for every caller.
      */
-    "/((?!_next/static|_next/image|favicon\\.ico|favicon\\.png|email-header\\.png|email-header-dark\\.png|manifest\\.json|sw\\.js|icon-.*\\.png|fonts/|emoji/noto/|robots\\.txt|kanal$|\\.well-known/).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|favicon\\.png|email-header\\.png|email-header-dark\\.png|email-header-2\\.png|email-header-dark-2\\.png|manifest\\.json|sw\\.js|icon-.*\\.png|fonts/|emoji/noto/|robots\\.txt|kanal$|\\.well-known/).*)",
   ],
 };

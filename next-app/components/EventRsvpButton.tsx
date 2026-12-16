@@ -122,13 +122,14 @@ export function EventRsvpButton({
         aria-haspopup="true"
         className={`hc-edge flex min-h-11 items-center gap-1 px-4 py-2 text-sm font-medium rounded-lg border transition-colors aria-busy:opacity-60 ${
           // Green yes, amber maybe, red no — and each its own icon, for whoever
-          // cannot tell the colours apart.
+          // cannot tell the colours apart. The words at 7:1 or more on their
+          // pale ground and its hover, in every look (WCAG 1.4.6, OSO-1698).
           currentStatus === "going"
-            ? `bg-havgroen-50 dark:bg-havgroen-950 text-havgroen-600 dark:text-havgroen-200 border-havgroen-200 dark:border-havgroen-700 hover:bg-havgroen-100 dark:hover:bg-havgroen-800 ${HC_INK.going}`
+            ? "bg-havgroen-50 dark:bg-havgroen-950 text-havgroen-900 dark:text-havgroen-200 border-havgroen-200 dark:border-havgroen-700 hover:bg-havgroen-100 dark:hover:bg-havgroen-900 dark:hover:text-havgroen-100"
             : currentStatus === "interested"
-              ? `bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900 ${HC_INK.interested}`
+              ? "bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900 dark:hover:text-amber-100"
               : currentStatus === "not_going"
-                ? `bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900 ${HC_INK.not_going}`
+                ? "bg-red-50 dark:bg-red-950 text-red-900 dark:text-red-300 border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900 dark:hover:text-red-100"
                 : "bg-primary-muted text-primary-muted-foreground border-violet-200 dark:border-violet-800 hover:bg-violet-100 dark:hover:bg-violet-900"
         }`}
       >
@@ -176,7 +177,7 @@ export function EventRsvpButton({
               title={full ? t.fullyBooked : undefined}
               className={`w-full min-h-11 flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                 option.value === currentStatus
-                  ? "text-primary bg-primary-muted"
+                  ? "text-primary bg-primary-muted [.dark.high-contrast_&]:text-primary-muted-foreground"
                   : "text-foreground hover:bg-muted"
               }`}
             >
@@ -195,17 +196,6 @@ export function EventRsvpButton({
     </div>
   );
 }
-
-/**
- * Høj kontrast in light mode (OSO-1245): the chosen answer's ink at 7:1 on
- * its pale ground — the -700s are about 4.8:1 there. Dark mode's -300s on
- * the -950s already clear it.
- */
-const HC_INK = {
-  going: "[.high-contrast:not(.dark)_&]:text-havgroen-800",
-  interested: "[.high-contrast:not(.dark)_&]:text-amber-900",
-  not_going: "[.high-contrast:not(.dark)_&]:text-red-900",
-} as const;
 
 /** The answer's own shape — a tick, a star, a cross, a plus — so it is told by more than its colour. */
 function RsvpIcon({ icon }: { icon: (typeof STATES)[number]["icon"] }) {

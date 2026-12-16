@@ -51,8 +51,10 @@ export function useCommentMenu<C extends CardComment>({ postId, group, onEdit }:
     else if (key === "copy") {
       Clipboard.setStringAsync(commentText(c)).catch(() => {});
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    } else if (key === "flag") openReport({ kind: "comment", id: c.id, groupId: group?.id });
-    else
+    } else if (key === "flag") {
+      // The group only for its rules (the group's route): not a groupless event's hidden one (OSO-1643).
+      openReport({ kind: "comment", id: c.id, groupId: c.can.flag ? group?.id : undefined });
+    } else
       Alert.alert(tm.deleteCommentTitle, tm.deleteCommentBody, [
         { text: tc.cancel, style: "cancel" },
         { text: tc.delete, style: "destructive", onPress: () => writes.remove(c).catch(() => Alert.alert(tm.deleteCommentFailed)) },

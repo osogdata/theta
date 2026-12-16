@@ -5,6 +5,8 @@ import { GroupSummarySchema } from "./groups.ts";
 import { AttachmentSchema, ATTACHMENT_KINDS, attachmentAltText, PostCardSchema } from "./posts.ts";
 import { AvatarSchema, UserSummarySchema } from "./user.ts";
 import { IllegalContentCategorySchema } from "./content-reports.ts";
+import { t } from "../lib/i18n.ts";
+import conversationMessages from "../messages/conversations.ts";
 
 /**
  * Direct messages on the wire — spec §2.10.
@@ -73,10 +75,37 @@ export const ConversationCapabilitiesSchema = z
      * ANY ACCEPTED SEAT, not the creator alone (OSO-1630). Safe because each
      * newcomer is decided by THE ADDER's own prior contact: one without it
      * gets a request from the adder (`addedBy`), so the vouch is never
-     * transitive. False on a group's own chat, a note to yourself, and once
-     * the roster is at `MAX_PARTICIPANTS`, the other ways the route refuses.
+     * transitive. A GROUP CONVERSATION ONLY: false in a 1:1, which never
+     * grows (see `startGroup`). False on a group's own chat, a note to
+     * yourself, and once the roster is at `MAX_PARTICIPANTS`, the other ways
+     * the route refuses.
      */
     addParticipants: z.boolean(),
+    /**
+     * May I start a NEW group conversation with the other person in this
+     * 1:1 ("Start en gruppe")? An accepted seat in a 1:1 whose other seat is
+     * live (not left, not a deleted account). Nothing is added to
+     * the 1:1: the client starts a conversation with the other person and
+     * whoever is picked through `POST /conversations`, which decides each of
+     * them as it always does.
+     */
+    startGroup: z.boolean(),
+    /**
+     * OSO-1713. May I show, copy, share, make and revoke this conversation's
+     * INVITE LINK (and its QR code)? Whoever may add people, in a GROUP
+     * conversation only (`isGroup`, and not a group's own chat): a 1:1 never
+     * has a link. False for somebody who may not write to strangers. The
+     * `/conversations/{id}/invite-link` routes refuse on the same predicate.
+     */
+    inviteLink: z.boolean(),
+    /**
+     * OSO-1713, "Fjern fra samtalen". May I remove somebody else from this
+     * conversation? Any ACCEPTED seat of a group conversation that is not a
+     * group's own chat; there is no admin role. `DELETE
+     * /conversations/{id}/participants/{userId}` refuses on the same
+     * predicate.
+     */
+    removeParticipants: z.boolean(),
     /**
      * May I give this conversation a name, or change the one it has? Group
      * threads (more than two seats) AND any thread that already holds a name,
@@ -93,8 +122,60 @@ export const ConversationCapabilitiesSchema = z
      */
     rename: z.boolean(),
     report: z.boolean(),
+    /**
+     * May I start a call here (OSO-1655, experiment `calls`)? My own seat is
+     * accepted, this is a DM (not a group's chat, not a note to myself), I
+     * have the experiment on, and at least one other accepted person has it
+     * on and a device that can ring. False for everyone outside the
+     * experiment. The call routes refuse on the same predicate.
+     */
+    call: z.boolean(),
+    /**
+     * May I take a seat here? `POST /conversations/{id}/join`. True only on a
+     * PREVIEW (`Conversation.preview`): a group's chat read by an active
+     * member of the group who has not joined it — and then every other
+     * capability is false. False on every seat, which is already in.
+     */
+    join: z.boolean(),
   })
   .meta({ id: "ConversationCapabilities" });
+
+/**
+ * THE CONVERSATION'S RINGING OR ACTIVE CALL (OSO-1655): what the thread's
+ * Join pill and banner are drawn from. `participantCount` is the people in
+ * the call now; `joined` is whether the viewer is one of them.
+ */
+export const ActiveCallSchema = z
+  .object({
+    id: entityId("call"),
+    media: z.enum(["audio", "video"]),
+    kind: z.enum(["direct", "group"]),
+    participantCount: z.number().int(),
+    startedBy: entityId("user").nullable(),
+    joined: z.boolean(),
+  })
+  .meta({ id: "ActiveCall" });
+
+/**
+ * THE CALL A CALL ITEM SHOWS (OSO-1655, spec §8.1), read live off the call:
+ * a group call's item is written when the call starts and shows it ending.
+ * `participantCount` is the people in the call now (0 once it has ended);
+ * `joined` is whether the viewer is one of them.
+ */
+export const MessageCallSchema = z
+  .object({
+    id: entityId("call"),
+    kind: z.enum(["direct", "group"]),
+    media: z.enum(["audio", "video"]),
+    state: z.enum(["ringing", "active", "ended"]),
+    endReason: z
+      .enum(["completed", "missed", "declined", "busy", "cancelled", "failed", "unanswered"])
+      .nullable(),
+    createdBy: entityId("user").nullable(),
+    participantCount: z.number().int(),
+    joined: z.boolean(),
+  })
+  .meta({ id: "MessageCall" });
 
 /**
  * One seat in the roster. There is no per-seat `state` here, and its absence
@@ -153,13 +234,32 @@ export const ConversationLastMessageSchema = z
     attachmentKind: z.enum(ATTACHMENT_KINDS).nullable(),
     /**
      * `user_left` or `user_rejoined` when the last thing to happen was someone
-     * leaving or coming back (2026-10-21): `excerpt` is empty and the client
-     * writes the sentence, as it does for the line in the thread. `null` for a
-     * message.
+     * leaving or coming back (2026-10-21), `call_missed` for a missed call
+     * (OSO-1655): `excerpt` is empty and the client writes the sentence, as it
+     * does for the line in the thread. `null` for a message.
      */
-    actionCode: z.enum(["user_left", "user_rejoined"]).nullable(),
+    actionCode: z.enum(["user_left", "user_rejoined", "call_missed"]).nullable(),
   })
   .meta({ id: "ConversationLastMessage" });
+
+/**
+ * THE INBOX LINE'S REACTION (drizzle/0214): set while a reaction is the
+ * newest thing in the conversation, newer than `lastMessage`, and the line
+ * reads "Mette: ❤️ → Eye of Sauron" instead. `null` otherwise. A custom
+ * emoji is its shortcode here; the thread's pills carry its image.
+ */
+export const ConversationLastReactionSchema = z
+  .object({
+    emoji: z.string(),
+    createdAt: timestamp(),
+    author: UserSummarySchema,
+    isMine: z.boolean(),
+    messageId: entityId("message"),
+    /** The reacted message, as `lastMessage.excerpt` would give it. */
+    excerpt: z.string(),
+    attachmentKind: z.enum(ATTACHMENT_KINDS).nullable(),
+  })
+  .meta({ id: "ConversationLastReaction" });
 
 /**
  * THE VIEWER'S OWN SEAT, at a fixed address (D10b) — the same shape
@@ -258,6 +358,12 @@ export const ConversationSchema = z
      * notifications use it too.
      */
     avatar: AvatarSchema,
+    /**
+     * A STORED FACT, not a seat count (OSO-1713): true from the moment a
+     * conversation is started with a name or first holds more than two
+     * seats, and never false again, however many leave. A group's own chat
+     * is one too.
+     */
     isGroup: z.boolean(),
     /**
      * A NOTE TO YOURSELF: the viewer is the only seat this conversation has
@@ -268,10 +374,10 @@ export const ConversationSchema = z
      */
     isSelfConversation: z.boolean(),
     /**
-     * Set when this is a GROUP'S OWN CHAT (OSO-1016): every active member of
-     * the group is seated, and the seats follow membership. `name` and
-     * `avatar` are then the group's. A client says "the group's chat" here
-     * rather than listing who is in it.
+     * Set when this is a GROUP'S OWN CHAT (OSO-1016): its seats are the active
+     * members of the group who joined it (opt-in), and losing the membership
+     * takes the seat. `name` and `avatar` are then the group's. A client says
+     * "the group's chat" here rather than listing who is in it.
      */
     group: GroupSummarySchema.nullable(),
     createdBy: UserSummarySchema.nullable(),
@@ -304,6 +410,8 @@ export const ConversationSchema = z
     deletedParticipantCount: z.number().int().nonnegative(),
     lastMessageAt: timestamp(),
     lastMessage: ConversationLastMessageSchema.nullable(),
+    /** Optional so clients and fixtures built before it still match. */
+    lastReaction: ConversationLastReactionSchema.nullable().optional(),
     sharedGroups: z.array(TenuredGroupSchema),
     /**
      * WHO THE STRANGER IS (OSO-1341). Set only on the viewer's own pending
@@ -359,10 +467,49 @@ export const ConversationSchema = z
     /** See `ParticipationSchema` — the signal beside the count, not part of it. */
     hasUnseenActivity: z.boolean(),
     lastReadMessageId: entityId("message").nullable(),
+    /**
+     * The ringing or active call here (OSO-1655), or `null`: none, or the
+     * viewer does not have the `calls` experiment. The inbox poll moves when
+     * it starts, when somebody joins or leaves, and when it ends.
+     */
+    activeCall: ActiveCallSchema.nullable(),
+    /**
+     * A PREVIEW: the viewer has NO SEAT and reads this group's chat as an
+     * active member of the group. Read-only — `can.join` is the one capability,
+     * it is not in the inbox, and nothing here notifies or counts as unread.
+     * The seat fields above are then fixed: `state: "left"`, `isRequest` and
+     * `muted` false, `postCardPush` null, `unreadCount` 0 — so a client from
+     * before this field draws it as a conversation it cannot write in. False
+     * on every seat.
+     */
+    preview: z.boolean(),
 
     can: ConversationCapabilitiesSchema,
   })
   .meta({ id: "Conversation" });
+
+/**
+ * A MESSAGE THAT CONTAINS THE SEARCHED WORDS (OSO-815): where it is, who wrote
+ * it, and a cut of its text around the match. The excerpt is made for this
+ * answer and stored nowhere.
+ */
+export const MessageSearchHitSchema = z
+  .object({
+    messageId: entityId("message"),
+    /** The conversation as the inbox row draws it. */
+    conversation: ConversationSchema,
+    createdAt: timestamp(),
+    author: UserSummarySchema.nullable(),
+    /** A name from an imported chat history, when `author` is null. */
+    importedAuthorName: z.string().nullable(),
+    isMine: z.boolean(),
+    /** Plain text around the match, with "…" where it was cut. */
+    excerpt: z.string(),
+    /** Where the match sits in `excerpt`, in UTF-16 code units. */
+    matchStart: z.number().int().nonnegative(),
+    matchLength: z.number().int().nonnegative(),
+  })
+  .meta({ id: "MessageSearchHit" });
 
 /**
  * A DM reaction pill.
@@ -426,6 +573,8 @@ export const MessageQuoteSchema = z
     /** With no `author`: the Messenger name the quoted message was imported under (OSO-1016). */
     importedAuthorName: z.string().nullable(),
     excerpt: z.string(),
+    /** What the quoted message carries first, for a quote with no words: the preview names its kind. */
+    attachmentKind: z.enum(["image", "video", "audio", "file"]).nullable(),
   })
   .meta({ id: "MessageQuote" });
 
@@ -448,6 +597,14 @@ export const MessageSchema = z
     post: PostCardSchema.nullable(),
     /** Only on a system line: which sentence to render. */
     actionCode: z.string().nullable(),
+    /**
+     * ON A CALL ITEM (OSO-1655): the call, live. `actionCode` is
+     * `call_ended`, `call_missed`, `call_declined` (a 1:1 call, written when
+     * it ends) or `call_group` (written when a group call starts). `null` on
+     * every other line, and on a call item whose call the viewer may no
+     * longer see: the client then draws its generic system line.
+     */
+    call: MessageCallSchema.nullable(),
     /**
      * THE SENTENCE'S ONE VARIABLE, beyond the subject's name — the new title
      * on `renamed_conversation`, and `null` on every other code.
@@ -534,6 +691,17 @@ export const MessageReactionsSchema = z
 
 /* The writes. */
 
+export const MAX_CONVERSATION_NAME_LENGTH = 80;
+
+/**
+ * The longest message, in characters (OSO-2331): every one is rendered and
+ * sealed when it is sent. A fifth of a post's `MAX_POST_BODY`, and still far
+ * beyond any message written by hand.
+ */
+export const MAX_MESSAGE_BODY = 20_000;
+const messageBody = () =>
+  z.string().max(MAX_MESSAGE_BODY, { error: () => t(conversationMessages).bodyTooLong(MAX_MESSAGE_BODY) });
+
 export const CreateConversationBodySchema = z
   .strictObject({
     /**
@@ -541,14 +709,38 @@ export const CreateConversationBodySchema = z
      * resolving a handle server-side was the step that let an admin message an
      * unrelated same-named account (OSO-357).
      */
-    recipientUserIds: z.array(entityId("user")).min(1),
-    bodyMarkdown: z.string(),
+    recipientUserIds: z.array(entityId("user")),
+    /**
+     * The first message. May be left out with `startAsGroup`, and with `name`
+     * and nobody else (both below); then nothing is written and nobody is
+     * pushed.
+     */
+    bodyMarkdown: messageBody().optional(),
+    /**
+     * OSO-1713: START A GROUP CONVERSATION, called this. It is a group from
+     * the start (`isGroup`), whoever is in it, and it is the one shape that
+     * may have NO recipients and NO first message: a chat made for its invite
+     * link to fill. Trimmed; blank is as if it were left out.
+     */
+    name: z.string().max(MAX_CONVERSATION_NAME_LENGTH).optional(),
+    /**
+     * OSO-1713: START A GROUP CONVERSATION, whoever is in it and whether or
+     * not it has a name. `isGroup` from the start, so its invite link works
+     * right away; `recipientUserIds` may be empty (a chat made for its link
+     * to fill), `name` and `bodyMarkdown` are both optional. Recipients are
+     * seated by the usual rule (accepted with prior contact, else a request);
+     * WITHOUT a first message a recipient who would get a request is a `403`.
+     * With ONE recipient it is a new group next to the pair's 1:1, never that
+     * 1:1: "Del et link" from a 1:1 starts one, and the 1:1's history stays
+     * the pair's. Absent or false: the rules above, unchanged.
+     */
+    startAsGroup: z.boolean().optional(),
   })
   .meta({ id: "CreateConversation" });
 
 export const CreateMessageBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: messageBody(),
     /**
      * AN UNRESOLVABLE TARGET IS DROPPED, NOT REJECTED. The message is still a
      * message, and the client already renders a missing parent from
@@ -608,7 +800,7 @@ export const CreateMessageBodySchema = z
  */
 export const UpdateMessageBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: messageBody(),
   })
   .meta({ id: "UpdateMessage" });
 
@@ -674,8 +866,6 @@ export const AddParticipantsBodySchema = z
   .meta({ id: "AddParticipants" });
 
 /** The bound the column's CHECK constraint repeats. A header label, not a title. */
-export const MAX_CONVERSATION_NAME_LENGTH = 80;
-
 export const UpdateConversationBodySchema = z
   .strictObject({
     /**

@@ -58,6 +58,7 @@ import {
 import { clearKreaDraft as forgetSheet, dropPhotos, kreaSheet, readDraft, savePhoto, saveScene } from "@/lib/krea/draft";
 import { fetchFile } from "@/lib/api/uploads";
 import { useNoStrayDrops } from "./CoverPickDialog";
+import { browserReadableImage } from "@/lib/heic";
 
 /**
  * KREARUMMET: a cover picture made by hand, for whoever has no photo in the
@@ -128,21 +129,22 @@ export function KreaDialog({
           cover={cover}
           sheet={kreaSheet(draftKey, aspect)}
         />
+        {/* Inside, so it is the dialog's next step (ui/Dialog). */}
+        <ConfirmDialog
+          open={asking}
+          title={t.leaveTitle}
+          description={t.leaveHelp}
+          confirmLabel={t.leave}
+          cancelLabel={t.stay}
+          variant="primary"
+          onConfirm={() => {
+            setAsking(false);
+            underway.current = false;
+            onClose();
+          }}
+          onCancel={() => setAsking(false)}
+        />
       </Dialog>
-      <ConfirmDialog
-        open={asking}
-        title={t.leaveTitle}
-        description={t.leaveHelp}
-        confirmLabel={t.leave}
-        cancelLabel={t.stay}
-        variant="primary"
-        onConfirm={() => {
-          setAsking(false);
-          underway.current = false;
-          onClose();
-        }}
-        onCancel={() => setAsking(false)}
-      />
     </>
   );
 }
@@ -395,6 +397,7 @@ function KreaEditor({
       if (then === "lay") {
         // The photo the room opened with is where the karton starts, like the
         // sheet picked off the shelf: not a step to undo.
+        // eslint-disable-next-line react-hooks/immutability -- called after an await, long after render has declared it; a fresh closure each render, so nothing is stale
         lay(p.id, wholePhoto(p.w, p.h), true, false);
       } else if (then === "fill") {
         // A karton picked while the cover was on its way wins: the cover
@@ -407,11 +410,13 @@ function KreaEditor({
           ...sceneRef.current,
           pieces: [...sceneRef.current.pieces, filling(id, p.id, p.w, p.h, aspect)],
         });
+        // eslint-disable-next-line react-hooks/immutability -- called after an await, long after render has declared it; a fresh closure each render, so nothing is stale
         choose(sceneRef.current.karton);
         setSelected(id);
         setSaid(null);
       } else if (then === "cut") {
         setSelected(null);
+        // eslint-disable-next-line react-hooks/immutability -- called after an await, long after render has declared it; a fresh closure each render, so nothing is stale
         toMat(p.id);
         setSaid(null);
       } else {
@@ -518,7 +523,7 @@ function KreaEditor({
     if (!images.length) return setSaid("loadFailed");
     adding.current = true;
     try {
-      for (const f of images) await addPhoto(f, "keep");
+      for (const f of images) await addPhoto(await browserReadableImage(f).catch(() => f), "keep");
     } finally {
       adding.current = false;
     }
@@ -650,6 +655,7 @@ function KreaEditor({
       ...sceneRef.current,
       pieces: update(sceneRef.current.pieces, piece.id, { glued: true }),
     });
+    // eslint-disable-next-line react-hooks/purity -- glue runs from a pointer handler, never during render
     const at = Date.now();
     setWet((w) => ({ ...w, [piece.id]: at }));
     later(
@@ -1083,6 +1089,9 @@ function KreaEditor({
 
   const karton = kartonOf(scene.karton);
   const mark = isDark(karton) ? "#FFFFFF" : "#1F2937";
+  // photoMap also holds the grey copies, which are not state; each write to it
+  // is followed by a state change, so a render never reads it stale.
+  // eslint-disable-next-line react-hooks/refs -- see above
   const matPhoto = cutting ? photoMap.current.get(cutting) : undefined;
   const status: Status =
     said ??
@@ -1429,6 +1438,7 @@ function KreaEditor({
                   pointerEvents="none"
                 />
 
+                {/* eslint-disable-next-line react-hooks/refs -- reads photoMap; see matPhoto above */}
                 {stack(scene).map((layer) => {
                   if (layer.tape) {
                     return (

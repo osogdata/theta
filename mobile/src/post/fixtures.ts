@@ -29,7 +29,7 @@ const av = (seed: string) => {
   const u = STORE_SHOTS ? "" : `https://i.pravatar.cc/128?u=${seed}`;
   return { small: u, medium: u, large: u };
 };
-const user = (id: number, name: string, isBot = false): UserSummary => ({ id: eid<"user">(id), name, avatar: av(name), isBot });
+const user = (id: number, name: string, isBot = false): UserSummary => ({ id: eid<"user">(id), name, avatar: av(name), isBot, nameVerified: false });
 const ME = user(1, "Jakob Ørum");
 const ANNA = user(2, "Anna Holm");
 const JONAS = user(3, "Jonas Friis");
@@ -40,7 +40,7 @@ const BOT = user(90, "Havebotten", true);
 
 const HAVE: GroupSummary = { id: eid<"group">(71), slug: "faelleshaven", name: "Fælleshaven" };
 const CYKEL: GroupSummary = { id: eid<"group">(72), slug: "cykelvaerkstedet", name: "Cykelværkstedet" };
-const NABO: GroupSummary = { id: eid<"group">(70), slug: "groenne-nabofaellesskaber", name: "Grønne Nabofællesskaber" };
+const NABO: GroupSummary = { id: eid<"group">(70), slug: "groenne-gaardlaug", name: "Grønne Gårdlaug" };
 const EVENT_ID = 501;
 
 const now = Date.now();
@@ -70,6 +70,8 @@ function attachment(kind: Attachment["kind"], extra: Partial<Attachment>): Attac
     posterUrl: null,
     hlsUrl: null,
     durationSeconds: null,
+    waveform: null,
+    unplayable: false,
     filename: "fil",
     contentType: null,
     filesize: 0,
@@ -134,10 +136,10 @@ const reactions = (...rows: [string, number, boolean?, string?][]): ReactionSumm
 const NONE: ReactionSummary = { counts: [], mine: null };
 
 // --- capabilities ----------------------------------------------------------------
-const member = { edit: false, delete: false, hide: false, unhide: false, react: true, comment: true, flag: true, reportIllegal: true, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false };
-const own = { edit: true, delete: true, hide: false, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false };
+const member = { edit: false, delete: false, hide: false, unhide: false, react: true, comment: true, flag: true, reportIllegal: true, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false, bookmark: true };
+const own = { edit: true, delete: true, hide: false, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false, bookmark: true };
 // The admin of Fælleshaven (see `memberships`): moderation plus the pin.
-const moderator = { edit: false, delete: true, hide: true, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: true, unpin: false, makePublic: false, makePrivate: false, addToDocuments: true, shareInChat: false, removalNotifiesAuthor: true };
+const moderator = { edit: false, delete: true, hide: true, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: true, unpin: false, makePublic: false, makePrivate: false, addToDocuments: true, shareInChat: false, removalNotifiesAuthor: true, bookmark: true };
 const canIn = (group: GroupSummary, author: UserSummary | null) => (author?.id === ME.id ? own : group.id === HAVE.id ? moderator : member);
 
 // --- posts ---------------------------------------------------------------------
@@ -357,7 +359,7 @@ testCase(post(HAVE, ME, 5, [p("Video fra i dag kommer her")], { publishedAt: nul
 testCase(post(CYKEL, ME, 60 * 30, null, { publishedAt: null, excerpt: "", attachments: [video("failed")] }));
 
 // 14 — hidden, as its moderator sees it.
-testCase(post(HAVE, PETER, 60 * 32, [p("Sælger billige cykler, skriv privat")], { isHidden: true, can: { ...moderator, hide: false, unhide: true } }));
+testCase(post(HAVE, PETER, 60 * 32, [p("Sælger billige cykler, skriv privat")], { isHidden: true, can: { ...moderator, hide: false, unhide: true, bookmark: false } }));
 
 // 15–17 — the three anonymous cases.
 const compost = post(HAVE, null, 60 * 34, [p("Er der andre, der synes, at kompostbunken lugter lidt meget?")], { isAnonymous: true, can: moderator });
@@ -377,11 +379,15 @@ testCase(post(CYKEL, ME, 60 * 50, [p("Hvem har en ekstra cykelpumpe?")], { can: 
 testCase(post(CYKEL, MAJA, 60 * 46, null, { excerpt: "Et opslag fra før blokkene: kun uddraget vises, indtil OSO-777's backfill har været forbi.", bodyHtml: "<p>Et opslag fra før blokkene: kun uddraget vises, indtil OSO-777's backfill har været forbi.</p>" }));
 
 // The event's discussion.
+// A group event's posts carry `discussionEvent` too, with `groupless: false` (only `true` changes anything).
+// Both authors are in HAVE, so `moderator`; never saveable in an event's discussion.
+const inEvent = { permalink: `/begivenheder/${EVENT_ID}`, discussionEvent: { id: eid<"event">(EVENT_ID), groupless: false }, can: { ...moderator, bookmark: false } };
 const eventPosts = [
-  post(HAVE, ANNA, 60 * 3, [p("Jeg tager kage med til arbejdsdagen 🍰")], { permalink: `/begivenheder/${EVENT_ID}`, reactions: reactions(["👍", 2]) }),
-  post(HAVE, PETER, 60 * 2, [p("Hvem har en trillebør, vi kan låne?")], { permalink: `/begivenheder/${EVENT_ID}` }),
+  post(HAVE, ANNA, 60 * 3, [p("Jeg tager kage med til arbejdsdagen 🍰")], { ...inEvent, reactions: reactions(["👍", 2]) }),
+  post(HAVE, PETER, 60 * 2, [p("Hvem har en trillebør, vi kan låne?")], inEvent),
 ];
-const inFeed = (x: FixturePost) => !eventPosts.includes(x) && !(STORE_SHOTS && testCases.has(x));
+// An event's discussion is the event's, never a feed's: 501's here, and the groupless one's (OSO-1643) further down.
+const inFeed = (x: FixturePost) => !x.permalink.startsWith("/begivenheder/") && !x.thetaNews && !(STORE_SHOTS && testCases.has(x));
 
 // Emphasis in every weight it can sit in — the faces differ per platform
 // (interFace, src/ui/Text.tsx), so 07-feed screenshots this card. Made last so
@@ -441,7 +447,7 @@ comment(booking, VORES_DN_BOT, 190, ["Anna får besked, når lånet er behandlet
 // --- groups ----------------------------------------------------------------------
 // The group page's cases: Fælleshaven (Jakob is its ADMIN: Invitér, Administrer,
 // the requests badge), Cykelværkstedet (private, a plain member), Grønne
-// Nabofællesskaber (public, not a member: Bliv medlem) and Lastcykellauget
+// Gårdlaug (public, not a member: Bliv medlem) and Lastcykellauget
 // (private, not a member, with application questions: header + Om only).
 const LAST: GroupSummary = { id: eid<"group">(73), slug: "lastcykellauget", name: "Lastcykellauget" };
 const GROUPS = [HAVE, CYKEL, NABO, LAST];
@@ -500,6 +506,7 @@ function group(g: GroupSummary): Group {
     sharePostsInChat: false,
     shareEventsInChat: false,
     documentsWhoCanUpload: "members",
+    whoCanInvite: "admins",
     documentCount: g.id === HAVE.id ? 3 : 0,
     customEmojiCount: g.id === HAVE.id ? 2 : 0,
     isFavourite: !!m?.isFavourite,
@@ -515,6 +522,7 @@ function group(g: GroupSummary): Group {
       leave: active,
       withdraw: m?.status === "pending",
       uploadDocument: active,
+      invite: active && (!priv || m.role === "admin"),
       moderate: mod,
       administer: active && m.role === "admin",
       // D2/D13: an admin may make sub-groups below the deepest level, and move the group.
@@ -580,6 +588,9 @@ const EVENT: ThetaEvent = {
   openSignup: false,
   inviteOnly: false,
   series: null,
+  groupless: false,
+  listed: false,
+  viewerRemoved: false,
   requestQuestion: null,
   myAttendanceRequest: null,
   pendingRequestCount: null,
@@ -602,7 +613,7 @@ const EVENT: ThetaEvent = {
   goingAvatars: [ANNA, JONAS],
   commentCount: 2,
   postCount: 2,
-  can: { edit: false, delete: false, manageEditors: false, rsvp: true, rsvpGoing: true, comment: true, commentWithAttachment: true, readDiscussion: true, requestAttendance: false, manageAttendance: false },
+  can: { edit: false, delete: false, manageEditors: false, rsvp: true, rsvpGoing: true, comment: true, commentWithAttachment: true, readDiscussion: true, requestAttendance: false, manageAttendance: false, removeAttendees: false },
 };
 
 // OSO-1610: what Fælleshaven's chat shows as cards (src/dm/fixtures.ts) — a post with a picture, one with unread
@@ -618,10 +629,46 @@ const eventCard = testCase(
 );
 export const CHAT_CARDS = { picture: article, unread: welcome, anonymous: compost, event: eventCard };
 
+/**
+ * OSO-1643: a GROUPLESS event's discussion (src/group/fixtures-tabs.ts's 510,
+ * the reader's own). It is filed under the server's hidden host group, which
+ * answers 404 to everybody and is named as the event on the card: nothing may
+ * open it or ask for it (the fixtures do not answer for it). The reader
+ * organizes, so moderates; reports go to Theta alone (`flag` false). Made last
+ * so no id moves.
+ */
+export const GROUPLESS_EVENT_ID = 510;
+const EVENT_HOST: GroupSummary = { id: eid<"group">(990), slug: "begivenhedsvaert", name: "Loppemarked i gården" };
+const organizing = { ...member, delete: true, hide: true, flag: false, reportIllegal: true, removalNotifiesAuthor: true, bookmark: false };
+const grouplessPosts = [
+  testCase(post(EVENT_HOST, MAJA, 60 * 5, [p("Jeg kommer med en kasse børnebøger. Er der borde nok til alle?")], { can: organizing, reactions: reactions(["👍", 3]) })),
+  testCase(post(EVENT_HOST, KAREN, 60, [p("Må man komme med kage og sælge kaffe?")], { can: organizing })),
+];
+// `discussionEvent`: how the server tells the app a post is a groupless event's (src/events/discussion.ts).
+for (const x of grouplessPosts) Object.assign(x, { permalink: `/begivenheder/${GROUPLESS_EVENT_ID}/opslag/${x.id}`, discussionEvent: { id: GROUPLESS_EVENT_ID, groupless: true } });
+
+/**
+ * OSO-2326: NYHEDER FRA THETA, the team's articles. Filed under the server's
+ * hidden system group, which nothing may open or ask for; an article is the
+ * web's page (`thetaNews`, `/om/nyheder/N`). No comments, no reactions. The
+ * newest is the feed's slim card until opened or closed. Made last so no id
+ * moves (the notification fixture's `theta_news` opens the newest, 3037).
+ */
+const NEWS_GROUP: GroupSummary = { id: eid<"group">(991), slug: "nyheder-fra-theta", name: "Nyheder fra Theta" };
+const reader = { ...member, flag: false, comment: false, react: false };
+const newsMeta = (headline: string, minAgo: number) => ({ headline, publishAt: ago(minAgo), published: true, commentsClosed: false, canManage: false });
+const newsPosts = [
+  testCase(post(NEWS_GROUP, PETER, 60 * 24 * 9, [p("Fra i dag står de ændringer, vi laver, på en side for sig. Der er link til den nederst på Nyheder fra Theta.")], { can: reader, thetaNews: newsMeta("Alle ændringer har fået deres egen side", 60 * 24 * 9) })),
+  testCase(post(NEWS_GROUP, MAJA, 90, [p("Nu kan vi fortælle jer om det, vi arbejder på, her i appen."), p("Vil du ikke have besked, når vi skriver nyt? Slå det fra øverst på siden.")], { can: reader, attachments: [image("theta-nyt", 1200, 800)], thetaNews: newsMeta("Velkommen til Nyheder fra Theta", 90) })),
+];
+for (const x of newsPosts) x.permalink = `/om/nyheder/${x.id}`;
+newsPosts.reverse(); // newest first, as the server lists them
+const newsState: { push: boolean; inFeed: boolean; seen: number | null } = { push: true, inFeed: true, seen: null };
+
 export const PREFS: NotificationPreferences = {
   pushActivity: true, pushReactions: true, pushMentions: true, pushGroups: true, pushEvents: true, pushModeration: true, pushMessages: true, pushPosts: true, pushInvites: true,
   inAppActivity: true, inAppReactions: true, inAppMentions: true, inAppGroups: true, inAppEvents: true, inAppModeration: true, inAppPosts: true, inAppInvites: true,
-  emailActivity: true, emailReactions: false, emailMentions: true, emailGroups: true, emailEvents: true, emailModeration: true, emailMessages: true, emailPosts: false, emailInvites: false,
+  emailActivity: true, emailReactions: false, emailMentions: true, emailGroups: true, emailEvents: true, emailModeration: true, emailMessages: true, emailPosts: false, emailInvites: false, emailNews: false,
   dailyDigest: true,
   digestHour: 7,
   quietHoursStart: null,
@@ -918,8 +965,23 @@ export function handlePostRequest({ method, path, query, body }: ApiRequest): Ap
   // The directory's count (Udforsk grupper): the groups found, and those of them with no place.
   if (method === "GET" && path === "/group-count") return ok({ total: 847, withoutLocation: 812 });
   if (method === "GET" && (m = path.match(/^\/events\/(\d+)$/))) return +m[1] === EVENT_ID ? ok(EVENT) : notFound();
-  if (method === "GET" && (m = path.match(/^\/events\/(\d+)\/posts$/))) return ok(+m[1] === EVENT_ID ? eventPosts : [], { page: {} });
+  if (method === "GET" && (m = path.match(/^\/events\/(\d+)\/posts$/))) return ok(+m[1] === EVENT_ID ? eventPosts : +m[1] === GROUPLESS_EVENT_ID ? grouplessPosts : [], { page: {} });
 
+  // OSO-2326: Nyheder fra Theta.
+  if (method === "GET" && path === "/theta-news") return ok(newsPosts, { page: {} });
+  if (method === "GET" && path === "/theta-news/top") {
+    const top = newsState.inFeed && newsState.seen !== newsPosts[0].id ? newsPosts[0] : null;
+    // The whole card plus the slim fields, as the server answers (v1 bundles draw the card).
+    return ok({ post: top && { ...top, headline: top.thetaNews!.headline, publishAt: top.thetaNews!.publishAt } });
+  }
+  if (method === "POST" && path === "/theta-news/seen") {
+    newsState.seen = Number(b.postId);
+    return { status: 204, body: null };
+  }
+  if (path === "/me/theta-news") {
+    if (method === "PUT") Object.assign(newsState, typeof b.push === "boolean" ? { push: b.push } : {}, typeof b.inFeed === "boolean" ? { inFeed: b.inFeed } : {});
+    return ok({ push: newsState.push, inFeed: newsState.inFeed });
+  }
   if ((m = path.match(/^\/posts\/(\d+)$/)) && !posts.has(+m[1])) {
     // A comment by its own id: its document (for editing), an edit, a delete.
     const root = rootOf(+m[1]);

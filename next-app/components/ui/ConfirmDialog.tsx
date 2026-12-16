@@ -63,11 +63,14 @@ export function ConfirmDialog({
   const t = useT(m);
   return (
     <Dialog open={open} onClose={pending ? undefined : onCancel}>
-      <DialogHeader onClose={onCancel} closeDisabled={pending}>
+      {/* Inside another dialog it is a step with the ‹ alone: the ✕ would
+          close the dialog, and "Kassér?" is often what closing it asks. */}
+      <DialogHeader onClose={onCancel} closeDisabled={pending} asStep="back">
         <DialogTitle>{title}</DialogTitle>
         {description && <DialogDescription>{description}</DialogDescription>}
       </DialogHeader>
-      {children && <DialogBody className="space-y-2">{children}</DialogBody>}
+      {/* A confirmation is one short question: its body sits close under it. */}
+      {children && <DialogBody className="space-y-2 pt-0">{children}</DialogBody>}
       <DialogFooter>
         {/* "Annullér" is the ✕. A named way back ("Fortsæt med at skrive")
             is more than closing, so it keeps its button. */}

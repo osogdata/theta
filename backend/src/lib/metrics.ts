@@ -27,6 +27,7 @@ import { renderDmMetrics } from "../crypto/dm/metrics.ts";
  *   theta_transcode_scratch_bytes            the job's /tmp use, worker only
  *   theta_bunny_videos_left                  host=bunny rows per status, worker
  *                                            only (OSO-1450 stage 4)
+ *   theta_active_users                       people seen per window, worker only
  *   nodejs_eventloop_lag_*, nodejs_gc_*, …   the library's defaults, entry
  *                                            points only (startRuntimeMetrics)
  *
@@ -78,6 +79,35 @@ export const jobDuration = new Histogram({
   buckets: JOB_BUCKETS,
   registers: [registry],
 });
+
+/**
+ * Request transactions on the read replica, by outcome: `replica` (served
+ * there), or the reason it fell back to the primary — `behind` (the instance
+ * had not replayed as far as the client had seen, OSO-1924), `write` (the GET
+ * wrote: 25006/25P02), `conflict` (a hot-standby recovery conflict cancelled
+ * it), `deadlock` (40P01, as with WAL replay during a migration),
+ * `unavailable` (no replica to connect to). See src/data/context.ts.
+ */
+export const replicaTransactions = new Counter({
+  name: "theta_db_replica_transactions_total",
+  help: "GET/HEAD request transactions on the read replica, by outcome (replica, or the fallback reason).",
+  labelNames: ["outcome"] as const,
+  registers: [registry],
+});
+
+/**
+ * GET/HEAD session lookups the in-process cache answered (`hit`) or sent to
+ * the database (`miss`: not cached, expired, or a last-seen stamp was due).
+ * Requests that never consult it (writes, `GET /me`, cache off) are not
+ * counted. See src/auth/session-cache.ts.
+ */
+export const sessionCacheLookups = new Counter({
+  name: "theta_session_cache_lookups_total",
+  help: "GET/HEAD session lookups answered by the in-process session cache (hit) or by the database (miss).",
+  labelNames: ["outcome"] as const,
+  registers: [registry],
+});
+for (const outcome of ["hit", "miss"]) sessionCacheLookups.inc({ outcome }, 0);
 
 export const slowRequests = new Counter({
   name: "theta_http_slow_requests_total",
@@ -299,3 +329,45 @@ export function startRuntimeMetrics(): void {
 export async function renderMetrics(): Promise<string> {
   return (await registry.metrics()) + renderDmMetrics();
 }
+
+let activeUsersSource:
+  | (() => Promise<{ kind: string; window: string; count: number }[]>)
+  | undefined;
+
+/** Where theta_active_users reads from: the members' worker, like the four above. */
+export function setActiveUsersSource(
+  source: (() => Promise<{ kind: string; window: string; count: number }[]>) | undefined,
+): void {
+  activeUsersSource = source;
+}
+
+/**
+ * HOW MANY ARE HERE RIGHT NOW: people seen within each window (2m, 5m, 15m,
+ * 60m), from `users.last_seen_at` (`dailyStatsRepo.activeUserCounts`), read at
+ * scrape time. Counted in the database and reported by ONE process, because a
+ * member's requests land on any of the web pods: a per-pod count of distinct
+ * users would count the same person once per pod.
+ *
+ * Added for the launch on 2026-12-04, to read "where are we" against the load
+ * test's ceiling. `2m` is "has the app open" (the column is stamped at most
+ * once a minute); the wider windows smooth it. `kind="synthetic"` is the load
+ * test's accounts (`ActiveKind` in src/data/daily-stats.ts).
+ */
+new Gauge({
+  name: "theta_active_users",
+  help: "People (no bots, no review accounts) seen within the window, from users.last_seen_at, per kind (member, synthetic = load test accounts).",
+  labelNames: ["kind", "window"] as const,
+  registers: [registry],
+  async collect() {
+    this.reset();
+    if (!activeUsersSource) return;
+    try {
+      for (const { kind, window, count } of await activeUsersSource()) {
+        this.set({ kind, window }, count);
+      }
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error(`[theta-metrics] active users: ${(err as Error).message}`);
+    }
+  },
+});

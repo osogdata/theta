@@ -65,6 +65,7 @@ const NO_CAPABILITIES: PostCapabilities = {
   addToDocuments: false,
   shareInChat: false,
   removalNotifiesAuthor: false,
+  bookmark: false,
 };
 
 function makePost(overrides: Partial<V1PostCard> = {}): V1PostCard {
@@ -183,14 +184,14 @@ describe("PostCard", () => {
   });
 
   it("lets the overgruppe chip truncate inside the header row, so it never runs past the time and the menu (OSO-1460)", () => {
-    renderPostCard(makePost({ authorAffiliation: { id: 2 as never, name: "Grønne Nabofællesskaber i hele Danmark", slug: "gronne" } }));
-    const chip = screen.getByTitle("Administrator i overgruppen Grønne Nabofællesskaber i hele Danmark");
+    renderPostCard(makePost({ authorAffiliation: { id: 2 as never, name: "Grønne Gårdlaug i hele Danmark", slug: "gronne" } }));
+    const chip = screen.getByTitle("Administrator i overgruppen Grønne Gårdlaug i hele Danmark");
     // jsdom cannot measure: the class contract is what keeps it inside. It may
     // shrink (min-w-0), never past its line (max-w-full), and its name ellipses.
     expect(chip.className).toContain("min-w-0");
     expect(chip.className).toContain("max-w-full");
     expect(chip.className).not.toContain("shrink-0");
-    expect(within(chip).getByText("Grønne Nabofællesskaber i hele Danmark").className).toContain("truncate");
+    expect(within(chip).getByText("Grønne Gårdlaug i hele Danmark").className).toContain("truncate");
     // Its row wraps and may itself shrink, so the menu beside it keeps its place.
     const row = chip.parentElement!;
     expect(row.className).toContain("flex-wrap");
@@ -764,7 +765,7 @@ describe("PostCard", () => {
   });
 
   /**
-   * OSO-1600 (Hans Jørgen Wiberg): a screen reader reaches the comments only
+   * OSO-1600: a screen reader reaches the comments only
    * after the whole post, so the top line says how lively it is first — and
    * each post is a heading, so "next heading" reaches it, title or not.
    */
@@ -846,7 +847,7 @@ describe("PostCard", () => {
      */
     it("keeps the global h1 face in a layer, so a heading can override it", () => {
       const css = readFileSync(resolve(process.cwd(), "app/globals.css"), "utf8");
-      const rule = /@layer base \{\s*h1 \{\s*font-family:\s*"Neureal"/;
+      const rule = /@layer base \{\s*h1 \{\s*font-family:/;
       expect(rule.test(css)).toBe(true);
     });
   });
@@ -890,12 +891,12 @@ describe("PostCard while a video is still encoding", () => {
       ...over,
     });
 
-  it("dims the card and says when it goes out", () => {
+  it("says when it goes out, at full strength (OSO-1698)", () => {
     const { container } = renderPostCard(encoding());
 
     expect(screen.getByText("Udgives, når videoen er klar")).toBeTruthy();
     expect(container.querySelector("[data-pending]")).not.toBeNull();
-    expect(container.firstElementChild!.className).toContain("opacity-60");
+    expect(container.firstElementChild!.className).not.toContain("opacity-60");
   });
 
   it("withholds the reaction and comment controls", () => {
@@ -1103,9 +1104,9 @@ describe("PostCard and the difference between waiting and failing", () => {
     ).toBeTruthy();
   });
 
-  it("dims the wait but not the failure", () => {
+  it("dims neither the wait nor the failure (OSO-1698)", () => {
     const waiting = renderPostCard(withVideo("processing"));
-    expect(waiting.container.firstElementChild!.className).toContain("opacity-60");
+    expect(waiting.container.firstElementChild!.className).not.toContain("opacity-60");
     expect(
       waiting.container.querySelector('[data-pending-reason="processing"]')
     ).not.toBeNull();

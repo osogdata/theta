@@ -201,7 +201,7 @@ export function UploadEmojiForm({ groupId }: { groupId: number }) {
           type="button"
           onClick={handleSubmit}
           disabled={!canSubmit}
-          className={`px-4 py-1.5 rounded-lg text-sm font-medium bg-violet-600 ${BUTTON_EDGE} text-white hover:bg-violet-700 disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-subtle-foreground disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0`}
+          className={`px-4 py-1.5 rounded-lg text-sm font-medium bg-primary-solid ${BUTTON_EDGE} text-primary-solid-foreground hover:bg-primary-solid-hover disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-subtle-foreground disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0`}
         >
           {createMutation.isPending ? t.creating : t.add}
         </button>

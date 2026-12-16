@@ -8,7 +8,10 @@ import {
   groupChatRepo,
   groupRulesRepo,
   groupsRepo,
+  LockScope,
+  lockActor,
   notificationsRepo,
+  uploadsRepo,
   usersRepo,
 } from "../../data/index.ts";
 import type { FeedSort } from "../../data/content.ts";
@@ -54,6 +57,7 @@ import { mediaUrlV1VariantOrNull } from "../../modules/media/sign-url.ts";
 import { isPublicTier, publicTierSet } from "../../modules/media/tier.ts";
 import { forgetPublicMedia } from "../../modules/media/cache.ts";
 import { serializeAttachment } from "../../modules/content/serialize.ts";
+import { scopeAdmits } from "../../modules/uploads/scope.ts";
 import {
   assembleCards,
   viewerForGroup,
@@ -101,6 +105,53 @@ import httpMessages from "../../messages/http.ts";
 import { requireParticipation } from "../../modules/groups/suspension.ts";
 import { refuseReviewAccount } from "../../modules/users/review-account.ts";
 
+/** The per-day caps on new groups (`POST /groups`): ones the lists show, and Skjulte ones. */
+export const LISTED_GROUPS_PER_DAY = 10;
+export const HIDDEN_GROUPS_PER_DAY = 50;
+
+/**
+ * Whether a group shows in the lists outsiders read (Udforsk, search): not
+ * Skjult, and top-level or an `open` sub-group. A members-only sub-group is
+ * seen only by the parent's members (0136), so it counts as hidden. The SQL
+ * twin is in `groupsRepo.countGroupsCreatedSince`.
+ */
+function isListed(privacy: Privacy, parentId: number | null, audience: GroupAudience | null | undefined): boolean {
+  return privacy !== "secret_group" && (parentId == null || audience === "open");
+}
+
+/**
+ * NEW GROUPS A DAY (2026-12-07): one account made 118 public groups in an
+ * hour, named after parties, the royal house and companies, the night Theta
+ * was in the news. What hurts is the lists, so the tight cap is on groups they
+ * show (`isListed`: public and private, open sub-groups too):
+ * `LISTED_GROUPS_PER_DAY`. Skjulte groups and members-only sub-groups are
+ * only seen by members: `HIDDEN_GROUPS_PER_DAY`. 2026-12-10: a members-only
+ * sub-group counted as listed, and an organisation setting up its local
+ * branches under one parent was stopped after nine. Refuses with
+ * `429 rateLimited` when `newListed`/`newHidden` more would cross a cap.
+ *
+ * Takes the member's own advisory lock first, so parallel requests are
+ * counted one after another and a script cannot race past the cap. Call it
+ * inside the transaction that then writes. Theta's staff are not capped.
+ */
+async function refuseOverGroupCaps(
+  ctx: DataContext,
+  user: { id: number; admin: boolean; moderator: boolean },
+  newListed: number,
+  newHidden: number,
+): Promise<void> {
+  if (user.admin || user.moderator || (newListed === 0 && newHidden === 0)) return;
+  await lockActor(ctx, LockScope.groupCreation, user.id);
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const made = await groupsRepo.countGroupsCreatedSince(ctx, user.id, since);
+  if (newListed > 0 && made.listed + newListed > LISTED_GROUPS_PER_DAY) {
+    throw new Problem("rateLimited", { message: t(groupMessages).listedGroupsPerDay(LISTED_GROUPS_PER_DAY) });
+  }
+  if (newHidden > 0 && made.hidden + newHidden > HIDDEN_GROUPS_PER_DAY) {
+    throw new Problem("rateLimited", { message: t(groupMessages).hiddenGroupsPerDay(HIDDEN_GROUPS_PER_DAY) });
+  }
+}
+
 /**
  * THE GROUP PAGE — spec §4.2, "the single best slice to prove the pipeline"
  *
@@ -136,6 +187,46 @@ function groupTooDeep(path: string): Problem {
   return new Problem("groupTooDeep", {
     fields: [{ path, code: "groupTooDeep", message: t(problemMessages).groupTooDeep }],
   });
+}
+
+/**
+ * Refuse a group cover the caller did not upload FOR a cover (OSO-2229).
+ *
+ * Ownership alone is not enough (§1.11): a cover is shown with the group, a
+ * public group's to anyone, so a file uploaded for a conversation or a
+ * private group must not become one just because the same person made it.
+ * Admitted on an update (`groupId` given): `cover` for THIS group, what the
+ * settings screens declare. On a create (`groupId` null): `avatar`, what both
+ * create forms declare because the group has no id yet. `legacy` rows pass
+ * (`scopeAdmits`), so every migrated file stays usable.
+ *
+ * One answer for every failure, as the event cover's (`resolveCover`):
+ * telling "not yours" from "wrong scope" would be an oracle over upload ids.
+ */
+async function requireGroupCover(
+  ctx: DataContext,
+  userId: number,
+  uploadId: number,
+  groupId: number | null,
+): Promise<void> {
+  const upload = await uploadsRepo.findById(ctx, uploadId);
+  const admitted =
+    upload != null &&
+    upload.userId === userId &&
+    (groupId == null
+      ? scopeAdmits(upload, { scope: "avatar", target: null })
+      : scopeAdmits(upload, { scope: "cover", target: groupId }));
+  if (!admitted) {
+    throw new Problem("attachmentNotOwned", {
+      fields: [
+        {
+          path: "coverImageUploadId",
+          code: "notOwned",
+          message: t(sharedMessages).fileNotFoundOrNotOwned,
+        },
+      ],
+    });
+  }
 }
 
 const RefParams = z.object({
@@ -373,14 +464,19 @@ export async function groupRoutes(app: FastifyInstance): Promise<void> {
       const viewer = viewerForGroup(access, request.viewer.id);
 
       const result = await request.data(async (ctx) => {
-        // The state token is computed from a FINGERPRINT QUERY, not from the
+        // The state token is computed from a VERSION COUNTER, not from the
         // payload: building the payload is the cost the conditional read
-        // exists to avoid (src/http/state.ts). Which means the elements it
-        // watches are enumerated by hand — see `groupFeedFingerprint`.
-        const marks = await contentRepo.groupFeedFingerprint(ctx, access.groupId);
+        // exists to avoid (src/http/state.ts). OSO-1668: the counter replaced
+        // `groupFeedFingerprint`, whose ~25 aggregates ran on every poll and
+        // saturated the database at launch-test load. Triggers bump it on
+        // every write to anything the cards render (migration 0166), so the
+        // elements are no longer enumerated here — but the viewer-specific
+        // inputs below still are, because no group write moves them.
+        const feed = await contentRepo.groupFeedVersion(ctx, access.groupId);
         const muteMark = await notificationsRepo.postMuteMark(ctx);
         const state = stateOfParts(
           "groupPosts",
+          "v2",
           access.groupId,
           sort,
           limit,
@@ -391,75 +487,15 @@ export async function groupRoutes(app: FastifyInstance): Promise<void> {
           access.status ?? "",
           access.role ?? "",
           String(access.parentAdmin),
-          marks.postCount,
-          marks.maxId,
-          marks.maxBumped,
-          marks.maxEdited,
-          marks.maxPinned,
-          marks.pinnedCount,
-          marks.publicMark, // OSO-931
-          // OSO-582. A held post now STAYS on its author's and a moderator's
-          // page, dimmed and marked, instead of leaving it — so `postCount`
-          // and `maxId` no longer report the hide, and nothing else above
-          // moves. The count is the arm that sees the row come back, since
-          // clearing `hidden_at` lowers the max.
-          marks.hiddenCount,
-          marks.maxHidden,
-          // OSO-490 §4. A post of the viewer's own that was waiting on a
-          // transcode is already on their page and in `postCount`/`maxId`, so
-          // this is the only mark that moves when its video lands and the
-          // placeholder card becomes a real one.
-          marks.maxPublished,
-          // OSO-565: and the end of that wait that publishes nothing at all —
-          // a failed transcode moves no mark above it.
-          marks.mediaMark,
-          marks.replyTotal,
-          marks.reactionCount,
-          marks.maxReaction,
-          marks.bookmarkCount,
-          // OSO-1640: `notificationsMuted` on every card.
+          feed.version,
+          // A poll crossing `close_at` flips its card and writes nothing.
+          feed.pollsClosed,
+          // `bookmarked` on a card: the viewer's own, private, so not a group
+          // write the counter may see.
+          feed.bookmarkMark,
+          // OSO-1640: `notificationsMuted` on every card — the viewer's own
+          // mutes, which are not group writes.
           muteMark,
-          /**
-           * S0-12, closed. A poll vote changes `PostCard.polls[].voteCount`
-           * and `myVotes` and moves NOTHING on `posts`, so without these two
-           * the group feed was a screen that looked alive and was frozen for
-           * every voter. `maxPollVote` is the swap arm: changing a
-           * single-choice ballot deletes one row and inserts one, so the
-           * count alone does not move.
-           */
-          marks.pollVoteCount,
-          marks.maxPollVote,
-          // …and the polls themselves: one appearing, or one being CLOSED,
-          // which flips `can.vote` on the card and moves no timestamp.
-          marks.pollMark,
-          /**
-           * THE COMMENT PREVIEWS, which every card renders and which none of
-           * the marks above can see.
-           *
-           * `feedItemPredicateSql` filters `parent_id IS NULL`, so every mark
-           * on `posts` above is blind to comments by construction, and
-           * `reply_count` only counts rows that are not deleted — so a
-           * moderator hiding an abusive comment moved NOTHING, and the polling
-           * client kept rendering it. That is §1.10's exact failure: a screen
-           * that looks alive and is frozen.
-           *
-           * `groupFeedFingerprint` has computed these five since the batch-2
-           * fix pass; they were never hashed here, and a fingerprint field
-           * nothing hashes is a mark that does not exist.
-           *
-           * The two max-timestamp marks are the SWAP arms — hide-then-unhide
-           * leaves the visible count flat, and a hide always writes a `now()`
-           * above any prior max.
-           */
-          marks.commentCount,
-          marks.maxCommentId,
-          marks.maxCommentEdited,
-          marks.maxCommentHidden,
-          // …and the same arm one level down (OSO-582).
-          marks.commentHiddenCount,
-          marks.maxCommentDeleted,
-          // OSO-1209: the answers to the events this group has cards for.
-          marks.rsvpMark,
         );
 
         /**
@@ -1240,6 +1276,16 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
             audience = body.audience ?? "members_only";
           }
           if (body.subGroups?.length && newDepth >= MAX_GROUP_DEPTH) throw groupTooDeep("subGroups");
+          // The caps (`refuseOverGroupCaps`), once the parent is known; the
+          // sub-groups made here count too, each by its own privacy and audience.
+          {
+            const listed = [
+              isListed(privacy, parentId, audience),
+              ...(body.subGroups ?? []).map((sg) => isListed(sg.privacyLevel, 0, sg.audience ?? "members_only")),
+            ];
+            const newListed = listed.filter(Boolean).length;
+            await refuseOverGroupCaps(ctx, user, newListed, listed.length - newListed);
+          }
 
           /**
            * A non-public group ALWAYS requires approval. Without it "private"
@@ -1250,18 +1296,7 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
             privacy !== "public_group" ? true : (body.requiresApproval ?? false);
 
           if (body.coverImageUploadId != null) {
-            const found = await groupsRepo.uploadsExist(ctx, [body.coverImageUploadId]);
-            if (!found.has(body.coverImageUploadId)) {
-              throw new Problem("attachmentNotOwned", {
-                fields: [
-                  {
-                    path: "coverImageUploadId",
-                    code: "notOwned",
-                    message: t(sharedMessages).fileNotFoundOrNotOwned,
-                  },
-                ],
-              });
-            }
+            await requireGroupCover(ctx, user.id, body.coverImageUploadId, null);
           }
 
           const place = resolvePin(body, { baseLocation: null });
@@ -1295,8 +1330,8 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
           for (const rule of body.rules ?? []) {
             await groupRulesRepo.insertGroupRule(ctx, id, { title: rule.title, body: rule.body || null });
           }
-          // After `createGroup`: the chat seats the active members, and the
-          // creator's admin membership is the one that exists by now.
+          // After `createGroup`: the chat seats its creator, whose admin
+          // membership is the one that exists by now.
           if (body.chat) await groupChatRepo.createGroupChat(ctx, id);
           // After `createGroup`, so the creator's admin row in the new group
           // exists and the members-only guard admits their row in each child.
@@ -1416,6 +1451,7 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
         if (b.documentsWhoCanUpload !== undefined) {
           patch.documentsWhoCanUpload = b.documentsWhoCanUpload;
         }
+        if (b.whoCanInvite !== undefined) patch.whoCanInvite = b.whoCanInvite;
         if (b.customEmojisWhoCanAdd !== undefined) {
           patch.customEmojisWhoCanAdd = b.customEmojisWhoCanAdd;
         }
@@ -1463,18 +1499,7 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
         }
         if (b.coverImageUploadId !== undefined) {
           if (b.coverImageUploadId != null) {
-            const found = await groupsRepo.uploadsExist(ctx, [b.coverImageUploadId]);
-            if (!found.has(b.coverImageUploadId)) {
-              throw new Problem("attachmentNotOwned", {
-                fields: [
-                  {
-                    path: "coverImageUploadId",
-                    code: "notOwned",
-                    message: t(sharedMessages).fileNotFoundOrNotOwned,
-                  },
-                ],
-              });
-            }
+            await requireGroupCover(ctx, user.id, b.coverImageUploadId, access.groupId);
           }
           patch.coverImageId = b.coverImageUploadId;
         }
@@ -1492,6 +1517,15 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
          * kept precisely because the column still exists.
          */
         const newPrivacy = patch.privacyLevel ?? access.privacyLevel;
+        // A hidden group that enters the lists (Skjult made public or private,
+        // members-only made open): the listed cap applies, or 50 hidden groups
+        // flipped one by one would get round it.
+        if (
+          !isListed(access.privacyLevel, access.parentId, access.audience) &&
+          isListed(newPrivacy, access.parentId, patch.audience ?? access.audience)
+        ) {
+          await refuseOverGroupCaps(ctx, user, 1, 0);
+        }
         if (newPrivacy !== "public_group") {
           patch.requiresApproval = true;
           patch.activityPubEnabled = false;
@@ -1718,6 +1752,8 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
               width: row.width,
               height: row.height,
               durationSeconds: row.durationSeconds,
+              waveform: row.waveform,
+              unplayable: row.unplayable,
               altText: row.altText,
             }, publicUploads.has(row.uploadId)),
             // The PERMALINK target, which is the thread's root (quirk G6).

@@ -1,6 +1,6 @@
 import * as Haptics from "../ui/haptics";
 import { useIsFocused, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, FlatList, Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector, Pressable as GesturePressable } from "react-native-gesture-handler";
 import ReanimatedSwipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -9,15 +9,22 @@ import Animated, { ReduceMotion, interpolate, makeMutable, runOnJS, useAnimatedR
 import { ConversationAvatar } from "../ui/Avatar";
 import { conversationTitle, firstName, isMuted, systemLine, timeAgo, unmuteLabel } from "./format";
 import { useMuteConversation } from "./mute";
-import { isSignedOut, useApi, useConversations, usePatchConversation } from "./hooks";
+import { isSignedOut, useApi, useConversations, useLeaveGroupChat, useMessageSearch, usePatchConversation } from "./hooks";
 import { useTheme, type Theme } from "../ui/theme";
-import type { Conversation } from "./types";
+import type { Conversation, MessageSearchHit } from "./types";
+import { markExcerpt, rememberFoundWords, searchWords } from "../../../next-app/lib/messageSearch";
+import { searchMarkStyle } from "./searchMark";
+import { Button } from "../ui/Button";
+import { useOffline } from "../auth/AuthProvider";
 import { useConfirm } from "../ui/confirm";
 import { Ionicons, MessagesIcon } from "../ui/icons";
+import { ATTACHMENT_ICONS } from "./AttachmentKind";
 import { ContextMenu, measureTarget, type ContextAction, type ContextTarget } from "../ui/ContextMenu";
 import { useDebounced, useOnReturn } from "../group/ui";
 import { SearchField } from "../ui/SearchField";
 import { useShell } from "../shell/Shell";
+import { callsOn } from "../experiments/calls/available";
+import { CallHealthCard } from "../experiments/calls/CallHealthCard";
 import { HeaderIconButton } from "../ui/HeaderButtons";
 import { HeaderSpace, HidingHeader, PullRefresh, type Scroll } from "../ui/HidingHeader";
 import { PAGE_HEADER_H, PageHeader } from "../ui/PageHeader";
@@ -44,6 +51,10 @@ export function ConversationListScreen({ requestsOnly = false }: { requestsOnly?
   // The rows' "5m", "2t": moved on each minute, as Notifikationer's.
   const now = useMinute(focused);
   const router = useRouter();
+  // Stable, so a row is drawn again only when its own conversation changes:
+  // the list re-renders on every poll and every flip of the hiding header,
+  // and drawing all its rows each time stalled the app ~150 ms (Thea, 2026-12-03).
+  const openConversation = useCallback((id: number) => router.push(`/beskeder/${id}`), [router]);
   const { dockSpace } = useShell();
   const [query, setQuery] = useState("");
   // OSO-1280: the search (names only: message text is sealed at rest, OSO-935)
@@ -58,25 +69,18 @@ export function ConversationListScreen({ requestsOnly = false }: { requestsOnly?
   // Signed out, the search and Alle / Ulæste can find nothing: not drawn. A
   // network or server failure keeps them, for when the list comes back.
   const signedOut = isSignedOut(error);
+  // OSO-815: the words in the messages themselves, beside the names above; the inbox's only (a request's text is hidden).
+  // Not under "Ulæste": the server searches read and unread alike.
+  const search = useMessageSearch(q, !requestsOnly && !signedOut && !unreadOnly);
+  // The message search speaks for the empty list while it is looking, or found something.
+  const messagesSpeak = search.on && (search.loading || search.hits.length > 0 || search.hasMore || !!search.error);
   // Back on the list, it reads at once instead of at the poll's next turn (OSO-986).
   useOnReturn(() => void refetch());
   // The spinner is the person's pull, not every background read.
   const [pulling, setPulling] = useState(false);
-  // The search waits above the list until you pull it down, as Signal's and
-  // Mail's (Niels, 2026-10-09): the list opens scrolled past it, once — never
-  // later, so a search you typed stays put. The content is at least the
-  // list's height plus the field's, so a short list hides it too. A first
-  // pull shows it, a second refreshes.
+  // The search stands at the top of the list, in view when Beskeder opens
+  // (Thea, 2026-12-03: it now finds words in messages too, OSO-815).
   const list = useRef<FlatList<Conversation>>(null);
-  const [listH, setListH] = useState(0);
-  const [searchH, setSearchH] = useState(0);
-  const searchRoom = signedOut ? 0 : searchH;
-  const tucked = useRef(false);
-  useEffect(() => {
-    if (tucked.current || !listH || !searchH) return;
-    tucked.current = true;
-    requestAnimationFrame(() => list.current?.scrollToOffset({ offset: searchH, animated: false }));
-  }, [listH, searchH]);
 
   // Beskeder's page title, the web's (PageHeader), as every tab's — with
   // "Ny besked" beside it: Messenger's compose, its "Til:" field (OSO-1563).
@@ -100,7 +104,7 @@ export function ConversationListScreen({ requestsOnly = false }: { requestsOnly?
     requestsOnly ? (
       <View style={{ flex: 1, backgroundColor: t.ground }}>{body()}</View>
     ) : (
-      <HidingHeader height={PAGE_HEADER_H} header={pageHeader} scrollRef={list} tuck={searchRoom}>
+      <HidingHeader height={PAGE_HEADER_H} header={pageHeader} scrollRef={list}>
         {(scroll) => body(scroll)}
       </HidingHeader>
     );
@@ -111,8 +115,9 @@ export function ConversationListScreen({ requestsOnly = false }: { requestsOnly?
   // What a search or the filter found, read out once as it settles: not again
   // for every further page or changed poll, nor after a failed read recovers,
   // so the effect watches the search and filter, not the text.
-  const settled = filtered && gate.show && !isPlaceholderData && !error ? `${unreadOnly}:${q}` : null;
-  const found = rows.length ? tm.conversationCount(rows.length, hasMore) : q ? tm.noMatches : tm.noUnread;
+  const settled = filtered && gate.show && !isPlaceholderData && !error && !search.loading ? `${unreadOnly}:${q}` : null;
+  const conversationsFound = rows.length ? tm.conversationCount(rows.length, hasMore) : q ? tm.noMatches : tm.noUnread;
+  const found = search.on && search.hits.length ? `${rows.length ? `${conversationsFound}, ` : ""}${tm.messageHits(search.hits.length, search.hasMore)}` : conversationsFound;
   const announced = useRef<string | null>(null);
   useEffect(() => {
     if (!filtered) announced.current = null;
@@ -121,12 +126,19 @@ export function ConversationListScreen({ requestsOnly = false }: { requestsOnly?
       AccessibilityInfo.announceForAccessibility(found);
     }
   }, [filtered, settled]);
+  const renderRow = useCallback(
+    ({ item }: { item: Conversation }) => (
+      <Arrive fade={gate.fade}>
+        <ConversationRow conversation={item} now={now} onOpen={openConversation} />
+      </Arrive>
+    ),
+    [gate.fade, now, openConversation],
+  );
   return frame((scroll) => (
       <FlatList
         ref={list}
         onScroll={scroll?.onScroll}
         scrollEventThrottle={scroll?.scrollEventThrottle}
-        onLayout={(e) => setListH(e.nativeEvent.layout.height)}
         // A tap on the field's ✕ or a result does its job, not only closes the keyboard.
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: t.ground }}
@@ -144,20 +156,21 @@ export function ConversationListScreen({ requestsOnly = false }: { requestsOnly?
           />
         }
         // The dock lies over the bottom of the list.
-        contentContainerStyle={{ paddingBottom: dockSpace + 8, minHeight: listH + searchRoom }}
+        contentContainerStyle={{ paddingBottom: dockSpace + 8 }}
         ListHeaderComponent={
           <>
             <HeaderSpace />
             {/* Udforsk grupper's field (SearchField). */}
             {!signedOut && (
-              <View onLayout={(e) => setSearchH(e.nativeEvent.layout.height)}>
-                <SearchField value={query} onChangeText={setQuery} placeholder={tm.searchHint} maxLength={100} style={{ marginHorizontal: CARD_INSET }} />
-              </View>
+              <SearchField value={query} onChangeText={setQuery} placeholder={requestsOnly ? tm.searchNameHint : tm.searchHint} maxLength={100} style={{ marginHorizontal: CARD_INSET }} />
             )}
+            {/* F13: why a call would not ring (Android, calls on), on the inbox only; nothing otherwise. */}
+            {!requestsOnly && !signedOut && <CallHealthCard />}
             {/* Alle / Ulæste, on its own line under the search (`ui/UnreadSwitch`). */}
             {!requestsOnly && !signedOut && <UnreadSwitch unreadOnly={unreadOnly} onChange={setUnreadOnly} label={tm.showLabel} />}
+            {search.on && gate.show && rows.length > 0 && <SectionLabel text={tm.searchPeople} />}
             {gate.show && !requestsOnly && requests.length > 0 && (
-              <Pressable onPress={() => router.push("/beskeder/anmodninger")} style={({ pressed }) => [styles.requestsRow, styles.box, { borderColor: t.cardBorder, backgroundColor: pressed ? t.surface : t.card }]}>
+              <Pressable onPress={() => router.push("/beskeder/anmodninger")} accessibilityRole="link" style={({ pressed }) => [styles.requestsRow, styles.box, { borderColor: t.cardBorder, backgroundColor: pressed ? t.surface : t.card }]}>
                 <View style={[styles.requestsIcon, { backgroundColor: t.primaryMuted }]}>
                   <Ionicons name="mail-unread-outline" size={20} color={t.primary} />
                 </View>
@@ -182,7 +195,7 @@ export function ConversationListScreen({ requestsOnly = false }: { requestsOnly?
               failed={isSignedOut(error) ? { title: tm.signInToSee, icon: "lock-closed-outline" } : { title: tm.loadFailed }}
               style={styles.empty}
             />
-          ) : !gate.show ? <Loader /> : (
+          ) : !gate.show ? <Loader /> : messagesSpeak ? null : (
             <View style={styles.empty}>
               {requestsOnly ? (
                 <Ionicons name="mail-open-outline" size={44} color={t.subtle} />
@@ -197,19 +210,127 @@ export function ConversationListScreen({ requestsOnly = false }: { requestsOnly?
         // The next page, as the list nears its end (OSO-1280).
         onEndReached={() => void loadMore()}
         onEndReachedThreshold={0.5}
-        ListFooterComponent={loadingMore ? <Loader fill={false} /> : null}
-        renderItem={({ item }) => (
-          <Arrive fade={gate.fade}>
-            <ConversationRow conversation={item} now={now} onPress={() => router.push(`/beskeder/${item.id}`)} />
-          </Arrive>
-        )}
+        ListFooterComponent={
+          <>
+            {loadingMore && <Loader fill={false} />}
+            {search.on && gate.show && <MessageResults search={search} words={searchWords(q)} now={now} />}
+          </>
+        }
+        renderItem={renderRow}
       />
   ));
 }
 
-const ATTACHMENT_ICONS = { image: "image-outline", video: "videocam-outline", audio: "mic-outline", file: "attach-outline" } as const;
+/** A heading over one of the search's two lists. */
+function SectionLabel({ text }: { text: string }) {
+  const t = useTheme();
+  return (
+    <Text accessibilityRole="header" style={[styles.sectionLabel, { color: t.muted }]}>
+      {text}
+    </Text>
+  );
+}
 
-function ConversationRow({ conversation: c, now, onPress }: { conversation: Conversation; now: number; onPress: () => void }) {
+/**
+ * THE MESSAGES THAT HOLD THE SEARCHED WORDS (OSO-815), under the conversations
+ * found by name: each its conversation, who wrote it, when, and the words
+ * marked in a cut of its text. A tap opens the conversation at the message.
+ * The server looks through a stretch of history per ask; "Søg længere
+ * tilbage" asks for the next.
+ */
+function MessageResults({ search, words, now }: { search: ReturnType<typeof useMessageSearch>; words: string; now: number }) {
+  const t = useTheme();
+  const tm = useT(m);
+  const tc = useT(common);
+  const offline = useOffline();
+  if (search.loading) {
+    return (
+      // The loader alone, as every wait in the app: its words are for screen readers.
+      <View style={styles.searchNote}>
+        <Loader fill={false} label={tm.searchingMessages} />
+      </View>
+    );
+  }
+  if (search.error && !search.hits.length) {
+    return (
+      <View style={styles.searchNote}>
+        <Text style={{ color: t.muted, textAlign: "center" }}>{offline ? tm.searchOffline : tm.searchFailed}</Text>
+        <Button label={tc.tryAgain} variant="outline" size="small" onPress={search.retry} />
+      </View>
+    );
+  }
+  if (!search.hits.length && !search.hasMore) return null;
+  return (
+    <View>
+      <SectionLabel text={tm.searchMessages} />
+      {search.hits.map((hit) => (
+        <MessageHitRow key={hit.messageId} hit={hit} words={words} now={now} />
+      ))}
+      {search.furtherFailed && !search.searchingFurther && (
+        <Text accessibilityLiveRegion="polite" style={{ color: t.muted, textAlign: "center", marginTop: 8, marginHorizontal: CARD_INSET }}>
+          {offline ? tm.searchOffline : tm.searchFailed}
+        </Text>
+      )}
+      {search.hasMore && (
+        <Button
+          label={tm.searchFurther}
+          variant="outline"
+          busy={search.searchingFurther}
+          onPress={search.searchFurther}
+          style={{ marginHorizontal: CARD_INSET, marginTop: 4 }}
+        />
+      )}
+    </View>
+  );
+}
+
+function MessageHitRow({ hit, words, now }: { hit: MessageSearchHit; words: string; now: number }) {
+  const t = useTheme();
+  const tm = useT(m);
+  const locale = useLocale();
+  const router = useRouter();
+  const c = hit.conversation;
+  const who = hit.isMine ? tm.previewMine : c.isGroup && hit.author ? `${firstName(hit.author, locale)}: ` : c.isGroup && hit.importedAuthorName ? `${hit.importedAuthorName}: ` : "";
+  return (
+    <Pressable
+      onPress={() => {
+        // The words go in memory, not the route (`rememberFoundWords`).
+        rememberFoundWords(hit.messageId, words);
+        router.push(`/beskeder/${c.id}?besked=${hit.messageId}`);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${conversationTitle(c, locale)}, ${timeAgo(hit.createdAt, locale, now)}: ${who}${hit.excerpt}`}
+      android_ripple={{ color: t.surface2 }}
+      style={({ pressed }) => [styles.box, styles.row, { borderColor: t.cardBorder, backgroundColor: pressed ? t.surface : t.card }]}
+    >
+      <ConversationAvatar c={c} size={44} />
+      <View style={styles.rowText}>
+        <View style={styles.rowLine}>
+          <Text numberOfLines={1} style={[styles.name, { color: t.text, flex: 1 }]}>
+            {conversationTitle(c, locale)}
+          </Text>
+          <Text style={[styles.time, { color: t.muted }]}>{timeAgo(hit.createdAt, locale, now)}</Text>
+        </View>
+        <Text numberOfLines={2} style={[styles.preview, { color: t.muted }]}>
+          {who ? <Text style={{ color: t.text, fontWeight: "700" }}>{who}</Text> : null}
+          {markExcerpt(hit).map((p, i) =>
+            p.marked ? (
+              <Text key={i} style={searchMarkStyle(t)}>
+                {p.text}
+              </Text>
+            ) : (
+              p.text
+            ),
+          )}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+
+const ConversationRow = memo(function ConversationRow({ conversation: c, now, onOpen }: { conversation: Conversation; now: number; onOpen: (id: number) => void }) {
+  const onPress = useCallback(() => onOpen(c.id), [onOpen, c.id]);
   const t = useTheme();
   const { confirm, sayFailed } = useConfirm();
   const locale = useLocale();
@@ -218,17 +339,26 @@ function ConversationRow({ conversation: c, now, onPress }: { conversation: Conv
   const api = useApi();
   const patch = usePatchConversation();
   const refreshMe = useAuthMaybe()?.refreshMe;
+  const { me } = useShell();
   const swipe = useRef<SwipeableMethods>(null);
   const row = useRef<View>(null);
   const [menu, setMenu] = useState<ContextTarget | null>(null);
   const unread = c.unreadCount > 0 || c.hasUnseenActivity;
   const last = c.lastMessage;
   // Someone left or came back: the thread's own sentence, nobody's name in front (the web's LastMessagePreview).
-  const line = last?.actionCode ? systemLine({ actionCode: last.actionCode, actionText: null, author: last.author }, locale) : null;
-  const who = last && !line ? (last.isMine ? tm.previewMine : c.isGroup && last.author ? `${firstName(last.author, locale)}: ` : "") : "";
+  // A missed call reads "📞 Mistet opkald" with the calls experiment on (the caller's own: "Ubesvaret").
+  const line = last?.actionCode ? systemLine({ actionCode: last.actionCode, actionText: null, author: last.author }, locale, { calls: callsOn(me), mine: last.isMine }) : null;
+  // A reaction newer than the last message is the line (drizzle/0214): "Mette: ❤️ → Eye of Sauron",
+  // named in a 1:1 too, as the web's row. Never before a request is accepted.
+  const rx = c.isRequest ? null : (c.lastReaction ?? null);
+  const who = rx
+    ? rx.isMine ? tm.previewMine : `${firstName(rx.author, locale)}: `
+    : last && !line ? (last.isMine ? tm.previewMine : c.isGroup && last.author ? `${firstName(last.author, locale)}: ` : "") : "";
+  const rxLead = rx ? `${rx.emoji}${rx.excerpt || rx.attachmentKind ? " → " : ""}` : "";
+  const shown = rx ?? last;
   // An attachment: its icon, and the caption or the kind's name (OSO-708).
   // A kind this build does not know (a newer server) reads as a file.
-  const kind = last?.attachmentKind ? (last.attachmentKind in ATTACHMENT_ICONS ? last.attachmentKind : "file") : null;
+  const kind = shown?.attachmentKind ? (shown.attachmentKind in ATTACHMENT_ICONS ? shown.attachmentKind : "file") : null;
   const kindName = kind ? tm.attachmentKind(kind) : "";
 
   // `fullSwipe`: the row is closing already (from the UI thread), and it ticked on crossing its line, not on letting go.
@@ -263,13 +393,26 @@ function ConversationRow({ conversation: c, now, onPress }: { conversation: Conv
   const canToggle = unread ? c.can.markRead : c.can.markUnread;
   const full = useFullSwipe(() => void toggleRead(true), canToggle);
   // The thread's "Forlad samtalen", from the list (OSO-823).
-  const leave = () =>
+  const leaveGroupChat = useLeaveGroupChat();
+  const leavingChat = useRef(false);
+  const leave = () => {
+    // A group's own chat is left as Om samtalen leaves it: one press, no question, through the
+    // hook that also refreshes the group's Chat tab (group chat opt-in). Back to its preview, the
+    // row is gone from the list; joining again is one press on the group's Chat tab.
+    if (c.group) {
+      if (leavingChat.current) return;
+      leavingChat.current = true;
+      return void leaveGroupChat(c.id)
+        .catch(() => sayFailed(tm.leaveFailed))
+        .finally(() => (leavingChat.current = false));
+    }
     confirm(tm.leaveTitle, c.isGroup ? tm.leaveBody : tm.leaveBodyDirect, tm.leave, async () => {
       // Gone from the list only once the server agrees: still a member otherwise.
       const left = await api.leave(c.id).then(() => true, () => false);
       if (left) patch(c.id, null);
       else sayFailed(tm.leaveFailed);
     });
+  };
 
   // The long-press menu: what the swipes do, and leaving (OSO-823).
   const actions: ContextAction[] = [
@@ -277,7 +420,7 @@ function ConversationRow({ conversation: c, now, onPress }: { conversation: Conv
       ? [{ key: "read", label: unread ? tc.markRead : tc.markUnread, icon: unread ? "mail-open-outline" : "mail-unread-outline" } as const]
       : []),
     ...(c.can.mute ? [{ key: "mute", label: muted ? unmuteLabel(c, locale, new Date(now)) : tc.mute, icon: muted ? "notifications-outline" : "notifications-off-outline" } as const] : []),
-    ...(c.can.leave ? [{ key: "leave", label: tm.leaveConversation, icon: "exit-outline", destructive: true } as const] : []),
+    ...(c.can.leave ? [{ key: "leave", label: c.group ? tm.leaveGroupChat : tm.leaveConversation, icon: "exit-outline", destructive: true } as const] : []),
   ];
   const onAction = (key: string) => {
     setMenu(null);
@@ -314,6 +457,8 @@ function ConversationRow({ conversation: c, now, onPress }: { conversation: Conv
             ref={row}
             onLayout={full.onLayout}
             onPress={onPress}
+            // A row opens its conversation, as Notifikationer's rows open theirs.
+            accessibilityRole="link"
             onLongPress={actions.length ? () => measureTarget(row.current, setMenu, styles.box.borderRadius) : undefined}
             // Read ↔ unread in one step, as Notifikationer's rows; the rest through the menu.
             accessibilityActions={[...actions.filter((a) => a.key === "read").map((a) => ({ name: "toggle", label: a.label })), ...(actions.length ? [{ name: "longpress", label: tc.moreActions }] : [])]}
@@ -341,18 +486,19 @@ function ConversationRow({ conversation: c, now, onPress }: { conversation: Conv
                 // Unread is 500, so the sender's 700 (SemiBold since OSO-969, as 600 is) still stands out.
                 style={[styles.preview, { color: unread && last ? t.text : t.muted, fontWeight: unread && last ? "500" : "400" }]}
                 // The icon says nothing to a screen reader; the kind's name does.
-                accessibilityLabel={kind ? `${c.isRequest ? tm.wantsToMessage : ""}${who}${kindName}${last?.excerpt ? `: ${last.excerpt}` : ""}` : undefined}
+                accessibilityLabel={kind ? `${c.isRequest ? tm.wantsToMessage : ""}${who}${rxLead}${kindName}${shown?.excerpt ? `: ${shown.excerpt}` : ""}` : undefined}
               >
                 {c.isRequest ? tm.wantsToMessage : ""}
                 {who ? <Text style={{ color: t.text, fontWeight: "700" }}>{who}</Text> : null}
+                {rxLead}
                 {kind && <Ionicons name={ATTACHMENT_ICONS[kind]} size={14} />}
-                {line ?? (kind ? ` ${last?.excerpt || kindName}` : last?.excerpt)}
+                {rx ? (kind ? ` ${rx.excerpt || kindName}` : rx.excerpt) : line ?? (kind ? ` ${last?.excerpt || kindName}` : last?.excerpt)}
                 {/* Nothing written yet (a new group's chat): said, as the web's row, not a blank line (OSO-1467). */}
                 {!last && !c.isRequest ? tm.noMessages : null}
               </Text>
               {c.lastMessage && (
-                <Text style={[styles.time, { color: unread ? t.primary : t.muted, fontWeight: unread ? "600" : "400" }]}>
-                  {timeAgo(c.lastMessage.createdAt, locale, now)}
+                <Text style={[styles.time, { color: unread ? (t.contrast ? t.text : t.primary) : t.muted, fontWeight: unread ? "600" : "400" }]}>
+                  {timeAgo(rx?.createdAt ?? c.lastMessage.createdAt, locale, now)}
                 </Text>
               )}
             </View>
@@ -371,7 +517,7 @@ function ConversationRow({ conversation: c, now, onPress }: { conversation: Conv
       </View>
     </GestureDetector>
   );
-}
+});
 
 /** How far a full swipe reaches, as a share of the row's width (Niels, 2026-10-26: "omkring 50-60 %"). */
 const FULL_SWIPE = 0.55;
@@ -390,7 +536,7 @@ const FULL_SWIPE = 0.55;
  * on the UI thread (FullSwipeWatch), with this pan only saying when a finger
  * is down: the swipeable tells JS about a release only after its spring has
  * started back toward the button, which can cross the line first.
- * ponytail: no setting to turn the tick off yet; OSO-1188 brings one.
+ * Kept simple: no setting to turn the tick off yet; OSO-1188 brings one.
  */
 export function useFullSwipe(run: () => void, enabled: boolean) {
   // The latest `run` (it reads the row's unread) behind state that stays the same object.
@@ -468,9 +614,9 @@ type SwipeTone = "primary" | "danger" | "neutral";
 /** Each swipe's fill and the ink it carries, as Button's looks: dark mode's
  *  primary is a light fill that white text failed on (2–3:1). */
 const SWIPE_LOOK: Record<SwipeTone, (t: Theme) => { fill: string; ink: string }> = {
-  primary: (t) => ({ fill: t.primary, ink: t.primaryText }),
+  primary: (t) => ({ fill: t.primarySolid, ink: t.onPrimarySolid }),
   danger: (t) => ({ fill: t.dangerSolid, ink: t.onDanger }),
-  neutral: () => ({ fill: "#6b7280", ink: "#ffffff" }),
+  neutral: () => ({ fill: "#4b5563", ink: "#ffffff" }), // gray-600: white on it 7.6:1
 };
 
 export function SwipeAction({ t, progress, side, tone, icon, label, onPress, grow }: { t: Theme; progress: SharedValue<number>; side: "left" | "right"; tone: SwipeTone; icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; grow?: SharedValue<number> }) {
@@ -508,6 +654,8 @@ const styles = StyleSheet.create({
   preview: { fontSize: 14.5, lineHeight: 19 },
   empty: { alignItems: "center", gap: 10, paddingHorizontal: 40, paddingTop: 80 },
   emptyTitle: { fontSize: 17, fontWeight: "600", textAlign: "center" },
+  sectionLabel: { fontSize: 13, fontWeight: "700", letterSpacing: 0.4, textTransform: "uppercase", marginHorizontal: CARD_INSET + 4, marginTop: 12, marginBottom: 6 },
+  searchNote: { alignItems: "center", gap: 10, paddingHorizontal: 40, paddingVertical: 24 },
   action: { justifyContent: "center", width: ACTION_W },
   actionInner: { alignItems: "center", width: ACTION_W, gap: 3 },
   open: { position: "absolute", top: 0, bottom: 0, justifyContent: "center", overflow: "hidden" },

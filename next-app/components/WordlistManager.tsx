@@ -93,7 +93,7 @@ export function WordlistManager({ groupRef }: { groupRef: string | number }) {
         <button
           type="submit"
           disabled={add.isPending || !newWord.trim()}
-          className={`rounded-lg bg-violet-600 ${BUTTON_EDGE} px-4 py-2 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50 transition-colors whitespace-nowrap`}
+          className={`rounded-lg bg-primary-solid ${BUTTON_EDGE} px-4 py-2 text-sm font-medium text-primary-solid-foreground hover:bg-primary-solid-hover disabled:opacity-50 transition-colors whitespace-nowrap`}
         >
           {tc.add}
         </button>

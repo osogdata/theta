@@ -11,6 +11,10 @@ export default defineMessages({
     loginCodeInvalid: "Koden er forkert eller udløbet. Bed om en ny kode.",
     loginLinkInvalid: "Login-linket er ugyldigt, udløbet eller allerede brugt.",
     emailChangeCodeInvalid: "Koden er forkert eller udløbet. Bed om en ny kode.",
+    // Open sign-up's code refused (2026-12-08): why, as far as the requests tell it (`fields[0].code`).
+    signupCodeWrong: "Koden passer ikke. Tjek de 6 cifre, og prøv igen.",
+    signupCodeExpired: "Koden virker ikke længere. Tryk 'Send igen' for at få en ny.",
+    signupCodeTooManyTries: "For mange forkerte forsøg. Tryk 'Send igen' for at få en ny kode.",
     wrongCurrentPassword: "Den nuværende adgangskode er forkert.",
     confirmWithPassword: "Din konto har en adgangskode. Bekræft med den.",
     accountCodeMissing: "Bed om en kode på mail, og skriv den her.",
@@ -23,9 +27,13 @@ export default defineMessages({
     activationLinkInvalid: "Aktiveringslinket er ugyldigt eller udløbet.",
     mitidUnverifiable: "MitID-svaret kunne ikke bekræftes.",
     mitidNoIdentity: "MitID-svaret indeholder ingen identitet.",
+    identityBanned: "Dette MitID kan ikke bruges på Theta.",
+    mitidUnderage: "Du skal være fyldt 18 år for at blive verificeret på Theta.",
+    mitidNoBirthdate: "MitID-svaret indeholder ingen fødselsdato, så vi kan ikke se, om du er fyldt 18. Prøv igen.",
+    mitidBoundElsewhere:
+      "Dit MitID er allerede knyttet til en anden konto på Theta. Log ind på den konto i stedet. " +
+      "Har du brug for at flytte det, så skriv til support@theta.dk.",
     mitidNotConfigured: "MitID er ikke sat op på denne installation.",
-    mitidTakeoverOffer: (email: string) =>
-      `Dette MitID verificerer allerede en anden konto (${email}). Du kan flytte verificeringen hertil.`,
     mitidFlowExpired: "MitID-forløbet er udløbet. Prøv igen.",
     mitidFlowUnrecognised: "MitID-forløbet kunne ikke genkendes. Prøv igen.",
     alreadyVerified: "Du er allerede verificeret.",
@@ -47,6 +55,9 @@ export default defineMessages({
     loginCodeInvalid: "The code is wrong or has expired. Ask for a new code.",
     loginLinkInvalid: "The sign-in link is invalid, has expired or has already been used.",
     emailChangeCodeInvalid: "The code is wrong or has expired. Ask for a new code.",
+    signupCodeWrong: "That code doesn't match. Check the 6 digits and try again.",
+    signupCodeExpired: "The code no longer works. Tap 'Send again' to get a new one.",
+    signupCodeTooManyTries: "Too many wrong tries. Tap 'Send again' to get a new code.",
     wrongCurrentPassword: "Your current password is incorrect.",
     confirmWithPassword: "Your account has a password. Confirm with it.",
     accountCodeMissing: "Ask for a code by email, and enter it here.",
@@ -59,9 +70,13 @@ export default defineMessages({
     activationLinkInvalid: "The activation link is invalid or has expired.",
     mitidUnverifiable: "The MitID response couldn't be verified.",
     mitidNoIdentity: "The MitID response contains no identity.",
+    identityBanned: "This MitID cannot be used on Theta.",
+    mitidUnderage: "You must be 18 or older to be verified on Theta.",
+    mitidNoBirthdate: "The MitID response has no date of birth, so we can't tell whether you're 18. Try again.",
+    mitidBoundElsewhere:
+      "Your MitID is already linked to another account on Theta. Sign in to that account instead. " +
+      "If you need to move it, write to support@theta.dk.",
     mitidNotConfigured: "MitID isn't set up on this installation.",
-    mitidTakeoverOffer: (email) =>
-      `This MitID already verifies another account (${email}). You can move the verification here.`,
     mitidFlowExpired: "The MitID session has expired. Try again.",
     mitidFlowUnrecognised: "The MitID session wasn't recognised. Try again.",
     alreadyVerified: "You're already verified.",
@@ -81,10 +96,10 @@ export default defineMessages({
       "saaffiginnigit.",
     resetLinkInvalid: "Isissutissamut linki atorsinnaanngilaq imaluunniit atorunnaareerpoq.",
     wrongCurrentPassword: "Isissutissaq atorneqartoq kukkuvoq.",
-    confirmWithPassword: "Kontot isissutissaqarpoq. Taanna atorlugu uppernarsaruk.",
+    confirmWithPassword: "Kontot isissutissaqarpoq. Taanna atorlugu uppernarsaagit.",
     accountCodeMissing: "E-mailikkut kodimik qinnuteqarit, maanilu allaguk.",
-    emailChangeNeedsPassword: "E-mailit taarserniarlugu app nutarteruk, imaluunniit theta.dk-mi taarserit.",
-    emailChangeNeedsCode: "E-mailit taarserniarlugu app nutarteruk, imaluunniit theta.dk-mi taarserit.",
+    emailChangeNeedsPassword: "E-mailit taarserniarlugu app nutarteruk, imaluunniit theta.dk-mi taarseruk.",
+    emailChangeNeedsCode: "E-mailit taarserniarlugu app nutarteruk, imaluunniit theta.dk-mi taarseruk.",
     signupsDisabled: "Nalunaarsuinernut nutaanut matoqqavoq.",
     emailTaken: "E-mail una kontomut allamut atareerpoq.",
     choosePasswordToActivate: "Kontot aallartinniarlugu isissutissamik toqqaagit.",
@@ -92,9 +107,13 @@ export default defineMessages({
     activationLinkInvalid: "Aallartitsinissamut linki atorsinnaanngilaq imaluunniit atorunnaareerpoq.",
     mitidUnverifiable: "MitID-mit akissut uppernarsarneqarsinnaanngilaq.",
     mitidNoIdentity: "MitID-mit akissut kinaassusermik imaqanngilaq.",
+    identityBanned: "Dette MitID kan ikke bruges på Theta.",
+    mitidUnderage: "Du skal være fyldt 18 år for at blive verificeret på Theta.",
+    mitidNoBirthdate: "MitID-svaret indeholder ingen fødselsdato, så vi kan ikke se, om du er fyldt 18. Prøv igen.",
+    mitidBoundElsewhere:
+      "Dit MitID er allerede knyttet til en anden konto på Theta. Log ind på den konto i stedet. " +
+      "Har du brug for at flytte det, så skriv til support@theta.dk.",
     mitidNotConfigured: "MitID uani aaqqissuunneqarsimanngilaq.",
-    mitidTakeoverOffer: (email) =>
-      `This MitID already verifies another account (${email}). You can move the verification here.`,
     mitidFlowExpired: "MitID-kkut ingerlatsineq atorunnaareerpoq. Misileeqqigit.",
     mitidFlowUnrecognised: "MitID-kkut ingerlatsineq ilisarineqarsinnaanngilaq. Misileeqqigit.",
     // English until translated: no guessed Greenlandic.
@@ -110,11 +129,15 @@ export default defineMessages({
     loginCodeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarpoq. Kodimik nutaamik qinnuteqarit.",
     loginLinkInvalid: "Isernissamut linki atorsinnaanngilaq, atorunnaarpoq imaluunniit atorneqareerpoq.",
     emailChangeCodeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarpoq. Kodimik nutaamik qinnuteqarit.",
+    // Unreviewed Greenlandic drafts (2026-12-08): klPending, so readers get the Danish.
+    signupCodeWrong: "Kodi naleqqutinngilaq. Kisitsisit 6-it misissukkit misileeqqillutillu.",
+    signupCodeExpired: "Kodi atorsinnaajunnaarpoq. Nutaamik pissarsiniaruit 'Nassiuteqqiguk' tooruk.",
+    signupCodeTooManyTries: "Kukkusumik misiliivallaarputit. Kodi nutaaq pissarsiarniarlugu 'Nassiuteqqiguk' tooruk.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "accountCodeMissing", "alreadyVerified", "confirmWithPassword", "emailChangeNeedsCode",
-    "emailChangeNeedsPassword", "loginCodeInvalid", "mitidTakeoverOffer", "verificationReasonHasCpr",
-    "verificationRequestOpen",
+    "emailChangeNeedsCode", "emailChangeNeedsPassword", "identityBanned", "loginCodeInvalid",
+    "mitidUnderage", "mitidNoBirthdate", "mitidBoundElsewhere",
+    "signupCodeExpired", "signupCodeTooManyTries", "signupCodeWrong",
   ],
 });

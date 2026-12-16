@@ -1,0 +1,238 @@
+{
+  "input": "Rådhuspladsen 1, 1550 København V",
+  "matches": [
+    {
+      "ref": {
+        "kind": "entrance",
+        "id": "ibtxnzcgc2olo"
+      },
+      "refs": {
+        "entrance": "ibtxnzcgc2olo"
+      },
+      "result": "Rådhuspladsen 1, 1550 København V",
+      "aliases": [],
+      "lifecycle": "current",
+      "components": {
+        "street": "Rådhuspladsen",
+        "house_number": "1",
+        "postcodes": [
+          {
+            "postcode": "1550",
+            "city": "København V"
+          }
+        ],
+        "kommuner": [
+          {
+            "kommunekode": "0101",
+            "kommune": "København"
+          }
+        ],
+        "sogne": [
+          {
+            "sognekode": "7002",
+            "sogn": "Helligånds"
+          }
+        ],
+        "regioner": [
+          {
+            "regionskode": "1084",
+            "region": "Region Hovedstaden"
+          }
+        ],
+        "retskredse": [
+          {
+            "retskredsnummer": "23",
+            "retskreds": "Københavns Byret"
+          }
+        ],
+        "politikredse": [
+          {
+            "politikredsnummer": "11",
+            "politikreds": "Københavns Politi"
+          }
+        ],
+        "opstillingskredse": [
+          {
+            "opstillingskredsnummer": "3",
+            "opstillingskreds": "Indre By"
+          }
+        ]
+      },
+      "point": {
+        "type": "Point",
+        "coordinates": [
+          724434.93,
+          6175755.61
+        ]
+      },
+      "geometry": null,
+      "meta": {
+        "score": 1.0,
+        "confidence": "A",
+        "upstream": {
+          "entrance": {
+            "source": "DAR.Husnummer",
+            "id": "0a3f507a-ec01-32b8-e044-0003ba298018"
+          }
+        }
+      }
+    },
+    {
+      "ref": {
+        "kind": "unit",
+        "id": "3xtzcsguyhwu6"
+      },
+      "refs": {
+        "entrance": "gvvhzheleibiq",
+        "unit": "3xtzcsguyhwu6"
+      },
+      "result": "Rådhuspladsen 11, 1550 København V",
+      "aliases": [],
+      "lifecycle": "current",
+      "components": {
+        "street": "Rådhuspladsen",
+        "house_number": "11",
+        "postcodes": [
+          {
+            "postcode": "1550",
+            "city": "København V"
+          }
+        ],
+        "kommuner": [
+          {
+            "kommunekode": "0101",
+            "kommune": "København"
+          }
+        ],
+        "sogne": [
+          {
+            "sognekode": "9174",
+            "sogn": "Vor Frue"
+          }
+        ],
+        "regioner": [
+          {
+            "regionskode": "1084",
+            "region": "Region Hovedstaden"
+          }
+        ],
+        "retskredse": [
+          {
+            "retskredsnummer": "23",
+            "retskreds": "Københavns Byret"
+          }
+        ],
+        "politikredse": [
+          {
+            "politikredsnummer": "11",
+            "politikreds": "Københavns Politi"
+          }
+        ],
+        "opstillingskredse": [
+          {
+            "opstillingskredsnummer": "3",
+            "opstillingskreds": "Indre By"
+          }
+        ]
+      },
+      "point": {
+        "type": "Point",
+        "coordinates": [
+          724372.77,
+          6175836.28
+        ]
+      },
+      "geometry": null,
+      "meta": {
+        "score": 0.9966,
+        "confidence": "C",
+        "upstream": {
+          "entrance": {
+            "source": "DAR.Husnummer",
+            "id": "0a3f507a-ec07-32b8-e044-0003ba298018"
+          },
+          "unit": {
+            "source": "DAR.Adresse",
+            "id": "09102d77-f5ca-4e79-9984-cebf4404bab5"
+          }
+        }
+      }
+    },
+    {
+      "ref": {
+        "kind": "entrance",
+        "id": "xmnt6eiqtamgc"
+      },
+      "refs": {
+        "entrance": "xmnt6eiqtamgc"
+      },
+      "result": "Rådhuspladsen 14, 1550 København V",
+      "aliases": [],
+      "lifecycle": "current",
+      "components": {
+        "street": "Rådhuspladsen",
+        "house_number": "14",
+        "postcodes": [
+          {
+            "postcode": "1550",
+            "city": "København V"
+          }
+        ],
+        "kommuner": [
+          {
+            "kommunekode": "0101",
+            "kommune": "København"
+          }
+        ],
+        "sogne": [
+          {
+            "sognekode": "9174",
+            "sogn": "Vor Frue"
+          }
+        ],
+        "regioner": [
+          {
+            "regionskode": "1084",
+            "region": "Region Hovedstaden"
+          }
+        ],
+        "retskredse": [
+          {
+            "retskredsnummer": "23",
+            "retskreds": "Københavns Byret"
+          }
+        ],
+        "politikredse": [
+          {
+            "politikredsnummer": "11",
+            "politikreds": "Københavns Politi"
+          }
+        ],
+        "opstillingskredse": [
+          {
+            "opstillingskredsnummer": "3",
+            "opstillingskreds": "Indre By"
+          }
+        ]
+      },
+      "point": {
+        "type": "Point",
+        "coordinates": [
+          724262.8,
+          6175814.36
+        ]
+      },
+      "geometry": null,
+      "meta": {
+        "score": 0.9966,
+        "confidence": "C",
+        "upstream": {
+          "entrance": {
+            "source": "DAR.Husnummer",
+            "id": "0a3f507a-ec08-32b8-e044-0003ba298018"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -249,7 +249,7 @@ function Menu({ target: menu, actions, onAction, onReact, onClose, box }: Props 
 
   return (
     <View style={StyleSheet.absoluteFill} onAccessibilityEscape={onClose}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={tc.closeMenu} />
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={tc.closeMenu} />
       <Animated.View style={[StyleSheet.absoluteFill, backdrop]} pointerEvents="none">
         {piece({ top: 0, left: 0, right: 0, height: top })}
         {piece({ top: bottom, left: 0, right: 0, bottom: 0 })}
@@ -294,7 +294,9 @@ function Menu({ target: menu, actions, onAction, onReact, onClose, box }: Props 
             <Pressable
               key={a.key}
               onPress={() => onAction(a.key)}
-              {...(a.checked !== undefined ? { accessibilityRole: "checkbox" as const, accessibilityState: { checked: a.checked } } : {})}
+              // A row that turns something on or off is a checkbox; any other a menu item (as MessageMenu's).
+              accessibilityRole={a.checked !== undefined ? "checkbox" : "menuitem"}
+              accessibilityState={a.checked !== undefined ? { checked: a.checked } : undefined}
               style={({ pressed }) => [styles.action, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.border }, pressed && { backgroundColor: t.surface }]}
             >
               <Text style={[styles.actionLabel, { color: a.destructive ? t.danger : t.text }]}>{a.label}</Text>

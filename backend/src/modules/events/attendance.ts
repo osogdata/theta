@@ -2,12 +2,15 @@ import { afterCommit } from "../../db/after-commit.ts";
 import type { DataContext } from "../../data/context.ts";
 import { eventAttendanceRepo, eventsRepo, groupsRepo, withData } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
+import { t } from "../../lib/i18n.ts";
+import eventMessages from "../../messages/events.ts";
 import { reportError } from "../../sentry.ts";
 import { joinGroup } from "../groups/join.ts";
 import {
   notifyEventAttendanceDecided,
   notifyEventAttendanceRequested,
   withdrawEventAttendanceRequested,
+  withdrawEventRsvp,
 } from "../notifications/producers.ts";
 
 /**
@@ -40,6 +43,10 @@ export async function requestAttendance(
 ): Promise<void> {
   const before = await eventsRepo.lockEventForRsvp(ctx, input.eventId, input.userId);
   if (!before) throw new Problem("notFound");
+  // OSO-1643 (D8): a removed person asks for nothing either.
+  if (await eventsRepo.isRemovedFromEvent(ctx, input.eventId, input.userId)) {
+    throw new Problem("forbidden", { message: t(eventMessages).removedFromEvent });
+  }
   // Re-read UNDER the lock: an editor may have approved or declined between
   // the route's check and here, and rewriting that row as `requested` would
   // take an approved seat away or erase a decline.
@@ -107,6 +114,8 @@ export async function decideAttendance(
     message: input.message,
   });
   await withdrawEventAttendanceRequested(ctx, { eventId: input.eventId, requesterIds: userIds });
+  // A declined attendee who was going is no longer "deltager" either.
+  await withdrawEventRsvp(ctx, { eventId: input.eventId, userIds });
   return { approved: 0, declined: targets.length };
 }
 

@@ -24,7 +24,9 @@ import m from "../i18n/messages/dm";
 import compose from "../i18n/messages/compose";
 import common from "../i18n/messages/common";
 import { Ionicons } from "../ui/icons";
+import { KeepColours } from "../ui/KeepColours";
 import { LiveText } from "../ui/LiveText";
+import { AttachmentKindText } from "./AttachmentKind";
 
 export type ComposerHandle = {
   focus: () => void;
@@ -72,7 +74,7 @@ type Props = {
   inputLabel?: string;
   sendLabel?: string;
   /** Replaces the reply/edit bar built from `replyTo`/`editing` (a DM message). */
-  bar?: { icon: "pencil" | "arrow-undo"; title: string; body: string } | null;
+  bar?: { icon?: "pencil" | "arrow-undo"; title: string; body: ReactNode } | null;
   /** Between the bar and the field: the mention list, a link preview. */
   above?: ReactNode;
   /** Right above the field, under the tray: the comment box's formatting row. */
@@ -343,8 +345,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
     show.value = withTiming(hasText ? 1 : 0, { duration: 150 });
   }, [hasText, show]);
   // Ready to send: your own bubble's blue, which carries the white arrow in dark mode too
-  // (the dark primary is a light fill, 3:1 under white).
-  const sendStyle = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(show.value, [0, 1], [t.subtle, t.mineBubble]) }));
+  // (the dark primary is a light fill, 3:1 under white). Not yet: a grey fill of its own
+  // (`sendIdle`), the white arrow 3:1 or more on it in every look.
+  const sendStyle = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(show.value, [0, 1], [t.sendIdle, t.mineBubble]) }));
 
   // A tap into the field lights the pill for a moment, with a tick (Signal, OSO-988). Only
   // the finger going down on a field not yet in use: a reply's or an edit's focus is not a tap.
@@ -366,13 +369,14 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
     if (!props.holdOnSend) clear();
   };
 
-  const bar = props.bar !== undefined ? props.bar : editing ? { icon: "pencil" as const, title: tm.editMessage, body: messageText(editing) } : replyTo ? { icon: "arrow-undo" as const, title: tm.replyingTo(replyTo.isMine ? tm.yourself : authorLabel(replyTo, locale)), body: messageText(replyTo) } : null;
+  // A message's reply bar is words alone, as the web's: "Svarer <name>" in bold, the text under it, a round ✕.
+  const bar: { icon?: "pencil" | "arrow-undo"; title: string; body: ReactNode } | null = props.bar !== undefined ? props.bar : editing ? { icon: "pencil" as const, title: tm.editMessage, body: messageText(editing) } : replyTo ? { title: tm.replyingTo(replyTo.isMine ? tm.yourself : authorLabel(replyTo, locale)), body: messageText(replyTo) || <AttachmentKindText kind={replyTo.attachments[0]?.kind} name={replyTo.attachments[0] ? tm.attachmentKind(replyTo.attachments[0].kind) : tm.quoteNoWords} /> } : null;
 
   return (
     <View style={[styles.wrap, { backgroundColor: t.bg, borderTopColor: t.border }]}>
       {bar && (
         <View style={styles.bar}>
-          <Ionicons name={bar.icon} size={16} color={t.primary} />
+          {bar.icon && <Ionicons name={bar.icon} size={16} color={t.primary} style={styles.barIcon} />}
           <View style={{ flex: 1 }}>
             <Text style={[styles.barTitle, { color: t.text }]}>{bar.title}</Text>
             <Text style={{ color: t.muted, fontSize: 13 }} numberOfLines={1}>
@@ -387,6 +391,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
             }}
             accessibilityRole="button"
             accessibilityLabel={bar.icon === "pencil" ? tm.cancelEdit : tm.cancelReply}
+            style={styles.barClose}
           >
             <Ionicons name="close-circle" size={22} color={t.subtle} />
           </Pressable>
@@ -413,22 +418,23 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
               onAccessibilityAction={(e) => e.nativeEvent.actionName === "remove" && removeDraft(d.key)}
               style={[styles.draft, { backgroundColor: t.surface, borderColor: d.failed ? t.danger : t.border }]}>
               {d.isVideo ? (
-                <VideoDraftThumb uri={d.uri} duration={d.duration} />
+                <VideoDraftThumb uri={d.uri} duration={d.duration}>
+                  <DraftOnTile draft={d} onRemove={() => removeDraft(d.key)} />
+                </VideoDraftThumb>
               ) : d.isImage ? (
-                <Image source={{ uri: d.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                <KeepColours>
+                  <Image source={{ uri: d.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  <DraftOnTile draft={d} onRemove={() => removeDraft(d.key)} />
+                </KeepColours>
               ) : (
-                <View style={styles.draftFile}>
-                  <Ionicons name="document-outline" size={22} color={t.muted} />
-                  <Text numberOfLines={2} style={{ color: t.text, fontSize: 10, textAlign: "center" }}>{d.name}</Text>
-                </View>
+                <>
+                  <View style={styles.draftFile}>
+                    <Ionicons name="document-outline" size={22} color={t.muted} />
+                    <Text numberOfLines={2} style={{ color: t.text, fontSize: 10, textAlign: "center" }}>{d.name}</Text>
+                  </View>
+                  <DraftOnTile draft={d} onRemove={() => removeDraft(d.key)} />
+                </>
               )}
-              {d.uploadId === null && !d.failed && <UploadOverlay draft={d} compact />}
-              {d.failed && (
-                <View style={[styles.draftOverlay, { backgroundColor: "rgba(185,28,28,0.8)" }]}>
-                  <Ionicons name="refresh" size={20} color="#fff" />
-                </View>
-              )}
-              <TileButton icon="close" small onPress={() => removeDraft(d.key)} label={tc.remove(d.name)} style={styles.draftRemove} />
             </Pressable>
           ))}
           {picks.pending.map((id) => (
@@ -483,7 +489,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
         {extra}
         <View style={styles.sendSlot}>
           <Pressable onPress={send} disabled={!hasText || uploading || props.sending} accessibilityRole="button" accessibilityState={{ disabled: !hasText || uploading || !!props.sending }} accessibilityLabel={editing ? tc.save : (props.sendLabel ?? tc.send)}>
-            <Animated.View style={[styles.send, sendStyle, { opacity: uploading || props.sending ? 0.5 : 1 }]}>
+            <Animated.View style={[styles.send, sendStyle, t.solidEdge ? { borderWidth: 1, borderColor: t.solidEdge } : null, { opacity: uploading || props.sending ? 0.5 : 1 }]}>
               <Ionicons name={editing ? "checkmark" : "arrow-up"} size={20} color="#fff" />
             </Animated.View>
           </Pressable>
@@ -526,15 +532,36 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(prop
 });
 
 /** A picked video's tile: a frame from it, and how long it is. */
-function VideoDraftThumb({ uri, duration }: { uri: string; duration: number | null }) {
+function VideoDraftThumb({ uri, duration, children }: { uri: string; duration: number | null; children?: ReactNode }) {
   const thumb = useVideoThumbnail(uri);
   return (
-    <>
+    <KeepColours>
       {thumb ? <Image source={thumb} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: "#1f2937" }]} />}
       <View style={styles.videoBadge}>
         <Ionicons name="videocam" size={10} color="#fff" />
         {duration != null && <Text style={styles.videoBadgeText}>{formatDuration(duration)}</Text>}
       </View>
+      {children}
+    </KeepColours>
+  );
+}
+
+/**
+ * What lies on a draft tile: the upload's scrim and bar, a failed upload's red
+ * and the ✕. On a picture it goes inside the picture's KeepColours, as its
+ * badges do: inverted alone, the white marks would turn black on the photo.
+ */
+function DraftOnTile({ draft: d, onRemove }: { draft: Draft; onRemove: () => void }) {
+  const tc = useT(common);
+  return (
+    <>
+      {d.uploadId === null && !d.failed && <UploadOverlay draft={d} compact />}
+      {d.failed && (
+        <View style={[styles.draftOverlay, { backgroundColor: "rgba(185,28,28,0.8)" }]}>
+          <Ionicons name="refresh" size={20} color="#fff" />
+        </View>
+      )}
+      <TileButton icon="close" small onPress={onRemove} label={tc.remove(d.name)} style={styles.draftRemove} />
     </>
   );
 }
@@ -546,8 +573,12 @@ const styles = StyleSheet.create({
   videoBadge: { position: "absolute", left: 4, bottom: 4, flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: "rgba(0,0,0,0.55)" },
   videoBadgeText: { color: "#fff", fontSize: 10, fontWeight: "600" },
   wrap: { paddingHorizontal: 10, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth },
-  bar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 6, paddingBottom: 8 },
-  barTitle: { fontSize: 13, fontWeight: "600" },
+  bar: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 6, paddingBottom: 8 },
+  // The title is 13pt on an ~18pt line: a 16pt icon one point down sits on it.
+  barIcon: { marginTop: 1 },
+  // The ⓧ stays centred on the bar, as before.
+  barClose: { alignSelf: "center" },
+  barTitle: { fontSize: 13, fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   pill: { flex: 1, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, minHeight: 38, justifyContent: "center" },
   sparkle: { position: "absolute", top: -10, left: 10, fontSize: 18, lineHeight: 22, pointerEvents: "none" },

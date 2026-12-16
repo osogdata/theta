@@ -2,7 +2,7 @@ import { redactQuery } from "./http/redact-position.ts";
 import { randomBytes } from "node:crypto";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
-import Fastify, { type FastifyContextConfig, type FastifyInstance } from "fastify";
+import Fastify, { type FastifyContextConfig, type FastifyInstance, LogController } from "fastify";
 import { installAuth } from "./auth/plugin.ts";
 import { config } from "./config.ts";
 import { ANONYMOUS, withData } from "./data/context.ts";
@@ -12,14 +12,17 @@ import { installErrorHandler } from "./http/errors.ts";
 import { installPasswordWork } from "./auth/password-work.ts";
 import { installLocale } from "./http/locale.ts";
 import { installNulByteGuard } from "./http/nul.ts";
+import { installSurrogateRepair } from "./http/surrogates.ts";
 import { installOpenapi } from "./http/openapi.ts";
 import { installRateLimit } from "./http/rate-limit.ts";
+import { installRequestLog } from "./http/request-log.ts";
 import { installRequestMetrics } from "./http/request-metrics.ts";
 import { isInteropEnabled } from "./modules/interop/flag.ts";
 import { compatUploadRoutes } from "./routes/compat-uploads.ts";
 import { oidcRoutes } from "./routes/oidc.ts";
 import { verificationHookRoutes } from "./routes/hooks-verification.ts";
 import { bunnyWebhookRoutes } from "./routes/webhooks/bunny.ts";
+import { livekitWebhookRoutes } from "./routes/webhooks/livekit.ts";
 import { apiV1Routes } from "./routes/v1/index.ts";
 
 /**
@@ -147,6 +150,11 @@ export async function buildServer(opts: { logStream?: NodeJS.WritableStream } = 
      * says nothing when someone pastes it into a support thread.
      */
     genReqId: () => `req_${randomBytes(9).toString("base64url")}`,
+    // Fastify's two lines per request are replaced by one, with the member's
+    // id on it: src/http/request-log.ts. Our error handlers (src/http/errors.ts,
+    // problems.ts) log for themselves, so the default handler's lines this also
+    // turns off were never written.
+    logController: new LogController({ disableRequestLogging: true }),
   });
 
   /**
@@ -205,24 +213,45 @@ export async function buildServer(opts: { logStream?: NodeJS.WritableStream } = 
     await app.register(cors, {
       origin: cfg.corsOrigins,
       credentials: true,
-      allowedHeaders: ["Content-Type", "Accept", "X-CSRF-Token"],
+      // X-Theta-Position (OSO-1924, src/db/position.ts): sent and read by the client.
+      allowedHeaders: ["Content-Type", "Accept", "X-CSRF-Token", "X-Theta-Position"],
+      exposedHeaders: ["X-Theta-Position"],
     });
   }
 
   // First of the hooks: a request the auth or rate-limit hooks answer (401,
   // 429) is timed too. See src/http/request-metrics.ts.
   installRequestMetrics(app);
+  installRequestLog(app);
   installLocale(app);
   installPasswordWork(app);
   await installAuth(app);
   installErrorHandler(app);
   await installRateLimit(app);
   installNulByteGuard(app);
+  installSurrogateRepair(app);
 
   /**
-   * Liveness + readiness in one. Answers 200 only when the app connection can
-   * actually reach Postgres, because a process that is up but cannot serve a
-   * single request is not healthy and should be taken out of rotation.
+   * THE KUBELET'S PROBE: is this PROCESS alive and answering? Nothing else.
+   *
+   * It must not touch the database. `/health` below borrows a connection from
+   * the same pool the requests use, so under load it queues behind them; the
+   * 2026-12-01 launch load test saturated Postgres, every pod's probe timed
+   * out at once, and the kubelet took all six out of rotation (Traefik 503s)
+   * and restarted three (502s) — turning a slow database into an outage. A
+   * database problem is the same for every pod, so taking pods out of
+   * rotation or restarting them for it never helps.
+   *
+   * Outside `/api/v1`, no session, never rate-limited (src/http/rate-limit.ts).
+   */
+  app.get("/health/live", async (_request, reply) =>
+    reply.code(200).send({ status: "ok", uptime_s: Math.round(process.uptime()) }),
+  );
+
+  /**
+   * The DEEP check, for monitors and humans: answers 200 only when the app
+   * connection can actually reach Postgres, with the round-trip time. Not a
+   * kubelet probe any more — see `/health/live` above for why.
    *
    * Deliberately outside `/api/v1`, and it needs no session.
    */
@@ -279,6 +308,13 @@ export async function buildServer(opts: { logStream?: NodeJS.WritableStream } = 
    * like the two above.
    */
   await app.register(bunnyWebhookRoutes);
+
+  /**
+   * LiveKit's room events (OSO-1655, experiment `calls`): what drives a
+   * call's state. Its own scope for the raw-body parser, like the Bunny
+   * webhook, authenticated by LiveKit's signed JWT.
+   */
+  await app.register(livekitWebhookRoutes);
 
   /**
    * Theta as an OIDC provider for connected apps (contracts §3), under

@@ -50,13 +50,19 @@ export function groupCalls(call: Call) {
      * turned it on, and whether this viewer may. A backend from before it
      * 404s; the caller treats that as "none".
      */
-    groupChat: (ref: string) => call<S["GroupChat"]>({ method: "GET", path: `/groups/${seg(ref)}/chat` }),
-    /** Turn it on — idempotent, and there is no off. */
+    groupChat: (ref: string, count = false) =>
+      call<S["GroupChat"]>({ method: "GET", path: `/groups/${seg(ref)}/chat`, query: count ? { count: "true" } : undefined }),
+    /** Turn it on. Idempotent. */
     createGroupChat: (ref: string) => call<S["GroupChat"]>({ method: "PUT", path: `/groups/${seg(ref)}/chat` }),
+    /** Delete it, every message for every member (OSO-1693); `409` while a report from it waits. */
+    deleteGroupChat: (ref: string) => call<S["GroupChat"]>({ method: "DELETE", path: `/groups/${seg(ref)}/chat` }),
 
     /** Admins only (404 below that); `null` = no live link yet. */
     inviteLink: (ref: string) => call<GroupInviteLink | null>({ method: "GET", path: `/groups/${seg(ref)}/invite-link` }),
     createInviteLink: (ref: string) => call<GroupInviteLink>({ method: "POST", path: `/groups/${seg(ref)}/invite-link` }),
+    /** An open link's public card, by its token (2026-12-12: is `?invitation=` this group's?). */
+    publicInviteLink: (token: string) =>
+      call<S["PublicGroupInviteLink"]>({ method: "GET", path: `/invite-links/token/${encodeURIComponent(token)}` }),
     /** The URL is never in a read (A9): it is asked for, one link at a time. */
     inviteLinkUrl: (id: number) => call<{ url: string }>({ method: "POST", path: `/invite-links/${id}/link` }),
 

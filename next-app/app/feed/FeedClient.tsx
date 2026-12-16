@@ -20,13 +20,14 @@ import { SignInToSee } from "@/components/SignInToSee";
 import type { DayCounts } from "@/lib/changelog";
 import { ProfileCompletionNudge } from "@/components/ProfileCompletionNudge";
 import { WelcomePosts } from "@/components/WelcomePosts";
+import { ThetaNewsFeedCard, useThetaNewsCardSettled } from "@/components/thetaNews/ThetaNewsFeedCard";
 import { useWelcomePosts } from "@/lib/hooks/useWelcomePosts";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
 import { useExperiment } from "@/experiments/core";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/feed";
 import { Card } from "@/components/ui/Card";
-import { CREATE_PAGE_TITLE, PageHeader } from "@/components/ui/PageHeader";
+import { PageHeader, SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
 import { MenuColumnOutlet } from "@/components/NavigationPending";
 import { MENU_COLUMN, READING_COLUMN } from "@/components/pageColumns";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
@@ -179,8 +180,15 @@ export default function FeedClient({ recentDays }: { recentDays: DayCounts[] }) 
    * false in exactly those two cases).
    */
   const welcomePosts = useWelcomePosts();
+  // The "Nyt fra Theta" card stands above the slot: its read too, or it lands on top later (OSO-2326).
+  const newsCardSettled = useThetaNewsCardSettled();
   const slotSettled =
-    welcomeDismissed !== null && !userLoading && !groupsLoading && feedLoadedOnce && welcomePosts.settled;
+    welcomeDismissed !== null &&
+    !userLoading &&
+    !groupsLoading &&
+    feedLoadedOnce &&
+    welcomePosts.settled &&
+    newsCardSettled;
   /**
    * A NEW MEMBER IS WELCOMED BY TWO POSTS INSTEAD (`WelcomePosts`), standing
    * in the feed at their sign-up: the slot stays empty for them, and so does
@@ -250,7 +258,7 @@ export default function FeedClient({ recentDays }: { recentDays: DayCounts[] }) 
               and pages it was left with. */}
           <div hidden={newsExperiment && tab !== "groups"}>
           {/* The page's title and the feed's order, scrolling away with the posts. */}
-          <PageHeader title={t.title} titleClassName={CREATE_PAGE_TITLE}>
+          <PageHeader title={t.title} titleClassName={`${SECTION_PAGE_TITLE} native:sr-only`}>
             <FeedSortMenu sort={sort} onChange={chooseSort} />
           </PageHeader>
           {/* "Nye opslag": the frozen order's release valve (OSO-622). Sticky at
@@ -264,13 +272,19 @@ export default function FeedClient({ recentDays }: { recentDays: DayCounts[] }) 
               <button
                 type="button"
                 onClick={reveal}
-                className={`mb-3 rounded-full bg-primary ${BUTTON_EDGE} text-primary-foreground hover:bg-primary-hover px-4 py-1.5 text-sm font-medium shadow-md transition-colors`}
+                className={`mb-3 rounded-full bg-primary-solid ${BUTTON_EDGE} text-primary-solid-foreground hover:bg-primary-solid-hover px-4 py-1.5 text-sm font-medium shadow-md transition-colors`}
               >
                 {t.newPosts(pendingCount)}
               </button>
             )}
           </div>
           <div className="space-y-4">
+          {/* "Nyt fra Theta: <overskrift> →" (OSO-2326): one slim line above
+              everything, the welcome posts and the slot's one prompt included,
+              until the article is opened or the card closed. Its own read
+              (`/theta-news/top`), drawn with the slot once every read the slot
+              waits on has answered, so neither moves the other. */}
+          {slotSettled && <ThetaNewsFeedCard />}
           {!slotSettled || welcomeAt ? null : showWelcome && user ? (
             <Card className="p-6">
               <div className="flex items-start gap-3">

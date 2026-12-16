@@ -98,7 +98,7 @@ export function SortMenu<T extends string>({
       }
     >
       {options.map((opt) => (
-        <ActionMenuItem key={opt.value} onSelect={() => onChange(opt.value)}>
+        <ActionMenuItem key={opt.value} checked={opt.value === sort} onSelect={() => onChange(opt.value)}>
           <span className="flex items-center gap-2">
             <span className="w-4 flex">{opt.value === sort && <Icon>{CHECK_ICON}</Icon>}</span>
             <span className={`whitespace-nowrap${opt.value === sort ? " font-semibold" : ""}`}>{opt.label}</span>

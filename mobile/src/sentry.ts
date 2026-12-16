@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/react-native";
 import type { Breadcrumb } from "@sentry/react-native";
 import * as Updates from "expo-updates";
 
+import sentryDsn from "../sentry-dsn.json";
 import { FIXTURES } from "./config";
 
 /**
@@ -16,13 +17,17 @@ import { FIXTURES } from "./config";
  * Its own Sentry project (`theta-mobile`), so a native crash is not grouped,
  * alerted and quota'd as if it were a browser error.
  *
- * The DSN is public by design — it can only submit events — so it lives here
- * rather than in a build variable that could silently be missing.
+ * The DSN is public by design (it can only submit events), so it is checked in
+ * rather than left to a build variable that could silently be missing. Its one
+ * home is `mobile/sentry-dsn.json`: the calls module's config plugin
+ * (modules/theta-calls/app.plugin.js) writes the same DSN into the Android
+ * manifest and Info.plist, so native Sentry can start before this file runs.
  *
  * INITIALISED ON IMPORT, and `app/_layout.tsx` imports this first, so a module
  * of ours that throws while loading is caught. The native crash handler is
- * started from here too; a crash in native startup before the JS bundle runs
- * is still missed (the plugin's native-init option would close that).
+ * started from here too. A crash in native startup before the JS bundle runs
+ * is caught only where the calls module starts native Sentry at process start
+ * (from that same DSN); elsewhere it is still missed.
  *
  * SYMBOLS: EAS production builds (and `apk`, which extends it) upload the
  * dSYMs, ProGuard mappings and the embedded bundle's source map — see
@@ -30,7 +35,7 @@ import { FIXTURES } from "./config";
  * passes that upload phase: its errors stay minified unless
  * `npx sentry-expo-upload-sourcemaps dist` is run after publishing.
  */
-const DSN = "https://f689adfffcc38d75ba9118e121dc3d98@o4511982962933760.ingest.de.sentry.io/4512140230590544";
+const DSN = sentryDsn.dsn;
 
 /**
  * The same privacy line as the web app's `lib/sentry-shared.ts`, stated rather

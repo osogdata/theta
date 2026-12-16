@@ -84,6 +84,7 @@ function makeGroup(overrides: Partial<Group> = {}): Group {
     customEmojisEnabled: false,
     customEmojisWhoCanAdd: "admins_only",
     documentsWhoCanUpload: "moderators_only",
+    whoCanInvite: "admins",
     documentCount: 0,
     customEmojiCount: 0,
     isFavourite: false,
@@ -99,6 +100,7 @@ function makeGroup(overrides: Partial<Group> = {}): Group {
       leave: false,
       withdraw: false,
       uploadDocument: false,
+      invite: false,
       moderate: false,
       administer: false,
       createSubGroup: false,
@@ -374,7 +376,8 @@ describe("cards from the group page", () => {
     editor.querySelector("ul")!.append(Object.assign(document.createElement("li"), { textContent: "Fredag" }));
     fireEvent.input(editor);
     fireEvent.click((await top()).getByRole("button", { name: "Slet" }));
-    fireEvent.click((await top()).getByRole("button", { name: "Luk" }));
+    // The confirm is the dialog's next step; its ‹ goes back to the editor.
+    fireEvent.click((await top()).getByRole("button", { name: "Tilbage" }));
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     fireEvent.click((await top()).getByRole("button", { name: "Gem" }));
     expect(sent().sidebarCards).toEqual([{ title: "Tider", body: `${md}\n- Fredag` }]);

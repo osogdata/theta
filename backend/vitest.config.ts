@@ -55,6 +55,11 @@ export default defineConfig({
     env: {
       NODE_ENV: "test",
       DATABASE_URL: appUrl,
+      // THE READ-REPLICA PATH, ON FOR THE WHOLE SUITE: every GET's handler
+      // body runs on a pool that refuses writes (src/db/client.ts `readDb`,
+      // default_transaction_read_only), so each GET that writes proves the
+      // fallback to the primary works. Same database: no lag to model.
+      DATABASE_READ_URL: appUrl,
       DATABASE_ADMIN_URL: adminUrl,
       THETA_MASTER_KEYS: `k1:${Buffer.alloc(32, 0x5a).toString("base64")}`,
       THETA_ACTIVE_KEY_ID: "k1",
@@ -67,6 +72,9 @@ export default defineConfig({
       // the server log back on for one run.
       LOG_LEVEL: process.env.VITEST_LOG_LEVEL ?? "silent",
       COOKIE_SECURE: "0",
+      // Off, so a test that revokes a session by SQL sees it refused on the
+      // next request. test/session-cache.test.ts turns it on for itself.
+      THETA_SESSION_CACHE_TTL_MS: "0",
       // NO OPERATOR TO TELL, unless a test says otherwise. The default
       // recipient of the feedback alert is a REAL ADDRESS (config.ts), and a
       // suite that submits feedback in dozens of places would compose mail to

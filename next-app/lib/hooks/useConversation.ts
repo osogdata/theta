@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback } from "react";
+import { messageSearchKey } from "./useMessageSearch";
+import { useCallback, useLayoutEffect } from "react";
 import {
   useMutation,
   useQuery,
@@ -18,6 +19,7 @@ import {
   editMessage,
   getConversation,
   getMessages,
+  joinGroupChat,
   leaveConversation,
   rejoinConversation,
   markConversationRead,
@@ -36,6 +38,7 @@ import {
 } from "../api/messages";
 import { conversationsKey, meKey } from "./useConversations";
 import { userMessagingKey } from "./useUserMessaging";
+import { groupChatKey } from "./groupChatKeys";
 import type { MuteChoice } from "@/lib/conversationMute";
 
 /** The open conversation's own document. */
@@ -170,6 +173,17 @@ interface ThreadStore {
   pollAfterMs: number | null;
   /** One "Hent ældre beskeder" in flight at a time, across every host. */
   loadingOlder: boolean;
+  /**
+   * OPENED AT A FOUND MESSAGE (OSO-815): the message the next first read is
+   * read around, instead of the newest. Then `away` while newer messages than
+   * the live tile's are not loaded: the poll keeps the tiles fresh but does
+   * not page forward, and "Hent nyere beskeder" goes on one tile at a time.
+   */
+  around: number | null;
+  away: boolean;
+  loadingNewer: boolean;
+  /** The found message the last read around one has landed for: is it there or gone? */
+  readAround: number | null;
 }
 
 /** What the thread renders from. */
@@ -178,9 +192,14 @@ interface ThreadView {
   messages: Message[];
   /** The page before the oldest message held, or null when there is none. */
   frontCursor: string | null;
+  /** Newer messages are not loaded yet (opened at a found message). */
+  hasNewer: boolean;
 }
 
-const EMPTY_VIEW: ThreadView = { messages: [], frontCursor: null };
+const EMPTY_VIEW: ThreadView = { messages: [], frontCursor: null, hasNewer: false };
+
+/** How many messages before a found one are read with it. */
+const AROUND_BEFORE = 20;
 
 /**
  * The tiling is per query key, not per component, because one conversation can
@@ -243,6 +262,10 @@ function threadStore(client: QueryClient, id: number): ThreadStore {
     view: EMPTY_VIEW,
     pollAfterMs: null,
     loadingOlder: false,
+    around: null,
+    away: false,
+    loadingNewer: false,
+    readAround: null,
   };
   stores.set(id, created);
   for (const oldest of stores.keys()) {
@@ -282,14 +305,16 @@ function publishView(target: ThreadStore): ThreadView {
   }
   const messages = [...byId.values()].sort((a, b) => a.id - b.id);
   const frontCursor = target.segments[0]?.prevCursor ?? null;
+  const hasNewer = target.away;
   const previous = target.view;
   if (
     previous.frontCursor === frontCursor &&
+    previous.hasNewer === hasNewer &&
     sameMessages(previous.messages, messages)
   ) {
     return previous;
   }
-  const next: ThreadView = { messages, frontCursor };
+  const next: ThreadView = { messages, frontCursor, hasNewer };
   target.view = next;
   return next;
 }
@@ -333,7 +358,7 @@ export function patchThreadPosts(
  * `limit` is the tile size, and it is a request rather than a promise: the
  * route caps it (`MAX_PAGE_LIMIT`) and `lib/api/messages.ts` clamps it there.
  */
-export function useConversationThread(id: number, limit = 50) {
+export function useConversationThread(id: number, limit = 50, around: number | null = null) {
   const queryClient = useQueryClient();
   // Looked up on every render rather than held in a ref: the store belongs to
   // the conversation, not to this component, so changing `id` simply reaches a
@@ -358,7 +383,7 @@ export function useConversationThread(id: number, limit = 50) {
    * back with a document before its images die.
    */
   const refresh = useCallback(
-    async (target: ThreadStore, index: number): Promise<boolean> => {
+    async (target: ThreadStore, index: number, signal?: AbortSignal): Promise<boolean> => {
       const segment = target.segments[index];
       const result = await getMessages(id, {
         ...(segment.anchor === null ? {} : { after: segment.anchor }),
@@ -366,7 +391,7 @@ export function useConversationThread(id: number, limit = 50) {
         ...(segment.state ? { ifChanged: segment.state } : {}),
       });
       target.pollAfterMs = result.pollAfterMs;
-      if (!current(target)) return false;
+      if (!current(target) || signal?.aborted) return false;
       if (result.unchanged) {
         if (result.state) segment.state = result.state;
         return false;
@@ -404,9 +429,10 @@ export function useConversationThread(id: number, limit = 50) {
    * one tile per `limit` messages, not one per message.
    */
   const catchUp = useCallback(
-    async (target: ThreadStore): Promise<boolean> => {
+    async (target: ThreadStore, signal?: AbortSignal): Promise<boolean> => {
       let changed = false;
       for (let i = 0; i < MAX_CATCHUP_PAGES; i++) {
+        if (signal?.aborted) break;
         const tail = target.segments[target.segments.length - 1];
         if (!tail?.hasMore) break;
         const from =
@@ -414,7 +440,7 @@ export function useConversationThread(id: number, limit = 50) {
         if (from === null) break;
         const result = await getMessages(id, { after: from, limit });
         target.pollAfterMs = result.pollAfterMs;
-        if (!current(target) || result.unchanged) break;
+        if (!current(target) || signal?.aborted || result.unchanged) break;
         if (result.data.items.length === 0) {
           tail.hasMore = false;
           break;
@@ -435,8 +461,45 @@ export function useConversationThread(id: number, limit = 50) {
 
   const query = useQuery({
     queryKey: conversationMessagesKey(id),
-    queryFn: async (): Promise<ThreadView> => {
+    queryFn: async ({ signal }): Promise<ThreadView> => {
       const target = threadStore(queryClient, id);
+      // A read react-query has cancelled carries on over the network, but it
+      // writes nothing into the tiling. Sending invalidates the thread, which
+      // cancels the tick in flight and starts a read that has the message; an
+      // older tick landing first must not change the tile that read writes to,
+      // or the message waits for the next tick (2026-12-07).
+      const live = (t: ThreadStore) => current(t) && !signal.aborted;
+      // The signal is NOT passed to `getMessages`: a cancelled read runs to its
+      // end, where it publishes what it wrote before it was cancelled. Thrown
+      // out mid-tick instead, a tile could hold a new token and a message the
+      // view never got, and the next tick would read `unchanged` on it.
+
+      if (target.segments.length === 0 && target.around !== null) {
+        // Opened at a found message: from a few before it, one tile on — not
+        // the newest page and every page back to it.
+        const at = target.around;
+        const before = await getMessages(id, { before: at + 1, limit: AROUND_BEFORE });
+        target.pollAfterMs = before.pollAfterMs;
+        if (!live(target) || before.unchanged) return publish(target);
+        const first = before.data.items[0];
+        const anchor = first ? first.id - 1 : at - 1;
+        const result = await getMessages(id, { after: anchor, limit });
+        target.pollAfterMs = result.pollAfterMs;
+        if (!live(target) || result.unchanged) return publish(target);
+        target.around = null;
+        target.readAround = at;
+        target.segments = [
+          {
+            anchor,
+            state: result.state ?? "",
+            items: result.data.items,
+            prevCursor: before.data.prevCursor,
+            hasMore: result.data.hasMore,
+          },
+        ];
+        target.away = result.data.hasMore;
+        return publish(target);
+      }
 
       if (target.segments.length === 0) {
         // The contract's one unanchored read, and the one moment it is right:
@@ -444,7 +507,10 @@ export function useConversationThread(id: number, limit = 50) {
         // after this is `?after=`.
         const result = await getMessages(id, { limit });
         target.pollAfterMs = result.pollAfterMs;
+        // A cancelled first read is still the thread while nothing else has
+        // read it (leaving and coming straight back): its page is kept.
         if (!current(target) || result.unchanged) return publish(target);
+        if (signal.aborted && target.segments.length > 0) return publish(target);
         target.segments = [
           {
             anchor:
@@ -455,22 +521,23 @@ export function useConversationThread(id: number, limit = 50) {
             hasMore: result.data.hasMore,
           },
         ];
-        await catchUp(target);
+        await catchUp(target, signal);
         return publish(target);
       }
 
-      // The live tile, every tick.
-      let changed = await refresh(target, target.segments.length - 1);
-      if (await catchUp(target)) changed = true;
+      // The live tile, every tick. Away from the newest, nothing is paged
+      // forward until the reader asks (`loadNewer`).
+      let changed = await refresh(target, target.segments.length - 1, signal);
+      if (!target.away && (await catchUp(target, signal))) changed = true;
 
       // And one older tile, swept round-robin — one extra conditional request
       // per tick however much history is loaded. Their signatures expire on
       // their own clocks; the live tile's token says nothing about them.
       const older = target.segments.length - 1;
-      if (older > 0) {
+      if (older > 0 && !signal.aborted) {
         const index = target.sweep % older;
         target.sweep = index + 1;
-        if (await refresh(target, index)) changed = true;
+        if (await refresh(target, index, signal)) changed = true;
       }
 
       return changed ? publish(target) : target.view;
@@ -481,8 +548,11 @@ export function useConversationThread(id: number, limit = 50) {
     // The server owns the cadence (D12): changing it is a backend deploy, not
     // an App Store release. The visibility check is what actually pauses a
     // backgrounded tab — in TanStack v5 `refetchIntervalInBackground: false`
-    // alone does not — so the two must stay together.
-    refetchInterval: () =>
+    // alone does not — so the two must stay together. A 404 is an answer
+    // (the conversation is gone, or the seat): asked again it stays one, so
+    // the poll stops until something else reads it again (a focus, a reload).
+    refetchInterval: (query) =>
+      !isThetaError(query.state.error, "notFound") &&
       typeof document !== "undefined" && document.visibilityState !== "hidden"
         ? (threadStores(queryClient).get(id)?.pollAfterMs ?? FALLBACK_POLL_MS)
         : (false as const),
@@ -528,6 +598,63 @@ export function useConversationThread(id: number, limit = 50) {
     }
   }, [current, id, limit, publish, queryClient]);
 
+  /** "Hent nyere beskeder", away from the newest: the next tile after the live one. */
+  const loadNewer = useCallback(async (): Promise<void> => {
+    const target = threadStore(queryClient, id);
+    const tail = target.segments[target.segments.length - 1];
+    if (!target.away || !tail || target.loadingNewer) return;
+    const from = tail.items.length > 0 ? tail.items[tail.items.length - 1].id : tail.anchor;
+    if (from === null) return;
+    target.loadingNewer = true;
+    try {
+      const result = await getMessages(id, { after: from, limit });
+      target.pollAfterMs = result.pollAfterMs;
+      if (!current(target) || result.unchanged) return;
+      if (result.data.items.length > 0) {
+        target.segments.push({
+          anchor: from,
+          state: result.state ?? "",
+          items: result.data.items,
+          prevCursor: result.data.prevCursor,
+          hasMore: result.data.hasMore,
+        });
+      }
+      // At the newest: the poll pages forward again, as for any thread.
+      target.away = result.data.items.length > 0 && result.data.hasMore;
+      queryClient.setQueryData(conversationMessagesKey(id), publish(target));
+    } finally {
+      target.loadingNewer = false;
+    }
+  }, [current, id, limit, publish, queryClient]);
+
+  /** Back to the newest messages, from a found one: read afresh, as a thread opened normally. */
+  const toNewest = useCallback(() => {
+    const target = threadStore(queryClient, id);
+    if (!target.away) return;
+    target.segments = [];
+    target.view = EMPTY_VIEW;
+    target.away = false;
+    target.around = null;
+    void queryClient.resetQueries({ queryKey: conversationMessagesKey(id) });
+  }, [id, queryClient]);
+
+  // A found message not among what is held: read afresh around it. Before
+  // the paint, so the newest messages held are not drawn first.
+  // And opened without one, a thread left away from the newest opens at the newest.
+  useLayoutEffect(() => {
+    const target = threadStore(queryClient, id);
+    if (around === null) {
+      if (target.away) toNewest();
+      return;
+    }
+    if (target.around === around || target.view.messages.some((m) => m.id === around)) return;
+    target.segments = [];
+    target.view = EMPTY_VIEW;
+    target.away = false;
+    target.around = around;
+    void queryClient.resetQueries({ queryKey: conversationMessagesKey(id) });
+  }, [around, id, queryClient, toNewest]);
+
   /**
    * Splice the authoritative pill list a reaction answered with.
    *
@@ -560,11 +687,16 @@ export function useConversationThread(id: number, limit = 50) {
   return {
     messages: view.messages,
     frontCursor: view.frontCursor,
+    hasNewer: view.hasNewer,
+    /** The found message this opening's read around it has landed for (`around`). */
+    readAround: store.readAround,
     error: query.error,
     isLoading: query.isLoading,
     /** A read made since this screen opened: a cached view is what was there, not what is (OSO-1339). */
     isFetchedAfterMount: query.isFetchedAfterMount,
     loadOlder,
+    loadNewer,
+    toNewest,
     patchReactions,
   };
 }
@@ -586,10 +718,15 @@ export function useConversationThread(id: number, limit = 50) {
  */
 function useConversationInvalidator() {
   const queryClient = useQueryClient();
-  return () => {
+  return (found = false) => {
     queryClient.invalidateQueries({ queryKey: conversationsKey });
     queryClient.invalidateQueries({ queryKey: meKey });
     queryClient.invalidateQueries({ queryKey: userMessagingKey });
+    // `found`: a message written, edited or deleted, or a seat taken or left,
+    // changes what a message search finds (OSO-815). Only those: a search
+    // reads thousands of messages again, and a read mark or a reaction moves
+    // nothing in it.
+    if (found) queryClient.invalidateQueries({ queryKey: messageSearchKey });
   };
 }
 
@@ -620,7 +757,7 @@ export function useSendMessage(id: number) {
       if (accepted) {
         queryClient.invalidateQueries({ queryKey: conversationKey(id) });
       }
-      invalidate();
+      invalidate(true);
     },
   });
 }
@@ -691,6 +828,8 @@ export function useMuteConversation(id: number) {
   const patch = useConversationPatch(id);
   const invalidate = useConversationInvalidator();
   return useMutation({
+    // One at a time, in the order pressed: the thread menu's switch can be flipped twice quickly.
+    scope: { id: `mute-${id}` },
     mutationFn: (choice: MuteChoice | false) => setMuted(id, choice),
     onSuccess: (seat) => {
       patch(seatOf(seat));
@@ -699,7 +838,7 @@ export function useMuteConversation(id: number) {
   });
 }
 
-/** A group chat's "Notifikationer om nye opslag" (OSO-1612): the push of a post's card, on or off. */
+/** A group chat's "Notifikationer om opslag delt i chatten" (OSO-1612): the push of a post's card, on or off. */
 export function useSetPostCardPush(id: number) {
   const patch = useConversationPatch(id);
   const invalidate = useConversationInvalidator();
@@ -714,7 +853,7 @@ export function useSetPostCardPush(id: number) {
   });
 }
 
-/** The three writes that answer with the whole conversation. */
+/** The writes that answer with the whole conversation. */
 function useConversationWrite(id: number, write: () => Promise<Conversation>) {
   const queryClient = useQueryClient();
   const invalidate = useConversationInvalidator();
@@ -722,7 +861,16 @@ function useConversationWrite(id: number, write: () => Promise<Conversation>) {
     mutationFn: write,
     onSuccess: (conversation) => {
       queryClient.setQueryData(conversationKey(id), conversation);
-      invalidate();
+      invalidate(true);
+      // A group's own chat: joining or leaving moves the group page's
+      // `joined`, and with it the Chat tab's badge. The page asks by slug,
+      // a link by number; both are the same group.
+      const group = conversation.group;
+      if (group) {
+        for (const ref of new Set([group.slug, String(group.id)])) {
+          void queryClient.invalidateQueries({ queryKey: groupChatKey(ref) });
+        }
+      }
     },
   });
 }
@@ -731,8 +879,49 @@ export function useLeaveConversation(id: number) {
   return useConversationWrite(id, () => leaveConversation(id));
 }
 
+/**
+ * "Forlad chatten" on a group's own chat (group chat opt-in): one press, one
+ * request, no question, since joining again is one press from the preview.
+ * The server answers with the preview, which goes in the cache, and the thread
+ * turns into it where it stands (`ConversationThread` says so and puts focus
+ * on "Deltag i chatten"). The ⋯'s row and the button beside it
+ * (`LeaveGroupChatButton`) both leave through this. A press while a leave is
+ * on its way is ignored: `isPending` is only seen after the next render, and
+ * a double click lands both presses before it. Resolves `false` on a failure.
+ */
+export function useLeaveGroupChat(id: number) {
+  const { mutateAsync, isPending } = useLeaveConversation(id);
+  const leave = useCallback((): Promise<boolean> => {
+    // One leave in flight per chat, shared by every button and menu that offers
+    // it (the Chat tab's button and its ⋯, a row menu): a second press joins
+    // the first instead of sending a POST that 404s on the seat already gone.
+    const going = leavesInFlight.get(id);
+    if (going) return going;
+    const sent = mutateAsync().then(
+      () => true,
+      () => false,
+    );
+    leavesInFlight.set(id, sent);
+    void sent.finally(() => leavesInFlight.delete(id));
+    return sent;
+  }, [id, mutateAsync]);
+  return { leave, isPending };
+}
+
+/** The leaves of group chats on their way, by conversation id (`useLeaveGroupChat`). */
+const leavesInFlight = new Map<number, Promise<boolean>>();
+
 export function useRejoinConversation(id: number) {
   return useConversationWrite(id, () => rejoinConversation(id));
+}
+
+/**
+ * Join a group's own chat from its preview (group chat opt-in). The answer is
+ * the seated view, put in the conversation's cache, so the thread trades
+ * "Deltag i chatten" for the composer in place; the inbox gains the row.
+ */
+export function useJoinGroupChat(id: number) {
+  return useConversationWrite(id, () => joinGroupChat(id));
 }
 
 /** Accepting reveals the thread; the row stays in the inbox, only `can` moves. */
@@ -822,7 +1011,7 @@ export function useDeleteMessage() {
   const invalidate = useConversationInvalidator();
   return useMutation({
     mutationFn: (messageId: number) => deleteMessage(messageId),
-    onSuccess: invalidate,
+    onSuccess: () => invalidate(true),
   });
 }
 
@@ -844,7 +1033,7 @@ export function useEditMessage() {
   return useMutation({
     mutationFn: (input: { messageId: number; bodyMarkdown: string }) =>
       editMessage(input.messageId, input.bodyMarkdown),
-    onSuccess: invalidate,
+    onSuccess: () => invalidate(true),
   });
 }
 

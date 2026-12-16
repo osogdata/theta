@@ -22,8 +22,4 @@ export default defineMessages({
     canStillRead: "Suli atuarsinnaavutit pisussanullu nalunaarsinnaallutit.",
     suspendedUntilShort: (until) => `${until} tikillugu tunuartitaavoq`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "canStillRead", "suspendedUntil", "suspendedUntilShort",
-  ],
 });

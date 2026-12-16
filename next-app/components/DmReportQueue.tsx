@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { Page, UserSummary } from "@theta/api-client";
 import {
@@ -17,12 +17,15 @@ import {
 import { invalidateGroupDocuments, useV1Group } from "@/lib/hooks/useGroupPage";
 import { personNameIn } from "@/app/beskeder/participants";
 import { Avatar } from "./ui/Avatar";
-import { BUTTON_EDGE, UNCHOSEN_TAB } from "./ui/forcedColors";
+import { UNCHOSEN_TAB } from "./ui/forcedColors";
+import { SUCCESS_BUTTON } from "./ui/Button";
 import { TimeAgo } from "./TimeAgo";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { Textarea } from "./ui/Textarea";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cDms";
+import staffVerdicts from "@/lib/i18n/messages/staffVerdicts";
+import { ReporterReply } from "@/components/ReporterReply";
 import dms from "@/lib/i18n/messages/dms";
 import mm from "@/lib/i18n/messages/cModeration";
 import { Loader, useLoadGate } from "./ui/Loading";
@@ -75,10 +78,12 @@ export interface DmReportSource<R extends ClosableReport> {
   /** Every tab's cache key starts with this; a verdict reads them all again. */
   queryKey: readonly unknown[];
   list: (status: DmReportStatusFilter, cursor: string | null) => Promise<Page<R>>;
-  resolve: (reportId: number, body: { status: "handled" | "dismissed"; note?: string }) => Promise<unknown>;
+  resolve: (reportId: number, body: { status: "handled" | "dismissed"; note?: string; reply?: string }) => Promise<unknown>;
   /** What else holds the count, read again after a verdict. */
   onResolved?: () => void;
   pendingTotal: number;
+  /** Afvis also asks for a reply to the reporter: the groups' queue, whose reporters are told. */
+  replyOnDismiss?: boolean;
   /** The row's own actions, after "Markér som behandlet" and "Afvis". */
   actions?: (report: R) => ReactNode;
 }
@@ -212,6 +217,8 @@ export interface ClosableReport {
   handledBy: UserSummary | null;
   handledAt: string | null;
   note: string | null;
+  /** What the reporter was sent with a dismissal, where the queue has replies. */
+  reply?: string | null;
   can: { resolve: boolean };
 }
 
@@ -251,6 +258,7 @@ export function ReportList<R extends ClosableReport>({
   buttonNames?: (report: R) => { handle: string; dismiss: string };
 }) {
   const t = useT(m);
+  const tv = useT(staffVerdicts);
   const locale = useLocale();
   const [status, setStatus] = useState<DmReportStatusFilter>("pending");
   const [error, setError] = useState<string | null>(null);
@@ -267,10 +275,12 @@ export function ReportList<R extends ClosableReport>({
       reportId: number;
       status: "handled" | "dismissed";
       note?: string;
+      reply?: string;
     }) =>
       source.resolve(vars.reportId, {
         status: vars.status,
         note: vars.note,
+        ...(vars.reply ? { reply: vars.reply } : {}),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: source.queryKey });
@@ -285,9 +295,13 @@ export function ReportList<R extends ClosableReport>({
     status: "handled" | "dismissed";
   } | null>(null);
   const [note, setNote] = useState("");
+  const noteHintId = useId();
+  const [reply, setReply] = useState("");
+  const replyId = useId();
 
   function askResolve(reportId: number, next: "handled" | "dismissed") {
     setNote("");
+    setReply("");
     setError(null);
     setResolving({ reportId, status: next });
   }
@@ -300,6 +314,7 @@ export function ReportList<R extends ClosableReport>({
         reportId: resolving.reportId,
         status: resolving.status,
         note: note.trim() || undefined,
+        reply: reply.trim() || undefined,
       });
       setResolving(null);
     } catch {
@@ -364,6 +379,10 @@ export function ReportList<R extends ClosableReport>({
                   </p>
                 )}
 
+                {report.reply && (
+                  <p className="text-xs text-subtle-foreground mt-1">{tv.replyShown(report.reply)}</p>
+                )}
+
                 <div className="flex flex-wrap gap-2 mt-3">
                   {/* `can.resolve` is false for a report that is already
                       closed — a second PATCH is a 409, and it would
@@ -375,7 +394,7 @@ export function ReportList<R extends ClosableReport>({
                         onClick={() => askResolve(report.id, "handled")}
                         aria-label={buttonNames?.(report).handle}
                         disabled={resolve.isPending}
-                        className={`px-3 py-1.5 text-xs bg-havgroen-500 ${BUTTON_EDGE} text-gray-950 rounded-lg hover:bg-havgroen-400 font-medium transition-colors disabled:opacity-50`}
+                        className={`px-3 py-1.5 text-xs ${SUCCESS_BUTTON} rounded-lg font-medium transition-colors disabled:opacity-50`}
                       >
                         {t.markHandled}
                       </button>
@@ -425,9 +444,16 @@ export function ReportList<R extends ClosableReport>({
           value={note}
           onChange={(e) => setNote(e.target.value)}
           aria-label={resolving?.status === "dismissed" ? t.noteDismissed : t.noteHandled}
+          aria-describedby={noteHintId}
           rows={3}
           autoFocus
         />
+        <p id={noteHintId} className="text-xs text-subtle-foreground">
+          {t.noteInternal}
+        </p>
+        {source.replyOnDismiss && resolving?.status === "dismissed" && (
+          <ReporterReply id={replyId} value={reply} onChange={setReply} />
+        )}
         {error && (
           <p role="alert" className="text-xs text-destructive">
             {error}

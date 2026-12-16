@@ -25,7 +25,7 @@ import {
 } from "../../modules/interop/verification/flow.ts";
 import { applyVerificationRules } from "../../modules/interop/verification/rules.ts";
 import { reportError } from "../../sentry.ts";
-import { appUrl, escapeHtml } from "../../modules/mail/templates.ts";
+import { appUrl, BRAND, escapeHtml } from "../../modules/mail/templates.ts";
 import {
   CallbackQuery,
   MyVerificationSchema,
@@ -326,7 +326,7 @@ function refusalPage(reply: FastifyReply, message: string): FastifyReply {
       `<!doctype html><html lang="da"><head><meta charset="utf-8">` +
         `<meta name="viewport" content="width=device-width, initial-scale=1"><title>Theta</title></head>` +
         `<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#1f2937">` +
-        `<p>${escapeHtml(message)}</p><p><a href="${home}" style="color:#4f46e5">${escapeHtml(t(messages).backToTheta)}</a></p>` +
+        `<p>${escapeHtml(message)}</p><p><a href="${home}" style="color:${BRAND.primary}">${escapeHtml(t(messages).backToTheta)}</a></p>` +
         `</body></html>`,
     );
 }

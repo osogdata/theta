@@ -1,26 +1,30 @@
 import * as Sentry from "@sentry/react-native";
 import { useQueryClient } from "@tanstack/react-query";
+import { File, Paths } from "expo-file-system";
 import * as WebBrowser from "expo-web-browser";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, AppState, Platform } from "react-native";
 
 import { useAuthMaybe, type Me } from "../auth/AuthProvider";
 import { errorCode } from "../auth/http";
 import { MITID_FLOW, readStored, writeStored } from "../cache";
 import { FEED_PROMPTS_KEY } from "../cachePolicy";
-import { FIXTURES } from "../config";
+import { FIXTURES, MITID_TAB_E2E, MITID_TAB_LEGACY, THETA_URL } from "../config";
 import { useApi } from "../dm/hooks";
 import { ApiError } from "../dm/transport";
 import { useT } from "../i18n";
 import m from "../i18n/messages/mitid";
 import profileMessages from "../i18n/messages/profile";
 import verificationMessages from "../i18n/messages/verification";
+import verifiedNameMessages from "../i18n/messages/verifiedName";
+import dmMessages from "../i18n/messages/dm";
 import { closeVerificationSheet } from "../verification/gate";
 import { profileKey } from "../profile/hooks";
-import { MITID_RETURN, mitidLink } from "../shell/routes";
+import { MITID_RESUME_PATH, MITID_RETURN, mitidLink } from "../shell/routes";
 import { useToast } from "../ui/Toast";
+import { serverMessage } from "../comments/hooks";
 import common from "../i18n/messages/common";
-import { mitidFailure, mitidRefusal, mitidReturn, type MitidFlowRecord, type MitidMessage } from "./logic";
+import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefusal, mitidReturn, mitidStillOpen, type MitidFlowRecord, type MitidMessage } from "./logic";
 
 /**
  * MITID IN A NATIVE AUTH SESSION (OSO-846). MitID refuses to run in an
@@ -33,6 +37,14 @@ import { mitidFailure, mitidRefusal, mitidReturn, type MitidFlowRecord, type Mit
  *
  * ONE RECORD, ONE OUTCOME PER STATE. Starting replaces the flow record (in
  * memory, and on disk until a link is taken, so it survives a cold start).
+ * The new record still answers the member's earlier attempts that are live
+ * (`earlier`, logic.ts): on Android the first one's link can arrive during the
+ * second, and the server takes it as readily. Until the tab ran in Theta's own
+ * task (`TAB_IN_THETAS_TASK`), a tap while an older attempt's tab was still open
+ * only brought that tab back, so its link could come even from outside
+ * `earlier`: a code not used yet still goes to the server, and a spent one opens
+ * MitID once more (logic.ts `mitidOlderLink`). Kept for a tab an app from before
+ * the change left behind.
  * Every return link — the session's result, Android's Linking, the link that
  * launched the app — goes through `handleReturn`: the first link for the
  * record's state makes the outcome and keeps it on the record; any later one
@@ -44,23 +56,63 @@ import { mitidFailure, mitidRefusal, mitidReturn, type MitidFlowRecord, type Mit
  * TabWebView). Closing the session, or Afbryd inside MitID, is the member's
  * own choice: no message, no report.
  *
- * A MITID THAT VERIFIES ANOTHER ACCOUNT (OSO-1606) comes back as an offer: a
- * masked address of that account and a token. The member is asked, and a yes
- * moves the verification here (`move`); the outcome is shown as any other.
+ * A MITID THAT VERIFIES ANOTHER ACCOUNT is refused (`409 cprAlreadyBound`):
+ * a MitID never moves between accounts (drizzle/0201); the member is told to
+ * sign in to that account, or to write to support to have it moved.
+ *
+ * TWO PURPOSES, ONE FLOW. "Navn bekræftet" reads the legal name from the same
+ * MitID: `start(web, "name")` starts it as verifying does, and the purpose
+ * rides on the flow record (on disk too, so a cold start's link completes it
+ * the same way). Its code goes to `/me/verified-name/app-flow/complete`, which
+ * stores nothing and answers the name's words and a ten-minute token; that
+ * offer is handed to Indstillinger › Verificering (`useNameOffer`), where the
+ * member picks the words to show. A flow without a purpose on its record is
+ * verifying, as every record written before this was.
+ *
+ * "VERIFICÉR MED NAVN" (VerifyChoice.tsx). Verifying can bring the name in
+ * the same run: `start(web, "verify", true)` keeps `withName` on the record,
+ * and the code goes to `/me/identity-verification/app-flow/complete` with it.
+ * The answer's `nameOffer` is handed to the
+ * same picker, as the name purpose's is; with no name in it the member is
+ * told so, and can try again from Indstillinger.
  */
-type Takeover = { maskedEmail: string; token: string };
-type Outcome = "verified" | "cancelled" | "unavailable" | { failed: MitidMessage } | { takeover: Takeover };
+export type MitidPurpose = "verify" | "name";
+/** The words of MitID's name and the sealed token for `PUT /me/verified-name`; `at`: when it came (it lasts ten minutes). */
+/** `afterVerify`: it came with verifying ("Verificér med navn"), so the picker's way out is "Spring over". */
+/** `sameLegalName`: the confirmed name is on and MitID's legal name is the one it stands on (drizzle/0201). */
+export type NameOffer = { token: string; words: string[]; at: number; afterVerify?: boolean; sameLegalName?: boolean };
+/** `again`: the link came from an older attempt's tab and cannot answer; `start` opens MitID once more (logic.ts `mitidOlderLink`). */
+/** `text`: the server's own words for a refusal it explains (under 18, no birthdate), shown instead of `failed`'s. */
+/** `{ verifiedWithName }`: verified, having asked for the name; null when MitID's answer had none to offer. */
+type Outcome =
+  | "verified"
+  | "cancelled"
+  | "unavailable"
+  | "again"
+  | { failed: MitidMessage; text?: string }
+  | { name: NameOffer }
+  | { verifiedWithName: NameOffer | null };
 /** A flow started by a page's MitID button: its path (the fallback), and its WebView's reload. */
 type WebStart = { path: string; reload: () => void };
-type Flow = MitidFlowRecord & { web?: WebStart; outcome?: Promise<Outcome> };
+/** `outcomeState`: the state whose link made `outcome` — the record's own, or an earlier attempt's. */
+/** `purpose`: "name" for the confirmed name's flow; absent is verifying. `withName`: verifying that asks for the name too. */
+type Flow = MitidFlowRecord & { purpose?: "name"; withName?: true; web?: WebStart; outcome?: Promise<Outcome>; outcomeState?: string };
 
-type Completed = { joins: { group: { name: string }; status: "active" | "pending" }[]; createdGroups: { name: string }[] };
+type Completed = {
+  joins: { group: { name: string }; status: "active" | "pending" }[];
+  createdGroups: { name: string }[];
+  /** OSO-1713: the group conversations whose invite link was followed. Not from a server before it. */
+  conversationJoins?: { conversation: { id: number; name: string | null } }[];
+};
 /** What the last completed flow ran, until its outcome is shown. */
 let completed: Completed | null = null;
 
 /** The toast after verifying when something kept was run: the new group, the memberships, or the request now sent. */
-function completedLine(done: Completed | null, tv: (typeof verificationMessages)["da"]): string | null {
+function completedLine(done: Completed | null, tv: (typeof verificationMessages)["da"], unnamedChat: string): string | null {
   if (!done) return null;
+  // First: the conversation is where the person lands (`show`).
+  const chat = done.conversationJoins?.[0];
+  if (chat) return tv.joinedConversationToast(chat.conversation.name ?? unnamedChat);
   if (done.createdGroups[0]) return tv.createdToast(done.createdGroups[0].name);
   const joined = done.joins.filter((j) => j.status === "active");
   if (joined.length > 1) return tv.joinedManyToast(joined.length);
@@ -69,28 +121,63 @@ function completedLine(done: Completed | null, tv: (typeof verificationMessages)
 }
 
 let record: Flow | null | undefined; // undefined: not read from disk yet
+/** The states whose code went to the server, newest last: their links again are spent (`mitidOlderLink`). */
+const taken: string[] = [];
 const getRecord = () => (record === undefined ? (record = readStored<Flow>(MITID_FLOW)) : record);
 /** On disk only while no link was taken: a taken flow's later links are memory's to answer. */
 const setRecord = (r: Flow | null) => {
   record = r;
-  writeStored(MITID_FLOW, r && !r.outcome ? { state: r.state, userId: r.userId, startedAt: r.startedAt } : null);
+  writeStored(MITID_FLOW, r && !r.outcome ? { state: r.state, userId: r.userId, startedAt: r.startedAt, earlier: r.earlier, purpose: r.purpose, withName: r.withName } : null);
 };
 
-export function useMitidFlow(me: Me | null, openWeb: (path: string) => void): { busy: boolean; start: (web?: WebStart) => Promise<void> } {
+/**
+ * The name purpose's offer, until Indstillinger › Verificering takes it: the
+ * screen that asked may be gone by the time the link comes (a cold start),
+ * so it waits here and the screen is opened for it.
+ */
+let nameOffer: NameOffer | null = null;
+const nameSubs = new Set<() => void>();
+const setNameOffer = (o: NameOffer | null) => {
+  nameOffer = o;
+  for (const f of nameSubs) f();
+};
+const subscribeNameOffer = (f: () => void) => {
+  nameSubs.add(f);
+  return () => void nameSubs.delete(f);
+};
+/** The offer MitID's name purpose brought, and a way to drop it once saved or cancelled. */
+export function useNameOffer(): { offer: NameOffer | null; clear: () => void } {
+  const offer = useSyncExternalStore(subscribeNameOffer, () => nameOffer);
+  return useMemo(() => ({ offer, clear: () => setNameOffer(null) }), [offer]);
+}
+
+export function useMitidFlow(
+  me: Me | null,
+  openWeb: (path: string) => void,
+  openPath: (path: string) => void,
+): { busy: boolean; start: (web?: WebStart, purpose?: MitidPurpose, withName?: boolean) => Promise<void> } {
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
   const tm = useT(m);
   const tp = useT(profileMessages);
   const tv = useT(verificationMessages);
+  const tdm = useT(dmMessages);
   const tc = useT(common);
+  const tn = useT(verifiedNameMessages);
   const refreshMe = useAuthMaybe()?.refreshMe;
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const meId = me?.id;
 
   // Signed out, the shell unmounts: the next read of the record is the disk's, which forgetEverything emptied.
-  useEffect(() => () => void (record = undefined), []);
+  useEffect(
+    () => () => {
+      record = undefined;
+      setNameOffer(null);
+    },
+    [],
+  );
 
   const reread = useCallback(() => {
     // Whatever the answer: a 201 lost on the way must not leave the screens saying "not verified".
@@ -105,59 +192,70 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void): { 
     (url: string, fromSession: boolean): { outcome: Promise<Outcome>; created: boolean; web?: WebStart } | null => {
       const back = mitidReturn(url);
       const rec = getRecord();
+      // Diagnostics only: a record it cannot read must not stop the link.
+      let seen: ReturnType<typeof mitidLinkDetail> | undefined;
+      try {
+        seen = mitidLinkDetail(rec, url, meId, Date.now());
+      } catch {
+        // `seen` stays undefined.
+      }
+      Sentry.addBreadcrumb({ category: "mitid", message: fromSession ? "session link" : "link", data: seen });
       // Idura's error without a state belongs to the live flow — running, or Android's kept one after `dismiss`.
       const state = back.state ?? ("reason" in back ? rec?.state : undefined);
-      if (rec?.outcome && rec.state === state) return { outcome: rec.outcome, created: false, web: rec.web };
+      if (rec?.outcome && (rec.outcomeState ?? rec.state) === state) return { outcome: rec.outcome, created: false, web: rec.web };
       const refused = mitidRefusal(rec, state, meId, Date.now());
-      if (refused) return fromSession ? { outcome: Promise.resolve(failed(refused)), created: true } : null;
+      // An older attempt's tab answered this session (THETA-MOBILE-12): see what it brought before refusing it.
+      const older = refused === "stateMismatch" && fromSession ? mitidOlderLink(rec!, back, taken, Date.now()) : null;
+      if (older === "again") return { outcome: Promise.resolve("again"), created: true };
+      if (refused && !older) return fromSession ? { outcome: Promise.resolve(failed(refused, undefined, undefined, seen)), created: true } : null;
+      // A code goes to the server once: its link again finds it spent.
+      if (!("reason" in back) && taken.push(back.state) > 10) taken.shift();
       const outcome =
         "reason" in back
           ? Promise.resolve(failed(back.reason, back.detail))
-          : exchangeOnceMore(() => api.completeMitidAppFlow(back.code, back.state)).then(
+          : rec!.purpose === "name"
+            ? // Nothing is stored by this call: no profile to read again.
+              exchangeOnceMore(() => api.completeVerifiedNameAppFlow(back.code, back.state)).then(
+                (res): Outcome => ({
+                  name: { token: res.data.token, words: res.data.words, at: Date.now(), sameLegalName: res.data.sameLegalName === true },
+                }),
+                (err) => nameRefusal(err) ?? apiFailed("complete", err),
+              )
+            : exchangeOnceMore(() => api.completeMitidAppFlow(back.code, back.state, rec!.withName)).then(
               (res): Outcome => {
                 // What was kept until now (OSO-1577): the joins and the launch page's groups it just ran.
                 completed = res.data?.completed ?? null;
-                return "verified";
+                return rec!.withName ? { verifiedWithName: offerOf(res.data?.nameOffer) } : "verified";
               },
-              (err) => takeoverOf(err) ?? apiFailed("complete", err),
+              (err) => apiFailed("complete", err),
             ).finally(reread);
-      setRecord({ ...rec!, outcome });
+      setRecord({ ...rec!, outcome, outcomeState: state });
       return { outcome, created: true, web: rec!.web };
     },
     [api, meId, reread],
   );
 
-  // `show` asks, and `move` shows what came of it.
-  const showRef = useRef<(r: Outcome, web?: WebStart) => void>(() => {});
-  const moving = useRef(false);
-  const move = useCallback(
-    async (token: string, web?: WebStart) => {
-      if (moving.current) return;
-      moving.current = true;
-      const r = await api.takeOverMitid(token).then(
-        (res): Outcome => {
-          completed = res.data?.completed ?? null;
-          return "verified";
-        },
-        // An offer that ran out (ten minutes) is "try again": MitID once more makes a new one.
-        (err) => apiFailed("takeover", err),
-      );
-      reread();
-      moving.current = false;
-      showRef.current(r, web);
-    },
-    [api, reread],
-  );
-
   const show = useCallback(
     (r: Outcome, web?: WebStart) => {
-      if (r === "verified") {
+      if (r === "verified" || (typeof r === "object" && "verifiedWithName" in r)) {
+        const offer = r === "verified" ? undefined : r.verifiedWithName;
         const done = completed;
         completed = null;
         closeVerificationSheet();
         // Memberships, and what every row allows, have changed.
-        if (done && (done.joins.length > 0 || done.createdGroups.length > 0)) void qc.invalidateQueries();
-        toast(completedLine(done, tv) ?? tp.mitidVerified);
+        const chat = done?.conversationJoins?.[0]?.conversation;
+        if (done && (done.joins.length > 0 || done.createdGroups.length > 0 || chat)) void qc.invalidateQueries();
+        const line = completedLine(done, tv, tdm.aGroupConversation);
+        // No name came with "Verificér med navn": said in the same toast ("Du er verificeret, men ..."), as success is.
+        toast(offer === null ? [line, tn.nameNotFetched].filter(Boolean).join(" ") : line ?? tp.mitidVerified);
+        if (offer) {
+          // "Verificér med navn": on to the picker, before anything else (the conversation is a tap away).
+          const shown = nameSubs.size > 0;
+          setNameOffer(offer);
+          if (!shown) openPath(MITID_RESUME_PATH);
+        }
+        // The link was followed to get into the conversation: that is where verifying ends (OSO-1713, D18).
+        if (chat && !offer) openPath(`/beskeder/${chat.id}`);
         try {
           web?.reload(); // the page's own banner or button goes
         } catch {
@@ -167,41 +265,69 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void): { 
         // The backend is older than this app: the web's flow, for this tap (`web=1` is not taken over).
         const path = web?.path ?? `/verificer?return=${encodeURIComponent(`/profil/${meId}`)}`;
         openWeb(`${path}${path.includes("?") ? "&" : "?"}web=1`);
-      } else if (r === "cancelled") {
+      } else if (r === "cancelled" || r === "again") {
         // Their own choice: nothing is said.
-      } else if ("takeover" in r) {
-        const text = [tm.takeoverBody(r.takeover.maskedEmail), tm.takeoverConsequence, tm.takeoverOtherAccount, tm.takeoverOtherEmail];
-        Alert.alert(tm.takeoverTitle, text.join("\n\n"), [
-          { text: tc.cancel, style: "cancel" },
-          { text: tm.takeoverConfirm, onPress: () => void move(r.takeover.token, web) },
-        ]);
-      } else Alert.alert(tm.failed, tm[r.failed]);
+      } else if ("name" in r) {
+        // To the picker on Indstillinger › Verificering; opened for it when it is not on screen.
+        const shown = nameSubs.size > 0;
+        setNameOffer(r.name);
+        if (!shown) openPath(MITID_RESUME_PATH);
+      } else Alert.alert(tm.failed, r.text ?? tm[r.failed]);
     },
-    [toast, openWeb, meId, tm, tp, tv, tc, qc, move],
+    [toast, openWeb, openPath, meId, tm, tp, tv, tdm, tn, qc],
   );
-  useEffect(() => {
-    showRef.current = show;
-  }, [show]);
+  // `start` again from the prompt below, which `start` itself shows.
+  const startRef = useRef<(web?: WebStart, purpose?: MitidPurpose, withName?: boolean) => Promise<void>>(async () => {});
+
+  /**
+   * ANDROID: THETA IS IN FRONT AGAIN, AND NO LINK CAME (`dismiss` with no link).
+   * The member closed the tab, or came back by Theta's icon, often after
+   * approving in the MitID app: the tab runs in Theta's task
+   * (`TAB_IN_THETAS_TASK`), and Theta's singleTask MainActivity coming back
+   * clears it, so the attempt is over and they saw nothing. A link on its way
+   * arrives within a moment (the tab's own redirect also brings Theta in
+   * front), so after a pause they are told, if this flow is still open and
+   * unanswered: start over, and next time wait to be sent back. Starting over
+   * keeps this attempt answerable (`earlier`), so a late link from it still counts.
+   */
+  const promptStillOpen = useCallback(
+    (state: string, web?: WebStart, purpose?: MitidPurpose, withName?: boolean) => {
+      setTimeout(() => {
+        if (AppState.currentState !== "active" || running.current || !mitidStillOpen(getRecord(), state, Date.now())) return;
+        Alert.alert(tm.stillOpenTitle, tm.stillOpenBody, [
+          { text: tc.close, style: "cancel" },
+          { text: tm.startOver, onPress: () => void startRef.current(web, purpose, withName) },
+        ]);
+      }, STILL_OPEN_AFTER_MS);
+    },
+    [tm, tc],
+  );
 
   const start = useCallback(
-    async (web?: WebStart) => {
+    async (web?: WebStart, purpose: MitidPurpose = "verify", withName = false) => {
+      // The flow this tap began, for the prompt above.
+      let begun: string | undefined;
       // null: Android's `dismiss` with no link yet — the record waits for a late one, which `take` shows.
       const flow = async (): Promise<Outcome | null> => {
         let authorizeUrl: string, state: string;
         try {
           ({ authorizeUrl, state } = (await api.startMitidAppFlow()).data);
         } catch (err) {
-          return err instanceof ApiError && err.status === 404 ? "unavailable" : apiFailed("start", err);
+          // A server without the app flow: the web's /verificer for verifying; the name has no such way back.
+          return err instanceof ApiError && err.status === 404 && purpose === "verify" ? "unavailable" : apiFailed("start", err);
         }
-        setRecord({ state, userId: meId!, startedAt: Date.now(), web });
+        setRecord({ state, userId: meId!, startedAt: Date.now(), web, earlier, ...(purpose === "name" && { purpose }), ...(purpose === "verify" && withName && { withName: true as const }) });
+        Sentry.addBreadcrumb({ category: "mitid", message: "start", data: { earlier: earlier.length, prevAnswered } });
+        begun = state;
         // Fixture mode (Maestro on a simulator) cannot finish a real MitID login:
         // it skips the browser and pretends Idura answered with a code.
-        if (FIXTURES) return handleReturn(`${MITID_RETURN}?code=fixture&state=${encodeURIComponent(state)}`, true)!.outcome;
+        if (FIXTURES && !MITID_TAB_E2E) return handleReturn(`${MITID_RETURN}?code=fixture&state=${encodeURIComponent(state)}`, true)!.outcome;
+        if (MITID_TAB_E2E) authorizeUrl = tabTestUrl(state);
         let r: WebBrowser.WebBrowserAuthSessionResult;
         try {
           // While the session is open, the MitID app's resume link is a wake-up only (routes.ts `isMitidResume`).
           mitidLink.live = true;
-          r = await WebBrowser.openAuthSessionAsync(authorizeUrl, MITID_RETURN).finally(() => {
+          r = await WebBrowser.openAuthSessionAsync(authorizeUrl, MITID_RETURN, MITID_TAB_LEGACY ? {} : TAB_IN_THETAS_TASK).finally(() => {
             mitidLink.live = false;
           });
         } catch (err) {
@@ -219,19 +345,35 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void): { 
       if (running.current || meId === undefined) return;
       running.current = true;
       setBusy(true);
-      setRecord(null); // first: a late link of an earlier flow no longer matches
+      // The attempts this one replaces, still answered (logic.ts `mitidEarlier`), not one that made its outcome,
+      // and only one of the same purpose: the record's purpose decides where its links' codes go.
+      const prev = getRecord();
+      const earlier = (prev?.purpose ?? "verify") === purpose ? mitidEarlier(prev, meId, Date.now()) : [];
+      // An answered attempt is not kept in `earlier`: its link arriving again would be refused (THETA-MOBILE-12).
+      const prevAnswered = !!getRecord()?.outcome;
+      setRecord(null); // first: a taken or expired flow no longer answers
       try {
-        const r = await flow();
+        let r = await flow();
+        // The older attempt's link closed its tab (expo-web-browser's `onNewIntent`): once more, in a new tab.
+        if (r === "again") {
+          Sentry.addBreadcrumb({ category: "mitid", message: "again" });
+          r = await flow();
+          if (r === "again") r = failed("stateMismatch");
+        }
         // A flow that ended without taking a link forgets it — an abandoned one must not complete later.
         if (r !== null && !record?.outcome) setRecord(null);
         if (r !== null) show(r, web);
+        else if (begun) promptStillOpen(begun, web, purpose, withName);
       } finally {
         running.current = false;
         setBusy(false);
       }
     },
-    [api, meId, handleReturn, show],
+    [api, meId, handleReturn, show, promptStillOpen],
   );
+  useEffect(() => {
+    startRef.current = start;
+  }, [start]);
 
   // Every return link, and the one that cold-started the app (kept until now).
   useEffect(() => {
@@ -252,11 +394,54 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void): { 
   return useMemo(() => ({ busy, start }), [busy, start]);
 }
 
-/** `409 cprAlreadyBound` with an offer to move the verification here (OSO-1606), or null. */
-function takeoverOf(err: unknown): Outcome | null {
-  if (!(err instanceof ApiError) || errorCode(err.body) !== "cprAlreadyBound") return null;
-  const t = (err.body as { error?: { takeover?: Partial<Takeover> } }).error?.takeover;
-  return typeof t?.maskedEmail === "string" && typeof t.token === "string" ? { takeover: { maskedEmail: t.maskedEmail, token: t.token } } : null;
+/** How long a link on its way may take after Theta is in front again, before the member is told the tab is still open. */
+const STILL_OPEN_AFTER_MS = 3000;
+
+/**
+ * ANDROID: THE MITID TAB RUNS IN THETA'S OWN TASK (THETA-MOBILE-12, OSO-1718).
+ * By default expo-web-browser opens the Custom Tab through a proxy activity
+ * in a task of its own (`.webContainer`), started with FLAG_ACTIVITY_NEW_TASK
+ * and the URL in an extra. While an older attempt's task is still there, a new
+ * start only brings that task back: Android compares the intents without their
+ * extras, so the new authorize URL is dropped and the member gets the OLD tab,
+ * whose page sends the old link again. Nothing removes that task once Theta's
+ * process has been restarted (the proxy is found through a static reference),
+ * so on a phone that kills Theta in the background every tap, and every retry,
+ * gets the same tab (a Samsung Galaxy A14, 2026-12-08). In Theta's own task
+ * there is no second task to come back: the link to MainActivity (singleTask)
+ * clears the tab above it. iOS ignores the option.
+ *
+ * The cost: Theta's icon (or any link into Theta) clears the tab too, so a
+ * member who approves in the MitID app and then opens Theta themselves has to
+ * start over (`promptStillOpen` says so). The MitID app closing by itself goes
+ * back to Theta's task with the tab on top, which finishes the attempt.
+ */
+const TAB_IN_THETAS_TASK: WebBrowser.AuthSessionOpenOptions = { createTask: false };
+
+/**
+ * The tab test (.maestro-mitid/): the first attempt opens a page the member
+ * leaves unfinished, every later one the website's real hand-off page, which
+ * sends the fixture code back. Counted on disk, because the test also kills
+ * Theta between attempts and fixture mode keeps nothing else (cache.ts).
+ */
+function tabTestUrl(state: string): string {
+  let attempt = 0;
+  try {
+    const f = new File(Paths.cache, "theta-mitid-tab-test");
+    if (f.exists) attempt = Number(f.textSync()) || 0;
+    else f.create();
+    f.write(String(attempt + 1));
+  } catch {
+    // Counted as a first attempt.
+  }
+  return attempt ? `${THETA_URL}/verificer?code=fixture&state=${encodeURIComponent(state)}` : `${THETA_URL}/om`;
+}
+
+/** Verifying's `nameOffer` as the picker takes it; null for none (or a server from before it). */
+function offerOf(o: { token: string; words: string[]; sameLegalName?: boolean } | null | undefined): NameOffer | null {
+  return o && typeof o.token === "string" && Array.isArray(o.words)
+    ? { token: o.token, words: o.words, at: Date.now(), afterVerify: true, sameLegalName: o.sameLegalName === true }
+    : null;
 }
 
 /**
@@ -291,16 +476,34 @@ function inFront(maxMs: number): Promise<void> {
   });
 }
 
+/**
+ * The name purpose's refusals, in the server's words and not reported: a 422
+ * (no name in MitID's answer, a MitID that is not this account's), or a 403/409
+ * it explains. Null for anything else, which goes the way verifying's does.
+ */
+function nameRefusal(err: unknown): Outcome | null {
+  if (!(err instanceof ApiError) || ![403, 409, 422].includes(err.status)) return null;
+  const said = serverMessage(err, "");
+  return said ? { failed: "unexpected", text: said } : null;
+}
+
 /** A refused call by its problem code; status 0 is the network. */
 function apiFailed(step: string, err: unknown): Outcome {
   if (!(err instanceof ApiError)) return failed(`${step}_threw`, undefined, err);
   // The exchange's own: reported with the error text, which nothing else records.
   if (err.status === 0 && step === "complete") return failed("complete_offline", String(err.body), err);
   if (err.status === 0) return failed("offline");
-  return failed(errorCode(err.body) ?? `${step}_http${err.status}`, undefined, err);
+  const code = errorCode(err.body);
+  // Refusals the server words itself: 403 under 18 (the member's own circumstances, not reported),
+  // 422 no birthdate in MitID's answer (reported). 409 cprAlreadyBound is the app's own copy (mitidFailure).
+  const said = serverMessage(err, "");
+  if (said && (code === "forbidden" || code === "conflict")) return { failed: "unexpected", text: said };
+  const f = failed(code ?? `${step}_http${err.status}`, undefined, err);
+  return said && code === "validationFailed" && typeof f === "object" && "failed" in f ? { ...f, text: said } : f;
 }
 
-function failed(reason: string, detail?: string, err?: unknown): Outcome {
+/** `link`: what the refused return link was (logic.ts `mitidLinkDetail`). */
+function failed(reason: string, detail?: string, err?: unknown, link?: ReturnType<typeof mitidLinkDetail>): Outcome {
   const f = mitidFailure(reason);
   if (!f) return "cancelled";
   if (f.report) {
@@ -308,7 +511,7 @@ function failed(reason: string, detail?: string, err?: unknown): Outcome {
       scope.setTag("mitid.reason", reason);
       scope.setFingerprint(["mitid", reason, Platform.OS]);
       scope.setLevel("warning");
-      scope.setExtras({ detail, platform: Platform.OS, error: err instanceof Error ? err.stack ?? err.message : err });
+      scope.setExtras({ detail, platform: Platform.OS, error: err instanceof Error ? err.stack ?? err.message : err, ...(link && { link }) });
       Sentry.captureMessage(`[mitid] ${reason}`);
     });
   }

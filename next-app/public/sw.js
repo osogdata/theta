@@ -54,7 +54,8 @@ const SHELL_CACHE = `theta-shell-${CACHE_VERSION}`;
 // own URL, and several of ours carry a one-time credential there: the sign-in
 // link (/adgang/<token>), a password reset and an activation (/u/…), an
 // invitation, an event sign-up's confirmation (/tilmelding/<token>), a group
-// creation's (/opret-faellesskab/bekraeft/<token>), `?invite=`, MitID's
+// creation's (/opret-faellesskab/bekraeft/<token>), a name change's undo
+// (/navn/fortryd/<token>), `?invite=`, MitID's
 // `?code=`. Opening one does not spend it, so a copy in Cache Storage is a
 // working credential that any script on the origin can read.
 //
@@ -78,9 +79,9 @@ const SHELL_CACHE = `theta-shell-${CACHE_VERSION}`;
 // Also out: /login, /indstillinger (the account's own settings), /forbind (a
 // consent screen) and /admin. None is a page to read offline.
 const SHELL_SECTIONS = new Set([
-  "afgoerelser", "anmeld", "begivenheder", "beskeder", "boernesikkerhed", "feed", "feedback",
+  "afgoerelser", "anmeld", "begivenheder", "beskeder", "boernesikkerhed", "feed", "feedback", "gemte",
   "gruppe-kanal", "grupper", "hent-appen", "inviter", "kort", "notifikationer", "om", "opslag",
-  "privatlivspolitik", "profil", "soeg", "tilgaengelighed", "velkommen",
+  "privatlivspolitik", "profil", "soeg", "tilgaengelighed", "velkommen", "vilkaar-for-brug",
 ]);
 
 function hasShell(url) {
@@ -306,6 +307,40 @@ self.addEventListener("push", (event) => {
   if (!event.data) return;
 
   const payload = event.data.json();
+  // Any push is a chance to take down a call's ring that has run out.
+  event.waitUntil(closeExpiredCallRings());
+
+  // A call ringing (OSO-1656, experiment `calls`): an open tab rings itself;
+  // otherwise a notification. A ring that has run out by the time the push
+  // arrives is dropped.
+  if (payload.type === "call_ring") {
+    if (Date.parse(payload.expires_at) <= Date.now()) return;
+    event.waitUntil(
+      (async () => {
+        const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+        // Every visible tab rings itself; the notification still shows unless
+        // somebody is looking at Theta (focus on Chrome, never on WebKit: see
+        // `lookingAtTheta`), so a push is never silent. Same tag, so they collapse.
+        for (const w of windows) {
+          if (w.visibilityState === "visible") w.postMessage({ type: "theta.call_ring", call: payload });
+        }
+        if (await lookingAtTheta()) return;
+        await self.registration.showNotification(payload.title, {
+          body: payload.body,
+          icon: "/icon-192.png",
+          badge: "/icon-192.png",
+          tag: payload.tag,
+          data: {
+            url: "/beskeder/" + payload.conversation_id + "?opkald=" + payload.call_id,
+            call_id: payload.call_id,
+            expires_at: payload.expires_at,
+          },
+        });
+      })()
+    );
+    return;
+  }
+
   const { title, body, icon, badge, tag, data } = payload;
 
   event.waitUntil(
@@ -330,6 +365,34 @@ self.addEventListener("push", (event) => {
   );
 });
 
+/** A call's ring notification (tag `call-<id>`) whose `data.expires_at` has passed. */
+function callRingExpired(n) {
+  const data = n.data;
+  return (
+    typeof n.tag === "string" &&
+    n.tag.startsWith("call-") &&
+    typeof data === "object" &&
+    data !== null &&
+    typeof data.expires_at === "string" &&
+    Date.parse(data.expires_at) <= Date.now()
+  );
+}
+
+/**
+ * THE CALL'S RING OUTLIVED THE CALL (OSO-1656): with no tab open nothing else
+ * closes it, and a worker cannot keep a timer. Fails soft.
+ */
+async function closeExpiredCallRings() {
+  try {
+    const shown = await self.registration.getNotifications();
+    for (const n of shown) {
+      if (callRingExpired(n)) n.close();
+    }
+  } catch {
+    return;
+  }
+}
+
 /**
  * A THETA WINDOW ON SCREEN, WITH FOCUS (OSO-842). The server sends every push
  * now — it used to skip one for anybody active in the last two minutes on ANY
@@ -353,7 +416,10 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
   const url = event.notification.data?.url || "/notifikationer";
-  const fullUrl = new URL(url, self.location.origin).href;
+  const target = new URL(url, self.location.origin);
+  // A call that has run out opens its thread, not its ring.
+  if (callRingExpired(event.notification)) target.searchParams.delete("opkald");
+  const fullUrl = target.href;
 
   event.waitUntil(
     Promise.all([openNotification(fullUrl), markRead(event.notification.data?.notification_id)])

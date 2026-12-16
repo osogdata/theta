@@ -1,5 +1,5 @@
-// Regenerates `public/email-header.png` — the ONE image that stands above the
-// card in every system email — and `public/email-header-dark.png`, the same
+// Regenerates `public/email-header-2.png` — the ONE image that stands above the
+// card in every system email — and `public/email-header-dark-2.png`, the same
 // lockup for the digest's dark mode (OSO-1130). Run:
 //
 //   cd next-app && node scripts/generate-mail-header.mjs
@@ -35,7 +35,7 @@
 // flip side of caching well at Gmail's and Outlook's image proxies is that
 // they keep serving the lockup they already have, at the same URL, after a
 // deploy. If the brand actually changes, give the new file a suffixed name
-// (`email-header-2.png`) and move `HEADER_PATH` in `templates.ts` with it,
+// (`email-header-3.png`) and move `HEADER_PATH` in `templates.ts` with it,
 // rather than overwriting this one and waiting for a cache to expire.
 //
 // THE PATH IS EXEMPTED IN `middleware.ts`, AND HAS TO BE. Any top-level
@@ -57,19 +57,18 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** `BRAND.page` in `backend/src/modules/mail/templates.ts` — gray-100. */
 const GROUND = "#f3f4f6";
-/**
- * `BRAND.primary` — indigo-600, the colour of every link and button in the
- * mail. The og:image uses indigo-500; the header belongs to the mail.
- */
-const INK = "#4f46e5";
+/** `BRAND.primary` — violet-600 (Deep Violet), the colour of every link and button in the mail. */
+const INK = "#6e31ff";
 /**
  * THE DARK LOCKUP (OSO-1130): the digest opts into dark mode, and there the
  * light plate above would be a grey box on a black page. `--background` and
  * `--primary` of the dark theme in `app/globals.css`; the mark, which is black
  * in `favicon.png`, is drawn in `--foreground` from the ident's outline.
  */
-const DARK = { ground: "#030712", ink: "#818cf8", mark: "#f3f4f6", file: "email-header-dark.png" };
-const LIGHT = { ground: GROUND, ink: INK, mark: null, file: "email-header.png" };
+// `-2` since the violet palette (2026-12-02): the indigo lockups keep their old
+// names in `public/`, because mail already sent still points at them.
+const DARK = { ground: "#030712", ink: "#a783ff", mark: "#f3f4f6", file: "email-header-dark-2.png" };
+const LIGHT = { ground: GROUND, ink: INK, mark: null, file: "email-header-2.png" };
 /** The og:image's tracking, as a fraction of the size: -4px at 160px. */
 const TRACKING = -0.025;
 /** Device-pixel multiplier. See "RENDERED AT 3x" above. */
@@ -99,13 +98,15 @@ const font = readFileSync(fontPath);
 const fontData = new ArrayBuffer(font.byteLength);
 new Uint8Array(fontData).set(font);
 const mark = `data:image/png;base64,${readFileSync(join(root, "public/favicon.png")).toString("base64")}`;
-const ident = readFileSync(join(root, "components/LogoIdent.tsx"), "utf8");
+// The mark's outline lives in `lib/qr/mark.ts` (the ident and the QR code both
+// import it from there), as `export const MARK_OUTER =\n  "…";`.
+const markSource = readFileSync(join(root, "lib/qr/mark.ts"), "utf8");
 const identPath = (name) => {
-  const found = ident.match(new RegExp(`const ${name} =\\s*"([^"]+)"`));
-  if (!found) throw new Error(`LogoIdent.tsx has no ${name} path`);
+  const found = markSource.match(new RegExp(`export const ${name} =\\s*"([^"]+)"`));
+  if (!found) throw new Error(`lib/qr/mark.ts has no ${name} path`);
   return found[1];
 };
-const identPaths = `${identPath("OUTER")} ${identPath("HOLE")}`;
+const identPaths = `${identPath("MARK_OUTER")} ${identPath("MARK_HOLE")}`;
 
 async function render({ ground, ink, mark: markColour, file }) {
   const size = MARK_SIZE * SCALE;

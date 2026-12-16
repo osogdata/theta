@@ -58,7 +58,7 @@ const MAX_QUESTIONS = 5;
 
 export const FIELD_CLASS =
   "w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent";
-const ADD_CLASS = "text-sm font-medium text-primary hover:text-violet-700 dark:hover:text-violet-300";
+const ADD_CLASS = "text-sm font-medium text-primary hover:text-primary-muted-foreground hover:underline";
 const LABEL_CLASS = "mb-1 block text-sm font-medium text-foreground";
 const useFoldingRows = foldingRows({ useEffect, useRef, useState });
 /** How long a removed row folds shut before it leaves the answers (`useFoldingRows`): the fold, and a frame more. */
@@ -72,11 +72,13 @@ const ROW_CLASS = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 pb
  * Being chosen shows at once: a change animates by the new look's transition,
  * so the chosen look has none for its colours (`chosenTransition`: what it
  * still animates), and only the card left fades back.
+ * Its focus ring is a shadow, which high contrast drops, and the radio inside
+ * is hidden: there the card takes the outline the focused radio cannot show.
  */
 export const choiceCard = (chosen: boolean, transition = "transition-colors", chosenTransition = "") =>
-  `cursor-pointer rounded-lg border ${chosen ? chosenTransition : transition} has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${
+  `cursor-pointer rounded-lg border ${chosen ? chosenTransition : transition} has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring forced-colors:has-[:focus-visible]:outline-2 forced-colors:has-[:focus-visible]:outline-solid forced-colors:has-[:focus-visible]:outline-offset-2 forced-colors:has-[:focus-visible]:outline-[color:Highlight] ${
     chosen
-      ? `border-ring bg-primary-muted ${CHOSEN_FILL} forced-colors:border-[color:Highlight]`
+      ? `border-ring bg-primary-muted ${CHOSEN_FILL}`
       : `border-border hover:bg-surface-2 ${BUTTON_EDGE}`
   }`;
 
@@ -268,7 +270,8 @@ export function PrivacyChoice({
 }
 
 /**
- * A checkbox, not a switch: a group's chat can't be taken away again (OSO-1034 #8).
+ * A checkbox, not a switch (OSO-1034 #8): it says what is made with the group.
+ * Taking the chat away again deletes it, on the Gruppechat page (OSO-1693).
  * Its name is set as the field names are.
  */
 export function ChatChoice({ answers }: { answers: Answers }) {
@@ -722,7 +725,7 @@ const NOTICE = {
     icon: ["M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", "M12 9v4", "M12 17h.01"],
   },
   ok: {
-    box: "border-success bg-success-muted text-success-muted-foreground",
+    box: "border-success-border bg-success-muted text-success-muted-foreground",
     icon: ["M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 8v5", "M12 16h.01"],
   },
 } as const;

@@ -1,6 +1,6 @@
 import { signWithKeyId, verifyWithKeyId } from "../../crypto/keys.ts";
 import { signatureExpiry } from "../media/sign-url.ts";
-import { isAllowedUrl } from "./fetch.ts";
+import { guardedDispatcher, isAllowedUrl } from "./fetch.ts";
 
 /**
  * THE PICTURE ON A LINK CARD, FETCHED BY US INSTEAD OF BY THE READER — OSO-770
@@ -30,7 +30,8 @@ import { isAllowedUrl } from "./fetch.ts";
  *
  * So the signature buys a round-trip, an expiry and an audit trail — not
  * unreachability. What actually bounds the damage is everything else in this
- * file and around it: `isAllowedUrl` on every hop, the content-type allowlist,
+ * file and around it: `isAllowedUrl` on every hop and `guardedDispatcher` on
+ * every connect, the content-type allowlist,
  * the byte cap, the response cache below, and the media rate-limit bucket these
  * routes are counted in (`http/rate-limit.ts`). Removing the signature would
  * still be a downgrade — it is the difference between "one page and a request"
@@ -47,8 +48,9 @@ import { isAllowedUrl } from "./fetch.ts";
  * `previewimg:` — so a token minted here cannot verify against `mediav1:` or
  * `bunnyv1:`.
  *
- * SSRF IS NOT RE-SOLVED HERE. `isAllowedUrl` from `fetch.ts` is the one set of
- * rules for fetching an address a user chose, and every hop goes through it,
+ * SSRF IS NOT RE-SOLVED HERE. `isAllowedUrl` and `guardedDispatcher` from
+ * `fetch.ts` are the one set of rules for fetching an address a user chose,
+ * and every hop goes through both,
  * signature or no signature: a signed URL is a statement about who asked, not
  * about where it points, and the site whose `og:image` we signed an hour ago is
  * free to redirect it at `169.254.169.254` today.
@@ -292,6 +294,7 @@ async function fetchRemoteImageUncached(raw: string): Promise<RemoteImage | null
       const res = await fetch(url, {
         signal: controller.signal,
         redirect: "manual",
+        dispatcher: guardedDispatcher,
         headers: {
           "User-Agent": "ThetaBot/1.0 (+https://theta.dk; link preview)",
           Accept: "image/*",

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ONE BACK ARROW (AGENTS.md "One back arrow"): every way back, on the web and
+ * ONE BACK ARROW (CONVENTIONS.md "One back arrow"): every way back, on the web and
  * in the app, is the "‹" chevron — the web's BackChevron, the app's
  * HeaderBack / Ionicons "chevron-back". This fails on any other back arrow
  * (an "←", Material's arrow-back, Lucide's arrow-left), so a change that
@@ -48,7 +48,7 @@ for (const file of files) {
 
 if (found.length) {
   console.error(
-    'A back arrow other than "‹" — every way back on Theta is the "‹" chevron (AGENTS.md "One back arrow"). Change it to "‹" for consistency:\n' +
+    'A back arrow other than "‹" — every way back on Theta is the "‹" chevron (CONVENTIONS.md "One back arrow"). Change it to "‹" for consistency:\n' +
       found.map((f) => `  ${f}`).join("\n"),
   );
   process.exit(1);

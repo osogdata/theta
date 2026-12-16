@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
-import { thetaVerifiedAtOf, USERS_ID } from "../db/verified.ts";
+import { dmRefusedSql, thetaVerifiedAtOf, USERS_ID, verificationMethodOf as verificationMethodOfSql, vouchedOnlySql, type VerificationMethod } from "../db/verified.ts";
+import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { ancestorIds } from "../db/tree.ts";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import {
@@ -9,6 +10,7 @@ import {
   memberships,
   userProfiles,
   users,
+  verifiedNames,
   type ProfileLinkRow,
 } from "../db/schema/index.ts";
 import { conversationVisible, groupVisible } from "../db/visibility.ts";
@@ -23,6 +25,7 @@ import { escapeLike } from "../modules/discovery/tsquery.ts";
 import { displayName } from "../modules/users/display-name.ts";
 import type { UserSummary } from "../schemas/user.ts";
 import type { DataContext } from "./context.ts";
+import { revokeAllSessions } from "./sessions.ts";
 import type { Locale } from "../lib/i18n.ts";
 import type { Appearance } from "../lib/theme.ts";
 
@@ -47,6 +50,8 @@ export interface UserRecord extends Appearance {
   suspendedTill: Date | null;
   /** The chosen UI language; `null` = never chosen (Danish). */
   locale: Locale | null;
+  /** An organisation's account (drizzle/0216). */
+  isOrganisation: boolean;
 }
 
 /** The password material, kept out of `UserRecord` so it is never serialized. */
@@ -73,6 +78,7 @@ const publicColumns = {
   textSize: users.textSize,
   boldText: users.boldText,
   highContrast: users.highContrast,
+  isOrganisation: users.isOrganisation,
 };
 
 /**
@@ -167,6 +173,38 @@ export async function setDmStrangersRevoked(ctx: DataContext, id: number, revoke
   await ctx.tx.update(users).set({ dmStrangersRevoked: revoked }).where(eq(users.id, id));
 }
 
+/* suspension by Theta's staff: /admin/brugere */
+
+/**
+ * "UNTIL LIFTED" IS A DATE, NOT `'infinity'`. Every reader of `suspended_till`
+ * asks `IS NULL OR < now()`, which a far-future date answers as `'infinity'`
+ * would, but `UserRecord.suspendedTill` is a JS `Date`, and `'infinity'` would
+ * arrive as an Invalid Date that throws the moment anything serializes it.
+ */
+export const SUSPENDED_UNTIL_LIFTED = new Date("9999-12-31T00:00:00Z");
+
+/**
+ * Suspend the account until `till`, and sign it out everywhere at once: the
+ * sessions are revoked in this transaction and this pod's session cache
+ * forgets them on commit. Sign-in already refuses a suspended account.
+ */
+export async function suspendAccount(ctx: DataContext, userId: number, till: Date): Promise<void> {
+  await ctx.tx
+    .update(users)
+    .set({ suspendedAt: sql`now()`, suspendedTill: till })
+    .where(eq(users.id, userId));
+  await revokeAllSessions(ctx, userId);
+}
+
+/** Lift a suspension. The sessions it ended stay ended; the person signs in again. */
+export async function liftSuspension(ctx: DataContext, userId: number): Promise<void> {
+  await ctx.tx
+    .update(users)
+    .set({ suspendedAt: null, suspendedTill: null })
+    .where(eq(users.id, userId));
+  forgetSessionsOf(ctx.tx, userId);
+}
+
 /**
  * Where a report to Theta's staff is announced (OSO-1341): every live site
  * admin (`users.admin`, the `requireSiteAdmin` rule), in their own language.
@@ -186,6 +224,8 @@ export async function siteAdminContacts(
  */
 export async function setReviewAccount(ctx: DataContext, id: number, on: boolean): Promise<void> {
   await ctx.tx.update(users).set({ reviewAccount: on }).where(eq(users.id, id));
+  // `verification` reads `review_account` (src/db/verified.ts).
+  forgetSessionsOf(ctx.tx, id);
   if (on) {
     await ctx.tx
       .delete(memberships)
@@ -280,6 +320,8 @@ const summaryColumns = {
   name: users.name,
   avatarUploadId: users.avatarUploadId,
   isBot: users.isBot,
+  nameVerified: users.nameVerified,
+  isOrganisation: users.isOrganisation,
 };
 
 /** A row shaped exactly like the summary, before the avatar is built. */
@@ -288,6 +330,8 @@ interface SummaryRow {
   name: string | null;
   avatarUploadId: number | null;
   isBot: boolean;
+  nameVerified: boolean;
+  isOrganisation: boolean;
 }
 
 /**
@@ -312,6 +356,9 @@ function toUserSummary(row: SummaryRow): UserSummary {
     // opaque handle (every migrated account's letter avatar said "1").
     avatar: avatarObject({ name: displayName(row), avatarUploadId: row.avatarUploadId }),
     isBot: row.isBot,
+    nameVerified: row.nameVerified,
+    // Only when it is one: absent reads as a person, and every summary that predates it keeps its shape.
+    ...(row.isOrganisation ? { isOrganisation: true } : {}),
   };
 }
 
@@ -410,6 +457,11 @@ export interface UserProfileRow {
   /** The live "Verificeret af Theta" grant's time (OSO-1577), or null. */
   thetaVerifiedAt: Date | null;
   isBot: boolean;
+  nameVerified: boolean;
+  /** The confirmed name's legal name and source (drizzle/0199), or nulls. */
+  verifiedLegalName: string | null;
+  verifiedNameSource: string | null;
+  isOrganisation: boolean;
 }
 
 export async function findUserProfileById(
@@ -433,9 +485,14 @@ export async function findUserProfileById(
       mitIdVerifiedAt: userProfiles.verifiedAt,
       thetaVerifiedAt: thetaVerifiedAtOf(USERS_ID),
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
+      verifiedLegalName: verifiedNames.legalName,
+      verifiedNameSource: verifiedNames.source,
+      isOrganisation: users.isOrganisation,
     })
     .from(users)
     .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+    .leftJoin(verifiedNames, eq(verifiedNames.userId, users.id))
     .where(and(eq(users.id, id), isNull(users.deletedAt)))
     .limit(1);
 
@@ -485,6 +542,14 @@ export interface MessagingFacts {
   viewerIsReviewAccount: boolean;
   subjectIsReviewAccount: boolean;
   viewerStrangersRevoked: boolean;
+  /** The viewer or the subject is an organisation's account (drizzle/0216). */
+  eitherIsOrganisation: boolean;
+  /**
+   * Either side's only verification is an organisation's vouch and the two
+   * share no group a vouching organisation runs (`app_vouched_dm_refused`,
+   * drizzle/0217): no direct message, either way.
+   */
+  vouchedApart: boolean;
 }
 
 /**
@@ -501,9 +566,11 @@ export async function messagingFactsFor(
     .select({
       id: users.id,
       writable: sql<boolean>`(${users.deletedAt} IS NULL AND ${users.active} AND NOT ${users.staged} AND NOT ${users.isBot})`,
+      isOrganisation: users.isOrganisation,
       reviewAccount: users.reviewAccount,
       dmStrangersRevoked: users.dmStrangersRevoked,
       dmSharedGroupsOnly: userProfiles.dmSharedGroupsOnly,
+      vouchedApart: dmRefusedSql(sql`${viewerId}::bigint`, sql`${users.id}`),
     })
     .from(users)
     .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
@@ -521,6 +588,9 @@ export async function messagingFactsFor(
           subjectIsReviewAccount: subject?.reviewAccount === true,
           // "Må ikke skrive til fremmede" (OSO-1341), the staff's switch.
           viewerStrangersRevoked: viewer?.dmStrangersRevoked === true,
+          // Organisations take part in no direct conversation (drizzle/0216).
+          eitherIsOrganisation: viewer?.isOrganisation === true || subject?.isOrganisation === true,
+          vouchedApart: subject?.vouchedApart === true,
         },
       ];
     }),
@@ -757,11 +827,15 @@ export function writableStranger(ctx: DataContext, userIdColumn: PgColumn | SQL)
   if (viewer == null) return sql`false`;
   return sql`(
     NOT ${users.isBot}
+    AND NOT ${users.isOrganisation}
     AND NOT ${users.reviewAccount}
+    -- A vouched-only account is nobody's stranger, but staff's (drizzle/0217).
+    AND (NOT ${vouchedOnlySql(sql`${userIdColumn}`)} OR (SELECT app_vouched_dm_exempt(${viewer}::bigint)))
+    AND (NOT (SELECT app_vouched_only(${viewer}::bigint)) OR ${users.admin})
     AND NOT EXISTS (
       SELECT 1 FROM users msg_viewer
        WHERE msg_viewer.id = ${viewer}
-         AND (msg_viewer.review_account OR msg_viewer.dm_strangers_revoked)
+         AND (msg_viewer.review_account OR msg_viewer.dm_strangers_revoked OR msg_viewer.is_organisation)
     )
     AND NOT EXISTS (
       SELECT 1 FROM user_profiles msg_profile
@@ -855,6 +929,10 @@ export async function searchUsersPage(
     // `sharesActiveGroupWith` for what the second copy got wrong — and
     // `writableStranger` for the rest of `messagingVerdict` (OSO-1576).
     const reachable = strangers ? or(sharesGroup, writableStranger(ctx, users.id))! : sharesGroup;
+    // Organisations take part in no direct conversation, either side (drizzle/0216).
+    conditions.push(sql`NOT ${users.isOrganisation}`);
+    // An organisation's vouch: only people in a group it runs, either side (drizzle/0217).
+    conditions.push(sql`NOT ${dmRefusedSql(sql`${viewer}::bigint`, sql`${users.id}`)}`);
     conditions.push(
       opts.includeSelf
         // Yourself whether or not you are in any group: the rule protects a
@@ -1096,8 +1174,11 @@ export async function removeBlock(
  * and the same act performed through `POST /conversations/{id}/reports
  * {block: true}` would leave different state.
  *
- * Every seat counted, left ones too, and two of them: the same definition of
- * "a 1:1" that `findDirectConversationId` uses. The viewer's own seat is live
+ * Every seat counted, left ones too, and two of them, and NOT A GROUP
+ * conversation (`is_group`, OSO-1713: a named group of two is no 1:1, and
+ * declining it would take the blocker out of a group chat and stop their
+ * invite link): the same definition of "a 1:1" that `findDirectConversationId`
+ * uses. The viewer's own seat is live
  * — a declined thread is already gone and is not re-declined.
  */
 export async function listDirectConversationIdsWith(
@@ -1124,6 +1205,7 @@ export async function listDirectConversationIdsWith(
         // A two-member group's chat is not the pair's DM (OSO-1017): blocking
         // one of them must not decline the group's chat for the other.
         isNull(conversations.groupId),
+        eq(conversations.isGroup, false),
         // The other one may have LEFT it: it is still their 1:1, and they can
         // come back to it (`rejoinConversation`), so the block reaches it too.
         sql`EXISTS (
@@ -1148,7 +1230,10 @@ export interface AccountDeletionPreview {
   messages: number;
   documents: number;
   events: number;
-  /** Groups the account is the only admin of — each one blocks the deletion. */
+  /**
+   * Groups the account is the only admin of. `DELETE /me` deletes them with
+   * the account once the member has confirmed them; unconfirmed, they refuse it.
+   */
   soleAdminGroups: { id: number; name: string }[];
   /** The account is the platform's last `users.admin` — also blocks it. */
   lastSiteAdmin: boolean;
@@ -1167,9 +1252,11 @@ export interface AccountDeletionPreview {
  * would bypass that guard, so the route asks it here first. Another active
  * admin of the group keeps it administrable, and so does an admin of its
  * parent group — the `parentAdmin` arm of the same guard, asked about somebody
- * OTHER than this account, since it is leaving the parent too. A parent whose
- * members this account cannot see reads as having no other admin, which
- * refuses rather than strands.
+ * OTHER than this account, since it is leaving the parent too. The admins
+ * are read past RLS (`app_group_admin_ids`), because a sole-admin group is
+ * DELETED with the account: a private parent whose members this account
+ * cannot see must not read as having no other admin. Only the yes/no leaves
+ * the query; no admin is ever named.
  */
 export async function accountDeletionPreview(
   ctx: DataContext,
@@ -1219,11 +1306,14 @@ export async function accountDeletionPreview(
        AND m.role = 'admin' AND m.status = 'active'
        AND g.deleted_at IS NULL
        AND NOT EXISTS (
-         SELECT 1 FROM memberships o
-          -- OSO-1375 (D6): another admin of the group or of ANY ancestor.
-          WHERE (o.group_id = g.id OR o.group_id IN ${ancestorIds(sql`g.id`)})
-            AND o.user_id <> ${userId}
-            AND o.role = 'admin' AND o.status = 'active')
+         -- OSO-1375 (D6): another admin of the group or of ANY ancestor, asked
+         -- REGARDLESS OF THE VIEWER (app_group_admin_ids, drizzle/0013): the
+         -- answer decides which groups are deleted, and memberships_select
+         -- hides a private parent's admins from somebody who is not in it.
+         SELECT 1
+           FROM (SELECT g.id AS id UNION ALL SELECT a.id FROM ${ancestorIds(sql`g.id`)} a(id)) chain,
+                LATERAL app_group_admin_ids(chain.id) AS admin_id
+          WHERE admin_id <> ${userId})
      ORDER BY lower(g.name), g.id`);
 
   return {
@@ -1234,6 +1324,32 @@ export async function accountDeletionPreview(
     soleAdminGroups: [...groupRows].map((g) => ({ id: Number(g.id), name: g.name })),
     lastSiteAdmin: row.last_site_admin,
   };
+}
+
+/**
+ * Of the groups `DELETE /me` is about to delete with the account, those with
+ * a live sub-group that is NOT itself going. Each one refuses the deletion:
+ * `groups.parent_id` is `ON DELETE SET NULL`, so deleting the parent would
+ * turn its sub-groups into top-level groups — another admin's group, or a
+ * `members_only` one, suddenly open to everybody. `DELETE /groups/{ref}`
+ * refuses a group with sub-groups for the same reason.
+ */
+export async function groupsWithSurvivingSubGroups(
+  ctx: DataContext,
+  groupIds: readonly number[],
+): Promise<{ id: number; name: string }[]> {
+  if (groupIds.length === 0) return [];
+  const ids = sql.join(groupIds.map((id) => sql`${id}`), sql`, `);
+  const rows = await ctx.tx.execute<{ id: number; name: string }>(sql`
+    SELECT p.id, p.name
+      FROM groups p
+     WHERE p.id IN (${ids})
+       AND EXISTS (
+         SELECT 1 FROM groups c
+          WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+            AND c.id NOT IN (${ids}))
+     ORDER BY lower(p.name), p.id`);
+  return [...rows].map((g) => ({ id: Number(g.id), name: g.name }));
 }
 
 /**
@@ -1250,10 +1366,44 @@ export async function lockAccountDeletions(ctx: DataContext): Promise<void> {
 }
 
 /**
- * Delete the viewer's account, in this transaction — `app_delete_account`
- * (drizzle/0060; crypto-shredding since 0093) says everything it does, and refuses any id but the
- * transaction's own viewer.
+ * Delete an account, in this transaction. `app_delete_account` (drizzle/0060;
+ * crypto-shredding since 0093) says everything it does, and refuses any id but
+ * the transaction's own viewer, unless that viewer is a platform admin and the
+ * account is not one (drizzle/0187, `DELETE /admin/users/{id}`).
  */
 export async function deleteAccount(ctx: DataContext, userId: number): Promise<void> {
   await ctx.tx.execute(sql`SELECT app_delete_account(${userId})`);
+  forgetSessionsOf(ctx.tx, userId);
 }
+
+/** How an account is verified, or null (src/db/verified.ts), read for any account. */
+export async function verificationMethodOf(ctx: DataContext, userId: number): Promise<VerificationMethod | null> {
+  const rows = await ctx.tx
+    .select({ method: verificationMethodOfSql(sql`${userId}::bigint`) })
+    .from(sql`(SELECT 1) AS one`);
+  return rows[0]?.method ?? null;
+}
+
+/**
+ * Verified organisations whose name contains `term` (drizzle/0216), for a
+ * group admin's invitation. Ids, best match first; summaries come from
+ * `userSummariesByIds`.
+ */
+export async function searchVerifiedOrganisationIds(ctx: DataContext, term: string, limit: number): Promise<number[]> {
+  const pattern = `%${escapeLike(term)}%`;
+  const rows = await ctx.tx
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(users.isOrganisation, true),
+        isNull(users.deletedAt),
+        sql`${users.name} ILIKE ${pattern}`,
+        sql`app_organisation_verified(${users.id})`,
+      ),
+    )
+    .orderBy(sql`position(lower(${term}) in lower(${users.name}))`, users.name)
+    .limit(limit);
+  return rows.map((r) => r.id);
+}
+

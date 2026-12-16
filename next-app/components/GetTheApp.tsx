@@ -6,11 +6,9 @@ import { Button } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/invitations";
 import getTheApp from "@/lib/i18n/messages/getTheApp";
-import { GET_THE_APP_PATH } from "@/lib/getTheApp";
+import { APP_STORE_URL, GET_THE_APP_PATH, PLAY_STORE_URL } from "@/lib/getTheApp";
 
-/** The store listings for `dk.theta.app` (theta-internal/mobile/app-store-release.md: App Store Connect id 6815147326). */
-export const APP_STORE_URL = "https://apps.apple.com/dk/app/id6815147326";
-export const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=dk.theta.app";
+export { APP_STORE_URL, PLAY_STORE_URL };
 
 /**
  * "Hent appen" — the foot of the personal invitation page (spec 2026-10-09

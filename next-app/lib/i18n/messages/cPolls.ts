@@ -39,12 +39,16 @@ export default defineMessages({
     vote: "Stem",
     votes: (n: number) => `${n} ${n === 1 ? "stemme" : "stemmer"}`,
     chooseSeveral: "Vælg flere",
+    /** The ballot's label for a screen reader, a single-choice poll's; a multiple-choice one's is `chooseSeveral`. */
+    chooseOne: "Vælg én",
     votersVisible: "Alle kan se, hvem der har stemt",
     updating: "Opdaterer...",
     pollClosed: "Afstemningen er lukket",
     closesOn: (date: string) => `Lukker ${date}`,
     changeAnswer: "Skift svar",
     removeVote: "Fjern stemme",
+    /** Read out after the option you voted for, in the results. */
+    yourVote: "din stemme",
   },
   en: {
     resultsAlways: "Everyone — straight away",
@@ -79,12 +83,14 @@ export default defineMessages({
     vote: "Vote",
     votes: (n) => (n === 1 ? "1 vote" : `${n} votes`),
     chooseSeveral: "Choose several",
+    chooseOne: "Choose one",
     votersVisible: "Everyone can see who voted",
     updating: "Updating...",
     pollClosed: "The poll is closed",
     closesOn: (date) => `Closes ${date}`,
     changeAnswer: "Change answer",
     removeVote: "Remove vote",
+    yourVote: "your vote",
   },
   kl: {
     resultsAlways: "Tamaasa - massakkut",
@@ -119,15 +125,17 @@ export default defineMessages({
     vote: "Taasigit",
     votes: (n) => (n === 1 ? "taasineq 1" : `taasinerit ${n}`),
     chooseSeveral: "Arlallit toqqakkit",
+    chooseOne: "Ataaseq toqqaruk",
     votersVisible: "Kikkut taasimanersut tamarmik takusinnaavaat",
     updating: "Nutarterneqarpoq...",
     pollClosed: "Taasineq matoqqavoq",
     closesOn: (date) => `${date} matussaaq`,
     changeAnswer: "Akissut allanngortiguk",
     removeVote: "Taasineq peeruk",
+    yourVote: "illit taasinerit",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "closePoll",
+    "yourVote", "chooseOne",
   ],
 });

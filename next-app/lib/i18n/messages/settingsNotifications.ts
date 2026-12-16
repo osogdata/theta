@@ -25,7 +25,7 @@ export default defineMessages({
       "Push er ikke aktivt på denne enhed, så indstillingerne i Push-kolonnen gælder kun dine øvrige tilmeldte enheder.",
     enableOnThisDevice: "Aktivér på denne enhed",
     /** After `pushInactiveNote`: why push is off here, and how to turn it on. */
-    pushBlockedHow: "De er blokeret – tillad dem i din browsers indstillinger for dette websted.",
+    pushBlockedHow: "De er blokeret. Tillad dem i din browsers indstillinger for dette websted.",
     pushUnsupportedHow: "På iPhone og iPad skal du først føje Theta til hjemmeskærmen via Del-menuen i Safari.",
     pushAppHow: "Tjek, at Theta må sende notifikationer i telefonens indstillinger, og åbn så appen igen.",
     columnPush: "Push",
@@ -33,7 +33,11 @@ export default defineMessages({
     /** OSO-1298: the bell and its badge. */
     columnInApp: "I appen",
     inAppFor: (category: string) => `I appen: ${category}`,
-    inAppNote: "I appen betyder klokken og tallet på den. Slår du alle tre fra, får du slet ikke den slags notifikation.",
+    /** OSO-1686: what each column means, above the table. */
+    pushMeans: "En besked på skærmen fra din browser eller Theta-appen på telefonen, også når Theta ikke er åben.",
+    emailMeans: "En mail i din indbakke.",
+    inAppMeans: "Klokken i Theta og tallet på den.",
+    allOffNote: "Slår du alle tre fra, får du slet ikke den slags notifikation.",
     activity: "Aktivitet på dine opslag",
     activityHint: "Svar og nye kommentarer på opslag, du har kommenteret",
     activityPush: "Push for aktivitet",
@@ -86,6 +90,12 @@ export default defineMessages({
     digestTime: "Tidspunkt",
     digestHint: "En email med overblik over dagens aktivitet",
 
+    // Not a notification: mail from us about Theta itself, opted into (drizzle/0170).
+    newsHeading: "Nyheder om Theta",
+    newsToggle: "Nyheder om Theta på email",
+    newsHint:
+      "Få en email, når vi lancerer nye versioner eller ændrer noget vigtigt i projektet. Højst et par gange om måneden. Du kan altid slå det fra igen.",
+
     // The list of per-group rows.
     overridesHeading: "Grupper med egne indstillinger",
     overridesIntro: "Vil du ændre notifikationsindstillingerne for en enkelt gruppe?",
@@ -122,14 +132,17 @@ export default defineMessages({
     pushInactiveNote:
       "Push isn't active on this device, so the settings in the Push column only apply to your other signed-up devices.",
     enableOnThisDevice: "Turn on for this device",
-    pushBlockedHow: "They're blocked – allow them in your browser's settings for this site.",
+    pushBlockedHow: "They're blocked. Allow them in your browser's settings for this site.",
     pushUnsupportedHow: "On iPhone and iPad, first add Theta to your home screen from the Share menu in Safari.",
     pushAppHow: "Check that Theta is allowed to send notifications in your phone's settings, then open the app again.",
     columnPush: "Push",
     columnEmail: "Email",
     columnInApp: "In app",
     inAppFor: (category) => `In the app: ${category}`,
-    inAppNote: "In the app means the bell and the number on it. Switch all three off and you get none of that kind.",
+    pushMeans: "A message on your screen from your browser or the Theta app on your phone, even when Theta isn't open.",
+    emailMeans: "An email in your inbox.",
+    inAppMeans: "The bell in Theta and the number on it.",
+    allOffNote: "Switch all three off and you get none of that kind.",
     activity: "Activity on your posts",
     activityHint: "Replies and new comments on posts you've commented on",
     activityPush: "Push for activity",
@@ -179,6 +192,11 @@ export default defineMessages({
     digestTime: "Time",
     digestHint: "An email with an overview of the day's activity",
 
+    newsHeading: "News about Theta",
+    newsToggle: "News about Theta by email",
+    newsHint:
+      "Get an email when we launch new versions or change something important in the project. At most a couple of times a month. You can always turn it off again.",
+
     overridesHeading: "Groups with their own settings",
     overridesIntro: "Want to change the notification settings for a single group?",
     unknownGroup: "Unknown group",
@@ -197,7 +215,6 @@ export default defineMessages({
   },
   kl: {
     title: "Nalunaarutit - inissiiffiit",
-    // Unreviewed Greenlandic (OSO-1339).
     overrideHeading: "Eqimattanut immikkut inissiiffik",
     chooseGroup: "Eqimattat toqqakkit",
     noGroups: "Suli eqimattani ilaasortaanngilatit.",
@@ -214,16 +231,20 @@ export default defineMessages({
     pushInactiveNote:
       "Push attaveqaammi uani ikissimanngilaq, taamaammat Push-imut attataasani quleriinni attaveqaatinut allanut nalunaarsimanitit kisimik atuupput.",
     enableOnThisDevice: "Uani ikeqqatiguk",
-    pushBlockedHow: "Assersorneqarsimapput – browserivit inissiiffiini nittartakkamut uunga akuerikkit.",
-    pushUnsupportedHow: "iPhone-imi iPad-imilu Theta siullermik Safari-mi Siammaruk aqqutigalugu saqqaanut ilanngukkiuk.",
-    pushAppHow: "Theta oqarasuaatip inissiiffiini nalunaarutinik nassiussisinnaatitaanersoq misissoruk, app-ilu ammaqqiguk.",
+    pushBlockedHow: "Mattussaavutit - nittartakkavit browseriata inissiiffiini akuerissavatit.",
+    pushUnsupportedHow: "iPhone-mi iPad-imilu angerlarsimaffinnit Theta aatsaat ilanngussinnaavat Safarimi Del-menu aqqutigalugu.",
+    pushAppHow: "Theta oqarasuaatip inissiiffiini nalunaarutinik nassiussisinnaatitaanersoq misissoruk, app-ilu ammaqqillugu.",
     columnPush: "Push",
     columnEmail: "E-mail",
     // Unreviewed Greenlandic (2026-11-11, OSO-1298): *app-imi* as in
     // "Nittartakkami app-imilu atuuppoq"; logged in docs/i18n/glossary-kl.md.
     columnInApp: "App-imi",
     inAppFor: (category) => `App-imi: ${category}`,
-    inAppNote: "App-imi tassaavoq sianeq kisitsisaalu. Pingasuusut tamaasa qamikkukkit, nalunaarutit taamaattut pissanngilatit.",
+    // OSO-1686: unreviewed Greenlandic, in klPending (shown in Danish).
+    pushMeans: "Nalunaarut isiginnaarummi saqqummertartoq, browserinnit imaluunniit oqarasuaatinni Theta-app-imit, Theta ammanngikkaluarpalluunniit.",
+    emailMeans: "E-mail illit e-mailinnut nassiunneqartoq.",
+    inAppMeans: "Theta-mi sianeq kisitsisaalu.",
+    allOffNote: "Pingasuusut tamaasa qamikkukkit, nalunaarutit taamaattut pissanngilatit.",
     activity: "Allagarsiussatinni pisut",
     activityHint: "Allagarsiussanut oqaaseqaatigisimasannut akissutit oqaaseqaatillu nutaat",
     activityPush: "Pisunut push",
@@ -264,7 +285,7 @@ export default defineMessages({
 
     quietHoursHeading: "Akunnerit nipaatsut",
     quietHoursIntro: "Piffissami matumani push-nalunaaruteqassanngilaq",
-    quietHoursToggle: "Akunnerit nipaatsut ikikkit",
+    quietHoursToggle: "Akunnerit nipaallisimaarfiit",
     from: "Aallartiffia",
     to: "Naaffia",
     hourOption: (hh) => `nal. ${hh}:00`,
@@ -273,7 +294,12 @@ export default defineMessages({
     digestTime: "Piffissaq",
     digestHint: "E-mail ullup pisuinik tamakkiisumik takutitsisoq",
 
-    overridesHeading: "Eqimattat namminneq inissiiffeqartut",
+    newsHeading: "Theta pillugu nutaarsiassat",
+    newsToggle: "Theta pillugu nutaarsiassat e-mailikkut",
+    newsHint:
+      "E-mailimik nassinneqartassaatit, nutaanik saqqummersitsigaangatta imaluunniit suliniummi pingaarutilimmik allannguigaangatta. Qaammammut marloriarluni annerpaamik. Qaqugukkulluunniit qameqqissinnaavat.",
+
+    overridesHeading: "Eqimattat namminneq inissiiffillit",
     overridesIntro: "Eqimattanut ataatsinut nalunaarutinut inissiiffiit allanngortikkusuppigit?",
     unknownGroup: "Eqimattaq ilisimaneqanngitsoq",
     channelInherit: "Inissiiffikka malillugit",
@@ -291,7 +317,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "columnInApp", "editOverride", "inAppFor", "inAppNote", "overridesHeading", "pushAppHow",
-    "pushBlockedHow", "pushUnsupportedHow", "quietHoursHeading", "quietHoursToggle",
+    "pushMeans", "emailMeans", "inAppMeans", "allOffNote", "quietHoursHeading", "newsHeading",
+    "newsToggle", "newsHint",
   ],
 });

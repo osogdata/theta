@@ -34,6 +34,7 @@ import { useT } from "../i18n";
 import adminSettings from "../i18n/messages/adminSettings";
 import { CropModal, pickForCrop, type CropSource } from "../ui/CropModal";
 import { Ionicons, PathIcon } from "../ui/icons";
+import { KeepColours } from "../ui/KeepColours";
 import { Switch } from "../ui/Switch";
 import { Text } from "../ui/Text";
 import { LiveText } from "../ui/LiveText";
@@ -167,6 +168,16 @@ function CoverPicker({ d }: { d: Answers }) {
   const shown = d.coverUploading ?? d.cover?.url ?? null;
   const busy = !!d.coverUploading;
   const label = busy ? tm.uploading : shown ? tm.changeImage : tm.chooseImage;
+  const labelRow = (
+    <View style={[styles.coverLabel, shown ? { backgroundColor: "rgba(0,0,0,0.6)" } : null]}>
+      {busy ? (
+        <ActivityIndicator color={shown ? "#ffffff" : t.muted} />
+      ) : (
+        <Ionicons name="image-outline" size={18} color={shown ? "#ffffff" : t.muted} />
+      )}
+      <Text style={{ color: shown ? "#ffffff" : t.muted, fontSize: 15 }}>{label}</Text>
+    </View>
+  );
   return (
     <>
       <Pressable
@@ -177,15 +188,15 @@ function CoverPicker({ d }: { d: Answers }) {
         accessibilityState={{ busy }}
         style={({ pressed }) => [styles.cover, { borderColor: t.inputBorder }, pressed && { backgroundColor: t.surface2, opacity: 0.7 }]}
       >
-        {shown ? <Image source={{ uri: shown }} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityIgnoresInvertColors /> : null}
-        <View style={[styles.coverLabel, shown ? { backgroundColor: "rgba(0,0,0,0.6)" } : null]}>
-          {busy ? (
-            <ActivityIndicator color={shown ? "#ffffff" : t.muted} />
-          ) : (
-            <Ionicons name="image-outline" size={18} color={shown ? "#ffffff" : t.muted} />
-          )}
-          <Text style={{ color: shown ? "#ffffff" : t.muted, fontSize: 15 }}>{label}</Text>
-        </View>
+        {/* A picture and the label on it keep their colours together; the empty drop zone's label follows the theme. */}
+        {shown ? (
+          <KeepColours style={[StyleSheet.absoluteFill, styles.coverKept]}>
+            <Image source={{ uri: shown }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            {labelRow}
+          </KeepColours>
+        ) : (
+          labelRow
+        )}
       </Pressable>
       <CropModal
         source={crop}
@@ -650,6 +661,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  coverKept: { alignItems: "center", justifyContent: "center" },
   coverLabel: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999 },
   cards8: { gap: 8 },
   approval: { marginTop: 4 },

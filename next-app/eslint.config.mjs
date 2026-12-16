@@ -24,7 +24,18 @@ const eslintConfig = defineConfig([
       "jsx-a11y/no-autofocus": "off",
       // A choice card's label wraps its radio with the words three levels in.
       "jsx-a11y/label-has-associated-control": ["error", { depth: 3 }],
+      // Beyond recommended (the "Accessibility AA" check, 2026-12): a `lang`
+      // that is a real language (3.1.2), nothing focusable hidden from a
+      // screen reader (4.1.2), and no link that only says "here" (2.4.4).
+      "jsx-a11y/lang": "error",
+      "jsx-a11y/no-aria-hidden-on-focusable": "error",
+      "jsx-a11y/anchor-ambiguous-text": "error",
     },
+  },
+  // A test's fixture link is not a page's: "her" in a test of double taps reads to nobody.
+  {
+    files: ["**/__tests__/**/*.tsx", "**/*.test.tsx"],
+    rules: { "jsx-a11y/anchor-ambiguous-text": "off" },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([

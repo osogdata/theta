@@ -9,6 +9,7 @@ import type { Theme } from "../ui/theme";
 import { interFace, Text } from "../ui/Text";
 import { getLook } from "../settings/appearance";
 import { sameLinkTarget } from "../../../next-app/lib/linkDetect";
+import { isBareLink, shortLinkText, stripTrackers } from "../../../next-app/lib/linkText";
 import { externalUrl, ownPath } from "./links";
 import type { Block, Inline } from "./types";
 import { useT } from "../i18n";
@@ -84,13 +85,16 @@ function inline(n: Inline, ctx: Ctx): ReactNode {
     case "code":
       // Upright even inside emphasis: code is code. Through `Text`, so it takes Udseende's size (its monospace face is kept).
       return <Text style={[styles.inlineCode, { backgroundColor: t.fill }]}>{n.text}</Text>;
-    case "link":
+    case "link": {
+      // A pasted address reads short, and goes without its trackers (OSO-1675, the web's `tidyBodyLinks`).
+      const bare = isBareLinkNode(n);
       return (
         // Underlined in every look, so a link is not told by its colour alone (WCAG 1.4.1).
-        <RNText style={{ color: t.primary, textDecorationLine: "underline" }} onPress={() => openLink(n.href, links.onOpenPath)} accessibilityRole="link">
-          {inlines(n.content, ctx)}
+        <RNText style={{ color: t.primary, textDecorationLine: "underline" }} onPress={() => openLink(stripTrackers(n.href), links.onOpenPath)} accessibilityRole="link">
+          {bare ? shortLinkText(n.href) : inlines(n.content, ctx)}
         </RNText>
       );
+    }
     case "mention": {
       const id = n.userId;
       // The name's spaces do not break (OSO-1287): iOS tints a space a line
@@ -110,7 +114,7 @@ function inline(n: Inline, ctx: Ctx): ReactNode {
     case "emoji": {
       // Sized to the text it sits in, Dynamic Type included (capped with the body).
       const size = Math.round(BODY_SIZE * 1.25 * Math.min(PixelRatio.getFontScale(), 2) * getLook().scale);
-      return <Image source={{ uri: mediaUrl(n.url)! }} style={{ width: size, height: size }} accessibilityLabel={`:${n.shortcode}:`} />;
+      return <Image accessibilityIgnoresInvertColors source={{ uri: mediaUrl(n.url)! }} style={{ width: size, height: size }} accessibilityLabel={`:${n.shortcode}:`} />;
     }
     case "break":
       return "\n";
@@ -213,18 +217,23 @@ function BodyImage({ block, ctx }: { block: Extract<Block, { type: "image" }>; c
   // a new `src` on this instance starts from the cache.
   const ratio = seen?.uri === uri ? seen.ratio : (ratios.get(uri) ?? 4 / 3);
   const image = (
-    <ExpoImage
-      source={{ uri }}
-      style={[styles.image, { aspectRatio: ratio, backgroundColor: ctx.t.fill }]}
-      contentFit="contain"
-      onLoad={(e) => {
-        if (!e.source.width || !e.source.height) return;
-        const r = e.source.width / e.source.height;
-        rememberRatio(uri, r);
-        setSeen((s) => (s?.uri === uri && s.ratio === r ? s : { uri, ratio: r }));
-      }}
-      accessibilityLabel={block.alt || tm.image}
-    />
+    // The fill around a narrow picture is the theme's, so it sits outside the
+    // picture that Smart Invert keeps as it is (ui/KeepColours).
+    <View style={[styles.image, { aspectRatio: ratio, backgroundColor: ctx.t.fill }]}>
+      <ExpoImage
+        accessibilityIgnoresInvertColors
+        source={{ uri }}
+        style={StyleSheet.absoluteFill}
+        contentFit="contain"
+        onLoad={(e) => {
+          if (!e.source.width || !e.source.height) return;
+          const r = e.source.width / e.source.height;
+          rememberRatio(uri, r);
+          setSeen((s) => (s?.uri === uri && s.ratio === r ? s : { uri, ratio: r }));
+        }}
+        accessibilityLabel={block.alt || tm.image}
+      />
+    </View>
   );
   const href = block.href;
   if (!href) return image;
@@ -235,17 +244,48 @@ function BodyImage({ block, ctx }: { block: Extract<Block, { type: "image" }>; c
   );
 }
 
+type LinkNode = Extract<Inline, { type: "link" }>;
+
+/** The link's text is just its address: the author pasted it, so it may be shortened or hidden. */
+function isBareLinkNode(n: LinkNode): boolean {
+  const only = n.content?.length === 1 ? n.content[0] : null;
+  return only?.type === "text" && isBareLink(only.text, n.href);
+}
+
+/**
+ * The body without `href` when that link is bare and the last thing in it:
+ * its card under the body is then the link, and the address was the same
+ * thing twice (OSO-1675, the web's `tidyBodyLinks`). Only a top-level
+ * paragraph's last link; a paragraph left empty goes too.
+ */
+export function withoutTrailingLink(list: Block[], href: string | null): Block[] {
+  const last = list[list.length - 1];
+  if (!href || last?.type !== "paragraph" || !Array.isArray(last.content)) return list;
+  const content = [...last.content];
+  const blank = (n: Inline | undefined) => n?.type === "break" || (n?.type === "text" && !n.text.trim());
+  while (blank(content[content.length - 1])) content.pop();
+  const link = content[content.length - 1];
+  if (link?.type !== "link" || !isBareLinkNode(link) || !sameLinkTarget(stripTrackers(link.href), stripTrackers(href))) return list;
+  content.pop();
+  while (blank(content[content.length - 1])) content.pop();
+  const tail = content[content.length - 1];
+  if (tail?.type === "text") content[content.length - 1] = { ...tail, text: tail.text.trimEnd() };
+  return content.length ? [...list.slice(0, -1), { ...last, content }] : list.slice(0, -1);
+}
+
 /**
  * A body. `blocks` null → `fallback` (the excerpt, or a comment's text) as one
- * plain paragraph: what a row from before OSO-777's backfill shows.
+ * plain paragraph: what a row from before OSO-777's backfill shows. `hideLink`:
+ * the link whose card is drawn under the body (`withoutTrailingLink`).
  */
 export function BlockBody({
-  blocks: list,
+  blocks: all,
   fallback,
   t,
   links,
   selectable = false,
   color,
+  hideLink = null,
 }: {
   blocks: Block[] | null | undefined;
   fallback: string;
@@ -253,7 +293,9 @@ export function BlockBody({
   links: BodyLinks;
   selectable?: boolean;
   color?: string;
+  hideLink?: string | null;
 }) {
+  const list = Array.isArray(all) ? withoutTrailingLink(all, hideLink) : all;
   const ctx: Ctx = { t, links, selectable, weight: undefined, italic: false };
   const base: TextStyle = { fontSize: BODY_SIZE, lineHeight: BODY_LINE, color: color ?? t.text };
   if (!Array.isArray(list)) {
@@ -328,11 +370,12 @@ export function youtubeId(url: string | null): string | null {
 /**
  * The link a body's preview card is for — a post's and a comment's alike, as
  * the web's `RichContent`: the first link that is not YouTube (those become
- * players), unless its author dismissed that card (OSO-568).
+ * players), unless its author dismissed that card (OSO-568). Without its
+ * trackers (OSO-1675).
  */
 export function previewLink(links: string[], dismissed: string | null | undefined): string | null {
   const first = links.find((l) => !youtubeId(l)) ?? null;
-  return first && !sameLinkTarget(first, dismissed) ? first : null;
+  return first && !sameLinkTarget(first, dismissed) ? stripTrackers(first) : null;
 }
 
 const styles = StyleSheet.create({
@@ -346,5 +389,5 @@ const styles = StyleSheet.create({
   codeBlock: { borderRadius: 8, padding: 10 },
   codeText: { fontFamily: MONO, fontSize: 13, lineHeight: 18 },
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 4 },
-  image: { width: "100%", maxHeight: 480, borderRadius: 8 },
+  image: { width: "100%", maxHeight: 480, borderRadius: 8, overflow: "hidden" },
 });

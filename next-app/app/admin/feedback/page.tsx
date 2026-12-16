@@ -30,6 +30,7 @@ import { INTL_TAG } from "@/lib/i18n/core";
 import m from "@/lib/i18n/messages/adminFeedback";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
+import { SUCCESS_BUTTON } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 
 type T = (typeof m)["da"];
@@ -142,9 +143,10 @@ export default function AdminFeedbackPage() {
               <button
                 key={f.value}
                 onClick={() => setFilter(f.value)}
+                aria-pressed={active}
                 className={`px-3 py-1.5 text-sm rounded-lg border transition-colors ${
                   active
-                    ? "border-violet-600 bg-violet-600 text-white"
+                    ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-surface text-foreground hover:bg-surface-2"
                 }`}
               >
@@ -156,7 +158,7 @@ export default function AdminFeedbackPage() {
                 {count !== undefined && (
                   <span
                     className={`ml-1.5 tabular-nums ${
-                      active ? "text-violet-100" : "text-muted-foreground"
+                      active ? "text-primary-foreground" : "text-muted-foreground"
                     }`}
                   >
                     {count}
@@ -208,11 +210,11 @@ export default function AdminFeedbackPage() {
 const STATUS_BADGE: Record<FeedbackStatus, { label: "statusOpen" | "statusSolved" | "statusIgnored"; className: string }> = {
   open: {
     label: "statusOpen",
-    className: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
+    className: "bg-blue-100 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200",
   },
   solved: {
     label: "statusSolved",
-    className: "bg-havgroen-100 text-havgroen-600 dark:bg-havgroen-800/40 dark:text-havgroen-200",
+    className: "bg-success-muted text-success-muted-foreground",
   },
   ignored: {
     label: "statusIgnored",
@@ -281,7 +283,7 @@ function FeedbackCard({ item }: { item: AdminFeedback }) {
         className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-white/60 dark:bg-gray-900/50 text-left hover:bg-surface transition-colors"
       >
         <span
-          className={`text-xs shrink-0 ${status === "solved" ? "text-havgroen-500 dark:text-havgroen-300" : "text-subtle-foreground"}`}
+          className={`text-xs shrink-0 ${status === "solved" ? "text-success-muted-foreground" : "text-subtle-foreground"}`}
         >
           {status === "solved" ? "✓" : "✕"}
         </span>
@@ -289,7 +291,7 @@ function FeedbackCard({ item }: { item: AdminFeedback }) {
           {summarize(item, t)}
         </span>
         {item.linearIssueIdentifier && (
-          <span className="text-[0.6875rem] text-violet-500 dark:text-violet-400 shrink-0">
+          <span className="text-[0.6875rem] text-primary shrink-0">
             {item.linearIssueIdentifier}
           </span>
         )}
@@ -309,6 +311,9 @@ function FeedbackCard({ item }: { item: AdminFeedback }) {
           <p className="text-xs text-subtle-foreground">
             {item.submittedBy ? `#${item.submittedBy.id} · ` : ""}{date}
           </p>
+          {item.clientInfo && (
+            <p className="text-xs text-subtle-foreground break-words">{t.device(item.clientInfo)}</p>
+          )}
         </div>
         <span className={`px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${badge.className}`}>
           {t[badge.label]}
@@ -328,8 +333,8 @@ function FeedbackCard({ item }: { item: AdminFeedback }) {
           has answered since. The draft is the server's, in the SENDER's
           language; it opens in the reply form to be read and edited. */}
       {item.awaitingFixReply && (
-        <div className="rounded-lg border border-havgroen-200 dark:border-havgroen-800 bg-havgroen-50 dark:bg-havgroen-800/20 p-3 space-y-2">
-          <p className="text-sm text-havgroen-700 dark:text-havgroen-200">
+        <div className="rounded-lg border border-havgroen-200 dark:border-havgroen-800 bg-success-muted p-3 space-y-2">
+          <p className="text-sm text-success-muted-foreground">
             {t.fixedBanner(item.fixedAt ? dateOf(item.fixedAt) : "")}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -337,7 +342,7 @@ function FeedbackCard({ item }: { item: AdminFeedback }) {
               onClick={() => setReplyOpen("draft")}
               disabled={!item.can.reply}
               title={item.submittedByEmail ? t.emailTo(item.submittedByEmail) : t.noEmail}
-              className={`px-3 py-1.5 text-sm rounded-lg bg-havgroen-500 ${BUTTON_EDGE} text-gray-950 hover:bg-havgroen-400 disabled:opacity-50 transition-colors`}
+              className={`px-3 py-1.5 text-sm rounded-lg ${SUCCESS_BUTTON} disabled:opacity-50 transition-colors`}
             >
               {t.writeFixReply}
             </button>
@@ -414,7 +419,7 @@ function FeedbackCard({ item }: { item: AdminFeedback }) {
             onClick={() => updateStatus.mutate({ id: item.id, status: "solved" })}
             aria-label={t.markSolvedFor(displayName)}
             disabled={updateStatus.isPending}
-            className={`px-3 py-1.5 text-sm rounded-lg bg-havgroen-500 ${BUTTON_EDGE} text-gray-950 hover:bg-havgroen-400 disabled:opacity-50 transition-colors`}
+            className={`px-3 py-1.5 text-sm rounded-lg ${SUCCESS_BUTTON} disabled:opacity-50 transition-colors`}
           >
             {t.markSolved}
           </button>
@@ -476,7 +481,7 @@ function FeedbackCard({ item }: { item: AdminFeedback }) {
               <button
                 onClick={() => createIssue.mutate(item.id)}
                 disabled={createIssue.isPending || !item.can.createLinearIssue}
-                className={`px-3 py-1.5 text-sm rounded-lg bg-violet-600 ${BUTTON_EDGE} text-white hover:bg-violet-700 disabled:opacity-50 transition-colors`}
+                className={`px-3 py-1.5 text-sm rounded-lg bg-primary-solid ${BUTTON_EDGE} text-primary-solid-foreground hover:bg-primary-solid-hover disabled:opacity-50 transition-colors`}
               >
                 {createIssue.isPending ? t.creating : t.createIssue}
               </button>
@@ -576,7 +581,7 @@ function ReplyForm({
             reply.mutate({ id: item.id, subject: subject.trim(), body: body.trim() }, { onSuccess: onDone })
           }
           disabled={!canSend}
-          className={`px-3 py-1.5 text-sm rounded-lg bg-violet-600 ${BUTTON_EDGE} text-white hover:bg-violet-700 disabled:opacity-50 transition-colors`}
+          className={`px-3 py-1.5 text-sm rounded-lg bg-primary-solid ${BUTTON_EDGE} text-primary-solid-foreground hover:bg-primary-solid-hover disabled:opacity-50 transition-colors`}
         >
           {reply.isPending ? t.sending : t.sendEmail}
         </button>
@@ -622,7 +627,7 @@ function LinkIssueForm({ item, onDone }: { item: AdminFeedback; onDone: () => vo
       <button
         type="submit"
         disabled={!issue.trim() || linkIssue.isPending}
-        className={`px-3 py-1.5 text-sm rounded-lg bg-violet-600 ${BUTTON_EDGE} text-white hover:bg-violet-700 disabled:opacity-50 transition-colors`}
+        className={`px-3 py-1.5 text-sm rounded-lg bg-primary-solid ${BUTTON_EDGE} text-primary-solid-foreground hover:bg-primary-solid-hover disabled:opacity-50 transition-colors`}
       >
         {linkIssue.isPending ? t.linking : t.link}
       </button>

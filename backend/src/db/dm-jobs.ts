@@ -31,7 +31,7 @@ import { NOTIFICATION_TYPES } from "../modules/notifications/types.ts";
  * resumable (every conversation commits on its own), logs progress, and
  * ends by COUNTING what is still plaintext — the Job fails unless it is zero.
  *
- * PLACEHOLDER (development boxes, scripts/sync-from-stage.sh): stage's keys
+ * PLACEHOLDER (development boxes, theta-internal/scripts/sync-from-stage.sh): stage's keys
  * do not open here, so every DM text is REPLACED — never read — by
  * "[krypteret besked]" under a fresh local key. Refused anywhere but the
  * local provider outside production.

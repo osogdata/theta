@@ -28,11 +28,12 @@ const EMOJI_FACE = Platform.OS === "ios" ? { fontFamily: "System" } : null;
 export function Emoji({ emoji, url, size, onError }: { emoji: string; url: string | null; size: number; /** A custom picture did not load. */ onError?: () => void }) {
   // The address that failed, not a flag: a new emoji in a reused cell gets its chance.
   const [failed, setFailed] = useState<string | null>(null);
-  if (url) return <Image source={{ uri: mediaUrl(url)! }} style={{ width: size, height: size }} contentFit="contain" accessibilityLabel={`:${emoji}:`} onError={onError} />;
+  if (url) return <Image accessibilityIgnoresInvertColors source={{ uri: mediaUrl(url)! }} style={{ width: size, height: size }} contentFit="contain" accessibilityLabel={`:${emoji}:`} onError={onError} />;
   const noto = mediaUrl(notoEmojiPath(emoji));
   if (noto && failed !== noto)
     return (
       <Image
+        accessibilityIgnoresInvertColors
         source={{ uri: noto }}
         style={{ width: size, height: size }}
         contentFit="contain"

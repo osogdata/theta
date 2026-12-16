@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server.ts";
+import { HIDDEN_GROUPS_PER_DAY, LISTED_GROUPS_PER_DAY } from "../src/routes/v1/groups.ts";
 import { ANONYMOUS, mediaRepo, withData } from "../src/data/index.ts";
 import { cachedGroupLocationFacets, forgetGroupLocationFacets } from "../src/modules/groups/location-facet-cache.ts";
 import { cursorFingerprint, encodeCursor } from "../src/http/cursor.ts";
@@ -329,7 +330,7 @@ describe("GET /api/v1/groups", () => {
    * The half of G1 the sort test below cannot reach is that the LABEL and the
    * ORDERING agree, and that can only be checked if the label is pinned too.
    */
-  it("counts live membership rows only — the Facebook import never moves it (OSO-401)", async () => {
+  it("counts live membership rows only — the group import never moves it (OSO-401)", async () => {
     const read = async (): Promise<{ memberCount: number; memberCountBasis: string }> => {
       const res = await get(`/api/v1/groups?q=${parentG.slug}&limit=100`);
       const rows = res.json<{ data: { id: number; memberCount: number; memberCountBasis: string }[] }>().data;
@@ -1159,6 +1160,138 @@ describe("POST /api/v1/groups/{ref}/posts — a dismissed link preview travels",
       { "idempotency-key": nextKey() },
     );
     expect(res.statusCode).toBe(422);
+  });
+});
+
+describe("POST /api/v1/groups — per-day caps: listed groups, and Skjulte ones", () => {
+  /**
+   * 2026-12-07: one account made 118 public groups in an hour, named after
+   * parties, the royal house and companies. Fresh users of their own, so the
+   * caps never meet the other tests' groups.
+   */
+  beforeAll(async () => {
+    for (const [name, admin] of [["listedCap", false], ["subCap", false], ["hiddenCap", false], ["staff", true], ["raceCap", false], ["inlineCap", false], ["flipCap", false], ["membersCap", false], ["audienceCap", false]] as const) {
+      const user = await createUser({ name: uniq(name), admin });
+      cookies[name] = await signIn(user.id);
+    }
+  });
+  const make = (who: string, body: Record<string, unknown>) =>
+    write("POST", "/api/v1/groups", who, { name: uniq("Gruppe"), ...body });
+  const refusal = (res: { json: <T>() => T }) => res.json<{ error: { code: string; message: string } }>().error;
+
+  it(`refuses the ${LISTED_GROUPS_PER_DAY + 1}th listed group with 429, while Skjulte ones still go through`, async () => {
+    for (let i = 0; i < LISTED_GROUPS_PER_DAY; i++) {
+      const privacyLevel = i % 2 ? "private_group" : "public_group"; // private groups are listed too
+      expect((await make("listedCap", { privacyLevel })).statusCode).toBe(201);
+    }
+    const refused = await make("listedCap", {});
+    expect(refused.statusCode).toBe(429);
+    expect(refusal(refused).code).toBe("rateLimited");
+    expect(refusal(refused).message).toContain(String(LISTED_GROUPS_PER_DAY));
+    // A Skjult group is not in the lists: its own, larger cap.
+    expect((await make("listedCap", { privacyLevel: "secret_group" })).statusCode).toBe(201);
+  });
+
+  it("counts an open sub-group, the ones made in the same request included", async () => {
+    const parent = await make("subCap", {});
+    expect(parent.statusCode).toBe(201);
+    const parentGroupId = parent.json<{ data: { id: number } }>().data.id;
+    for (let i = 1; i < LISTED_GROUPS_PER_DAY - 1; i++) {
+      expect((await make("subCap", { parentGroupId, audience: "open" })).statusCode).toBe(201);
+    }
+    // One left: a group with one listed sub-group asks for two.
+    const two = await make("subCap", { subGroups: [{ name: uniq("Under"), privacyLevel: "public_group", audience: "open" }] });
+    expect(two.statusCode).toBe(429);
+    // ...but with a Skjult sub-group it asks for one listed and one hidden.
+    const mixed = await make("subCap", { subGroups: [{ name: uniq("Under"), privacyLevel: "secret_group" }] });
+    expect(mixed.statusCode).toBe(201);
+    expect((await make("subCap", { parentGroupId, audience: "open" })).statusCode).toBe(429);
+  });
+
+  it("counts a members-only sub-group as hidden: only the parent's members see it", async () => {
+    // 2026-12-10: an organisation setting up its local branches was stopped after nine.
+    const parent = await make("membersCap", {});
+    expect(parent.statusCode).toBe(201);
+    const parentGroupId = parent.json<{ data: { id: number } }>().data.id;
+    for (let i = 0; i < LISTED_GROUPS_PER_DAY + 2; i++) {
+      const privacyLevel = i % 2 ? "private_group" : "public_group";
+      expect((await make("membersCap", { parentGroupId, audience: "members_only", privacyLevel })).statusCode).toBe(201);
+    }
+    // No audience on a sub-group means members-only (D5): hidden too.
+    expect((await make("membersCap", { parentGroupId })).statusCode).toBe(201);
+    // The listed cap holds only the parent so far.
+    for (let i = 1; i < LISTED_GROUPS_PER_DAY; i++) {
+      expect((await make("membersCap", {})).statusCode).toBe(201);
+    }
+    expect((await make("membersCap", { parentGroupId, audience: "open" })).statusCode).toBe(429);
+  });
+
+  it("applies the listed cap when a members-only sub-group is opened to everyone", async () => {
+    const parent = await make("audienceCap", {});
+    const parentGroupId = parent.json<{ data: { id: number } }>().data.id;
+    const sub = await make("audienceCap", { parentGroupId, audience: "members_only" });
+    expect(sub.statusCode).toBe(201);
+    const subId = sub.json<{ data: { id: number } }>().data.id;
+    for (let i = 1; i < LISTED_GROUPS_PER_DAY; i++) {
+      expect((await make("audienceCap", {})).statusCode).toBe(201);
+    }
+    const refused = await write("PATCH", `/api/v1/groups/${subId}`, "audienceCap", { audience: "open" });
+    expect(refused.statusCode).toBe(429);
+    expect(refusal(refused).code).toBe("rateLimited");
+  });
+
+  it(`refuses the ${HIDDEN_GROUPS_PER_DAY + 1}th Skjult group with 429`, async () => {
+    for (let i = 0; i < HIDDEN_GROUPS_PER_DAY; i++) {
+      expect((await make("hiddenCap", { privacyLevel: "secret_group" })).statusCode).toBe(201);
+    }
+    const refused = await make("hiddenCap", { privacyLevel: "secret_group" });
+    expect(refused.statusCode).toBe(429);
+    expect(refusal(refused).message).toContain(String(HIDDEN_GROUPS_PER_DAY));
+    // The listed cap is untouched by them.
+    expect((await make("hiddenCap", {})).statusCode).toBe(201);
+  });
+
+  it("does not cap Theta's own staff", async () => {
+    for (let i = 0; i <= LISTED_GROUPS_PER_DAY; i++) {
+      expect((await make("staff", {})).statusCode).toBe(201);
+    }
+  });
+
+  it("counts parallel requests one after another — a script cannot race past the cap", async () => {
+    const results = await Promise.all(
+      Array.from({ length: LISTED_GROUPS_PER_DAY + 5 }, () => make("raceCap", {})),
+    );
+    const codes = results.map((r) => r.statusCode);
+    expect(codes.filter((c) => c === 201)).toHaveLength(LISTED_GROUPS_PER_DAY);
+    expect(codes.filter((c) => c === 429)).toHaveLength(5);
+  });
+
+  it("counts sub-groups made with their parent in later requests too", async () => {
+    // Two requests of a parent and four listed sub-groups: ten listed groups.
+    for (let i = 0; i < 2; i++) {
+      const subGroups = Array.from({ length: 4 }, () => ({ name: uniq("Under"), privacyLevel: "public_group", audience: "open" }));
+      expect((await make("inlineCap", { subGroups })).statusCode).toBe(201);
+    }
+    expect((await make("inlineCap", {})).statusCode).toBe(429);
+  });
+
+  it("applies the listed cap when a Skjult group is made public or private", async () => {
+    const ids: number[] = [];
+    for (let i = 0; i < LISTED_GROUPS_PER_DAY + 1; i++) {
+      const res = await make("flipCap", { privacyLevel: "secret_group" });
+      expect(res.statusCode).toBe(201);
+      ids.push(res.json<{ data: { id: number } }>().data.id);
+    }
+    for (let i = 0; i < LISTED_GROUPS_PER_DAY; i++) {
+      const flipped = await write("PATCH", `/api/v1/groups/${ids[i]}`, "flipCap", { privacyLevel: i % 2 ? "private_group" : "public_group" });
+      expect(flipped.statusCode).toBe(200);
+    }
+    const refused = await write("PATCH", `/api/v1/groups/${ids[LISTED_GROUPS_PER_DAY]}`, "flipCap", { privacyLevel: "public_group" });
+    expect(refused.statusCode).toBe(429);
+    expect(refusal(refused).code).toBe("rateLimited");
+    // Any other change to a Skjult group is not capped.
+    const renamed = await write("PATCH", `/api/v1/groups/${ids[LISTED_GROUPS_PER_DAY]}`, "flipCap", { name: uniq("Nyt navn") });
+    expect(renamed.statusCode).toBe(200);
   });
 });
 
@@ -2025,7 +2158,7 @@ describe("PATCH /api/v1/groups/{ref} — every accepted field is applied", () =>
   it("applies the cover image too — the one writable key with a lookup behind it", async () => {
     const g = await createGroup({ privacyLevel: "public_group", slug: uniq("forside") });
     await createMembership(owner.id, g.id, { role: "admin" });
-    // OWNED by the caller: `uploadsExist` matches on `user_id`, which is the
+    // OWNED by the caller: `requireGroupCover` matches on `user_id`, which is the
     // check behind `attachmentNotOwned`.
     const upload = await createUpload();
     await admin`UPDATE uploads SET user_id = ${owner.id} WHERE id = ${upload}`;
@@ -2075,6 +2208,73 @@ describe("PATCH /api/v1/groups/{ref} — every accepted field is applied", () =>
     for (const [key, value] of Object.entries(body)) {
       expect(data[key], key).toEqual(value);
     }
+  });
+});
+
+/**
+ * OSO-2229: a group's cover is shown with the group, a public group's to
+ * anyone, so the upload must have been made FOR a cover: on an update,
+ * `cover` in this group; on a create, `avatar` (what the create forms declare,
+ * the group having no id yet). `legacy` rows pass (the test above). Anything
+ * else is refused with the same answer as an upload that is not the caller's.
+ */
+describe("a group cover must have been uploaded as one (OSO-2229)", () => {
+  let coverMaker: SeededUser;
+  beforeAll(async () => {
+    coverMaker = await createUser({ name: uniq("Forsidemager") });
+    cookies.coverMaker = await signIn(coverMaker.id);
+  });
+
+  const ownUpload = async (scopeType: string, scopeId: number | null): Promise<number> => {
+    const id = await createUpload();
+    await admin`
+      UPDATE uploads SET user_id = ${coverMaker.id}, scope_type = ${scopeType}, scope_id = ${scopeId}
+       WHERE id = ${id}`;
+    return id;
+  };
+  const refused = (res: { statusCode: number; json: <T>() => T }) => {
+    expect(res.statusCode).toBe(422);
+    const error = res.json<{ error: { code: string; fields: { path: string }[] } }>().error;
+    expect(error.code).toBe("attachmentNotOwned");
+    expect(error.fields.map((f) => f.path)).toEqual(["coverImageUploadId"]);
+  };
+
+  it("POST refuses a conversation's file and a `cover` upload, and takes one uploaded as `avatar`", async () => {
+    for (const wrong of [await ownUpload("conversation", 1), await ownUpload("cover", publicG.id)]) {
+      refused(
+        await write("POST", "/api/v1/groups", "coverMaker", {
+          name: uniq("Forside"),
+          coverImageUploadId: wrong,
+        }),
+      );
+    }
+
+    const cover = await ownUpload("avatar", null);
+    const res = await write("POST", "/api/v1/groups", "coverMaker", {
+      name: uniq("Forside"),
+      coverImageUploadId: cover,
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json<{ data: { coverImageUrl: string | null } }>().data.coverImageUrl).not.toBeNull();
+  });
+
+  it("PATCH refuses a conversation's file, an `avatar` upload and another group's cover, and takes this group's", async () => {
+    const g = await createGroup({ privacyLevel: "public_group", slug: uniq("forside") });
+    await createMembership(coverMaker.id, g.id, { role: "admin" });
+    const patch = (coverImageUploadId: number) =>
+      write("PATCH", `/api/v1/groups/${g.slug}`, "coverMaker", { coverImageUploadId });
+    const storedCover = async () =>
+      (await admin<{ cover_image_id: number | null }[]>`
+        SELECT cover_image_id FROM groups WHERE id = ${g.id}`)[0]!.cover_image_id;
+
+    refused(await patch(await ownUpload("conversation", 1)));
+    refused(await patch(await ownUpload("avatar", null)));
+    refused(await patch(await ownUpload("cover", publicG.id)));
+    expect(await storedCover()).toBeNull();
+
+    const cover = await ownUpload("cover", g.id);
+    expect((await patch(cover)).statusCode).toBe(200);
+    expect(Number(await storedCover())).toBe(cover);
   });
 });
 

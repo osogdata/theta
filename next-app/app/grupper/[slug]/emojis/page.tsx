@@ -144,7 +144,7 @@ function EmojiRow({
             <button
               onClick={() => deleteMutation.mutate()}
               disabled={deleteMutation.isPending}
-              className={`px-2.5 py-1 rounded text-xs font-medium bg-red-500 ${BUTTON_EDGE} text-gray-950 hover:bg-red-400 disabled:opacity-50 transition-colors`}
+              className={`px-2.5 py-1 rounded text-xs font-medium bg-destructive-solid ${BUTTON_EDGE} text-destructive-foreground hover:bg-destructive-solid-hover disabled:opacity-50 transition-colors`}
             >
               {deleteMutation.isPending ? t.deleting : t.delete}
             </button>

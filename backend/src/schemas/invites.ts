@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { entityId, timestamp } from "./common.ts";
+import { confirmedAdultField, entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema, PRIVACY_LEVELS } from "./groups.ts";
 import { AvatarSchema, UserSummarySchema } from "./user.ts";
 import { t } from "../lib/i18n.ts";
@@ -110,6 +110,11 @@ export const InviteCreatedSchema = InviteSchema.extend({
   alsoJoins: z.array(InviteChainGroupSchema),
 }).meta({ id: "InviteCreated" });
 
+/** Who is inviting: a personal invitation's sender, or an open link's maker. */
+export const InviterSchema = z
+  .object({ name: z.string(), avatar: AvatarSchema })
+  .meta({ id: "Inviter" });
+
 /**
  * What the HOLDER of an invitation link may see, signed in or not.
  *
@@ -137,6 +142,14 @@ export const PublicInviteSchema = z
      * already hands its holder that id; this saves them the trip.
      */
     groupDescriptionHtml: z.string().nullable(),
+    /**
+     * The group's square picture, as `PublicGroupInviteLink.groupCoverImageUrl`,
+     * so the invitation's page shows the group the way the open link's does.
+     * `null`: no cover, or a spent invitation read back by a member.
+     */
+    groupCoverImageUrl: z.string().nullable(),
+    /** Who sent it. `null` when that account is deleted, or on a spent invitation. */
+    inviter: InviterSchema.nullable(),
     /**
      * The address the invitation was sent to — `null` when it names an
      * ACCOUNT, exactly as `Invite.email` is. This is the OTHER road to the
@@ -279,10 +292,6 @@ export type GroupInviteLink = z.infer<typeof GroupInviteLinkSchema>;
  * stranger holding the link cannot get from it to a profile, a group roster or
  * anything else about the person (spec §3.4).
  */
-export const InviterSchema = z
-  .object({ name: z.string(), avatar: AvatarSchema })
-  .meta({ id: "Inviter" });
-
 /**
  * What the HOLDER of an open link may see, signed in or not.
  *
@@ -394,6 +403,7 @@ export const GroupInviteLinkRegistrationBodySchema = z
      */
     firstName: z.string().trim().min(1, { error: () => t(authMessages).enterFirstName }).max(255),
     lastName: z.string().trim().min(1, { error: () => t(authMessages).enterLastName }).max(255),
+    confirmedAdult: confirmedAdultField(),
   })
   .meta({ id: "GroupInviteLinkRegistrationBody" });
 
@@ -429,6 +439,8 @@ export const PersonalInviteLinkSchema = z
   .object({
     id: entityId("personalInviteLink"),
     label: z.string().nullable(),
+    /** What the person opening the link reads; null for none. */
+    message: z.string().nullable(),
     groups: z.array(GroupSummarySchema),
     signupCount: z.number().int().nonnegative(),
     /** Whether somebody joining through this link tells the creator (OSO-1271). */
@@ -440,25 +452,39 @@ export const PersonalInviteLinkSchema = z
 /** A bound on the input, not a product rule: more than a newcomer's one screen can show. */
 export const MAX_RECOMMENDED_GROUPS = 20;
 
+/** A few lines above the groups, not a letter. */
+export const MAX_INVITE_MESSAGE = 500;
+const InviteMessageSchema = z.string().trim().max(MAX_INVITE_MESSAGE);
+
 export const CreatePersonalInviteLinkBodySchema = z
   .strictObject({
     /**
      * Zero or more groups the creator is an ACTIVE member of, Skjult ones
-     * included (spec §3.2). Fixed for the link's life. A group they are not in
+     * included (spec §3.2). Changeable later with PATCH. A group they are not in
      * is a `422` naming the field — the same answer for a group that does not
      * exist, so this is not a probe of which groups do.
      */
     groupIds: z.array(entityId("group")).max(MAX_RECOMMENDED_GROUPS).default([]),
     /** The creator's own note, shown to nobody else. */
     label: z.string().trim().max(80).optional(),
+    /** Shown to whoever opens the link. Blank is none. */
+    message: InviteMessageSchema.optional(),
     /** On unless the creator says otherwise; switchable later with PATCH. */
     notifySignups: z.boolean().default(true),
   })
   .meta({ id: "CreatePersonalInviteLinkBody" });
 
-/** The one thing about a link that can change; groups and label are fixed. */
+/**
+ * What can change about a link (2026-12-04: everything but the token). A field
+ * left out stays as it is; a blank `label` or `message` removes it.
+ */
 export const UpdatePersonalInviteLinkBodySchema = z
-  .strictObject({ notifySignups: z.boolean() })
+  .strictObject({
+    label: z.string().trim().max(80).optional(),
+    message: InviteMessageSchema.optional(),
+    groupIds: z.array(entityId("group")).max(MAX_RECOMMENDED_GROUPS).optional(),
+    notifySignups: z.boolean().optional(),
+  })
   .meta({ id: "UpdatePersonalInviteLinkBody" });
 
 /**
@@ -470,6 +496,8 @@ export const UpdatePersonalInviteLinkBodySchema = z
 export const PublicPersonalInviteLinkSchema = z
   .object({
     inviter: InviterSchema,
+    /** The creator's personal message to whoever opens the link; null for none. */
+    message: z.string().nullable(),
     groups: z.array(RecommendedGroupSchema),
   })
   .meta({ id: "PublicPersonalInviteLink" });
@@ -486,3 +514,60 @@ export const WelcomeSchema = z
     groups: z.array(RecommendedGroupSchema),
   })
   .meta({ id: "Welcome" });
+
+/* A group conversation's invite link — OSO-1713. */
+
+/**
+ * A GROUP CONVERSATION'S INVITE LINK, as its participants see it (OSO-1713).
+ * No URL and no token, for the reason `GroupInviteLink` has none: `POST
+ * /conversations/{id}/invite-link/link` mints it. `joinCount` is the people
+ * the link has seated.
+ */
+export const ConversationInviteLinkSchema = z
+  .object({
+    id: entityId("conversationInviteLink"),
+    conversationId: entityId("conversation"),
+    /** Who made it, and whose standing it carries: it stops when they leave. */
+    createdBy: UserSummarySchema.nullable(),
+    createdAt: timestamp(),
+    joinCount: z.number().int().nonnegative(),
+  })
+  .meta({ id: "ConversationInviteLink" });
+
+export const CreateConversationInviteLinkBodySchema = z
+  .strictObject({
+    /**
+     * "Lav nyt link": revoke the link there is and make a new one, in one
+     * step. Without it the live link is answered as it is.
+     */
+    replace: z.boolean().optional(),
+  })
+  .meta({ id: "CreateConversationInviteLink" });
+
+/**
+ * WHAT THE HOLDER OF A CONVERSATION'S LINK MAY SEE, signed in or not: the
+ * chat's name, who invites, and how many are in it. NO MESSAGES, NO
+ * PARTICIPANT NAMES AND NO FACES but the inviter's. A dead link is `404`,
+ * whatever made it dead.
+ */
+export const PublicConversationInviteLinkSchema = z
+  .object({
+    /** `null`: nobody has named it. A client says "en gruppesamtale". */
+    conversationName: z.string().nullable(),
+    /** Who made the link. */
+    inviter: InviterSchema.nullable(),
+    participantCount: z.number().int().nonnegative(),
+    /**
+     * The viewer already holds a seat: the client goes straight to
+     * `conversationId` instead of offering to join. `null` for everybody
+     * else, who are not told which conversation this is.
+     */
+    alreadyParticipant: z.boolean(),
+    conversationId: entityId("conversation").nullable(),
+  })
+  .meta({ id: "PublicConversationInviteLink" });
+
+/** `POST /conversation-invite-links/token/{token}/join`: where to go. */
+export const ConversationInviteJoinedSchema = z
+  .object({ conversationId: entityId("conversation") })
+  .meta({ id: "ConversationInviteJoined" });

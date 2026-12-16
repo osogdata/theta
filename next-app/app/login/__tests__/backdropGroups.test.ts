@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BACKDROP_GROUPS, REPEAT_GAP, groupStream, layoutLines, withoutEmoji } from "../backdropGroups";
+import { BACKDROP_GROUPS, BACKDROP_VALUES, NAMES_PER_VALUE, REPEAT_GAP, groupStream, layoutLines, withoutEmoji } from "../backdropGroups";
 
 /** A seeded PRNG (mulberry32), so a failure reproduces. */
 function seeded(seed: number) {
@@ -43,22 +43,51 @@ describe("layoutLines", () => {
   it("fills every line past the edge, each starting on a whole name", () => {
     const lines = layoutLines(BACKDROP_GROUPS, 120, 30, seeded(5));
     expect(lines).toHaveLength(30);
-    for (const line of lines) {
-      expect(line.length).toBeGreaterThanOrEqual(120);
-      expect(BACKDROP_GROUPS).toContain(line.split(" · ")[0]);
+    for (const { text } of lines) {
+      expect(text.length).toBeGreaterThanOrEqual(120);
+      expect(BACKDROP_GROUPS).toContain(text.split(" · ")[0]);
     }
   });
 
+  it("spreads the values among the names and marks where they are", () => {
+    const lines = layoutLines(BACKDROP_GROUPS, 120, 30, seeded(6), BACKDROP_VALUES);
+    const [lo, hi] = NAMES_PER_VALUE;
+    for (const { text, values } of lines) {
+      // Between two values on one line: NAMES_PER_VALUE names.
+      let sinceValue: number | null = null;
+      const marked = new Set(values.map(([a, b]) => text.slice(a, b)));
+      for (const v of marked) expect(BACKDROP_VALUES).toContain(v);
+      const entries = text.split(" · ");
+      expect(BACKDROP_GROUPS).toContain(entries[0]);
+      for (const e of entries) {
+        if (BACKDROP_VALUES.includes(e)) {
+          expect(marked).toContain(e);
+          if (sinceValue !== null) {
+            expect(sinceValue).toBeGreaterThanOrEqual(lo);
+            expect(sinceValue).toBeLessThanOrEqual(hi);
+          }
+          sinceValue = 0;
+        } else if (sinceValue !== null) sinceValue++;
+      }
+    }
+    const shown = lines.flatMap((l) => l.values.map(([a, b]) => l.text.slice(a, b)));
+    expect(shown.length).toBeGreaterThan(0);
+    // All values in turn before any comes back.
+    const first = shown.slice(0, BACKDROP_VALUES.length);
+    expect(new Set(first).size).toBe(first.length);
+  });
+
   it("gives empty lines for an empty list instead of looping", () => {
-    expect(layoutLines([], 80, 3)).toEqual(["", "", ""]);
-    expect(layoutLines([""], 80, 2)).toEqual(["", ""]);
+    const empty = { text: "", values: [] };
+    expect(layoutLines([], 80, 3)).toEqual([empty, empty, empty]);
+    expect(layoutLines([""], 80, 2)).toEqual([empty, empty]);
   });
 
   it("leaves out emoji, which would draw as broken halves", () => {
     expect(withoutEmoji("Os, der elsker katte 🐈 ")).toBe("Os, der elsker katte");
     expect(withoutEmoji("Be Yourself 🖕🏽💋💅🏽 #Girls")).toBe("Be Yourself #Girls");
     const [line] = layoutLines(["🐈"], 40, 1);
-    expect(line).toBe("");
-    for (const l of layoutLines(BACKDROP_GROUPS, 200, 20)) expect(l).not.toMatch(/[\uD800-\uDFFF]/);
+    expect(line.text).toBe("");
+    for (const l of layoutLines(BACKDROP_GROUPS, 200, 20, Math.random, BACKDROP_VALUES)) expect(l.text).not.toMatch(/[\uD800-\uDFFF]/);
   });
 });

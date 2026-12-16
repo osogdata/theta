@@ -24,6 +24,11 @@ describe("the verification sheet's store", () => {
     expect(verificationSheetView()).toBe("write");
   });
 
+  it("opens the scope view for organisationScopeOnly (an organisation's vouch, outside its groups)", async () => {
+    await noteRefusal(refusal("organisationScopeOnly"));
+    expect(verificationSheetView()).toBe("scope");
+  });
+
   // `joinHeld` is the join button's own to answer: its line takes focus first, then opens the sheet.
   it.each(["forbidden", "membershipRequired", "groupCreationHeld", "joinHeld"])("stays shut for %s", async (code) => {
     await noteRefusal(refusal(code));

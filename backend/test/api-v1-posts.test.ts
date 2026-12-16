@@ -478,7 +478,7 @@ describe("GET /api/v1/posts/{id} — ?ifChanged=", () => {
     // The token comes back even though it did not change: a client that keeps
     // only the last response still has what the next poll needs.
     expect(body.meta.state).toBe(initial);
-    expect(body.meta.pollAfterMs).toBe(1000);
+    expect(body.meta.pollAfterMs).toBe(5000);
   });
 
   it("misses on an unrecognised token instead of erroring (§1.10)", async () => {
@@ -560,7 +560,7 @@ describe("GET /api/v1/posts/{id}/comments — ?ifChanged=", () => {
     expect(body.data).toBeNull();
     expect(body.meta.unchanged).toBe(true);
     expect(body.meta.state).toBe(initial);
-    expect(body.meta.pollAfterMs).toBe(1000);
+    expect(body.meta.pollAfterMs).toBe(5000);
     expect(body.page).toBeUndefined();
   });
 
@@ -717,6 +717,35 @@ describe("PATCH /api/v1/posts/{id}", () => {
     // string's answer. Either way the field is refused, not dropped.
     expect(res.statusCode).toBe(422);
     expect(res.json().error.code).toBe("validationFailed");
+  });
+});
+
+/**
+ * OSO-2331: a body is parsed and rendered when it is written, so its length is
+ * capped where it is written, on every route that writes one.
+ */
+describe("the body length cap", () => {
+  it("refuses a post, an edit and a comment over 100,000 characters, by name", async () => {
+    const long = "a".repeat(100_001);
+    const id = await seedPost(author.id);
+    for (const res of [
+      await app.inject({
+        method: "POST",
+        url: `/api/v1/groups/${publicG.slug}/posts`,
+        headers: { cookie: cookies[author.id]!, ...CLIENT, "idempotency-key": uniq("lang") },
+        payload: { bodyMarkdown: long },
+      }),
+      await send("PATCH", `/api/v1/posts/${id}`, author, { bodyMarkdown: long }),
+      await send("POST", `/api/v1/posts/${postId}/comments`, member, { bodyMarkdown: long }),
+    ]) {
+      expect(res.statusCode).toBe(422);
+      expect(res.json().error.fields[0]).toMatchObject({
+        path: "bodyMarkdown",
+        message: "Teksten kan højst være 100.000 tegn.",
+      });
+    }
+    const atCap = await send("PATCH", `/api/v1/posts/${id}`, author, { bodyMarkdown: "a".repeat(100_000) });
+    expect(atCap.statusCode).toBe(200);
   });
 });
 

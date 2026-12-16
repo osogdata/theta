@@ -24,11 +24,8 @@ export function GroupAboutDialog({ group, onClose }: { group: Group; onClose: ()
   const t = useT(m);
   return (
     <Dialog open onClose={onClose} className="max-w-2xl">
-      <DialogHeader className="flex items-center justify-between gap-3">
+      <DialogHeader onClose={onClose}>
         <DialogTitle>{t.showAbout(group.name)}</DialogTitle>
-        <button type="button" onClick={onClose} aria-label={t.close} className={ICON_BUTTON}>
-          <CloseIcon />
-        </button>
       </DialogHeader>
       <DialogBody className="space-y-3">
         <GroupInfoSidebar group={group} />

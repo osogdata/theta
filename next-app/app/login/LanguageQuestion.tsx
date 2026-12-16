@@ -13,7 +13,7 @@ import common from "@/lib/i18n/messages/common";
  * Where the question stands in front of the page: the login and the pages
  * reached from it, and the pages a newcomer signs up on without ever seeing
  * the login (Niels, 2026-11-30): an invitation link, a member's personal
- * link, a Messenger name's invitation, and the launch page. Each folder's
+ * link, a Messenger name's invitation, a group conversation's link, and the launch page. Each folder's
  * `layout.tsx` is `login/layout.tsx`.
  *
  * NOT a link that signs the person in (`/login/opret-konto/<token>`,
@@ -25,7 +25,7 @@ import common from "@/lib/i18n/messages/common";
  */
 const ASKED_ON = [
   /^\/login(\/opret-konto|\/forgot-password)?$/,
-  /^\/invitationer\/(link|personlig|messenger)\/[^/]+$/,
+  /^\/invitationer\/(link|personlig|messenger|samtale)\/[^/]+$/,
   /^\/opret-faellesskab$/,
 ];
 

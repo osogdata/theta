@@ -15,7 +15,9 @@ vi.mock("node:dns/promises", () => ({
 }));
 
 const { buildServer } = await import("../src/server.ts");
+const { guardedDispatcher } = await import("../src/modules/link-previews/fetch.ts");
 const {
+  fetchRemoteImage,
   forgetProxiedImages,
   ImageCache,
   linkCardImages,
@@ -56,6 +58,8 @@ const PAGE = `<html><head>
 let imageResponse: () => Response;
 /** Every address the service actually went out to, in order. */
 let fetched: string[] = [];
+/** The dispatcher each of those requests was handed. */
+let dispatchers: unknown[] = [];
 
 let app: FastifyInstance;
 
@@ -63,9 +67,15 @@ const { NEWS_SOURCES } = await import("../src/experiments/news/sources.ts");
 const POLITIKEN_ICON = NEWS_SOURCES.find((s) => s.id === "politiken")!.iconUrl;
 
 beforeAll(async () => {
-  vi.stubGlobal("fetch", async (input: string | URL) => {
+  vi.stubGlobal("fetch", async (input: string | URL, init?: { dispatcher?: unknown }) => {
     const url = typeof input === "string" ? input : input.toString();
     fetched.push(url);
+    dispatchers.push(init?.dispatcher);
+    if (url.startsWith("https://cdn.example.com/moved/")) {
+      // `/moved/<where>` redirects to `<where>`, URL-decoded.
+      const location = decodeURIComponent(url.slice("https://cdn.example.com/moved/".length));
+      return new Response(null, { status: 302, headers: { location } });
+    }
     if (url.startsWith("https://www.example.com/artikel")) {
       return new Response(PAGE, {
         status: 200,
@@ -103,6 +113,7 @@ beforeEach(() => {
   // the point of it — but here the ANSWER for one URL changes from test to test.
   forgetProxiedImages();
   fetched = [];
+  dispatchers = [];
 });
 
 const get = (url: string) => app.inject({ method: "GET", url });
@@ -374,5 +385,20 @@ describe("the Nyheder tab's outlet icons", () => {
       expect((await get(`/api/v1/news/sources/${bogus}/icon`)).statusCode, bogus).toBe(404);
     }
     expect(fetched).toEqual([]);
+  });
+});
+
+describe("the image fetch re-checks every hop", () => {
+  it("follows a public redirect through the connect-time guard", async () => {
+    const start = `https://cdn.example.com/moved/${encodeURIComponent("https://cdn.example.com/hero.jpg")}`;
+    expect(await fetchRemoteImage(start, new ImageCache(1, 1024, 1024))).not.toBeNull();
+    expect(fetched).toEqual([start, "https://cdn.example.com/hero.jpg"]);
+    for (const d of dispatchers) expect(d).toBe(guardedDispatcher);
+  });
+
+  it("refuses a redirect to the metadata address without requesting it", async () => {
+    const start = `https://cdn.example.com/moved/${encodeURIComponent("http://169.254.169.254/latest/meta-data/")}`;
+    expect(await fetchRemoteImage(start, new ImageCache(1, 1024, 1024))).toBeNull();
+    expect(fetched).toEqual([start]);
   });
 });

@@ -179,7 +179,7 @@ export function BroadcastBody({ slug }: { slug: string }) {
               <button
                 onClick={() => createMutation.mutate()}
                 disabled={!canSubmit || subGroupsLoading}
-                className={`rounded-lg bg-violet-600 ${BUTTON_EDGE} px-4 py-2 text-sm font-medium text-white hover:bg-violet-700 transition-colors disabled:opacity-50`}
+                className={`rounded-lg bg-primary-solid ${BUTTON_EDGE} px-4 py-2 text-sm font-medium text-primary-solid-foreground hover:bg-primary-solid-hover transition-colors disabled:opacity-50`}
               >
                 {createMutation.isPending ? t.sendingEllipsis : t.sendToGroups(targets.length)}
               </button>
@@ -262,7 +262,7 @@ function BroadcastStatus({ broadcast, onNew }: { broadcast: Broadcast; onNew: ()
     <div className="rounded-lg border border-border p-4 space-y-3">
       <div className="flex items-center gap-2">
         {done ? (
-          <span className="text-havgroen-500 dark:text-havgroen-300">✓</span>
+          <span className="text-havgroen-500 dark:text-havgroen-300 high-contrast:text-success-muted-foreground">✓</span>
         ) : failed ? (
           <span className="text-destructive">✕</span>
         ) : (

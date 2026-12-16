@@ -361,6 +361,9 @@ describe("/grupper/opret", { timeout: 15_000 }, () => {
     expect(screen.getByRole("textbox", { name: "Navn på undergruppe 1" })).toHaveValue("Bestyrelsen");
   });
 
+  // The longest walk in the file: every step, several sub-group rows typed
+  // key by key. It takes 15-20 s on a CI runner and on a busy laptop, just
+  // over the file's 15 s budget, so it gets its own.
   it("makes sub-groups row by row, sends those with a name, and turns their tab on and off with them", async () => {
     render(<OpretGruppePage />);
     start("Trin for trin");
@@ -395,7 +398,7 @@ describe("/grupper/opret", { timeout: 15_000 }, () => {
       { name: "Gaven", privacyLevel: "secret_group", audience: "members_only" },
       { name: "Festen", privacyLevel: "secret_group", audience: "members_only" },
     ]);
-  });
+  }, 40_000);
 
   it("steps back with the browser's Back, through the wizard to the start choice", async () => {
     render(<OpretGruppePage />);

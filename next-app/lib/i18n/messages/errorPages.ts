@@ -14,15 +14,10 @@ export default defineMessages({
     errorBody: "The page couldn't be shown. Try again, or go to the front page.",
     home: "Go to the front page",
   },
-  // Unreviewed Greenlandic (OSO-1205), but `home`, which is `invitations.goToFeed`.
   kl: {
     notFoundTitle: "Qupperneq nassaassaanngilaq",
-    notFoundBody: "Nittartakkap najugaa kukkuvoq, imaluunniit qupperneq nuunneqarsimavoq peerneqarsimavorluunniit.",
+    notFoundBody: "Sumunngartuunera kukkusumik allassimavoq imaluunniit qupperneq nuunneqarsimanngikkuni peerneqarsimavoq.",
     errorBody: "Qupperneq takutinneqarsinnaanngilaq. Misileeqqigit, imaluunniit saqqaanukarit.",
     home: "Saqqaanukarit",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "errorBody", "notFoundBody", "notFoundTitle",
-  ],
 });

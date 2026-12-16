@@ -98,9 +98,22 @@ export const events = pgTable(
     seriesId: bigint({ mode: "number" }),
     /** OSO-1283: how the series repeats; set exactly when `seriesId` is. */
     seriesRepeat: text().$type<SeriesRepeat>(),
+    /**
+     * OSO-1643: in no group. Open to anybody with the link, its discussion
+     * filed under the host group (`groups.system_role`), read by its
+     * organizers and attendees. See drizzle/0178 and `eventListed`.
+     */
+    groupless: boolean().notNull().default(false),
+    /** OSO-1643 "Vis på Theta": a groupless event listed where public events are. */
+    listed: boolean().notNull().default(false),
     ...timestamps,
   },
   (t) => [
+    check("events_listed_groupless", sql`NOT ${t.listed} OR ${t.groupless}`),
+    check(
+      "events_groupless_shape",
+      sql`NOT ${t.groupless} OR (${t.isPublic} AND ${t.openSignup} AND NOT ${t.isPrivate} AND ${t.seriesId} IS NULL AND ${t.hostGroupId} IS NULL AND ${t.signupGroupId} IS NULL)`,
+    ),
     index("events_series_idx")
       .on(t.seriesId, t.startsAt)
       .where(sql`${t.seriesId} IS NOT NULL AND ${t.deletedAt} IS NULL`),
@@ -241,5 +254,28 @@ export const eventInvitees = pgTable(
   (t) => [
     uniqueIndex("event_invitees_event_id_email_key").on(t.eventId, t.email),
     index("event_invitees_email_idx").on(t.email),
+  ],
+);
+
+/**
+ * OSO-1643 (D8): an organizer took this person off a groupless event. Their
+ * RSVP went with it; while the row stands they may not answer again or read
+ * the discussion. Deleting it is the undo. drizzle/0178.
+ */
+export const eventRemovals = pgTable(
+  "event_removals",
+  {
+    eventId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    userId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    removedById: fk().references(() => users.id, { onDelete: "set null" }),
+    ...createdAtOnly,
+  },
+  (t) => [
+    uniqueIndex("event_removals_event_id_user_id_key").on(t.eventId, t.userId),
+    index("event_removals_user_id_idx").on(t.userId),
   ],
 );

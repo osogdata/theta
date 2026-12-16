@@ -3,6 +3,7 @@
 import { endPillTip } from "@/lib/pillTip";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Emoji } from "@/components/ui/Emoji";
+import { CHOSEN_FILL } from "@/components/ui/forcedColors";
 import { EmojiReactionPicker } from "@/components/EmojiReactionPicker";
 import { WhoReactedCard, WhoReactedDrawer, type ReactionCount, type YourReactions } from "@/components/WhoReacted";
 import { useDrawerChoice } from "@/components/ui/Drawer";
@@ -26,7 +27,9 @@ const CHIP =
 // Mine: a soft outline (Niels, OSO-1242: the full primary read as heavy); the
 // tinted fill and the primary count carry the "yours" as much as the edge.
 const chipColours = (mine: boolean) =>
-  mine ? "border-primary/35 bg-primary-muted text-primary" : "border-transparent bg-foreground/[0.08] text-foreground";
+  mine
+    ? `border-primary/35 bg-primary-muted text-primary [.dark.high-contrast_&]:text-primary-muted-foreground ${CHOSEN_FILL}`
+    : "border-transparent bg-foreground/[0.08] text-foreground forced-colors:border-[color:ButtonText]";
 
 /** `.animate-pill-out`'s length in globals.css: how long a pill that went is still drawn. */
 const PILL_LEAVE_MS = 140;
@@ -115,6 +118,7 @@ function ReactionChip({
   open,
   canList,
   inert = false,
+  readOnly = false,
   enter = false,
   hidden = false,
   buttonRef,
@@ -130,11 +134,13 @@ function ReactionChip({
   canList: boolean;
   /** No list to show and nothing a press could do (signed out, no join prompt). */
   inert?: boolean;
+  /** Only the count: no button at all (`ReactionChips`' `readOnly`). */
+  readOnly?: boolean;
   /** Arrived after the row was first drawn: it grows in (OSO-1242). */
   enter?: boolean;
   /** Held back behind "Vis flere": out of sight, of the tab order and of a screen reader. */
   hidden?: boolean;
-  buttonRef: (el: HTMLButtonElement | null) => void;
+  buttonRef: (el: HTMLElement | null) => void;
 }) {
   const t = useT(mReactions);
   // Once grown in, not again: a pill the server re-orders is MOVED in the
@@ -168,6 +174,21 @@ function ReactionChip({
     }
   };
 
+  if (readOnly) {
+    return (
+      <span ref={buttonRef} hidden={hidden} className={`${CHIP} ${chipColours(chip.mine)} select-none`}>
+        <span aria-hidden="true" className="contents">
+          <Emoji emoji={chip.emoji} url={chip.url} size="sm" noto />
+          <span className="tabular-nums">{chip.count}</span>
+        </span>
+        <span className="sr-only">
+          {t.reactionChip(chip.emoji, chip.count)}
+          {chip.mine && `, ${t.yours}`}
+        </span>
+      </span>
+    );
+  }
+
   return (
     <>
     <button
@@ -188,8 +209,9 @@ function ReactionChip({
       // panel is bg-muted, and there a bg-muted chip had no pill at all.
       className={`${CHIP} ${chipColours(chip.mine)} select-none touch-manipulation [-webkit-touch-callout:none] ${
         // A pointer over a pill darkens it and turns the hand: it can be clicked.
-        // Nothing happens on the hover itself (Thea, 2026-11-23).
-        inert ? "cursor-default!" : chip.mine ? "cursor-pointer hover:border-primary/60 hover:bg-primary/15" : "cursor-pointer hover:border-border hover:bg-foreground/[0.14]"
+        // Nothing happens on the hover itself (Thea, 2026-11-23). Your own
+        // keeps its selection fill under the pointer in high contrast.
+        inert ? "cursor-default!" : chip.mine ? "cursor-pointer hover:border-primary/60 hover:bg-primary/15 forced-colors:hover:border-[color:Highlight] forced-colors:hover:bg-[color:Highlight]" : "cursor-pointer hover:border-border hover:bg-foreground/[0.14]"
       }${entering ? " animate-pill-in" : ""}`}
       onAnimationEnd={() => setEntering(false)}
     >
@@ -228,6 +250,7 @@ export function ReactionChips({
   canReact,
   onBlocked,
   addChip = false,
+  readOnly = false,
   rows,
   className,
 }: {
@@ -240,6 +263,12 @@ export function ReactionChips({
   canReact: boolean;
   onBlocked?: () => void;
   addChip?: boolean;
+  /**
+   * The pills as counts only, not buttons: a group chat's preview (group chat
+   * opt-in), whose reader may not ask who reacted (`GET /messages/{id}/reactions`
+   * is the seated's) nor react.
+   */
+  readOnly?: boolean;
   /**
    * At most this many lines of pills (a post 4, a comment or a message 1):
    * past them, "Vis flere" shows `MORE_ROWS` lines more per press.
@@ -256,7 +285,7 @@ export function ReactionChips({
   // the last reaction of the pill it was opened from must not shut the drawer.
   const [who, setWho] = useState<string | null>(null);
   const { drawer, popover, drawerGone } = useDrawerChoice(who !== null);
-  const pills = useRef(new Map<string, HTMLButtonElement>());
+  const pills = useRef(new Map<string, HTMLElement>());
   // The open card's pill, looked up when the card measures it (not while rendering).
   const anchor = useMemo(() => ({ get current() { return who ? (pills.current.get(who) ?? null) : null; } }), [who]);
   const opened = who ? chips.find((c) => c.emoji === who) : undefined;
@@ -271,6 +300,7 @@ export function ReactionChips({
   const rowId = useId();
   useEffect(() => {
     if (refocusAfter === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-shot request, consumed here because the focus move needs the committed DOM
     setRefocusAfter(null);
     // The pill is still drawn for a moment on its way out, where it was.
     const gone = [...document.querySelectorAll<HTMLElement>("[data-leaving]")].find(
@@ -300,7 +330,7 @@ export function ReactionChips({
   const fitKey = chips.map((c) => `${c.emoji}|${c.count}|${c.mine}`).join("\n");
   useLayoutEffect(() => {
     const more = moreRef.current;
-    const els = chips.map((c) => pills.current.get(c.emoji)).filter((el): el is HTMLButtonElement => !!el);
+    const els = chips.map((c) => pills.current.get(c.emoji)).filter((el): el is HTMLElement => !!el);
     if (!rows || !more || els.length === 0) return setCut((c) => (c === UNCUT ? c : UNCUT));
     for (const el of els) el.hidden = false;
     more.hidden = true;
@@ -382,6 +412,7 @@ export function ReactionChips({
             open={who === c.emoji}
             canList={canList}
             inert={!canList && !canReact && !onBlocked}
+            readOnly={readOnly}
             onOpen={canList ? () => setWho(c.emoji) : null}
             onToggle={() => (canReact ? onReact(c.emoji, c.url) : onBlocked?.())}
             onClose={() => setWho(null)}

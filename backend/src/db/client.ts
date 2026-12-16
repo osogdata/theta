@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema/index.ts";
+import { preparing } from "./prepared.ts";
 import { databaseSsl } from "./tls.ts";
 
 function required(name: string): string {
@@ -10,6 +11,14 @@ function required(name: string): string {
 }
 
 const transactionPooling = process.env.DATABASE_TRANSACTION_POOLING === "1";
+
+/**
+ * Drizzle's queries as named prepared statements (src/db/prepared.ts): RLS
+ * is expanded and the query planned once per connection, not once per call.
+ * On unless DATABASE_PREPARE=0, and never behind a transaction pooler.
+ */
+const prepareAll = !transactionPooling && process.env.DATABASE_PREPARE !== "0";
+const forDrizzle = <T extends postgres.Sql>(client: T): T => (prepareAll ? preparing(client) : client);
 
 /** Verified TLS to Postgres when DATABASE_CA_FILE is set (src/db/tls.ts). */
 const ssl = databaseSsl();
@@ -51,7 +60,48 @@ const appSql = postgres(required("DATABASE_URL"), {
   ssl,
 });
 
-export const db = drizzle(appSql, { schema, casing: "snake_case" });
+/**
+ * NO `schema` HERE, ON PURPOSE. Passing it only buys the relational API
+ * (`db.query.x.findMany`), which nothing in src/ uses, and in exchange every
+ * transaction and every query builder carries the whole relational config
+ * (about 120 tables). The perf review (2026-12-03) measured that as a real
+ * share of the per-request CPU on the polling path. Every repository builds
+ * its queries from the table objects, which need no registry. If you want
+ * the relational API back, measure first.
+ */
+export const db = drizzle(forDrizzle(appSql), { casing: "snake_case" });
+
+/**
+ * THE READ POOL — a streaming replica, for the handler bodies of GET and HEAD
+ * requests (src/data/context.ts `withReplicaData`, wired in
+ * src/auth/plugin.ts). Unset `DATABASE_READ_URL` and there is none: every
+ * request runs on the primary, exactly as before.
+ *
+ * Why: the 2026-12-01 launch load test saturated the primary's CPU on reads
+ * (polls, feeds, comment trees) while the replica CNPG keeps beside it sat
+ * idle. Postgres scales writes on one primary only; reads scale by replicas.
+ *
+ * `default_transaction_read_only`: a replica refuses writes anyway (SQLSTATE
+ * 25006); saying so here makes the pool refuse them the same way wherever it
+ * points — which is what lets the test suite run every GET through this path
+ * against an ordinary database (vitest.config.ts) and prove that a GET which
+ * writes falls back to the primary instead of failing.
+ *
+ * Same role, same RLS, same TLS and JIT setting as the primary pool above.
+ */
+const readUrl = process.env.DATABASE_READ_URL;
+const readSql = readUrl
+  ? postgres(readUrl, {
+      max: Number(process.env.DATABASE_READ_POOL_MAX ?? process.env.DATABASE_POOL_MAX ?? 10),
+      prepare: !transactionPooling,
+      connection: { jit: "off", default_transaction_read_only: true },
+      ssl,
+    })
+  : null;
+
+export const readDb = readSql
+  ? drizzle(forDrizzle(readSql), { casing: "snake_case" })
+  : null;
 
 /**
  * The ADMIN connection: table owner, BYPASSRLS. For migrations, pg-boss and
@@ -63,8 +113,8 @@ export function adminClient() {
     process.env.DATABASE_ADMIN_URL ?? required("DATABASE_URL"),
     { max: 2, prepare: false, ssl },
   );
-  return { sql: sqlClient, db: drizzle(sqlClient, { schema, casing: "snake_case" }) };
+  return { sql: sqlClient, db: drizzle(sqlClient, { casing: "snake_case" }) };
 }
 
-export { appSql };
+export { appSql, readSql };
 export { schema };

@@ -27,6 +27,7 @@ const ON = {
   emailMessages: true,
   emailPosts: false,
   emailInvites: false,
+  emailNews: false,
   dailyDigest: true,
 };
 const OFF = Object.fromEntries(Object.keys(ON).map((k) => [k, false]));
@@ -89,12 +90,19 @@ describe("email-indstillinger fra et signeret link", () => {
     const messages = await screen.findByRole("switch", { name: "Beskeder" });
     expect(messages).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("switch", { name: "Daglig opsummering" })).toBeInTheDocument();
-    expect(screen.getAllByRole("switch")).toHaveLength(10);
+    expect(screen.getAllByRole("switch")).toHaveLength(11);
 
     await act(async () => {
       fireEvent.click(messages);
     });
     expect(patches).toEqual([{ emailMessages: false }]);
+  });
+
+  it("lets a forwarded link turn news mail off, never on", async () => {
+    await renderPage();
+    const news = await screen.findByRole("switch", { name: "Nyheder om Theta på email" });
+    expect(news).toHaveAttribute("aria-checked", "false");
+    expect(news).toBeDisabled();
   });
 
   it("turns every email off in one go, and says so", async () => {

@@ -16,7 +16,6 @@ import { useDebounced } from "@/lib/hooks/useDebounced";
 import { useRecipientSearch } from "@/lib/hooks/useRecipientSearch";
 import { useT } from "@/lib/i18n/client";
 import m from "@/experiments/channels/messages";
-import { CloseIcon, ICON_BUTTON } from "./GroupAboutDialog";
 
 /**
  * Create a group and invite its first members, in two steps, from channel
@@ -38,7 +37,7 @@ export function NewGroupDialog({ parent, onClose }: { parent?: Group; onClose: (
 
   return (
     <Dialog open onClose={created ? finish : onClose} className="max-w-lg max-h-[90vh] flex flex-col">
-      <DialogHeader className="flex items-start justify-between gap-3">
+      <DialogHeader onClose={created ? finish : onClose}>
         <div className="space-y-0.5">
           <p className="text-xs text-subtle-foreground">{t.stepOf(created ? 2 : 1, 2)}</p>
           <DialogTitle>
@@ -49,9 +48,6 @@ export function NewGroupDialog({ parent, onClose }: { parent?: Group; onClose: (
                 : t.newGroup}
           </DialogTitle>
         </div>
-        <button type="button" onClick={created ? finish : onClose} aria-label={t.close} className={ICON_BUTTON}>
-          <CloseIcon />
-        </button>
       </DialogHeader>
       <DialogBody>
         {created ? (

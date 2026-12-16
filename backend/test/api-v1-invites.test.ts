@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server.ts";
 import { hashToken } from "../src/auth/tokens.ts";
-import { inviteTokenFor, shortInviteToken } from "../src/modules/auth/tokens.ts";
+import { copiedInviteToken, inviteTokenFor, shortInviteToken } from "../src/modules/auth/tokens.ts";
 import {
   admin,
   closeFactories,
@@ -177,7 +177,8 @@ describe("POST /api/v1/groups/{ref}/invites", () => {
     const sent = outbox.to(email);
     expect(sent).toHaveLength(1);
     expect(sent[0]!.kind).toBe("invite");
-    expect(sent[0]!.text).toContain("/login/opret-konto?invite=");
+    // The invitation's own page since open sign-up (2026-12-02), not the form.
+    expect(sent[0]!.text).toContain("/invitationer/");
   });
 
   it("invites a KNOWN address, creates the `invited` row, notifies AND mails the already-have-an-account mail", async () => {
@@ -307,6 +308,7 @@ describe("POST /api/v1/groups/{ref}/invites", () => {
     const text = JSON.stringify(stored);
     expect(text).not.toContain(inviteTokenFor(id));
     expect(text).not.toContain("opret-konto?invite=");
+    expect(text).not.toContain("/invitationer/");
   });
 
   it("requires the Idempotency-Key (D13)", async () => {
@@ -329,11 +331,41 @@ describe("POST /api/v1/groups/{ref}/invites", () => {
     expect((await invite(group.slug, "owner", email)).status).toBe(422);
   });
 
-  it("refuses a moderator and a member with 403, and a stranger to a secret group with 404", async () => {
+  it("refuses the second of two invitations of one person at once, as it would a moment later, and writes nothing", async () => {
+    // Sentry THETA-APP-9W: both passed the check, the second insert failed with a 500.
+    const twice = await createUser({ name: uniq("Dobbeltklik") });
+    let raced!: Promise<{ id: number; body: string; status: number }>;
+    await admin.begin(async (tx) => {
+      // The first invitation's row, not yet committed: the second cannot see it.
+      await tx`INSERT INTO memberships (user_id, group_id, status, role)
+               VALUES (${twice.id}, ${group.id}, 'invited', 'member')`;
+      raced = invite(group.slug, "owner", twice.email);
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const [row] = await admin<{ waiting: boolean }[]>`
+          SELECT count(*) > 0 AS waiting FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'
+             AND query ILIKE 'insert into "memberships"%'`;
+        if (row!.waiting) break;
+        if (Date.now() > deadline) throw new Error("the second invitation never waited on the first");
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    });
+
+    const second = await raced;
+    expect(second.status).toBe(422);
+    expect(strip(second.body)).toBe(strip((await invite(group.slug, "owner", twice.email)).body));
+    const left = await admin<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM invites WHERE group_id = ${group.id} AND user_id = ${twice.id}`;
+    expect(left[0]!.n).toBe(0);
+  });
+
+  it("lets any member of a PUBLIC group invite, and refuses a stranger to a secret group with 404", async () => {
+    // drizzle/0177: anybody may join a public group, so every member may invite.
     expect((await invite(group.slug, "moderator", `${uniq("a")}@example.test`)).status).toBe(
-      403,
+      201,
     );
-    expect((await invite(group.slug, "member", `${uniq("b")}@example.test`)).status).toBe(403);
+    expect((await invite(group.slug, "member", `${uniq("b")}@example.test`)).status).toBe(201);
 
     const denied = await write(
       "POST",
@@ -381,6 +413,109 @@ describe("POST /api/v1/groups/{ref}/invites", () => {
  *     with "Kopiér link". All three roads are walked here, because a redaction
  *     on one of them is a redaction in name only.
  */
+/**
+ * WHO MAY INVITE TO A PRIVATE GROUP (drizzle/0177). The group chooses: admins
+ * (the default), moderators and admins, or every member. The route and the
+ * policies (`app_can_invite`) are walked together: a member's invitation of
+ * somebody with an account writes the `invited` membership under RLS.
+ */
+describe("POST /api/v1/groups/{ref}/invites — who may invite", () => {
+  let closed: SeededGroup;
+
+  beforeAll(async () => {
+    closed = await createGroup({ privacyLevel: "private_group", slug: uniq("lukket") });
+    await createMembership(owner.id, closed.id, { role: "admin" });
+    await createMembership(moderator.id, closed.id, { role: "moderator" });
+    await createMembership(member.id, closed.id);
+  });
+
+  const setPolicy = async (policy: "members" | "moderators" | "admins") => {
+    const res = await write("PATCH", `/api/v1/groups/${closed.slug}`, "owner", { whoCanInvite: policy });
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ data: { whoCanInvite: string } }>().data.whoCanInvite).toBe(policy);
+  };
+  const canInviteFlag = async (who: string) =>
+    (await get(`/api/v1/groups/${closed.slug}`, who)).json<{ data: { can: { invite: boolean } } }>().data.can.invite;
+
+  it("starts at admins only", async () => {
+    expect((await invite(closed.slug, "moderator", `${uniq("m")}@example.test`)).status).toBe(403);
+    expect((await invite(closed.slug, "member", `${uniq("m")}@example.test`)).status).toBe(403);
+    expect(await canInviteFlag("member")).toBe(false);
+    expect(await canInviteFlag("owner")).toBe(true);
+  });
+
+  it("lets moderators in when the group says moderators", async () => {
+    await setPolicy("moderators");
+    expect((await invite(closed.slug, "moderator", `${uniq("m")}@example.test`)).status).toBe(201);
+    expect((await invite(closed.slug, "member", `${uniq("m")}@example.test`)).status).toBe(403);
+    expect(await canInviteFlag("moderator")).toBe(true);
+    expect(await canInviteFlag("member")).toBe(false);
+  });
+
+  it("lets a member invite an account, writing its `invited` row, but not read the list", async () => {
+    await setPolicy("members");
+    expect(await canInviteFlag("member")).toBe(true);
+    const someone = await createUser({ name: uniq("Ny") });
+    expect((await invite(closed.slug, "member", someone.email)).status).toBe(201);
+    const rows = await admin<{ status: string }[]>`
+      SELECT status FROM memberships WHERE group_id = ${closed.id} AND user_id = ${someone.id}`;
+    expect(rows).toEqual([{ status: "invited" }]);
+    // The list and deleting stay with the admins.
+    expect((await get(`/api/v1/groups/${closed.slug}/invites`, "member")).statusCode).toBe(404);
+  });
+
+  it("tells a member an address is already invited by somebody else, without showing them that invitation", async () => {
+    const email = `${uniq("dobbelt")}@example.test`;
+    expect((await invite(closed.slug, "owner", email)).status).toBe(201);
+    const again = await invite(closed.slug, "member", email);
+    expect(again.status).toBe(422);
+    expect(again.body).toContain("allerede sendt en invitation");
+  });
+
+  it("does not let a member invite back somebody the group expelled", async () => {
+    const out = await createUser({ name: uniq("Bortvist") });
+    await createMembership(out.id, closed.id, { status: "expelled" });
+    const refused = await invite(closed.slug, "member", out.email);
+    expect(refused.status).toBe(422);
+    expect(refused.body).toContain("Kun en administrator");
+    expect((await invite(closed.slug, "owner", out.email)).status).toBe(201);
+  });
+
+  it("keeps a members-only sub-group with its admins, whatever it says: accepting also joins the parent", async () => {
+    const sub = await createGroup({ privacyLevel: "private_group", slug: uniq("under"), parentId: closed.id, audience: "members_only" });
+    await createMembership(owner.id, sub.id, { role: "admin" });
+    await createMembership(member.id, sub.id);
+    await admin`UPDATE groups SET who_can_invite = 'members' WHERE id = ${sub.id}`;
+    expect((await invite(sub.slug, "member", `${uniq("u")}@example.test`)).status).toBe(403);
+    expect((await get(`/api/v1/groups/${sub.slug}`, "member")).json<{ data: { can: { invite: boolean } } }>().data.can.invite).toBe(false);
+    expect((await invite(sub.slug, "owner", `${uniq("u")}@example.test`)).status).toBe(201);
+  });
+
+  it("limits how many invitations a member who is not an admin sends an hour", async () => {
+    await setPolicy("members");
+    const busy = await createUser({ name: uniq("Travl") });
+    cookies.busy = await signIn(busy.id);
+    await createMembership(busy.id, closed.id);
+    for (let i = 0; i < 20; i++) {
+      expect((await invite(closed.slug, "busy", `${uniq("mange")}@example.test`)).status).toBe(201);
+    }
+    const stopped = await invite(closed.slug, "busy", `${uniq("mange")}@example.test`);
+    expect(stopped.status).toBe(429);
+    expect(stopped.body).toContain("20 invitationer i timen");
+    // Admins keep today's rule.
+    expect((await invite(closed.slug, "owner", `${uniq("mange")}@example.test`)).status).toBe(201);
+  });
+
+  it("refuses a suspended member", async () => {
+    const quiet = await createUser({ name: uniq("Pause") });
+    cookies.quiet = await signIn(quiet.id);
+    await createMembership(quiet.id, closed.id);
+    await admin`UPDATE memberships SET suspended_until = now() + interval '1 day'
+                 WHERE group_id = ${closed.id} AND user_id = ${quiet.id}`;
+    expect((await invite(closed.slug, "quiet", `${uniq("s")}@example.test`)).status).toBe(403);
+  });
+});
+
 describe("POST /api/v1/groups/{ref}/invites — by person (OSO-441)", () => {
   function inviteBy(groupSlug: string, who: string, body: Record<string, unknown>) {
     return write("POST", `/api/v1/groups/${groupSlug}/invites`, who, body, {
@@ -498,8 +633,9 @@ describe("POST /api/v1/groups/{ref}/invites — by person (OSO-441)", () => {
     expect((await inviteBy(otherG.slug, "owner", { userId: peer.id })).statusCode).toBe(422);
     // Already an active member, named by id rather than by address.
     expect((await inviteBy(group.slug, "owner", { userId: member.id })).statusCode).toBe(422);
-    // A non-admin is still 403, whichever field they use.
-    expect((await inviteBy(group.slug, "member", { userId: peer.id })).statusCode).toBe(403);
+    // A non-admin of a group that keeps inviting to its admins is 403,
+    // whichever field they use (drizzle/0177).
+    expect((await inviteBy(otherG.slug, "member", { userId: peer.id })).statusCode).toBe(403);
   });
 
   it("insists on EXACTLY ONE of email and userId", async () => {
@@ -575,9 +711,12 @@ describe("the id-addressed invite verbs", () => {
     const res = await write("POST", `/api/v1/invites/${made.id}/link`, "owner");
     expect(res.statusCode).toBe(200);
     const url = res.json<{ data: { url: string } }>().data.url;
-    // A new address goes to the signup form, pre-filled by the token.
-    expect(url).toContain("/login/opret-konto?invite=");
-    expect(url).toContain(shortInviteToken(made.id, inviteTokenFor(made.id)));
+    // A new address goes to the invitation's page (2026-12-02), whose
+    // "Ny på Theta? Opret konto" opens the form pre-filled by the token.
+    expect(url).toContain("/invitationer/");
+    // Not the mailed token (OSO-2228): a signup through this one confirms the address by mail.
+    expect(url).toContain(copiedInviteToken(made.id, inviteTokenFor(made.id)));
+    expect(url).not.toContain(shortInviteToken(made.id, inviteTokenFor(made.id)));
 
     // Everyone else: 404, never 403 — invite ids are sequential and walkable.
     for (const who of ["moderator", "member", "stranger"]) {
@@ -700,6 +839,9 @@ describe("GET /api/v1/invites/token/{token}", () => {
     expect(data).not.toHaveProperty("privacyLevel");
     expect(data).not.toHaveProperty("memberCount");
     expect(data).not.toHaveProperty("groupId");
+    // Who sent it, and the group's picture (none here), as the open link's page has them (2026-12-02).
+    expect(data.inviter).toMatchObject({ name: expect.any(String), avatar: { small: expect.any(String) } });
+    expect(data.groupCoverImageUrl).toBeNull();
   });
 
   /**

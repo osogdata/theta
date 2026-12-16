@@ -10,9 +10,16 @@ import krea from "@/lib/i18n/messages/cKrea";
 import { COVER_FILLS } from "@/lib/coverFill";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
+import { Loader } from "@/components/ui/Loading";
+import { pickedImageUrl } from "@/lib/heic";
 
 interface ImageCropperProps {
-  src: string;
+  /**
+   * The picture: an address, or a file just picked. A file opens the window at
+   * once and says "Indlæser billede…" while it is made readable (an iPhone
+   * photo is converted first, OSO-1759).
+   */
+  src: string | File;
   aspect: number; // width/height, e.g. 1 for square, 16/9 for cover
   /** `squareAt` only when `square` is set: where the square sits, 0-100. */
   onCrop: (blob: Blob, squareAt?: number) => void;
@@ -28,9 +35,10 @@ interface ImageCropperProps {
   /**
    * The way into krearummet (`components/krea/KreaDialog`), a quiet link
    * beside "Gem" for whoever's picture will not fit this shape. The caller
-   * closes this cropper and opens the craft room with `src`.
+   * closes this cropper and opens the craft room with `photo`, the picture's
+   * readable address (`null` while it is still being read).
    */
-  onKrea?: () => void;
+  onKrea?: (photo: string | null) => void;
 }
 
 /**
@@ -144,6 +152,26 @@ function measureViewportWidth(aspect: number): number {
 const PREVIEW_SIDE = 40;
 
 export function ImageCropper({ src, aspect, onCrop, onCancel, square, onKrea }: ImageCropperProps) {
+  // A picked file, made readable. Kept with its file, so a new file is never shown the old address.
+  const [read, setRead] = useState<{ file: File; url: string } | null>(null);
+  const handedOn = useRef(false);
+  useEffect(() => {
+    if (typeof src === "string") return;
+    let live = true;
+    let made: string | null = null;
+    void pickedImageUrl(src).then((url) => {
+      if (!live) return URL.revokeObjectURL(url);
+      made = url;
+      setRead({ file: src, url });
+    });
+    // The address holds the whole (converted) picture in memory: let it go
+    // with the window, unless krearummet was handed it.
+    return () => {
+      live = false;
+      if (made && !handedOn.current) URL.revokeObjectURL(made);
+    };
+  }, [src]);
+  const url = typeof src === "string" ? src : read?.file === src ? read.url : null;
   const t = useT(m);
   const tc = useT(common);
   const tk = useT(krea);
@@ -161,6 +189,8 @@ export function ImageCropper({ src, aspect, onCrop, onCancel, square, onKrea }: 
   // full width (OSO-371). A soft warning, not a block: a small photo is
   // still better than none.
   const [lowRes, setLowRes] = useState(false);
+  // The browser could not decode the picture (OSO-1759): said, not a blank box.
+  const [failed, setFailed] = useState(false);
   const dragging = useRef(false);
   const lastPos = useRef({ x: 0, y: 0 });
   // Where the square sits along the box, 0-100 of the room it has (OSO-1429).
@@ -280,8 +310,11 @@ export function ImageCropper({ src, aspect, onCrop, onCancel, square, onKrea }: 
 
   // Load image — keyed on the source alone, see above.
   useEffect(() => {
+    if (url === null) return;
     const img = new Image();
+    img.onerror = () => setFailed(true);
     img.onload = () => {
+      setFailed(false);
       imgRef.current = img;
       setImgSize({ width: img.width, height: img.height });
       // Fit image to fill the viewport
@@ -300,8 +333,8 @@ export function ImageCropper({ src, aspect, onCrop, onCancel, square, onKrea }: 
       setLowRes(coverScale(fitViewport(aspect, BASE_BOX, BASE_BOX), img) > 1.5);
       setLoaded(true);
     };
-    img.src = src;
-  }, [src, aspect, committedBox]);
+    img.src = url;
+  }, [url, aspect, committedBox]);
 
   // Draw. The backing store is CSS px × devicePixelRatio: at 640 px wide a
   // 1× store on a 2× display is upscaled to 1280 and "too small" turns into
@@ -593,6 +626,7 @@ export function ImageCropper({ src, aspect, onCrop, onCancel, square, onKrea }: 
       >
         {/* The same canvas in both steps; in the square's it is only the picture. */}
         {squareStep ? (
+          // eslint-disable-next-line jsx-a11y/no-aria-hidden-on-focusable -- a <canvas> without tabIndex is not focusable; jsx-a11y counts every canvas as interactive
           <canvas ref={canvasRef} style={{ width: viewportSize.w, height: viewportSize.h }} aria-hidden />
         ) : (
           <canvas
@@ -610,6 +644,13 @@ export function ImageCropper({ src, aspect, onCrop, onCancel, square, onKrea }: 
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
           />
+        )}
+
+        {!loaded && !failed && (
+          // After a short beat, so a picture that is there at once does not flash it.
+          <div className="absolute inset-0 flex items-center justify-center animate-[fade-in_0.3s_ease-out_0.3s_both]">
+            <Loader late fill={false} className="py-0" label={t.loadingImage} />
+          </div>
         )}
 
         {aspect === 1 && (
@@ -664,7 +705,21 @@ export function ImageCropper({ src, aspect, onCrop, onCancel, square, onKrea }: 
         )}
       </div>
 
-      {squareStep ? (
+      {/* Under the box, not in it: the box clips, and the words must wrap at any text size. */}
+      {failed ? (
+        <p role="alert" className="mt-3 text-center text-sm text-foreground break-words">
+          {t.loadFailed}
+        </p>
+      ) : (
+        !loaded && (
+          <p aria-hidden className="mt-3 text-center text-sm text-foreground break-words animate-[fade-in_0.3s_ease-out_0.3s_both]">
+            {t.loadingImage}
+          </p>
+        )
+      )}
+
+      {/* Until the picture is there, nothing to zoom, move or fill: only the box, Gem and ✕. */}
+      {!loaded ? null : squareStep ? (
         <>
           {/* The square's ‹ › (OSO-1339, WCAG 2.5.7): along the box's longer side,
               sideways in a wide box, up and down in a tall one. */}
@@ -684,6 +739,7 @@ export function ImageCropper({ src, aspect, onCrop, onCancel, square, onKrea }: 
           <p className="text-xs text-subtle-foreground text-center mt-2">{t.squareHint}</p>
           <p className="text-xs font-medium text-muted-foreground mt-4 mb-1.5">{t.squarePreview}</p>
           <div className="flex items-center gap-3 rounded-card border border-border px-3 py-2.5">
+            {/* eslint-disable-next-line jsx-a11y/no-aria-hidden-on-focusable -- a <canvas> without tabIndex is not focusable; jsx-a11y counts every canvas as interactive */}
             <canvas
               ref={previewRef}
               aria-hidden
@@ -746,11 +802,27 @@ export function ImageCropper({ src, aspect, onCrop, onCancel, square, onKrea }: 
                     aria-label={t.fillName(f.key)}
                     title={t.fillName(f.key)}
                     onClick={() => setFill(f.hex)}
-                    className={`h-8 w-8 rounded-full border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-                      f.hex === fill ? "ring-2 ring-foreground ring-offset-2 ring-offset-surface" : ""
+                    // High contrast would drop the swatch's colour, which is all
+                    // it shows: kept, with a button edge. The chosen one's ring
+                    // is a shadow, which the mode drops, and an outline would
+                    // look like the focus outline there: it gets a tick on a
+                    // backdrop of its own instead.
+                    className={`h-8 w-8 rounded-full border border-border flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:forced-color-adjust-none forced-colors:border-[color:ButtonText] ${
+                      f.hex === fill ? "ring-2 ring-foreground ring-offset-2 ring-offset-surface forced-colors:ring-0 forced-colors:ring-offset-0" : ""
                     }`}
                     style={{ backgroundColor: f.hex }}
-                  />
+                  >
+                    {f.hex === fill && (
+                      <span
+                        aria-hidden="true"
+                        className="hidden forced-colors:flex h-5 w-5 items-center justify-center rounded-full border border-[color:CanvasText] bg-[color:Canvas] text-[color:CanvasText]"
+                      >
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
+                      </span>
+                    )}
+                  </button>
                 ))}
               </div>
             </div>
@@ -769,10 +841,13 @@ export function ImageCropper({ src, aspect, onCrop, onCancel, square, onKrea }: 
       )}
       </DialogBody>
       <DialogFooter>
-        {onKrea && !squareStep && (
+        {onKrea && loaded && !squareStep && (
           <button
             type="button"
-            onClick={onKrea}
+            onClick={() => {
+              handedOn.current = true;
+              onKrea(url);
+            }}
             title={tk.openHint}
             className="mr-auto text-xs font-medium text-primary hover:underline"
           >
@@ -791,7 +866,8 @@ export function ImageCropper({ src, aspect, onCrop, onCancel, square, onKrea }: 
         <button
           type="button"
           onClick={twoSteps && !squareStep ? () => goToStep(2) : handleCrop}
-          className={`px-4 py-2.5 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} rounded-xl hover:bg-violet-700 transition-colors`}
+          disabled={!loaded}
+          className={`px-4 py-2.5 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-xl enabled:hover:bg-primary-solid-hover disabled:opacity-50 transition-colors`}
         >
           {twoSteps && !squareStep ? t.nextStep : tc.save}
         </button>

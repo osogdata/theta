@@ -87,7 +87,7 @@ function serveGroup(moderate: boolean) {
 }
 
 /**
- * ponytail: one draw, because the two differed only in what they were given.
+ * Kept simple: one draw, because the two differed only in what they were given.
  *
  * With no `slug` this is a route that is NOT a group — `/grupper`,
  * `/grupper/opret` and `/grupper/mine` all mount the sidebar with a null slug,

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { moveDraft, useDraft } from "../useDraft";
+import { claimDrafts, clearDrafts, useDraft } from "../useDraft";
 
 beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
@@ -64,5 +64,37 @@ describe("useDraft", () => {
 
     expect(localStorage.getItem("theta:draft:comment:1")).toBe("first");
     expect(localStorage.getItem("theta:draft:comment:2")).toBe("second");
+  });
+});
+
+describe("a signed-out form's saved text (OSO-1923)", () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  it("is kept for the tab, and starts from its guess when nothing is saved", () => {
+    const { result, unmount } = renderHook(() => useDraft("signup:firstName", { session: true, initial: "Ada" }));
+    expect(result.current.value).toBe("Ada");
+    // The guess alone is not saved: another form in the tab must not show it.
+    expect(sessionStorage.getItem("theta:draft:signup:firstName")).toBeNull();
+    act(() => result.current.setValue("Grace"));
+    unmount();
+    expect(sessionStorage.getItem("theta:draft:signup:firstName")).toBe("Grace");
+    expect(localStorage.length).toBe(0);
+    const again = renderHook(() => useDraft("signup:firstName", { session: true, initial: "Ada" }));
+    expect(again.result.current.value).toBe("Grace");
+  });
+
+  it("is dropped when anyone signs in, and every draft of the tab on sign-out", () => {
+    sessionStorage.setItem("theta:draft:signup:email", "ada@example.dk");
+    sessionStorage.setItem("theta:draft:login:email", "ada@example.dk");
+    sessionStorage.setItem("theta:draft:launch:groupName", "Havefolket");
+    claimDrafts(1);
+    expect(sessionStorage.getItem("theta:draft:signup:email")).toBeNull();
+    expect(sessionStorage.getItem("theta:draft:login:email")).toBeNull();
+    expect(sessionStorage.getItem("theta:draft:launch:groupName")).toBe("Havefolket");
+    clearDrafts();
+    expect(sessionStorage.length).toBe(0);
   });
 });

@@ -20,6 +20,7 @@ import { VIEWPORT_MARGIN, visualViewportRect } from "@/lib/anchoredPosition";
 import { cn } from "./cn";
 import { DropdownHeader } from "./DropdownHeader";
 import { Drawer, useDrawerChoice } from "./Drawer";
+import { SELECTION_FILL } from "./forcedColors";
 
 /**
  * THE ⋮ OVERFLOW MENU — one component, because there were five (OSO-614).
@@ -495,7 +496,7 @@ export function ActionMenu({
    * to be a LAYOUT effect so the panel never paints in the wrong place and
    * then moves.
    *
-   * ponytail: it runs on open and on the flip, and nowhere else. A scroll
+   * Kept simple: it runs on open and on the flip, and nowhere else. A scroll
    * listener and a `ResizeObserver` were both tried and both removed: see the
    * note below the panel for what they cost and what the exposure is.
    */
@@ -585,7 +586,7 @@ export function ActionMenu({
   }, [inDropdown, popover, close]);
 
   /**
-   * ponytail: NOTHING RE-PLACES THE PANEL AFTER IT OPENS, and two mechanisms
+   * Kept simple: NOTHING RE-PLACES THE PANEL AFTER IT OPENS, and two mechanisms
    * that did were written and then deleted.
    *
    * A SCROLL LISTENER first. An open menu is not dismissed by scrolling, so it
@@ -916,6 +917,20 @@ export function ActionMenuNote({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * A LINE BETWEEN ROWS — the membership menu's, above "Forlad gruppen"
+ * (OSO-1818): the way out set apart from what you do while you stay.
+ * A `separator`, so a screen reader hears the break too; no `data-menu-item`,
+ * so the arrow keys pass over it.
+ */
+export function ActionMenuSeparator() {
+  const ctx = useContext(ActionMenuContext);
+  if (!ctx) {
+    throw new Error("ActionMenuSeparator must be rendered inside an ActionMenu");
+  }
+  return <div role="separator" className="my-1 border-t border-border forced-colors:border-[color:CanvasText]" />;
+}
+
 export interface ActionMenuItemProps {
   onSelect: () => void;
   /** Red text and a red hover — deleting, leaving, blocking. */
@@ -941,6 +956,8 @@ export interface ActionMenuItemProps {
   checked?: boolean;
   /** Where focus lands when the menu comes back to this row's step (`view`). */
   landing?: boolean;
+  /** Extra classes for a row drawn apart from the rest, e.g. a setting under the actions. */
+  className?: string;
   children: ReactNode;
 }
 
@@ -951,6 +968,7 @@ export function ActionMenuItem({
   keepOpen,
   checked,
   landing,
+  className,
   children,
 }: ActionMenuItemProps) {
   const ctx = useContext(ActionMenuContext);
@@ -973,6 +991,7 @@ export function ActionMenuItem({
        */
       tabIndex={-1}
       disabled={disabled}
+      data-menu-item
       onClick={() => {
         // `onSelect` first: it may open a dialog, and that dialog records
         // whatever holds focus when it mounts as the place to return to. The
@@ -981,13 +1000,30 @@ export function ActionMenuItem({
         if (!keepOpen) dismiss();
       }}
       className={cn(
-        "w-full text-left text-sm transition-colors disabled:opacity-50",
+        // Keyboard focus is a 2px outline in every theme, drawn inside the row
+        // where the panel cannot cut it off.
+        "w-full text-left text-sm transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+        // In Windows high contrast the hover tint is thrown away, so the row
+        // under the pointer, pressed or reached with the keys takes the
+        // selection colours. The focused one also keeps its outline, in the
+        // selection's text colour (`globals.css`), so the keys' row is told
+        // apart from the pointer's. Keeping the fill stops the mode
+        // repainting what is inside, so the inside follows the selection's
+        // colours as in `CHOSEN_FILL`, from the same list (`SELECTION_FILL`):
+        // no ground or shadow of its own, edges in its text colour (a tick
+        // box: the tick when on, an empty outline when off). A row that cannot be chosen stays grey, at full strength
+        // so the grey alone says so, and does not light up.
+        SELECTION_FILL.hover,
+        SELECTION_FILL.active,
+        SELECTION_FILL.focusVisible,
+        "forced-colors:disabled:opacity-100 forced-colors:disabled:text-[color:GrayText] forced-colors:disabled:**:text-[color:GrayText]",
         SIZES[size].item,
         destructive
           ? "text-destructive hover:bg-destructive-muted"
           // gray-100 under the pointer in light mode: gray-50 (`surface-2`)
           // on a white panel all but vanished. The same in every dropdown.
           : "text-foreground hover:bg-muted",
+        className,
       )}
     >
       {children}

@@ -161,6 +161,12 @@ export const PlatformMetaSchema = z
      * `Me.verification`, which also says where the person stands.
      */
     verification: VerificationPolicySchema,
+    /**
+     * OSO-1682: the newest app version live in each store, e.g. `1.0.13`, or
+     * `null` when it is not set. The app compares its own version with its
+     * platform's and offers the update; it sends the server nothing about it.
+     */
+    latestApp: z.object({ ios: z.string().nullable(), android: z.string().nullable() }),
   })
   .meta({ id: "PlatformMeta" });
 

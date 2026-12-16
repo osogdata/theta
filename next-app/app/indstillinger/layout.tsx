@@ -7,7 +7,7 @@ import { PendingTabProvider, usePendingTab } from "@/components/PendingTab";
 import { PendingOutlet } from "@/components/NavigationPending";
 import { useSignedIn } from "@/lib/hooks/useSignedIn";
 import { useScrollFloor } from "@/lib/hooks/useScrollFloor";
-import { loginHref } from "@/lib/loginHref";
+import { SETUP_PATH } from "@/lib/twoStep";
 
 export default function IndstillingerLayout({
   children,
@@ -25,9 +25,12 @@ export default function IndstillingerLayout({
   const pathname = usePathname();
   const router = useRouter();
   useEffect(() => {
-    if (signedIn === false) router.replace(loginHref(pathname));
+    if (signedIn === false) // A bounce, not a "Log ind" pressed: the welcome screen, as `middleware.ts` does.
+      router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
   }, [signedIn, pathname, router]);
   if (signedIn === false) return null;
+  // Turning two-step on is the sign-in steps' frame, alone on the page.
+  if (pathname.startsWith(SETUP_PATH)) return children;
 
   return (
     <PendingTabProvider>

@@ -26,8 +26,4 @@ export default defineMessages({
     showAll: "Tamarmik",
     showUnread: "Atuarneqanngitsut",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "showUnread",
-  ],
 });

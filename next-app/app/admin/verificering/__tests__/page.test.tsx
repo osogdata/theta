@@ -49,11 +49,13 @@ const REQUEST = {
   consentAt: "2027-01-02T09:00:00Z",
   createdAt: "2027-01-02T09:00:00Z",
 };
-const NO_VERIFICATION = { mitIdVerifiedAt: null, theta: null, request: null };
+const SUPPORT = { nameChangesLeft: 1, mitidBanned: false, mitidReleasable: false, supportLog: [] as unknown[] };
+const NO_VERIFICATION = { mitIdVerifiedAt: null, theta: null, request: null, ...SUPPORT };
 const GRANTED = {
   mitIdVerifiedAt: null,
-  theta: { grantedAt: "2027-01-03T10:00:00Z", grantedBy: { id: 1, name: "Niels" }, note: "App Store review", hasCpr: false },
+  theta: { grantedAt: "2027-01-03T10:00:00Z", grantedBy: { id: 1, name: "Support Person" }, note: "App Store review", hasCpr: false },
   request: null,
+  ...SUPPORT,
 };
 
 let status: typeof STATUS | (Omit<typeof STATUS, "announcement"> & { announcement: unknown });
@@ -194,11 +196,13 @@ describe("/admin/verificering", () => {
 
     const form = screen.getByRole("form", { name: "Verificér Review Konto" });
     fireEvent.change(within(form).getByLabelText("Note"), { target: { value: "App Store review" } });
+    // No CPR to read the age from: the admin vouches for 18+.
+    fireEvent.click(within(form).getByLabelText(/fyldt 18 år/));
     fireEvent.click(within(form).getByRole("button", { name: "Verificér" }));
     await waitFor(() =>
       expect(PUT).toHaveBeenCalledWith("/admin/users/{id}/theta-verification", {
         params: { path: { id: 77 } },
-        body: { note: "App Store review" },
+        body: { note: "App Store review", confirmedAdult: true },
       }),
     );
   });
@@ -217,7 +221,7 @@ describe("/admin/verificering", () => {
     DELETE.mockResolvedValue({ data: NO_VERIFICATION });
     renderPage();
     await lookUp("77");
-    expect(await screen.findByText(/Verificeret af Theta 3\. januar 2027.* af Niels\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Verificeret af Theta 3\. januar 2027.* af Support Person\./)).toBeInTheDocument();
     expect(screen.getByText(/Note: App Store review/)).toBeInTheDocument();
     expect(screen.getByText("Har en åben mødeanmodning.")).toBeInTheDocument();
 
@@ -227,6 +231,52 @@ describe("/admin/verificering", () => {
     await waitFor(() =>
       expect(DELETE).toHaveBeenCalledWith("/admin/users/{id}/theta-verification", { params: { path: { id: 77 } } }),
     );
+  });
+
+  /** "Bekræft navn" (tier 2): Theta reads the legal name off the ID shown in the meeting. */
+  it("confirms the name of somebody Theta verified, as typed off the ID", async () => {
+    lookedUp = { id: 77, name: "Review Konto", email: "review@example.dk", verification: GRANTED };
+    PUT.mockResolvedValue({ data: { ...GRANTED, verifiedName: { legalName: "Anna Marie Larsen", source: "theta" } } });
+    renderPage();
+    await lookUp("77");
+    const form = await screen.findByRole("form", { name: "Bekræft navnet på Review Konto" });
+    const field = within(form).getByLabelText("Fulde navn (som på legitimationen)");
+
+    // One word is not a name to pick a first and a last from.
+    fireEvent.change(field, { target: { value: "Anna" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Bekræft navn" }));
+    expect(await within(form).findByText("Skriv mindst to navne.")).toBeInTheDocument();
+    expect(PUT).not.toHaveBeenCalled();
+
+    fireEvent.change(field, { target: { value: "  Anna  Marie Larsen " } });
+    fireEvent.click(within(form).getByRole("button", { name: "Bekræft navn" }));
+    await waitFor(() =>
+      expect(PUT).toHaveBeenCalledWith("/admin/users/{id}/verified-name", {
+        params: { path: { id: 77 } },
+        body: { legalName: "Anna Marie Larsen" },
+      }),
+    );
+    expect(await screen.findByText("Review Konto har nu et bekræftet navn.")).toBeInTheDocument();
+  });
+
+  it("shows a confirmed name with its source, and offers no form for it or for a MitID-verified person", async () => {
+    lookedUp = {
+      id: 77,
+      name: "Review Konto",
+      email: "review@example.dk",
+      verification: { ...GRANTED, verifiedName: { legalName: "Anna Marie Larsen", source: "theta" } },
+    };
+    const first = renderPage();
+    await lookUp("77");
+    expect(await screen.findByText("Navn bekræftet af Theta ud fra legitimation: Anna Marie Larsen")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Bekræft navnet på Review Konto" })).toBeNull();
+    first.unmount();
+
+    lookedUp = { id: 77, name: "Review Konto", email: "review@example.dk", verification: { ...NO_VERIFICATION, mitIdVerifiedAt: "2026-05-01T08:00:00Z" } };
+    renderPage();
+    await lookUp("77");
+    expect(await screen.findByText(/Verificeret med MitID 1\. maj 2026/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Bekræft navnet på Review Konto" })).toBeNull();
   });
 
   it("says a MitID-verified account is, and that nobody matches a lookup that finds none", async () => {
@@ -240,6 +290,68 @@ describe("/admin/verificering", () => {
     renderPage();
     await lookUp("nobody@example.dk");
     expect(await screen.findByRole("alert")).toHaveTextContent("Ingen person med den e-mail eller det id.");
+  });
+
+  /** drizzle/0201: support gives a name change back and releases a MitID, each logged. */
+  it("gives an extra name change with an optional note, and shows the log", async () => {
+    lookedUp = {
+      id: 77,
+      name: "Review Konto",
+      email: "review@example.dk",
+      verification: {
+        ...NO_VERIFICATION,
+        nameChangesLeft: 0,
+        supportLog: [{ kind: "name_change", note: "Gift", by: { id: 1, name: "Support" }, createdAt: "2027-01-03T10:00:00Z" }],
+      },
+    };
+    POST.mockResolvedValue({ data: { ...NO_VERIFICATION, nameChangesLeft: 1 } });
+    renderPage();
+    await lookUp("77");
+    expect(await screen.findByText("Navneskift tilbage: 0")).toBeInTheDocument();
+    expect(screen.getByText(/Ekstra navneskift .* af Support: Gift/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Giv et ekstra navneskift" }));
+    fireEvent.change(screen.getByLabelText("Hvorfor? (valgfrit)"), { target: { value: " Navneskift i folkeregistret " } });
+    const buttons = screen.getAllByRole("button", { name: "Giv et ekstra navneskift" });
+    fireEvent.click(buttons[buttons.length - 1]!);
+    await waitFor(() =>
+      expect(POST).toHaveBeenCalledWith("/admin/users/{id}/name-changes", {
+        params: { path: { id: 77 } },
+        body: { note: "Navneskift i folkeregistret" },
+      }),
+    );
+  });
+
+  it("releases a MitID only after a confirm, and offers no release for a banned identity", async () => {
+    lookedUp = {
+      id: 77,
+      name: "Review Konto",
+      email: "review@example.dk",
+      verification: { ...NO_VERIFICATION, mitIdVerifiedAt: "2026-05-01T08:00:00Z", mitidReleasable: true },
+    };
+    POST.mockResolvedValue({ data: NO_VERIFICATION });
+    const first = renderPage();
+    await lookUp("77");
+    fireEvent.click(await screen.findByRole("button", { name: "Frigiv MitID" }));
+    const dialog = await screen.findByRole("dialog", { name: "Frigiv MitID?" });
+    expect(dialog).toHaveTextContent("MitID kan derefter bruges på en anden konto.");
+    expect(POST).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Frigiv MitID" }));
+    await waitFor(() =>
+      expect(POST).toHaveBeenCalledWith("/admin/users/{id}/mitid-release", { params: { path: { id: 77 } }, body: {} }),
+    );
+    first.unmount();
+
+    lookedUp = {
+      id: 77,
+      name: "Review Konto",
+      email: "review@example.dk",
+      verification: { ...NO_VERIFICATION, mitidBanned: true, mitidReleasable: true },
+    };
+    renderPage();
+    await lookUp("77");
+    expect(await screen.findByText(/MitID kan ikke frigives/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Frigiv MitID" })).toBeNull();
   });
 
   it("sends the announcement only after a confirm that says how many get it, then shows it as sent", async () => {

@@ -29,14 +29,14 @@ describe("ThetaShareCard — an open invitation", () => {
     kind: "invite",
     url: "https://app.theta.dk/invitationer/link/abc123",
     path: "/invitationer/link/abc123",
-    groupName: "Halsnæs Grønne Nabofællesskab",
+    groupName: "Halsnæs Grønne Gårdlaug",
   };
 
   it("says who is being invited where", () => {
     render(<ThetaShareCard preview={invite} />);
 
     expect(
-      screen.getByText("Du er inviteret til Halsnæs Grønne Nabofællesskab"),
+      screen.getByText("Du er inviteret til Halsnæs Grønne Gårdlaug"),
     ).toBeInTheDocument();
     expect(screen.getByText("Invitation")).toBeInTheDocument();
   });
@@ -98,10 +98,26 @@ describe("the link card's frame", () => {
     siteName: "Example",
   };
 
-  it("caps and centres itself rather than filling whatever holds it", () => {
+  it("caps itself rather than filling whatever holds it, on the text's left edge", () => {
     render(<ThetaShareCard preview={external} />);
 
-    expect(screen.getByRole("link")).toHaveClass("max-w-[400px]", "mx-auto", "w-full");
+    const card = screen.getByRole("link");
+    expect(card).toHaveClass("max-w-[400px]", "w-full");
+    // OSO-1675: centred, it was a third alignment between the text and the gallery.
+    expect(card).not.toHaveClass("mx-auto");
+  });
+
+  /** OSO-1675: beside the post's own pictures, the side-by-side card at every width. */
+  it("stays on its side and spans the column when compact", () => {
+    const { container } = render(<ThetaShareCard preview={external} compact />);
+
+    const card = screen.getByRole("link");
+    expect(card).toHaveClass("flex", "flex-row-reverse", "max-w-none");
+    expect(card).not.toHaveClass("sm:block");
+    const imageBox = container.querySelector("img")!.parentElement!;
+    expect(imageBox).toHaveClass("w-[120px]");
+    expect(imageBox).not.toHaveClass("sm:w-full");
+    expect(screen.getByText("En overskrift").parentElement).not.toHaveClass("sm:border-t");
   });
 
   /**
@@ -142,7 +158,6 @@ describe("the link card's frame", () => {
 
     expect(container.firstElementChild).toHaveClass(
       "max-w-[400px]",
-      "mx-auto",
       "w-full",
       "flex",
       "flex-row-reverse",
@@ -222,6 +237,7 @@ describe("ThetaShareCard — a post", () => {
       name: "Karen Blixen",
       avatar: { small: "/api/v1/media/5/avatar-48", medium: "/m.png", large: "/l.png" },
       isBot: false,
+      nameVerified: false,
     },
     authorName: "Karen Blixen",
     isAnonymous: false,
@@ -284,6 +300,7 @@ describe("ThetaShareCard — a profile", () => {
       name: "Karen Blixen",
       avatar: { small: "/s.png", medium: "/api/v1/media/9/avatar-96", large: "/l.png" },
       isBot: false,
+      nameVerified: false,
     },
     bio: "Forfatter",
   };

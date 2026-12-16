@@ -12,6 +12,7 @@ import { useTheme } from "../ui/theme";
 import { useAfterDismiss } from "../post/hooks";
 import { Lightbox } from "../post/Lightbox";
 import { useShell } from "../shell/Shell";
+import { KeepColours } from "../ui/KeepColours";
 import { Text } from "../ui/Text";
 import type { GroupAttachment } from "./api";
 import { groupKey } from "./hooks";
@@ -149,14 +150,16 @@ function Tile({ a, size, onPress, label }: { a: GroupAttachment; size: number; o
     return <GifCell uri={uri} fit="cover" style={{ width: size, height: size, backgroundColor: t.surface }} onPress={onPress} label={label} />;
   return (
     <Pressable onPress={onPress} accessibilityRole="imagebutton" accessibilityLabel={label} style={{ width: size, height: size, backgroundColor: t.surface }}>
-      {uri && <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} recyclingKey={String(a.id)} />}
-      {a.kind === "video" && (
-        <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
-          <View style={styles.play}>
-            <Ionicons name="play" size={20} color="#fff" style={{ marginLeft: 2 }} />
+      <KeepColours>
+        {uri && <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} recyclingKey={String(a.id)} />}
+        {a.kind === "video" && (
+          <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
+            <View style={styles.play}>
+              <Ionicons name="play" size={20} color="#fff" style={{ marginLeft: 2 }} />
+            </View>
           </View>
-        </View>
-      )}
+        )}
+      </KeepColours>
     </Pressable>
   );
 }

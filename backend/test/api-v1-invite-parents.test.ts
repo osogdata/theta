@@ -232,7 +232,7 @@ describe("a named invitation into a members-only sub-group", () => {
     const mail = outbox.to(email)[0]!;
     expect(mail.text).toContain(`Du bliver også medlem af ${t.a.name}.`);
 
-    const inviteToken = mail.text.match(/opret-konto\?invite=([\w.]+)/)![1];
+    const inviteToken = mail.text.match(/\/invitationer\/([\w.-]+)/)![1];
     const signedUp = await post("/registrations", null, {
       email,
       firstName: "Ny",

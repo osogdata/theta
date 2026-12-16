@@ -324,6 +324,48 @@ describe("notification excerpts at rest", () => {
     expect(await openStoredExcerpt(Number(rows.find((n) => n.data.message_id === kept)!.id))).toBe("Bliver");
   });
 
+  /**
+   * OSO-1983: a conversation that is GONE (a group's chat deleted, OSO-1693)
+   * takes its key with it, while its notifications stay. Their excerpts open
+   * to no preview, and that is not an open failure — nothing was tampered
+   * with and no key went missing from a conversation that still exists. The
+   * same row with the conversation still there and its key gone IS one.
+   */
+  it("opens a deleted conversation's excerpts to no preview, without counting a failure", async () => {
+    const gone = await accepted();
+    const goneMessage = (await send(anna, gone, "Chatten slettes")).id;
+    const [goneRow] = (await dmNotificationsFor(bo.id, gone)).filter((n) => n.data.message_id === goneMessage);
+    const keyless = await accepted();
+    const keylessMessage = (await send(anna, keyless, "Nøglen forsvinder")).id;
+    const [keylessRow] = (await dmNotificationsFor(bo.id, keyless)).filter((n) => n.data.message_id === keylessMessage);
+
+    await admin`DELETE FROM conversations WHERE id = ${gone}`;
+    await admin`UPDATE conversations SET dek_wrapped = NULL WHERE id = ${keyless}`;
+
+    const before = dmMetrics.openFailures;
+    const forJob = await notificationsRepo.withSystemData((ctx) =>
+      notificationsRepo.findNotificationForJob(ctx, Number(goneRow!.id)),
+    );
+    expect(forJob?.data.excerpt).toBe("");
+    expect(dmMetrics.openFailures).toBe(before);
+
+    const keylessForJob = await notificationsRepo.withSystemData((ctx) =>
+      notificationsRepo.findNotificationForJob(ctx, Number(keylessRow!.id)),
+    );
+    expect(keylessForJob?.data.excerpt).toBe("");
+    expect(dmMetrics.openFailures).toBe(before + 1);
+  });
+
+  it("does not call a conversation gone because the viewer cannot see it", async () => {
+    const theirs = await accepted(); // anna and bo; carla is not in it
+    const missing = await accepted();
+    await admin`DELETE FROM conversations WHERE id = ${missing}`;
+    const gone = await withData({ id: carla.id, isStaff: false }, (ctx) =>
+      dmKeysRepo.goneConversations(ctx, [theirs, missing]),
+    );
+    expect([...gone]).toEqual([missing]);
+  });
+
   it("crypto-shreds a conversation once every participant has deleted their account", async () => {
     // Two users of its own: deleting anna or bo would break every later test.
     const dora = await createUser({ name: "Dora Dahl" });

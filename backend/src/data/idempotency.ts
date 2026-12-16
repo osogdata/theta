@@ -142,7 +142,7 @@ export async function deleteExpiredForJob(ctx: DataContext, limit: number): Prom
        -- (created_at = now()), and after waiting on that row's lock Postgres
        -- rechecks only THIS clause — without it, a claim recorded by a
        -- request racing the purge would be deleted and its retry would post
-       -- twice (/code-review 394).
+       -- twice (review of archive PR 394).
        AND created_at < now() - ${RETENTION}
     RETURNING 1`);
   return rows.length;

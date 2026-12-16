@@ -160,10 +160,10 @@ export function AttachmentTray({
                 <span
                   // `z-10`: the uploading overlay below is a sibling painted
                   // after this one, so without it the badge is under the dim.
-                  className={`absolute top-1 left-1 z-10 px-1.5 py-0.5 rounded-full text-white text-[0.625rem] font-medium leading-none ${
+                  className={`absolute top-1 left-1 z-10 px-1.5 py-0.5 rounded-full text-[0.625rem] font-medium leading-none ${
                     !a.uploading && a.status === "failed"
-                      ? "bg-destructive-solid"
-                      : "bg-black/70"
+                      ? "bg-destructive-solid text-destructive-foreground"
+                      : "bg-black/70 text-white"
                   }`}
                 >
                   {a.uploading

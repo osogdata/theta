@@ -26,7 +26,7 @@ import { useAnnounce } from "../ui/LiveText";
 import { Arrive, Loader, useLoadGate } from "../ui/Loading";
 
 const wordmark = require("../../assets/wordmark.png");
-import { ProfileNudge, useFeedPrompts, WelcomeCard } from "./FeedPrompts";
+import { ProfileNudge, UpdateCard, useAppUpdate, useFeedPrompts, WelcomeCard } from "./FeedPrompts";
 import { WelcomePosts } from "./WelcomePosts";
 import { useCardActions } from "./useCardActions";
 import { useT } from "../i18n";
@@ -43,6 +43,8 @@ import { KeptPages, visit as visitTab } from "../ui/KeptPages";
 import { LoadFailed } from "../ui/LoadFailed";
 import { FEED_TABS_HEIGHT, FeedTabs, NewsTab, newsOn, type FeedTab } from "../experiments/news/NewsTab";
 import { DOCK_GAP } from "../Dock";
+import { ThetaNewsFeedCard } from "../thetaNews/FeedCard";
+import { useThetaNewsTop } from "../thetaNews/hooks";
 
 
 /** `fetchedAt`: when a network read delivered it, the poll's too. `readAt`: when the list itself was read (a first read, a refresh, the pill). */
@@ -60,7 +62,7 @@ const VIEWABILITY = { viewAreaCoveragePercentThreshold: 40 };
  * time. Polled with `ifChanged` while in front — and what the poll finds does
  * NOT move the list: posts already on screen are refreshed in place, new ones
  * wait behind a "N nye opslag" pill that swaps the fresh first page in and
- * scrolls to the top (Facebook; the web's frozen order, OSO-622). Pull to
+ * scrolls to the top (the web's frozen order, OSO-622). Pull to
  * refresh does the same at once. A second tap on the tab scrolls to the top
  * (on Nyheder already there, it switches to Grupper).
  *
@@ -157,6 +159,8 @@ export function FeedScreen() {
     refetchOnWindowFocus: false,
     retry: (n, e) => !isSignedOut(e) && n < 2,
   });
+  // NYHEDER FRA THETA (OSO-2326): the slim card above everything, the welcome posts too, until opened or closed.
+  const thetaTop = useThetaNewsTop();
 
   /**
    * The rows, and which of them may set a card's unread baseline (PostCard.tsx
@@ -244,7 +248,7 @@ export function FeedScreen() {
     setVisit((v) => v + 1);
   };
 
-  /** The pill: the fresh first page replaces the list (Facebook), from the top. */
+  /** The pill: the fresh first page replaces the list, from the top. */
   const reveal = () => {
     if (!incoming) return;
     // A new visit, as the web's reveal: the live order, bumped threads in their new places.
@@ -258,6 +262,7 @@ export function FeedScreen() {
   const refresh = async () => {
     setRefreshing(true);
     qc.setQueryData<Feed>(key, (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) });
+    void thetaTop.refetch();
     // A new visit only if the fresh list is really there.
     if (!(await q.refetch()).isError) {
       setIncoming(null);
@@ -277,7 +282,7 @@ export function FeedScreen() {
   // header that slides away while scrolling down and back on the way up, as
   // every tab's (HidingHeader; Thea, 2026-10-13). A tap takes the feed
   // smoothly to its top.
-  // Search is the magnifier at its right end (OSO-990; Facebook's top row),
+  // Search is the magnifier at its right end (OSO-990),
   // which pushes the search screen (OSO-973).
   const top = (
     <View style={styles.logoRow}>
@@ -289,7 +294,7 @@ export function FeedScreen() {
         accessibilityLabel={tm.toTop}
         hitSlop={8}
       >
-        <Image source={wordmark} style={styles.logo} contentFit="contain" />
+        <Image accessibilityIgnoresInvertColors source={wordmark} style={styles.logo} contentFit="contain" />
       </Pressable>
       {/* The feed's order, left of search and drawn as it (Thea, 2026-11-05); on Nyheder there is none. */}
       <View style={styles.pushRight}>
@@ -342,7 +347,7 @@ export function FeedScreen() {
         {/* Keyed: FlashList recycles the cell, and a card (and its media,
             poll, reaction bar) holds per-post state — hidden, the unread
             baseline, "Vis mere", a started video — that must not pass to the
-            next post in it. The price is a mount per card, FlatList's; ponytail:
+            next post in it. The price is a mount per card, FlatList's; kept simple:
             useRecyclingState through the card's tree if scrolling ever stutters. */}
         <PostCard
           key={`${visit}:${item.post.id}`}
@@ -360,6 +365,9 @@ export function FeedScreen() {
 
   // The web's banner and one-card slot (FeedPrompts.tsx).
   const prompts = useFeedPrompts(focused, q.data ? entries.length === 0 : undefined);
+  const update = useAppUpdate();
+  const newsPost = thetaTop.data?.post ?? null;
+  const newsCard = newsPost ? <ThetaNewsFeedCard post={newsPost} /> : null;
   /**
    * A NEW MEMBER'S WELCOME POSTS stand among the posts at their sign-up (the
    * web's FeedClient): before the first post older than it, by the time the
@@ -386,11 +394,24 @@ export function FeedScreen() {
     body = prompts.asking ? null : prompts.welcomeAt && prompts.profile ? (
       // The cards' gap above the dock too, however tall the screen: Anbefalede grupper never ends on it.
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: shell.dockSpace + DOCK_GAP }}>
+        {newsCard}
         <WelcomePosts t={t} profile={prompts.profile} at={prompts.welcomeAt} />
       </ScrollView>
     ) : prompts.welcome ? (
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: shell.dockSpace + DOCK_GAP }}>
+        {newsCard}
         <WelcomeCard t={t} onDismiss={() => prompts.dismiss("welcome")} />
+      </ScrollView>
+    ) : newsCard ? (
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingBottom: shell.dockSpace + DOCK_GAP }}>
+        {newsCard}
+        <Empty
+          style={styles.state}
+          icon="people-outline"
+          title={tm.emptyTitle}
+          text={tm.emptyText}
+          action={{ label: tm.explore, onPress: () => actions.onOpenPath("/grupper/mine") }}
+        />
       </ScrollView>
     ) : (
       <Empty
@@ -420,6 +441,8 @@ export function FeedScreen() {
         ListHeaderComponent={
           <>
             <HeaderSpace />
+            {newsCard}
+            {update && <UpdateCard t={t} stores={update.stores} onDismiss={update.dismiss} />}
             {prompts.nudge && <ProfileNudge t={t} profile={prompts.nudge} verified={prompts.verified} onDismiss={() => prompts.dismiss("profileCard")} />}
           </>
         }
@@ -471,9 +494,9 @@ export function FeedScreen() {
       <View style={[styles.pillWrap, { top: insets.top + 8 }]} pointerEvents="box-none" accessibilityLiveRegion="polite">
         {newCount > 0 && tab === "grupper" && (
           <Animated.View entering={reducedMotion ? undefined : FadeInUp.duration(180)} exiting={reducedMotion ? undefined : FadeOutUp.duration(150)}>
-            <Pressable onPress={reveal} style={[styles.pill, { backgroundColor: t.primary }]} accessibilityRole="button" hitSlop={8}>
-              <Ionicons name="arrow-up" size={15} color={t.primaryText} />
-              <Text style={{ color: t.primaryText, fontWeight: "600", fontSize: 14 }}>{tm.newPosts(newCount)}</Text>
+            <Pressable onPress={reveal} style={[styles.pill, { backgroundColor: t.primarySolid }]} accessibilityRole="button" hitSlop={8}>
+              <Ionicons name="arrow-up" size={15} color={t.onPrimarySolid} />
+              <Text style={{ color: t.onPrimarySolid, fontWeight: "600", fontSize: 14 }}>{tm.newPosts(newCount)}</Text>
             </Pressable>
           </Animated.View>
         )}

@@ -42,3 +42,10 @@ export function systemBarPull(screenWidth: number): number {
 export function systemBarInset(screenWidth: number): number {
   return Platform.OS === "ios" && screenWidth >= 414 ? 20 : 16;
 }
+
+/**
+ * Chrome text (chips, buttons, names, times) grows with the phone's text size
+ * to twice its size, the most WCAG 1.4.4 asks for (OSO-1339); bodies are
+ * uncapped. It was 1.4: a large text setting left buttons and labels small.
+ */
+export const CHROME_SCALE = 2;

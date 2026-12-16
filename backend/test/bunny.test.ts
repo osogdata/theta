@@ -402,7 +402,7 @@ describe("POST /uploads/video", () => {
    * The stop is right, its MESSAGE was not: a video is refused here because it
    * belongs on the ticket route, and telling its sender to shrink it below a
    * limit `/meta` puts at 4 GB sends them somewhere that refuses them anyway
-   * (/code-review 399).
+   * (review of archive PR 399).
    */
   it("tells an oversized video it goes elsewhere, not that it is too big (OSO-700)", async () => {
     const res = await multipartUpload("klip.mp4", Buffer.alloc(3 * 1024 * 1024, 0x61));

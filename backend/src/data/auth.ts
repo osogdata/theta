@@ -1,6 +1,7 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { refuseHeldBack } from "./identity-verification.ts";
-import { isUniqueViolation } from "../lib/pg-errors.ts";
+import { checkViolationConstraint, isUniqueViolation } from "../lib/pg-errors.ts";
+import { forgetSessionsOf } from "../auth/session-cache.ts";
 import {
   emailTokens,
   groupInviteLinkJoins,
@@ -136,6 +137,9 @@ export async function createUserIfEmailFree(
       passwordChangedAt: input.passwordHash == null ? null : new Date(),
       active: input.active,
       isBot: input.isBot ?? false,
+      // The open sign-up begun from a personal link (2026-12-04).
+      invitedById: input.invitedById ?? null,
+      inviteLinkId: input.inviteLinkId ?? null,
     })
     .onConflictDoNothing()
     .returning({ id: users.id });
@@ -170,17 +174,74 @@ export async function findUserByEmail(
  * fall back to (O-22). `PATCH /me {firstName: null, lastName: null}` is how a
  * person removes theirs (§1.7 — `null` clears). Each half is written only
  * when the caller sent it, so the two stay independently patchable.
+ *
+ * ONE FREE CHANGE PER ACCOUNT (drizzle/0201). Changing a name the account
+ * already had spends one of `users.name_changes_left`; with none left it
+ * writes nothing and answers `{ noChangesLeft }`. Naming an unnamed account,
+ * or sending the name it already has, is not a change. While a confirmed
+ * name is on, free text is refused: `{ verifiedNameOn }`.
+ *
+ * A change that spends one answers `previous`: the name and the count
+ * before it, which the caller mails as the change's "Fortryd" link
+ * (`modules/users/name-undo.ts`, drizzle/0200).
  */
 export async function setUserName(
   ctx: DataContext,
   userId: number,
   parts: { firstName?: string | null | undefined; lastName?: string | null | undefined },
-): Promise<void> {
+  options: { allowWhileVerified?: boolean } = {},
+): Promise<{ changed: boolean; previous?: PreviousName } | { noChangesLeft: true } | { verifiedNameOn: true }> {
+  const [current] = await ctx.tx
+    .select({
+      firstName: users.firstName,
+      lastName: users.lastName,
+      nameChangesLeft: users.nameChangesLeft,
+      nameVerified: users.nameVerified,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for("update");
+  if (!current) return { changed: false };
   const patch: { firstName?: string | null; lastName?: string | null } = {};
-  if (parts.firstName !== undefined) patch.firstName = parts.firstName;
-  if (parts.lastName !== undefined) patch.lastName = parts.lastName;
-  if (Object.keys(patch).length === 0) return;
-  await ctx.tx.update(users).set(patch).where(eq(users.id, userId));
+  // Compared as a reader sees them: a stored half with a stray space, or "",
+  // is the same name, and re-saving it must not spend the free change.
+  const same = (a: string | null | undefined, b: string | null) => (a?.trim() || null) === (b?.trim() || null);
+  if (parts.firstName !== undefined && !same(parts.firstName, current.firstName)) patch.firstName = parts.firstName;
+  if (parts.lastName !== undefined && !same(parts.lastName, current.lastName)) patch.lastName = parts.lastName;
+  if (Object.keys(patch).length === 0) return { changed: false };
+  // A confirmed name (drizzle/0199) is changed by picking other words of the
+  // legal name, never by free text: `verified-names.ts` passes the option.
+  if (current.nameVerified && !options.allowWhileVerified) return { verifiedNameOn: true };
+
+  const hadName = current.firstName != null || current.lastName != null;
+  if (hadName && current.nameChangesLeft <= 0) return { noChangesLeft: true };
+  await ctx.tx
+    .update(users)
+    .set({ ...patch, ...(hadName ? { nameChangesLeft: current.nameChangesLeft - 1 } : {}) })
+    .where(eq(users.id, userId));
+  forgetSessionsOf(ctx.tx, userId);
+  if (!hadName) return { changed: true };
+  return {
+    changed: true,
+    previous: { firstName: current.firstName, lastName: current.lastName, nameChangesLeft: current.nameChangesLeft },
+  };
+}
+
+/** A shown name and the free changes left before a change: what its undo puts back. */
+export interface PreviousName {
+  firstName: string | null;
+  lastName: string | null;
+  nameChangesLeft: number;
+}
+
+/** How many free name changes this account has left (`Me.nameChangesLeft`). */
+export async function nameChangesLeftOf(ctx: DataContext, userId: number): Promise<number> {
+  const [row] = await ctx.tx
+    .select({ left: users.nameChangesLeft })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return row?.left ?? 0;
 }
 
 /**
@@ -198,6 +259,7 @@ export async function setUserNameIfUnnamed(
     .update(users)
     .set(name)
     .where(and(eq(users.id, userId), isNull(users.firstName), isNull(users.lastName)));
+  forgetSessionsOf(ctx.tx, userId);
 }
 
 /** The UI language (`PATCH /me`); `null` clears the choice. */
@@ -207,6 +269,7 @@ export async function setUserLocale(
   locale: Locale | null,
 ): Promise<void> {
   await ctx.tx.update(users).set({ locale }).where(eq(users.id, userId));
+  forgetSessionsOf(ctx.tx, userId);
 }
 
 /**
@@ -219,6 +282,7 @@ export async function setUserAppearance(
   appearance: { [K in keyof Appearance]?: Appearance[K] | undefined },
 ): Promise<void> {
   await ctx.tx.update(users).set(appearance).where(eq(users.id, userId));
+  forgetSessionsOf(ctx.tx, userId);
 }
 
 /**
@@ -234,6 +298,7 @@ export async function setUserEmail(
 ): Promise<boolean> {
   try {
     await ctx.tx.update(users).set({ email }).where(eq(users.id, userId));
+    forgetSessionsOf(ctx.tx, userId);
     return true;
   } catch (error) {
     if (isUniqueViolation(error, "users_email_key")) return false;
@@ -328,7 +393,7 @@ export async function setPassword(
 
 // Email tokens — activation, password reset and login codes
 
-export type EmailTokenScope = "signup" | "password_reset" | "email_change" | "login" | "account_proof";
+export type EmailTokenScope = "signup" | "password_reset" | "email_change" | "login" | "account_proof" | "name_undo";
 
 export interface EmailTokenRow {
   id: number;
@@ -350,6 +415,8 @@ export interface EmailTokenRow {
   lastName: string | null;
   /** An invite-only event's request note, used if the click lands as a request. */
   eventNote: string | null;
+  /** A 'name_undo' token's free name changes before the change (drizzle/0201); `firstName`/`lastName` are the name. */
+  prevNameChangesLeft: number | null;
 }
 
 export async function createEmailToken(
@@ -370,6 +437,8 @@ export async function createEmailToken(
     firstName?: string | null;
     lastName?: string | null;
     eventNote?: string | null;
+    /** A name change's undo (drizzle/0201). */
+    prevNameChangesLeft?: number | null;
   },
 ): Promise<number> {
   const rows = await ctx.tx
@@ -405,6 +474,7 @@ export async function findSpendableEmailToken(
       firstName: emailTokens.firstName,
       lastName: emailTokens.lastName,
       eventNote: emailTokens.eventNote,
+      prevNameChangesLeft: emailTokens.prevNameChangesLeft,
     })
     .from(emailTokens)
     .where(
@@ -434,6 +504,15 @@ export async function confirmEmailToken(
     .where(and(eq(emailTokens.id, id), isNull(emailTokens.confirmedAt)))
     .returning({ id: emailTokens.id });
   return rows.length > 0;
+}
+
+/**
+ * Give a confirmed token back, in the transaction that confirmed it: an event
+ * sign-up's link redeemed by a two-step account that has not passed its
+ * second factor yet (OSO-2223), which sends it again once it has.
+ */
+export async function unconfirmEmailToken(ctx: DataContext, id: number): Promise<void> {
+  await ctx.tx.update(emailTokens).set({ confirmedAt: null }).where(eq(emailTokens.id, id));
 }
 
 /**
@@ -830,6 +909,36 @@ export interface InviteRow {
   invitedById: number | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/**
+ * IS THERE A PENDING INVITATION FOR THIS ADDRESS IN THIS GROUP? For the
+ * duplicate refusal when inviting. Through `app_pending_invite_exists`
+ * (drizzle/0177), because a member who may invite reads only the invitations
+ * they sent, and the refusal has to know about everybody's.
+ */
+export async function pendingInviteExists(
+  ctx: DataContext,
+  groupId: number,
+  email: string,
+): Promise<boolean> {
+  const rows = await ctx.tx.execute<{ exists: boolean }>(
+    sql`SELECT app_pending_invite_exists(${groupId}, ${email}) AS exists`,
+  );
+  return rows[0]?.exists === true;
+}
+
+/**
+ * HOW MANY INVITATIONS HAS THIS PERSON SENT SINCE `since`? For the limit on
+ * inviters who are not admins (drizzle/0177): every member of a public group
+ * may now send invitation mail, so one account must not send thousands.
+ */
+export async function countInvitesSentSince(ctx: DataContext, inviterId: number, since: Date): Promise<number> {
+  const rows = await ctx.tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(invites)
+    .where(and(eq(invites.invitedById, inviterId), gt(invites.createdAt, since)));
+  return rows[0]?.n ?? 0;
 }
 
 /**
@@ -1331,6 +1440,16 @@ export async function countProfilePosts(
  * mine" and then "is it somebody else's"). The caller compares the id it gets
  * back with its own, which cannot drift out of step the way two predicates can.
  */
+/** The identity hash this account is verified with, or `null`. */
+export async function mitidCprHashOf(ctx: DataContext, userId: number): Promise<string | null> {
+  const rows = await ctx.tx
+    .select({ hash: userProfiles.mitidCprHash })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
+    .limit(1);
+  return rows[0]?.hash ?? null;
+}
+
 export async function findUserIdByCprHash(
   ctx: DataContext,
   cprHash: string,
@@ -1344,26 +1463,17 @@ export async function findUserIdByCprHash(
 }
 
 /**
- * The account a MitID identity verifies, as the takeover reads it (OSO-1606):
- * where to write to it, and whether its verification may be moved at all.
- * NOT MOVABLE from a suspended account: "one person, one account" means a
- * person Theta has shut out cannot carry their verification to a fresh one.
- * `null` for a deleted account.
+ * The MitID identity hash on the account itself, or null when it has none.
+ * The two-step reset (OSO-2224) compares a fresh MitID with THIS and nothing
+ * else: no other account is looked up.
  */
-export async function findMitidHolder(
-  ctx: DataContext,
-  userId: number,
-): Promise<{ email: string; locale: Locale | null; movable: boolean } | null> {
+export async function ownCprHash(ctx: DataContext, userId: number): Promise<string | null> {
   const rows = await ctx.tx
-    .select({
-      email: users.email,
-      locale: users.locale,
-      movable: sql<boolean>`(${users.suspendedTill} IS NULL OR ${users.suspendedTill} < now())`,
-    })
-    .from(users)
-    .where(and(eq(users.id, userId), isNull(users.deletedAt)))
+    .select({ cprHash: userProfiles.mitidCprHash })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
     .limit(1);
-  return rows[0] ?? null;
+  return rows[0]?.cprHash ?? null;
 }
 
 /**
@@ -1447,8 +1557,12 @@ export async function setMitidVerification(
     // Thrown from INSIDE the caller's transaction, which therefore rolls back
     // — the losing writer leaves nothing behind.
     if (isCprHashConflict(error)) throw new CprAlreadyBoundError();
+    // The identity's binding row names another account, or a deleted one
+    // (drizzle/0201): it never moves, so the same refusal.
+    if (checkViolationConstraint(error) === "mitid_bound_elsewhere") throw new CprAlreadyBoundError();
     throw error;
   }
+  forgetSessionsOf(ctx.tx, userId);
   /**
    * RETURNS THE TIMESTAMP IT WROTE, so `POST /me/identity-verification` can
    * answer with it instead of reading the profile back. The alternative — a
@@ -1456,40 +1570,6 @@ export async function setMitidVerification(
    * finish the flow at once, and it is the same value either way.
    */
   return verification.verifiedAt;
-}
-
-/**
- * UNBIND THE IDENTITY AGAIN — `DELETE /me/identity-verification` (OSO-566).
- *
- * A plain UPDATE and not the upsert above, because there is nothing to create:
- * an account with no profile row has no verification to clear, and inserting
- * an empty profile to say so would be a write with no reader.
- *
- * ALL THREE COLUMNS GO AT ONCE. `mitid_cpr_hash` is the one that matters —
- * while it is set, `user_profiles_mitid_cpr_hash_key` keeps that identity
- * bound to THIS account, so leaving it behind would mean the person had
- * "removed" their verification and still could not verify anywhere else.
- * `verified_at` alone is what the badge reads, and clearing only it would
- * leave a silently unusable identity behind it.
- *
- * THE PREDICATE NARROWS TO A ROW THAT ACTUALLY HOLDS SOMETHING, so an
- * unverified account writes nothing at all rather than re-writing three nulls
- * over three nulls. The route answers 204 either way — removing what is not
- * there is precisely what the caller asked for.
- */
-export async function clearMitidVerification(
-  ctx: DataContext,
-  userId: number,
-): Promise<void> {
-  await ctx.tx
-    .update(userProfiles)
-    .set({ verifiedAt: null, mitidCprHash: null, mitidUuid: null })
-    .where(
-      and(
-        eq(userProfiles.userId, userId),
-        sql`(${userProfiles.verifiedAt} IS NOT NULL OR ${userProfiles.mitidCprHash} IS NOT NULL)`,
-      ),
-    );
 }
 
 // /api/v1 — INVITES (spec §2.5)
@@ -1948,7 +2028,7 @@ export interface GroupInviteLinkTarget {
  *
  * IT HAS TO BE THE FUNCTION. The reader may be anonymous, may be signed in as
  * somebody with no relationship to the group, and the group may be SECRET —
- * all three are the ordinary case for a link posted in a Facebook group. A
+ * all three are the ordinary case for a link posted in a group chat or on social media. A
  * revoked link resolves to nothing here, which is the whole of revocation.
  */
 export async function findGroupInviteLinkByTokenHash(
@@ -2003,6 +2083,23 @@ export async function groupInviteLinkPreviewByTokenHash(
     privacyLevel: row.privacy_level,
     coverImageId: row.cover_image_id == null ? null : Number(row.cover_image_id),
   };
+}
+
+/**
+ * The cover behind a live personal invitation, for its page: the open link's
+ * `groupInviteLinkPreviewByTokenHash`, through a definer (drizzle/0176) for
+ * the same reason — the reader may be signed out, and the group Skjult.
+ */
+export async function invitePreviewByTokenHash(
+  ctx: DataContext,
+  tokenHash: string,
+): Promise<{ coverImageId: number | null } | null> {
+  const rows = (await ctx.tx.execute(sql`
+    SELECT cover_image_id FROM app_invite_preview_by_token_hash(${tokenHash})
+  `)) as unknown as Array<{ cover_image_id: string | number | null }>;
+  const row = rows[0];
+  if (!row) return null;
+  return { coverImageId: row.cover_image_id == null ? null : Number(row.cover_image_id) };
 }
 
 /** Record that this person came in through this link. Idempotent. */

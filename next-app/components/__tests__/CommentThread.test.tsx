@@ -427,4 +427,31 @@ describe("a notification pointing at a reply", () => {
       expect(bubble(1).className).not.toContain("bg-highlight-muted");
     });
   });
+
+  it("marks a new comment with a dot by its time, not the tint alone (WCAG 1.4.1)", () => {
+    const { container } = renderThread(thread, new Set([2]));
+    expect(container.querySelector("#kommentar-2 .bg-new-dot")).not.toBeNull();
+    expect(container.querySelectorAll(".bg-new-dot")).toHaveLength(1);
+    // The word "Ny" is for screen readers only, in every theme: the dot is the visible mark.
+    const word = screen.getByText("Ny");
+    expect(word.className).toBe("sr-only");
+  });
+
+  it("gives a notification's target the dot with its tint, but no \"Ny\" unless it is new", () => {
+    withHash("#kommentar-2", () => {
+      const { container } = renderThread(thread);
+      expect(container.querySelector("#kommentar-2 .bg-new-dot")).not.toBeNull();
+      expect(container.querySelectorAll(".bg-new-dot")).toHaveLength(1);
+      // Read before: the dot is for the eye, which the tint leads there; a
+      // screen reader is not told it is new.
+      expect(screen.queryByText("Ny")).toBeNull();
+    });
+  });
+
+  it("says \"Ny\" on a notification's target that is also new", () => {
+    withHash("#kommentar-2", () => {
+      renderThread(thread, new Set([2]));
+      expect(screen.getByText("Ny").className).toBe("sr-only");
+    });
+  });
 });

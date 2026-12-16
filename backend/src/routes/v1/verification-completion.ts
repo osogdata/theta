@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import { withData, type DataContext } from "../../data/context.ts";
-import { authRepo, groupsRepo, identityVerificationRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, organisationVouchesRepo, usersRepo } from "../../data/index.ts";
 import { HELD_MAX_ATTEMPTS, type HeldJoin } from "../../data/identity-verification.ts";
 import { Problem } from "../../http/problems.ts";
 import { announceAfterSignup } from "../../modules/groups/parent-chain.ts";
@@ -9,6 +9,7 @@ import { isInteropEnabled } from "../../modules/interop/flag.ts";
 import { applyVerificationRules } from "../../modules/interop/verification/rules.ts";
 import { reportError } from "../../sentry.ts";
 import { makeLaunchGroup } from "./group-creation-requests.ts";
+import { joinThroughConversationLink } from "./conversation-invite-links.ts";
 import { joinThroughInviteLink } from "./invite-links.ts";
 import { acceptInvite } from "./invites.ts";
 import { requestMembership } from "./memberships.ts";
@@ -43,6 +44,8 @@ export interface CompletedHeld {
   joins: { group: { id: number; slug: string; name: string }; status: "active" | "pending" }[];
   /** The groups made from the launch page's kept requests. */
   createdGroups: { id: number; slug: string; name: string }[];
+  /** OSO-1713: the group conversations a kept invite link seated them in (`name` null: unnamed). */
+  conversationJoins: { conversation: { id: number; name: string | null } }[];
 }
 
 export async function completeHeld(
@@ -51,19 +54,38 @@ export async function completeHeld(
   /** The sweep leaves out the rows that have failed `HELD_MAX_ATTEMPTS` times. */
   opts: { exhausted: boolean } = { exhausted: true },
 ): Promise<CompletedHeld> {
-  const done: CompletedHeld = { joins: [], createdGroups: [] };
+  const done: CompletedHeld = { joins: [], createdGroups: [], conversationJoins: [] };
   const viewer = { id: userId, isStaff: false };
   const repo = identityVerificationRepo;
   try {
-    const { user, joins, names, creations } = await withData(viewer, async (ctx) => ({
-      user: await usersRepo.findUserById(ctx, userId),
-      joins: await repo.listHeldJoins(ctx, userId, opts),
-      // Read while the rows exist: a Skjult group's name is not the person's
-      // to read by any other door until they are in it.
-      names: new Map((await repo.listOwnHeldJoins(ctx)).map((h) => [h.groupId, h.groupName])),
-      creations: await repo.listHeldGroupCreations(ctx, userId, opts),
-    }));
-    if (!user) return done;
+    const { user, joins, names, creations, vouchedOnly } = await withData(viewer, async (ctx) => {
+      /**
+       * VERIFIED ONLY BY AN ORGANISATION'S VOUCH (drizzle/0217): what was kept
+       * for one of the groups it runs is run now; the rest stays kept until
+       * MitID or Theta. An open-link signup's activation turns on every link
+       * at once, so it waits too, as does a launch-page group.
+       */
+      const vouchedOnly = await organisationVouchesRepo.isVouchedOnly(ctx, userId);
+      const held = await repo.listHeldJoins(ctx, userId, opts);
+      const inScope = [];
+      for (const h of held) {
+        if (!vouchedOnly || (h.kind !== "link_signup" && (await organisationVouchesRepo.scopeHas(ctx, userId, h.groupId)))) {
+          inScope.push(h);
+        }
+      }
+      return {
+        user: await usersRepo.findUserById(ctx, userId),
+        joins: inScope,
+        // Read while the rows exist: a Skjult group's name is not the person's
+        // to read by any other door until they are in it.
+        names: new Map((await repo.listOwnHeldJoins(ctx)).map((h) => [h.groupId, h.groupName])),
+        creations: vouchedOnly ? [] : await repo.listHeldGroupCreations(ctx, userId, opts),
+        vouchedOnly,
+      };
+    });
+    // Not before the address is proven (OSO-2228): the activation, or the
+    // verification after it, runs this then.
+    if (!user?.active) return done;
 
     /** What a taken row turned into; added to the answer only once its transaction has committed. */
     const outcome = async (ctx: DataContext, groupIds: number[]) => {
@@ -139,6 +161,9 @@ export async function completeHeld(
       }
     }
 
+    // A conversation's link seats them in no group: not on a vouch.
+    if (!vouchedOnly) done.conversationJoins = await completeHeldConversationJoins(userId, log, opts);
+
     /**
      * And the groups an external verification's rules admit them to
      * (contracts §6): `applyVerificationRules` joins nobody who is held back,
@@ -151,6 +176,67 @@ export async function completeHeld(
   } catch (err) {
     log.error({ err }, "held joins could not be completed");
     reportError(err, { where: "held-complete" });
+  }
+  return done;
+}
+
+/**
+ * THE KEPT JOINS OF GROUP CONVERSATIONS (OSO-1713), each through the link's
+ * ordinary join, as the person, by the rules above: the row is taken in the
+ * transaction that does the work, a link that no longer takes them (revoked,
+ * its creator gone, the conversation full) drops the row, and anything else
+ * leaves it for a later attempt.
+ *
+ * Its own function because an ACTIVATION runs it too: an account made through
+ * the link keeps its row from the signup form on, and when nothing holds the
+ * person back (verification is not enforced) proving the address is all that
+ * was missing.
+ */
+export async function completeHeldConversationJoins(
+  userId: number,
+  log: FastifyBaseLogger,
+  opts: { exhausted: boolean } = { exhausted: true },
+): Promise<CompletedHeld["conversationJoins"]> {
+  const viewer = { id: userId, isStaff: false };
+  const repo = identityVerificationRepo;
+  const done: CompletedHeld["conversationJoins"] = [];
+  /**
+   * IT NEVER THROWS: whoever calls it has already committed what the person
+   * came for (an activation, a verification), and a kept row that could not
+   * be read or settled now is still there for the sweep.
+   */
+  let rows: Awaited<ReturnType<typeof repo.listHeldConversationJoins>>;
+  try {
+    rows = await withData(viewer, (ctx) => repo.listHeldConversationJoins(ctx, userId, opts));
+  } catch (err) {
+    reportError(err, { where: "held-conversation-join-list" });
+    return done;
+  }
+  for (const held of rows) {
+    try {
+      const joined = await withData(viewer, async (ctx) => {
+        const taken = await repo.claimHeldConversationJoin(ctx, held.id);
+        if (!taken) return null;
+        const { conversationId } = await joinThroughConversationLink(ctx, taken.tokenHash, userId, {
+          allowUnverified: true,
+        });
+        // Seated now, so the name is theirs to read.
+        const view = await dmsRepo.findConversationV1(ctx, conversationId);
+        return { conversation: { id: conversationId, name: view?.name ?? null } };
+      });
+      if (joined) done.push(joined);
+    } catch (err) {
+      try {
+        if (err instanceof Problem) {
+          await withData(viewer, (ctx) => repo.deleteHeldConversationJoin(ctx, held.id));
+        } else {
+          const attempts = await withData(viewer, (ctx) => repo.countHeldConversationJoinFailure(ctx, held.id));
+          failed(log, err, "held-conversation-join", { heldConversationJoinId: held.id }, attempts);
+        }
+      } catch (settleErr) {
+        reportError(settleErr, { where: "held-conversation-join-settle" });
+      }
+    }
   }
   return done;
 }

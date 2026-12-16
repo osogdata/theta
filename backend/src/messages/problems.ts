@@ -19,16 +19,26 @@ export default defineMessages({
     verificationRequired: "Gruppen kræver et bekræftet medlemskab.",
     identityVerificationRequired:
       "Du skal verificere din identitet, før du kan gøre dette. Åbn Indstillinger og vælg Verificering.",
+    twoStepRequired: "Bekræft, at det er dig, med totrinsbekræftelse.",
+    twoStepStepUpRequired: "Bekræft igen med totrinsbekræftelse for at gøre dette.",
+    appUpdateRequired: "Opdater Theta-appen for at logge ind.",
     // Not "du bliver medlem": a group that approves its members gets a request.
     joinHeld:
       "Dit ønske om at blive medlem er gemt og går videre, så snart du er verificeret. Åbn Indstillinger og vælg Verificering.",
     groupCreationHeld:
       "Fællesskabet bliver oprettet, så snart du har verificeret din identitet. Åbn Indstillinger og vælg Verificering.",
+    // OSO-2344: an account an organisation vouches for, outside the organisation's groups.
+    organisationScopeOnly:
+      "Din organisation har bekræftet, hvem du er, i de grupper, den driver. Her skal du verificere dig med MitID. Åbn Indstillinger og vælg Verificering.",
     userNotEligible:
       "Personen har ikke givet appen adgang eller er ikke aktivt medlem af gruppen.",
     appRefused: "Appen afviste handlingen.",
     appUnavailable: "Appen svarede ikke. Prøv igen.",
     invalidCredentials: "Forkert brugernavn eller adgangskode.",
+    // Field-level reasons under invalidCredentials (open sign-up's code, 2026-12-08).
+    signupCodeWrong: "Koden passer ikke.",
+    signupCodeExpired: "Koden virker ikke længere.",
+    signupCodeTooManyTries: "For mange forkerte forsøg.",
     clientHeaderRequired: "Ugyldig klient.",
     notFound: "Blev ikke fundet.",
     conflict: "Handlingen er i konflikt med den nuværende tilstand.",
@@ -40,11 +50,16 @@ export default defineMessages({
     audienceChangeRemovesMembers: "Nogle medlemmer er ikke med i overgruppen. Se hvem, før du ændrer det.",
     shortcodeTaken: "Koden er allerede i brug.",
     eventAtCapacity: "Begivenheden er fuldt booket.",
+    callInProgress: "Der er allerede et opkald i gang i samtalen.",
+    alreadyInCall: "Du er allerede i et opkald.",
+    callAlreadyAnswered: "Opkaldet er allerede besvaret.",
+    callFull: "Der er ikke plads til flere i opkaldet.",
     idempotencyKeyReused: "Nøglen er allerede brugt til en anden anmodning.",
     linearIssueInFlight:
       "Der oprettes allerede en Linear-sag for denne feedback. Prøv igen om lidt.",
     cprAlreadyBound: "CPR-nummeret er allerede knyttet til en anden konto.",
     gone: "Linket er udløbet.",
+    callEnded: "Opkaldet er slut.",
     versionMismatch: "Indholdet er ændret af en anden. Genindlæs og prøv igen.",
     payloadTooLarge: "Filen er for stor.",
     unsupportedMediaType: "Filtypen understøttes ikke.",
@@ -91,13 +106,21 @@ export default defineMessages({
       "You need to verify your identity before you can do this. Open Settings and choose Verification.",
     joinHeld:
       "Your wish to join is saved and goes ahead as soon as you're verified. Open Settings and choose Verification.",
+    twoStepRequired: "Confirm it's you with two-step verification.",
+    twoStepStepUpRequired: "Confirm again with two-step verification to do this.",
+    appUpdateRequired: "Update the Theta app to sign in.",
     groupCreationHeld:
       "The community will be created as soon as you have verified your identity. Open Settings and choose Verification.",
+    organisationScopeOnly:
+      "Your organisation has confirmed who you are in the groups it runs. Here you need to verify with MitID. Open Settings and choose Verification.",
     userNotEligible:
       "The person has not given the app access or is not an active member of the group.",
     appRefused: "The app refused the action.",
     appUnavailable: "The app did not answer. Try again.",
     invalidCredentials: "Wrong username or password.",
+    signupCodeWrong: "The code doesn't match.",
+    signupCodeExpired: "The code no longer works.",
+    signupCodeTooManyTries: "Too many wrong tries.",
     clientHeaderRequired: "Invalid client.",
     notFound: "Not found.",
     conflict: "This conflicts with the current state.",
@@ -109,11 +132,16 @@ export default defineMessages({
     audienceChangeRemovesMembers: "Some members are not in the parent group. See who before you change it.",
     shortcodeTaken: "That code is already in use.",
     eventAtCapacity: "The event is fully booked.",
+    callInProgress: "There is already a call in this conversation.",
+    alreadyInCall: "You're already in a call.",
+    callAlreadyAnswered: "The call has already been answered.",
+    callFull: "There's no room for more people in the call.",
     idempotencyKeyReused: "This key has already been used for a different request.",
     linearIssueInFlight:
       "A Linear issue is already being created for this feedback. Try again in a moment.",
     cprAlreadyBound: "This CPR number is already linked to another account.",
     gone: "The link has expired.",
+    callEnded: "The call has ended.",
     versionMismatch: "Someone else has changed this. Reload and try again.",
     payloadTooLarge: "The file is too large.",
     unsupportedMediaType: "This file type isn't supported.",
@@ -159,13 +187,23 @@ export default defineMessages({
       "You need to verify your identity before you can do this. Open Settings and choose Verification.",
     joinHeld:
       "Your wish to join is saved and goes ahead as soon as you're verified. Open Settings and choose Verification.",
+    // English until translated: no guessed Greenlandic.
+    twoStepRequired: "Confirm it's you with two-step verification.",
+    twoStepStepUpRequired: "Confirm again with two-step verification to do this.",
+    appUpdateRequired: "Update the Theta app to sign in.",
     groupCreationHeld:
       "The community will be created as soon as you have verified your identity. Open Settings and choose Verification.",
+    organisationScopeOnly:
+      "Your organisation has confirmed who you are in the groups it runs. Here you need to verify with MitID. Open Settings and choose Verification.",
     userNotEligible:
       "Inuk app-imut akuersissuteqanngilaq imaluunniit eqimattami ilaasortaasuunngilaq.",
     appRefused: "App-ip iliuuseq itigartippaa.",
     appUnavailable: "App akissuteqanngilaq. Misileeqqigit.",
     invalidCredentials: "Atuisup atia imaluunniit isissutissaq kukkusoq.",
+    // Unreviewed Greenlandic drafts (2026-12-08): klPending.
+    signupCodeWrong: "Kodi naleqqutinngilaq.",
+    signupCodeExpired: "Kodi atorsinnaajunnaarpoq.",
+    signupCodeTooManyTries: "Kukkusumik misiliivallaarputit.",
     clientHeaderRequired: "Sullitaq atorsinnaanngitsoq.",
     notFound: "Nassaarineqanngilaq.",
     conflict: "Iliuuseq maanna pisunut akerliuvoq.",
@@ -177,11 +215,16 @@ export default defineMessages({
     audienceChangeRemovesMembers: "Ilaasortat ilaat eqimattani pingaarnerni ilaasortaanngillat. Allanngortitsinnginninni kikkuunersut takukkit.",
     shortcodeTaken: "Kodi atorneqareerpoq.",
     eventAtCapacity: "Pisussami inissat tamarmik atorneqareerput.",
+    callInProgress: "Oqaloqatigiinnermi matumani sianerneq ingerlareerpoq.",
+    alreadyInCall: "Sianernermi peqataareerputit.",
+    callAlreadyAnswered: "Sianerneq akineqareerpoq.",
+    callFull: "Sianernermi inissaqarunnaarpoq.",
     idempotencyKeyReused: "Matuersaat apeqquteqaammut allamut atorneqareerpoq.",
     linearIssueInFlight:
       "Suliassamut Linearimut isummersorfissaq pilersinneqareerpoq. Erniinnaq misileeqqikkina.",
     cprAlreadyBound: "Inuup normua kontomut allamut atareerpoq.",
     gone: "Linki atorunnaareerpoq.",
+    callEnded: "Sianerneq naavoq.",
     versionMismatch: "Imarisaq allamit allanngortinneqarpoq. Nutarteqqillugu misileeqqigit.",
     payloadTooLarge: "Fili angivallaarpoq.",
     unsupportedMediaType: "Filip suussusaa ikorfartorneqanngilaq.",
@@ -214,9 +257,11 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "appRefused", "appUnavailable", "approvalRequired", "audienceChangeRemovesMembers",
-    "groupCreationHeld", "groupCycle", "groupTooDeep", "identityVerificationRequired", "joinHeld",
-    "parentMembershipRequired", "pinOutsideDenmark", "placesUnavailable", "searchTimedOut",
+    "alreadyInCall", "appRefused", "appUnavailable", "approvalRequired", "audienceChangeRemovesMembers",
+    "callAlreadyAnswered", "callEnded", "callFull", "callInProgress", "groupCreationHeld", "groupCycle", "groupTooDeep", "identityVerificationRequired", "joinHeld",
+    "organisationScopeOnly", "parentMembershipRequired", "pinOutsideDenmark", "placesUnavailable", "searchTimedOut",
     "userNotEligible", "verificationRequired",
+    "signupCodeExpired", "signupCodeTooManyTries", "signupCodeWrong",
+    "appUpdateRequired", "twoStepRequired", "twoStepStepUpRequired",
   ],
 });

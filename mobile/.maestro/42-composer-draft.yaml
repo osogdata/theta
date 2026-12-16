@@ -11,7 +11,7 @@ name: Post composer — ✕ keeps a draft or throws it away
     optional: true
 - tapOn: "Lav et nyt opslag i gruppen"
 - inputText: "En kladde om kompost"
-# ✕ on a composer with text: Facebook's three choices.
+# ✕ on a composer with text: three choices (save, discard, keep editing).
 - tapOn: "Luk"
 - assertVisible: "Gem som kladde"
 - assertVisible: "Kassér opslag"

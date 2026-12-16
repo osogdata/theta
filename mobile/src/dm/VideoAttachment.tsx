@@ -11,6 +11,7 @@ import { mediaUrl } from "../ui/Avatar";
 import { formatDuration } from "./format";
 import type { Attachment } from "./types";
 import type { Tap } from "../post/Media";
+import { KeepColours } from "../ui/KeepColours";
 import { Text } from "../ui/Text";
 import { useT } from "../i18n";
 import common from "../i18n/messages/common";
@@ -55,7 +56,8 @@ export function VideoAttachment({ a, style, tap, onOpen, onStart }: { a: Attachm
   if (a.status !== "ready" || !source) {
     const failed = a.status === "failed";
     return (
-      <Pressable onPress={tap?.(() => {})} style={[styles.box, styles.placeholder, fitBox(null, null, maxW, maxH, 16 / 9), style]} accessibilityLabel={failed ? tc.videoFailed : tc.processingVideo}>
+      // The dark video box, with its white words, is kept as it is under Smart Invert.
+      <Pressable onPress={tap?.(() => {})} style={[styles.box, styles.placeholder, fitBox(null, null, maxW, maxH, 16 / 9), style]} accessibilityRole="image" accessibilityLabel={failed ? tc.videoFailed : tc.processingVideo} accessibilityIgnoresInvertColors collapsable={false}>
         {failed ? <Ionicons name="alert-circle-outline" size={28} color="#fff" /> : <ActivityIndicator color="#fff" />}
         <Text style={styles.placeholderText}>{failed ? tc.videoFailed : tc.processingVideoDots}</Text>
       </Pressable>
@@ -71,16 +73,19 @@ export function VideoAttachment({ a, style, tap, onOpen, onStart }: { a: Attachm
       onStart?.();
     });
   return (
-    <Pressable onPress={tap ? tap(play) : play} style={box} accessibilityRole="button" accessibilityLabel={tc.playVideo}>
-      {a.posterUrl ? (
-        <Image source={{ uri: mediaUrl(a.posterUrl)! }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
-      ) : (
-        <View style={[StyleSheet.absoluteFill, styles.placeholder]} />
-      )}
-      <View style={styles.play}>
-        <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
-      </View>
-      <DurationBadge seconds={a.durationSeconds} raised />
+    // The dark box itself is kept under Smart Invert, as a post's waiting video's is.
+    <Pressable onPress={tap ? tap(play) : play} style={box} accessibilityRole="button" accessibilityLabel={tc.playVideo} accessibilityIgnoresInvertColors collapsable={false}>
+      <KeepColours>
+        {a.posterUrl ? (
+          <Image source={{ uri: mediaUrl(a.posterUrl)! }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+        ) : (
+          <View style={[StyleSheet.absoluteFill, styles.placeholder]} />
+        )}
+        <View style={styles.play}>
+          <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
+        </View>
+        <DurationBadge seconds={a.durationSeconds} raised />
+      </KeepColours>
     </Pressable>
   );
 }
@@ -90,15 +95,17 @@ export function VideoAttachment({ a, style, tap, onOpen, onStart }: { a: Attachm
  * the photo picker's tiles already use. Nothing while the server doesn't know
  * it (a video from before the length was stored, until the backfill).
  * `raised` (a DM bubble): clear of the reaction pill that hangs over the
- * bubble's bottom edge. Its text grows little with Dynamic Type, so it keeps
- * off the play badge in a small grid cell.
+ * bubble's bottom edge. Its text grows with the phone's text size, all the way
+ * (WCAG 1.4.4): the box is padding round it, never a set height, so it grows
+ * with it, and at most four fifths of the tile wide, so it wraps inside the picture
+ * rather than running off it.
  */
 export function DurationBadge({ seconds, raised = false }: { seconds: number | null; raised?: boolean }) {
   if (!seconds) return null;
   return (
     <View style={[styles.duration, raised && { bottom: 14 }]} pointerEvents="none">
       <Ionicons name="videocam" size={12} color="#fff" />
-      <Text style={styles.durationText} maxFontSizeMultiplier={1.2}>
+      <Text style={styles.durationText}>
         {formatDuration(seconds)}
       </Text>
     </View>
@@ -178,7 +185,7 @@ function Player({ source, poster, style, active, onRetry }: { source: VideoSourc
 
   if (status === "error") {
     return (
-      <View style={[style, styles.placeholder]}>
+      <View style={[style, styles.placeholder]} accessibilityIgnoresInvertColors collapsable={false}>
         <Ionicons name="alert-circle-outline" size={28} color="#fff" />
         <Text style={styles.placeholderText}>{tc.cantPlayVideo}</Text>
         <Pressable onPress={onRetry} style={styles.retry} accessibilityRole="button">
@@ -188,8 +195,11 @@ function Player({ source, poster, style, active, onRetry }: { source: VideoSourc
     );
   }
   return (
-    <View style={style}>
+    // The black box is kept with its video under Smart Invert, so it does not
+    // turn white round a video that keeps its colours.
+    <View style={style} accessibilityIgnoresInvertColors collapsable={false}>
       <VideoView
+        accessibilityIgnoresInvertColors
         player={player}
         style={StyleSheet.absoluteFill}
         nativeControls
@@ -201,10 +211,10 @@ function Player({ source, poster, style, active, onRetry }: { source: VideoSourc
       />
       {/* Android's controls show no spinner while HLS starts: a black box. */}
       {!shown && (
-        <View style={[StyleSheet.absoluteFill, styles.placeholder]} pointerEvents="none">
+        <KeepColours style={[StyleSheet.absoluteFill, styles.placeholder]} pointerEvents="none">
           {poster && <Image source={{ uri: mediaUrl(poster)! }} style={StyleSheet.absoluteFill} contentFit="cover" />}
           <ActivityIndicator color="#fff" />
-        </View>
+        </KeepColours>
       )}
     </View>
   );
@@ -255,8 +265,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  duration: { position: "absolute", left: 8, bottom: 8, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: "rgba(0,0,0,0.55)" },
-  durationText: { color: "#fff", fontSize: 12, fontWeight: "600" },
+  duration: { position: "absolute", left: 8, bottom: 8, maxWidth: "80%", flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: "rgba(0,0,0,0.55)" },
+  durationText: { color: "#fff", fontSize: 12, fontWeight: "600", flexShrink: 1 },
   retry: { minHeight: 44, paddingHorizontal: 16, justifyContent: "center" },
   underline: { textDecorationLine: "underline" },
 });

@@ -9,9 +9,18 @@ import { sessionsRepo, usersRepo } from "../data/index.ts";
 import type { VerificationMethod } from "../data/identity-verification.ts";
 import type { UserRecord } from "../data/users.ts";
 import { hashToken, mintToken } from "./tokens.ts";
+import {
+  cachedSession,
+  rememberSession,
+  sessionCacheEpoch,
+  sessionCacheTtlMs,
+} from "./session-cache.ts";
+import { sessionCacheLookups } from "../lib/metrics.ts";
 import { t, type Locale } from "../lib/i18n.ts";
 import type { Appearance } from "../lib/theme.ts";
 import authMessages from "../messages/auth.ts";
+import twoStepMessages from "../messages/two-step.ts";
+import { STAFF_WINDOW_MS, twoStepLive } from "../modules/two-step/policy.ts";
 
 /**
  * The session cookie — why it is called `_t`.
@@ -48,28 +57,74 @@ export interface AuthUser extends Appearance {
   firstName: string | null;
   lastName: string | null;
   email: string;
+  /** `users.admin`, MASKED: false while `staffLocked` (OSO-2223, D5). */
   admin: boolean;
+  /** `users.moderator`, masked the same way. */
   moderator: boolean;
   avatarUploadId: number | null;
   /** The chosen UI language; `null` = never chosen (Danish). */
   locale: Locale | null;
+  /**
+   * Why a staff account's powers are off on this session, or null (D5):
+   * `enrol` = the account has no two-step, `verify` = the session has not
+   * passed it recently. `Me.staffLocked` publishes it.
+   */
+  staffLocked: StaffLock | null;
+  /** An organisation's account (drizzle/0216): no DMs, only a group's admin. */
+  isOrganisation: boolean;
 }
 
-function toAuthUser(user: UserRecord): AuthUser {
+export type StaffLock = "enrol" | "verify";
+
+/** What the session lookup knows about two-step (OSO-2223). */
+export interface TwoStepFacts {
+  /** The account has a passkey or an authenticator app. */
+  enrolled: boolean;
+  /** When this session last passed one; null = never. */
+  at: Date | null;
+  /** Minted for the app (`sessions.app_session`): the staff gate's longer window. */
+  app: boolean;
+}
+
+/**
+ * THE STAFF GATE (D5), in the one derivation of who a request is. From
+ * `THETA_TWO_STEP_FROM` on, a staff account's flags count only on a session
+ * that passed two-step within 7 days (a web session) or 30 days (one minted
+ * for the app, whatever carrier sends it); otherwise it is resolved as a member, so every route guard,
+ * `requireSiteAdmin`, `canAdministerSite`, `Viewer.isStaff` and, through
+ * `withViewer`, RLS's `app_is_staff()` fail closed together.
+ */
+export function staffLockOf(
+  user: { admin: boolean; moderator: boolean },
+  twoStep: TwoStepFacts,
+  now: number = Date.now(),
+): StaffLock | null {
+  if (!(user.admin || user.moderator) || !twoStepLive(now)) return null;
+  if (!twoStep.enrolled) return "enrol";
+  if (twoStep.at === null || now - twoStep.at.getTime() > STAFF_WINDOW_MS[twoStep.app ? "app" : "web"]) {
+    return "verify";
+  }
+  return null;
+}
+
+function toAuthUser(user: UserRecord, twoStep: TwoStepFacts): AuthUser {
+  const staffLocked = staffLockOf(user, twoStep);
   return {
     id: user.id,
     name: user.name,
     firstName: user.firstName,
     lastName: user.lastName,
     email: user.email,
-    admin: user.admin,
-    moderator: user.moderator,
+    admin: staffLocked === null && user.admin,
+    moderator: staffLocked === null && user.moderator,
     avatarUploadId: user.avatarUploadId,
     locale: user.locale,
     theme: user.theme,
     textSize: user.textSize,
     boldText: user.boldText,
     highContrast: user.highContrast,
+    staffLocked,
+    isOrganisation: user.isOrganisation,
   };
 }
 
@@ -111,6 +166,17 @@ export interface StartedSession {
   token: string;
   expiresAt: Date;
   sessionId: number;
+  /**
+   * The account has two-step, so this new session is PENDING (OSO-2223): it
+   * may call only the two-step routes until it passes a factor.
+   */
+  twoStepRequired: boolean;
+  /** The account has two-step (pending or not). */
+  twoStepEnrolled: boolean;
+  /** The stamp the new session carries: inherited, a passkey sign-in's (now), or null. */
+  twoStepAt: Date | null;
+  /** Minted for the app: the token goes out in the body (`bodyToken`). */
+  appSession: boolean;
 }
 
 /**
@@ -129,7 +195,12 @@ export interface StartedSession {
  * contract altogether.
  */
 export function bodyToken(request: FastifyRequest, started: StartedSession): { token?: string } {
-  return request.headers.origin === undefined ? { token: started.token } : {};
+  return isAppSession(request) ? { token: started.token } : {};
+}
+
+/** The client that gets the body's token: the app's session (`sessions.app_session`). */
+function isAppSession(request: FastifyRequest): boolean {
+  return request.headers.origin === undefined;
 }
 
 /**
@@ -137,21 +208,51 @@ export function bodyToken(request: FastifyRequest, started: StartedSession): { t
  * `POST /session`, `POST /api/v1/sessions`, and by anything else that signs a
  * user in (signup with `active: true`, invite acceptance, an activation link,
  * a redeemed password reset).
+ *
+ * `twoStepPassed`: the credential that signed in WAS the second factor (a
+ * passkey, OSO-2224, D3), so the session starts stamped, not pending.
  */
 export async function startSession(
   ctx: DataContext,
   reply: FastifyReply,
   request: FastifyRequest,
   userId: number,
+  opts: { carryTwoStep?: boolean; twoStepPassed?: true } = {},
 ): Promise<StartedSession> {
   const cfg = config();
   const token = mintToken();
   const expiresAt = new Date(Date.now() + cfg.SESSION_TTL_DAYS * 86_400_000);
 
+  /**
+   * THE STAMP CARRIED OVER, ONLY WHERE A CALLER ASKS (`carryTwoStep`,
+   * OSO-2223): the redeems that act (`/group-creation-requests/redeem*`,
+   * `/event-signups/redeem`) are repeated on the full session once it has
+   * passed the second factor, and asking again there would loop. Every other
+   * sign-in (password, login code, reset, activation, signup confirm) never
+   * carries it: signing in is where the second factor is asked.
+   *
+   * Only from a full session of the SAME account and of the same kind (web or
+   * app, `sessions.app_session`), so a copy never stretches the staff window
+   * from the web's 7 days to the app's 30.
+   */
+  const appSession = isAppSession(request);
+  const current = request.authSession;
+  const inherited =
+    opts.carryTwoStep === true &&
+    current &&
+    request.authUser?.id === userId &&
+    current.twoStep.at !== null &&
+    current.twoStep.app === appSession
+      ? current.twoStep.at
+      : null;
+  const stamp = opts.twoStepPassed ? new Date() : inherited;
+
   const sessionId = await sessionsRepo.createSession(ctx, {
     userId,
     tokenHash: hashToken(token),
     expiresAt,
+    appSession,
+    twoStepAt: stamp,
     userAgent: summarizeUserAgent(request.headers["user-agent"]),
     /**
      * THE ADDRESS THE TRUST BOUNDARY YIELDS, AND WHAT THAT IS WORTH.
@@ -209,12 +310,43 @@ export async function startSession(
     });
   }
 
+  /**
+   * A TWO-STEP ACCOUNT GETS A PENDING SESSION (OSO-2223, D4), from every
+   * caller alike: the row's `two_step_at` is NULL, so the auth plugin lets it
+   * call nothing but the two-step routes. No caller has to know.
+   *
+   * An installed app too old to show the two-step screen (D13) gets no
+   * session at all: a refusal it can show, thrown here so the caller's
+   * transaction rolls back and nothing (a reset link, a code) is spent.
+   */
+  const twoStepEnrolled = await sessionsRepo.hasTwoStep(ctx, userId);
+  const twoStepRequired = twoStepEnrolled && stamp === null;
+  // A passkey sign-in is a new sign-in too: an app that old is refused it.
+  if (twoStepEnrolled && inherited === null && isAppWithoutTwoStep(request)) {
+    throw new Problem("appUpdateRequired", { message: t(twoStepMessages).appUpdateRequired });
+  }
+
   reply.setCookie(SESSION_COOKIE, token, {
     ...cookieOptions(),
     expires: expiresAt,
   });
 
-  return { token, expiresAt, sessionId };
+  return { token, expiresAt, sessionId, twoStepRequired, twoStepEnrolled, twoStepAt: stamp, appSession };
+}
+
+/**
+ * THE APP ANNOUNCES TWO-STEP SUPPORT WITH ITS CLIENT VERSION (D13):
+ * `X-Theta-Client: theta-mobile/2` or later. An app that sends
+ * `theta-mobile/1` was built before two-step and cannot show its screen.
+ * Anything that is not the app (the web, a script) is not judged here.
+ */
+const MOBILE_CLIENT = /^theta-mobile\/(\d+)/;
+const FIRST_TWO_STEP_APP = 2;
+
+export function isAppWithoutTwoStep(request: FastifyRequest): boolean {
+  const raw = request.headers["x-theta-client"];
+  const match = MOBILE_CLIENT.exec((Array.isArray(raw) ? raw[0] : raw)?.trim() ?? "");
+  return match !== null && Number(match[1]) < FIRST_TWO_STEP_APP;
 }
 
 /**
@@ -291,6 +423,12 @@ export interface ResolvedSession {
   carrier: SessionCarrier;
   /** How the account is verified, or null (OSO-1577): what the write gate reads. */
   verification: VerificationMethod | null;
+  twoStep: TwoStepFacts;
+}
+
+/** D4: the account has two-step and this session has not passed it. */
+export function isPending(twoStep: TwoStepFacts): boolean {
+  return twoStep.enrolled && twoStep.at === null;
 }
 
 /**
@@ -325,6 +463,11 @@ const USER_TOUCH_INTERVAL_MS = 60 * 1000;
  * Resolve the request's carrier to a user, or null. Runs once per request, in
  * its own short transaction as the ANONYMOUS viewer — it must not run as the
  * user it is in the middle of identifying.
+ *
+ * A GET or HEAD may be answered from the session cache instead
+ * (src/auth/session-cache.ts, where the rules are), unless its route declares
+ * `freshSession` (`GET /me`). A hit still stamps a last-seen that is due: it
+ * goes to the database like a miss, so the throttles below hold either way.
  */
 export async function resolveSession(
   request: FastifyRequest,
@@ -333,41 +476,98 @@ export async function resolveSession(
   if (!token) return null;
   const carrier: SessionCarrier =
     bearerToken(request) === null ? "cookie" : "bearer";
+  const tokenHash = hashToken(token);
+  const serviceWorker = isServiceWorker(request);
 
-  return withData(ANONYMOUS, async (ctx) => {
-    const found = await sessionsRepo.findSessionUser(ctx, hashToken(token));
+  const cacheable =
+    (request.method === "GET" || request.method === "HEAD") && sessionCacheTtlMs() > 0;
+  if (cacheable && request.routeOptions.config?.thetaFreshSession !== true) {
+    const now = Date.now();
+    const hit = cachedSession(tokenHash, now);
+    if (hit) {
+      const due = touchDue(hit.sessionSeenAt, hit.userSeenAt, now, serviceWorker);
+      if (!due.session && !due.user) {
+        sessionCacheLookups.inc({ outcome: "hit" });
+        return {
+          user: toAuthUser(hit.user, hit.twoStep),
+          sessionId: hit.sessionId,
+          carrier,
+          verification: hit.verification,
+          twoStep: hit.twoStep,
+        };
+      }
+    }
+    sessionCacheLookups.inc({ outcome: "miss" });
+  }
+
+  const since = sessionCacheEpoch();
+  const resolved = await withData(ANONYMOUS, async (ctx) => {
+    const found = await sessionsRepo.findSessionUser(ctx, tokenHash);
     if (!found) return null;
 
     const now = Date.now();
-
-    const sessionSeen = found.sessionLastSeenAt?.getTime() ?? 0;
-    if (now - sessionSeen >= SESSION_TOUCH_INTERVAL_MS) {
-      await sessionsRepo.touchSession(ctx, found.sessionId);
-    }
-
-    // Separate throttle, separate column, separate consumers — see
-    // `USER_TOUCH_INTERVAL_MS`. A null here is an account that has not been
-    // seen since the cutover, so it stamps on the next request.
-    //
-    // NOT FOR THE SERVICE WORKER. It reads `/me` to draw the app badge every
-    // time a push ARRIVES (next-app/public/sw.js#updateBadge), with nobody at
-    // the screen — and the email job drops whatever the member has been seen
-    // since, so counting that read would cancel the email for every push.
-    const userSeen = found.userLastSeenAt?.getTime() ?? 0;
-    if (
-      now - userSeen >= USER_TOUCH_INTERVAL_MS &&
-      !isServiceWorker(request)
-    ) {
-      await usersRepo.touchLastSeen(ctx, found.user.id);
-    }
-
-    return {
-      user: toAuthUser(found.user),
-      sessionId: found.sessionId,
-      carrier,
-      verification: found.verification,
-    };
+    const due = touchDue(
+      found.sessionLastSeenAt?.getTime() ?? 0,
+      found.userLastSeenAt?.getTime() ?? 0,
+      now,
+      serviceWorker,
+    );
+    if (due.session) await sessionsRepo.touchSession(ctx, found.sessionId);
+    if (due.user) await usersRepo.touchLastSeen(ctx, found.user.id);
+    return { found, due, now };
   });
+  if (!resolved) return null;
+
+  const { found, due, now } = resolved;
+  const twoStep: TwoStepFacts = {
+    enrolled: found.twoStepEnrolled,
+    at: found.twoStepAt,
+    app: found.appSession,
+  };
+  const user = toAuthUser(found.user, twoStep);
+  // A pending session is never stored: its pass may land on another pod, and a
+  // cached "pending" would send the member back to the two-step step for the TTL.
+  if (cacheable && !isPending(twoStep)) {
+    rememberSession(
+      tokenHash,
+      {
+        user: found.user,
+        sessionId: found.sessionId,
+        verification: found.verification,
+        twoStep,
+        sessionSeenAt: due.session ? now : (found.sessionLastSeenAt?.getTime() ?? 0),
+        userSeenAt: due.user ? now : (found.userLastSeenAt?.getTime() ?? 0),
+      },
+      found.sessionExpiresAt,
+      since,
+      Date.now(),
+    );
+  }
+  return { user, sessionId: found.sessionId, carrier, verification: found.verification, twoStep };
+}
+
+/**
+ * Which last-seen stamps this request owes, from the stored times (ms, 0 =
+ * never, which stamps on the next request).
+ *
+ * Two throttles on two columns for two consumers: see
+ * `SESSION_TOUCH_INTERVAL_MS` and `USER_TOUCH_INTERVAL_MS`.
+ *
+ * NOT FOR THE SERVICE WORKER, the account's stamp. It reads `/me` to draw the
+ * app badge every time a push ARRIVES (next-app/public/sw.js#updateBadge),
+ * with nobody at the screen, and the email job drops whatever the member has
+ * been seen since, so counting that read would cancel the email for every push.
+ */
+function touchDue(
+  sessionSeen: number,
+  userSeen: number,
+  now: number,
+  serviceWorker: boolean,
+): { session: boolean; user: boolean } {
+  return {
+    session: now - sessionSeen >= SESSION_TOUCH_INTERVAL_MS,
+    user: now - userSeen >= USER_TOUCH_INTERVAL_MS && !serviceWorker,
+  };
 }
 
 /** `X-Theta-Client: theta-web-sw/…` — see the stamp in `resolveSession`. */
@@ -379,6 +579,20 @@ function isServiceWorker(request: FastifyRequest): boolean {
 export { toAuthUser };
 
 /**
+ * The request's principal with its account row read again after a write
+ * (`PATCH /me`, an email change): the new name and address, the SAME staff
+ * verdict, which is the session's and not the row's.
+ */
+export function rereadAuthUser(principal: AuthUser, row: UserRecord): AuthUser {
+  return {
+    ...toAuthUser(row, { enrolled: false, at: null, app: false }),
+    admin: principal.admin,
+    moderator: principal.moderator,
+    staffLocked: principal.staffLocked,
+  };
+}
+
+/**
  * THE RLS VIEWER A PRINCIPAL IS.
  *
  * One derivation, in one place: `src/auth/plugin.ts`'s `request.viewer` getter
@@ -387,7 +601,12 @@ export { toAuthUser };
  * depend on which one a handler happened to hit.
  */
 export function viewerOf(user: AuthUser): Viewer {
-  return { id: user.id, isStaff: user.admin || user.moderator };
+  return {
+    id: user.id,
+    isStaff: user.admin || user.moderator,
+    // Only here: RLS reads the mask for this viewer and for no other (rls.ts).
+    ...(user.staffLocked !== null ? { staffMasked: true } : {}),
+  };
 }
 
 /**
@@ -422,7 +641,14 @@ export function adoptSession(
   started: StartedSession,
   user: UserRecord,
 ): AuthUser {
-  const authUser = toAuthUser(user);
+  // A session minted a moment ago has passed no second factor, unless it
+  // took the stamp of the full session it was minted from (`startSession`).
+  const twoStep: TwoStepFacts = {
+    enrolled: started.twoStepEnrolled,
+    at: started.twoStepAt,
+    app: started.appSession,
+  };
+  const authUser = toAuthUser(user, twoStep);
   freezeLocale(request);
   request.authUser = authUser;
   /**
@@ -431,6 +657,6 @@ export function adoptSession(
    * body token is the same row, for the client with no cookie jar) — the
    * request itself arrived carrying no credential at all.
    */
-  request.authSession = { id: started.sessionId, carrier: "cookie" };
+  request.authSession = { id: started.sessionId, carrier: "cookie", twoStep };
   return authUser;
 }

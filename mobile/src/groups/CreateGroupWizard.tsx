@@ -357,7 +357,7 @@ export function CreateGroupWizard({
               busy={saving}
               waiting={waiting}
               accessibilityHint={waiting ? tm.nameMissingText : undefined}
-              iconEnd={<Ionicons name="chevron-forward" size={16} color={t.primaryText} />}
+              iconEnd={<Ionicons name="chevron-forward" size={16} color={t.onPrimarySolid} />}
             />
           </View>
         </View>

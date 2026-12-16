@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ThetaError } from "@theta/api-client";
 import { MessageComposer } from "../MessageComposer";
 import { BOT_ADDRESS_CLASS } from "@/lib/richText/editorDom";
 
@@ -157,6 +158,22 @@ describe("MessageComposer — across a send", () => {
     await vi.waitFor(() => expect(editor().textContent).toBe("Hej"));
   });
 
+  it("says why the server refused it, in the field's own words (OSO-2331)", async () => {
+    const message = "Beskeden kan højst være 20.000 tegn.";
+    const onSend = vi.fn().mockRejectedValue(
+      new ThetaError({
+        code: "validationFailed",
+        status: 422,
+        message: "Ugyldige felter.",
+        fields: [{ path: "bodyMarkdown", code: "validationFailed", message }],
+      }),
+    );
+    setup(onSend);
+    type("Hej");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+
   it("keeps what was typed while the message was sending", async () => {
     let finish!: () => void;
     const onSend = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
@@ -238,5 +255,23 @@ describe("MessageComposer — Enter makes a new line", () => {
   it("shows the comment field's hint", () => {
     const { view } = setup();
     expect(view.container.textContent).toContain("Ctrl + Enter sender · Enter laver linjeskift");
+  });
+});
+
+describe("MessageComposer — opening with the caret", () => {
+  it("takes focus without scrolling the page: it stands in a frame already on screen", () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MessageComposer draftScope="message:test" onSend={vi.fn()} autoFocus />
+        </QueryClientProvider>,
+      );
+      expect(document.activeElement).toBe(editor());
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
   });
 });

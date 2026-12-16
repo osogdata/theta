@@ -336,6 +336,18 @@ describe("covers", () => {
       joinedViaSubGroup: null,
       // OSO-1527: bell only, never pushed.
       groupReportResolved: null,
+      // OSO-1595: Theta's verdicts, bell only, never pushed.
+      contentRemovedByTheta: null,
+      groupContentRemovedByTheta: null,
+      contentReportResolved: null,
+      // A message from Theta: no group, no cover.
+      thetaMessage: null,
+      // OSO-1643: a groupless event's discussion; the event's cover, never the host group's.
+      eventPost: "event",
+      // drizzle/0194: bell only, never pushed.
+      groupChatOptIn: null,
+      // OSO-2326: from Theta, no group, no cover.
+      thetaNews: null,
     });
   });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { messageSearchKey } from "./useMessageSearch";
 import { useRef } from "react";
 import {
   keepPreviousData,
@@ -258,4 +259,6 @@ function refreshAfterSend(queryClient: QueryClient) {
   // exactly that answer, so leaving the pre-send `null` cached for its
   // minute would let the guard wave through the split it exists to stop.
   queryClient.invalidateQueries({ queryKey: userMessagingKey });
+  // A message written, edited or deleted changes what a search finds (OSO-815).
+  queryClient.invalidateQueries({ queryKey: messageSearchKey });
 }

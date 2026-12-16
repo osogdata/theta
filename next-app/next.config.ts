@@ -19,11 +19,21 @@ const nextConfig: NextConfig = {
    * Next 16.4 the dev server refuses its HMR websocket and dev resources to
    * any origin not listed here, and without the socket the page never
    * hydrates: it renders, but nothing can be clicked. Dev-only; a build
-   * ignores it. `*.local` and the private address ranges are a designer's
-   * Mac seen from their iPhone on the same wifi (`http://<mac>.local:3000`,
-   * or its address when the name does not resolve; docs/design/figma.md).
+   * ignores it. `*.local` is a designer's Mac seen from their iPhone on the
+   * same wifi (`http://<mac>.local:3000`; theta-internal/design/figma.md).
+   * When the name does not resolve, put the Mac's address in
+   * THETA_DEV_ORIGINS (bare hosts; see .env.example). No address wildcards:
+   * Next matches patterns label by label without checking for an IP, so
+   * `192.168.*.*` also lets in a page at `192.168.evil.com`. `*.local` is
+   * kept: only a device on the same network can answer to such a name.
    */
-  allowedDevOrigins: ["*.theta.dk", "*.local", "10.*.*.*", "192.168.*.*", "172.*.*.*"],
+  allowedDevOrigins: [
+    "*.theta.dk",
+    "*.local",
+    ...(process.env.THETA_DEV_ORIGINS?.split(",")
+      .map((o) => o.trim())
+      .filter(Boolean) ?? []),
+  ],
   /**
    * Nothing imports `next/image`, so the built-in optimiser at `/_next/image`
    * served no page of ours and was only surface: an anonymous endpoint that
@@ -175,7 +185,7 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(self), geolocation=(), payment=(), usb=()",
+            value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
           },
         ],
       },
@@ -217,6 +227,10 @@ const nextConfig: NextConfig = {
         // Bunny POSTs here and the browser never does. The backend verifies the
         // HMAC, so an unsigned request that reaches it is a 401, not a hole.
         { source: "/hooks/bunny-stream", destination: `${BACKEND_URL}/hooks/bunny-stream` },
+        // LiveKit's webhook (OSO-1655), for a LiveKit outside the cluster that
+        // reaches the backend through this app (a dev box sharing prod's
+        // LiveKit). Signed with the API key; an unsigned request is a 401.
+        { source: "/hooks/livekit", destination: `${BACKEND_URL}/hooks/livekit` },
         // Theta as an OIDC provider for connected apps (backend
         // src/routes/oidc.ts): discovery, authorize, token, userinfo, JWKS,
         // logout, and the interaction routes the consent page `/forbind/[uid]`

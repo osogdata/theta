@@ -25,16 +25,20 @@ export const NOTE_MAX = 500;
  *  - `rsvp`: the ordinary button (on an invite-only event: listed, or already answered);
  *  - `join`: "Bliv medlem for at tilmelde dig" — never on an invite-only
  *    event, where joining a group would not let them in;
+ *  - `removed`: a groupless event's organizers took the reader off it
+ *    (OSO-1643, D8), so a calm line stands where the button would;
  *  - `none`: nothing.
  */
-export type RsvpArea = "pending" | "declined" | "request" | "rsvp" | "join" | "none";
+export type RsvpArea = "pending" | "declined" | "request" | "rsvp" | "join" | "removed" | "none";
 
 type AreaEvent = Pick<EventDoc, "can" | "groups" | "myRsvp"> & {
   inviteOnly?: boolean;
+  viewerRemoved?: boolean;
   myAttendanceRequest?: MyAttendanceRequest | null;
 };
 
 export function rsvpArea(e: AreaEvent): RsvpArea {
+  if (e.viewerRemoved) return "removed";
   const request = e.myAttendanceRequest?.status;
   if (request === "pending") return "pending";
   if (request === "declined") return "declined";

@@ -302,7 +302,8 @@ function CategoryTabs({
  * asserting this walk would pass against nothing.
  */
 function scrollableParent(el: HTMLElement | null): HTMLElement | null {
-  for (let node = el?.parentElement; node; node = node.parentElement) {
+  // Short of the page: `<html>` says `overflow-y: scroll` to keep the scrollbar's room.
+  for (let node = el?.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node);
     if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) {
       return node;

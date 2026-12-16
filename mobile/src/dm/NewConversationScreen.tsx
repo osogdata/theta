@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { shareMessage } from "../../../next-app/lib/shareMessage";
 import * as Haptics from "../ui/haptics";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { usePreventRemove } from "expo-router/react-navigation";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,6 +14,8 @@ import { StickyComposer } from "./keyboard";
 import { MAX_PARTICIPANTS, PersonRow, RecipientField, useGroupRecipients, useRecentPeople, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
 import { useTheme } from "../ui/theme";
 import { Button } from "../ui/Button";
+import { ButtonRow } from "../ui/List";
+import { TextField } from "../ui/TextField";
 import { useAuthMaybe } from "../auth/AuthProvider";
 import { useGroup } from "../group/hooks";
 import { useShell } from "../shell/Shell";
@@ -22,7 +25,7 @@ import { LinkPreviewCard } from "../post/LinkPreviewCard";
 import { addToDraft, getDraft, setDraft } from "../comments/drafts";
 import { THETA_URL } from "../config";
 import { serverMessage } from "../comments/hooks";
-import { HeaderBack } from "../ui/HeaderBack";
+import { HeaderBack, isOneStepBack } from "../ui/HeaderBack";
 import { MessagesIcon } from "../ui/icons";
 import { Text, TextInput } from "../ui/Text";
 import { Loader } from "../ui/Loading";
@@ -82,6 +85,12 @@ const MAX_OTHERS = MAX_PARTICIPANTS - 1;
  * or in that of the conversation "Deltag igen" goes back to. With
  * `within` (a post only a group's members may read) only those members are
  * offered — a limit on who, not the group chat `group` makes.
+ *
+ * "Ny gruppesamtale" (OSO-1713), offered over the list while nobody is picked
+ * and the screen came bare: a group conversation, named or not, with nobody in
+ * it and nothing said. It opens with "Tilføj deltagere" over it, its invite link made
+ * and ready to share. The way to move a chat here from somewhere else, for
+ * friends who are not on Theta yet.
  */
 /**
  * Ny besked's way out, top left: the app's "‹" (as every back button), which
@@ -141,7 +150,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
   const auth = useAuthMaybe();
   const me = auth?.state.status === "signedIn" ? auth.state.me : null;
   const self: UserSummary | null =
-    me && !group && !within ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar as UserSummary["avatar"], isBot: false } : null;
+    me && !group && !within ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar as UserSummary["avatar"], isBot: false, nameVerified: !!me.verifiedName } : null;
   const { debounced, results, isFetching, failed } = useRecipientSearch(query, among, !!self);
   const tp = useT(peopleSearch);
   const members = useGroupRecipients(among)?.items;
@@ -183,7 +192,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
   // Preselected from the web's "Send besked".
   useEffect(() => {
     if (!toUserId) return;
-    api.user(toUserId).then((r) => setPicked((p) => (p.some((u) => u.id === r.data.id) ? p : [...p, r.data]))).catch(() => {});
+    api.user(toUserId).then((r) => setPicked((p) => (p.some((u) => u.id === r.data.id) ? p : [...p, { ...r.data, nameVerified: !!r.data.verifiedName }]))).catch(() => {});
   }, [toUserId, api]);
 
   // Preselected from "Opret ny gruppechat i stedet": all at once, in their order,
@@ -194,7 +203,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
     let live = true;
     // No more than one conversation holds — `pick`'s own cap — however long the link.
     const ids = toUserIdsKey.split(",").slice(0, MAX_OTHERS);
-    Promise.all(ids.map((uid) => api.user(Number(uid)).then((r) => r.data, () => null))).then((users) => {
+    Promise.all(ids.map((uid) => api.user(Number(uid)).then((r) => ({ ...r.data, nameVerified: !!r.data.verifiedName }), () => null))).then((users) => {
       if (!live) return;
       const found = users.filter((u): u is NonNullable<typeof u> => u != null);
       setPicked((p) => [...found, ...p.filter((x) => !found.some((u) => u.id === x.id))].slice(0, MAX_OTHERS));
@@ -384,6 +393,50 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
     if (!next.length) setAdding(false);
   };
 
+  // "Ny gruppesamtale": only from the bare screen, where nothing else says what the conversation is for.
+  const bare = !toUserId && !toUserIds && !group && !within && !postId && !link;
+  const offerGroupChat = bare && picked.length === 0 && !query.trim();
+  const [naming, setNaming] = useState(false);
+  const [groupName, setGroupName] = useState("");
+  const [creating, setCreating] = useState(false);
+  // `creating` lands a render late: two taps in one frame would both create.
+  const creatingNow = useRef(false);
+  // The name step is a step of this page: the "‹", Android's back and the swipe go back to the
+  // people, not out of Ny besked. Anything bigger (the dock's Beskeder popping to the inbox) is a
+  // leave and goes through. Not while creating: the thread then takes this page's place.
+  const navigation = useNavigation();
+  usePreventRemove(naming && !creating, ({ data }) => {
+    if (!isOneStepBack(data.action)) return navigation.dispatch(data.action);
+    setNaming(false);
+    setError(null);
+  });
+  // The step's name in the bar (the page's heading), and a "‹" that says "Tilbage", not "Tilbage til Beskeder".
+  useLayoutEffect(() => {
+    if (!bare) return;
+    navigation.setOptions({
+      title: naming ? tm.newGroupChat : tm.newMessage,
+      headerLeft: naming ? () => <HeaderBack /> : () => <NewMessageBack />,
+    });
+  }, [navigation, bare, naming, tm]);
+  const createGroupChat = async () => {
+    // The name is optional: without one it is titled by who is in it.
+    const name = groupName.trim() || null;
+    if (creatingNow.current) return;
+    creatingNow.current = true;
+    setCreating(true);
+    setError(null);
+    try {
+      const id = (await api.createGroupConversation(name)).data.id;
+      qc.invalidateQueries({ queryKey: conversationsKey });
+      // The thread in this page's place, which opens "Tilføj deltagere" with the link over itself: back is the thread.
+      goTo(id, "?tilfoej=1");
+    } catch {
+      setError(tm.createFailed);
+      creatingNow.current = false;
+      setCreating(false);
+    }
+  };
+
   const [rejoining, setRejoining] = useState(false);
   const rejoin = async (id: number) => {
     setRejoining(true);
@@ -450,6 +503,37 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
     );
   }
 
+  if (naming) {
+    return (
+      <View style={[styles.root, styles.naming, { backgroundColor: t.bg }]}>
+        <Text accessibilityRole="header" style={[styles.namingHeading, { color: t.text }]}>{tm.newGroupChatHeading}</Text>
+        <Text style={{ color: t.muted, lineHeight: 20 }}>{tm.newGroupChatBody}</Text>
+        <TextField
+          value={groupName}
+          onChangeText={setGroupName}
+          autoFocus
+          placeholder={tm.nameConversation}
+          accessibilityLabel={tm.conversationName}
+          maxLength={80}
+          returnKeyType="done"
+          onSubmitEditing={createGroupChat}
+          editable={!creating}
+        />
+        {error && <Text accessibilityRole="alert" style={{ color: t.danger }}>{error}</Text>}
+        <Button label={tm.createConversation} onPress={createGroupChat} busy={creating} />
+        <Button
+          label={tc.cancel}
+          variant="secondary"
+          disabled={creating}
+          onPress={() => {
+            setNaming(false);
+            setError(null);
+          }}
+        />
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.root, { backgroundColor: t.bg }]}>
       <RecipientField picked={picked} onUnpick={unpick} query={query} onQuery={setQuery} inputRef={input} autoFocus={!toUserId && !toUserIds && !postId && !link} onAdd={adding || inGroup ? undefined : startAdding} selfId={self?.id} />
@@ -464,7 +548,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
 
       {/* Not over the thread itself, when it is shown in place. */}
       {current != null && !toSelf && !threadId && !opensAtOnce && !link && (
-        <Pressable onPress={() => goTo(current)} style={[styles.existing, { backgroundColor: t.surface }]}>
+        <Pressable onPress={() => goTo(current)} accessibilityRole="link" style={[styles.existing, { backgroundColor: t.surface }]}>
           <MessagesIcon size={18} color={t.primary} />
           <Text style={{ color: t.text, flex: 1 }}>{tm.existingConversation}</Text>
           <Text style={{ color: t.primary, fontWeight: "600" }}>{tm.open}</Text>
@@ -491,6 +575,8 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
           keyExtractor={(u) => String(u.id)}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
+            <>
+            {offerGroupChat && <ButtonRow icon="people-outline" label={tm.newGroupChat} accessibilityHint={tm.newGroupChatHint} onPress={() => setNaming(true)} />}
             <View style={styles.sectionRow}>
               {/* The list's heading (WCAG 1.3.1); none while it says nothing. */}
               <Text accessibilityRole={debounced || active || suggestions.length ? "header" : undefined} style={[styles.section, { color: t.muted }]}>
@@ -502,6 +588,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
                 </Pressable>
               )}
             </View>
+            </>
           }
           ListEmptyComponent={
             debounced && !isFetching ? (
@@ -548,6 +635,8 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  naming: { padding: 16, gap: 12 },
+  namingHeading: { fontSize: 18, fontWeight: "700", lineHeight: 24 },
   left: { gap: 8, margin: 12, padding: 14, borderRadius: 12 },
   leftButton: { alignSelf: "flex-start", marginTop: 4 },
   existing: { flexDirection: "row", alignItems: "center", gap: 10, margin: 12, padding: 12, borderRadius: 12 },

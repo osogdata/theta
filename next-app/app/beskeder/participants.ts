@@ -93,12 +93,25 @@ export function participantNames(
     .join(", ");
 }
 
+/** How many others have had a seat: those here, those who left, and the deleted among them. */
+function everOthers(
+  conversation: Pick<Conversation, "participants"> &
+    Partial<Pick<Conversation, "formerParticipants" | "deletedParticipantCount">>,
+): number {
+  return (
+    otherParticipants(conversation.participants).length +
+    otherParticipants(conversation.formerParticipants ?? []).length +
+    (conversation.deletedParticipantCount ?? 0)
+  );
+}
+
 /**
  * WHAT TO CALL A CONVERSATION, everywhere one is labelled.
  *
  * A group thread may be given a NAME by any of its participants (OSO-442), and
  * when it has one that name is the title. When it does not — the normal case,
  * and every 1:1 — the participants are the title, exactly as they always were.
+ * An unnamed group conversation is "Ny gruppesamtale" until two others have been in it.
  *
  * THE NAME IS THE ONLY TITLE ON THIS SURFACE THAT MAY BE RENDERED, and the
  * distinction is worth stating because the repo's standing rule is the
@@ -114,7 +127,7 @@ export function participantNames(
 export function conversationTitle(
   conversation: Pick<Conversation, "name" | "participants"> &
     Partial<
-      Pick<Conversation, "formerParticipants" | "deletedParticipantCount" | "isSelfConversation">
+      Pick<Conversation, "formerParticipants" | "deletedParticipantCount" | "isSelfConversation" | "isGroup">
     >,
   opts: { firstNameOnly?: boolean; locale: Locale },
 ): string {
@@ -128,6 +141,11 @@ export function conversationTitle(
   }
   const title = titleParticipants(conversation);
   if (title.deleted) return m[opts.locale].deletedPerson;
+  // A group conversation started for its link (OSO-1713) until it has had TWO
+  // others, here or gone (Niels, 2026-12-06): with nobody, "Ingen deltagere"
+  // would read as one everybody had left, and with one, the group started
+  // beside a 1:1 with Bo would be called "Bo" like the 1:1 itself.
+  if (conversation.isGroup && everOthers(conversation) < 2) return m[opts.locale].newGroupChat;
   return participantNames(title.users, opts);
 }
 

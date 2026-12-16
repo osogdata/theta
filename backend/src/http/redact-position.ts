@@ -7,7 +7,7 @@
  * parameter are kept.
  */
 const POSITION_KEYS = ["lat", "lng"];
-const SENSITIVE_BY_PATH: Record<string, string[]> = { "/places/search": ["q"] };
+const SENSITIVE_BY_PATH: Record<string, string[]> = { "/places/search": ["q"], "/conversations/search": ["q"] };
 
 /** The path of a relative or absolute url, without query or fragment. */
 function pathOf(url: string): string {

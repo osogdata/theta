@@ -157,21 +157,22 @@ export function SidebarCardDialog({
             {save.isPending ? t.saving : t.save}
           </Button>
         </DialogFooter>
+        {/* The dialog's next step (ui/Dialog), with the editor kept mounted
+            under it: remounted, the editor would start from its display text
+            and the markdown (lists, bold) be lost. */}
+        {confirming && card && (
+          <ConfirmDialog
+            open
+            title={t.confirmDelete(card.title)}
+            confirmLabel={t.deleteCard}
+            pending={save.isPending}
+            onConfirm={() => found() && write(live.filter((_, i) => i !== at))}
+            onCancel={() => setConfirming(false)}
+          >
+            {save.isError && <p role="alert" className="text-sm text-destructive">{errorText(save.error, t.saveFailed)}</p>}
+          </ConfirmDialog>
+        )}
       </Dialog>
-      {/* OVER the editor, never instead of it: remounted, the editor would
-          start from its display text and the markdown (lists, bold) be lost. */}
-      {confirming && card && (
-        <ConfirmDialog
-          open
-          title={t.confirmDelete(card.title)}
-          confirmLabel={t.deleteCard}
-          pending={save.isPending}
-          onConfirm={() => found() && write(live.filter((_, i) => i !== at))}
-          onCancel={() => setConfirming(false)}
-        >
-          {save.isError && <p role="alert" className="text-sm text-destructive">{errorText(save.error, t.saveFailed)}</p>}
-        </ConfirmDialog>
-      )}
     </>
   );
 }

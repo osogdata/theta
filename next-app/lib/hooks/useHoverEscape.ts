@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 /**
  * ESCAPE HIDES CONTENT SHOWN ON HOVER OR FOCUS (WCAG 1.4.13), without the
@@ -22,7 +22,11 @@ export function useHoverEscape(shown: boolean, dismiss: () => void) {
     latest.current = dismiss;
   });
 
-  useEffect(() => {
+  // A layout effect, so Escape works from the commit that shows the content.
+  // A passive effect runs a moment later, after paint for an update from a
+  // timer (the side menu opens on one): an Escape in between found no
+  // listener, and the menu stayed open (OSO-1681).
+  useLayoutEffect(() => {
     if (!shown) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") latest.current();

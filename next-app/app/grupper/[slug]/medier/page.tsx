@@ -96,7 +96,7 @@ function GallerySidebar({
           you clicked. */}
       <Link
         href={`/grupper/${groupSlug}/opslag/${attachment.postId}`}
-        className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:text-violet-700 dark:hover:text-violet-300 transition-colors"
+        className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:text-primary-muted-foreground hover:underline transition-colors"
       >
         {t.goToPost}
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

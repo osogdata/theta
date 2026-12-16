@@ -1,0 +1,23 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <service
+      android:name=".CallService"
+      android:exported="false"
+      android:foregroundServiceType="microphone|camera" />
+    <activity
+      android:name=".ui.CallActivity"
+      android:exported="false"
+      android:launchMode="singleTask"
+      android:taskAffinity="${applicationId}.calling"
+      android:excludeFromRecents="true"
+      android:supportsPictureInPicture="true"
+      android:resizeableActivity="true"
+      android:screenOrientation="portrait"
+      android:showWhenLocked="true"
+      android:turnScreenOn="true"
+      android:theme="@style/Theme.ThetaCall"
+      android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden" />
+    <receiver android:name=".CallPushReceiver" android:exported="false" />
+    <receiver android:name=".CallActionReceiver" android:exported="false" />
+  </application>
+</manifest>

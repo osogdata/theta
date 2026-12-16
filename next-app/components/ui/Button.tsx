@@ -12,13 +12,17 @@ import { BUTTON_EDGE } from "./forcedColors";
 
 // A filled variant is a button by its fill alone, which Windows high contrast
 // throws away (it would read as a stray word): there it gets an edge.
+/** A green action (Godkend, Markér som løst …): a pale fill under dark green in
+ *  Lys, edged so it reads as a button, 7:1 in every look (OSO-1698). */
+export const SUCCESS_BUTTON = `bg-success text-success-foreground border border-success-border hover:bg-success-hover ${BUTTON_EDGE}`;
+
 const VARIANTS = {
-  primary: `bg-primary text-primary-foreground hover:bg-primary-hover ${BUTTON_EDGE}`,
+  primary: `bg-primary-solid text-primary-solid-foreground hover:bg-primary-solid-hover ${BUTTON_EDGE}`,
   secondary:
     "bg-surface-2 text-foreground border border-border hover:bg-muted",
   outline: "border border-border text-foreground hover:bg-muted",
   ghost: "text-foreground hover:bg-muted",
-  destructive: `bg-destructive-solid text-destructive-foreground hover:brightness-90 ${BUTTON_EDGE}`,
+  destructive: `bg-destructive-solid text-destructive-foreground hover:bg-destructive-solid-hover ${BUTTON_EDGE}`,
 } as const;
 
 // A height to start from, not a ceiling: a label that wraps (larger text,
@@ -42,6 +46,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * `<button>` — for a `<Link>` that should look like a button. The child
    * keeps its own props; only the classes are merged (its `className` wins,
    * as it does for a plain Button).
+   * Client components only: from a server component the child can arrive as a
+   * lazy reference, which `Children.only` throws on. Use `ButtonLink` there.
    */
   asChild?: boolean;
 }

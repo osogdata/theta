@@ -2,7 +2,7 @@ import { Image } from "expo-image";
 import { useQueryClient } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { useState } from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Alert } from "react-native";
 
 import { COVER_ASPECT } from "../../../../next-app/lib/coverAspect";
 import { pinProblem } from "../../geo/pinProblem";
@@ -13,12 +13,14 @@ import { mediaUrl } from "../../ui/Avatar";
 import { useApi } from "../../dm/hooks";
 import { useShell } from "../../shell/Shell";
 import { useConfirm } from "../../ui/confirm";
-import { ButtonRow, ChoiceRow, ListScreen, NavRow, Section, SwitchRow } from "../../ui/List";
+import { ButtonRow, ChoiceRow, FieldRow, ListScreen, NavRow, Section, SwitchRow } from "../../ui/List";
+import { serverMessage } from "../../comments/hooks";
 import { useToast } from "../../ui/Toast";
 import { useGroupRules } from "../../post/hooks";
 import { plainText } from "../../post/plainText";
 import { useT } from "../../i18n";
 import admin from "../../i18n/messages/admin";
+import common from "../../i18n/messages/common";
 import m from "../../i18n/messages/adminSettings";
 import groupMessages from "../../i18n/messages/group";
 import pinMessages from "../../i18n/messages/pin";
@@ -28,11 +30,12 @@ import webSettings from "../../../../next-app/lib/i18n/messages/groupsAdmin";
 import rulesMessages from "../../../../next-app/lib/i18n/messages/cGroupRules";
 import { useUpdateGroup } from "./hooks";
 import { useGroupCover } from "./useGroupCover";
-import { groupChatKey, useGroupChat } from "../../group/hooks";
+import { groupChatKey, groupKey, useGroupChat } from "../../group/hooks";
 import { conversationsKey } from "../../dm/hooks";
 import { useAdminGroup, useAdminPush } from "../hooks";
 import { MAX_CARDS, MAX_QUESTIONS, MAX_RULES, PRIVACY_LEVELS, TOGGLEABLE_TABS, withTabVisible, type PrivacyLevel } from "./logic";
 import { Waiting } from "./parts";
+import { GroupChatExplainer } from "./GroupChatExplainer";
 import { WhoSection, useWhoSwitch } from "./TreeScreens";
 import { directParent, isSubGroup, mayHaveSubGroups } from "../../group/subgroups";
 import { whoOf } from "../../../../next-app/lib/subGroupWho";
@@ -107,7 +110,7 @@ export function GroupSettingsScreen({ slug }: { slug: string }) {
       <Stack.Screen options={{ title: ta.adminPage("indstillinger") }} />
       <Section title={tm.cover}>
         {cover ? (
-          <Image source={{ uri: cover }} style={{ width: "100%", aspectRatio: COVER_ASPECT }} contentFit="cover" accessibilityLabel={tm.coverA11y} />
+          <Image accessibilityIgnoresInvertColors source={{ uri: cover }} style={{ width: "100%", aspectRatio: COVER_ASPECT }} contentFit="cover" accessibilityLabel={tm.coverA11y} />
         ) : null}
         <ButtonRow
           label={coverPreview ? tm.uploading : tm.changeCover}
@@ -260,7 +263,7 @@ export function TabsScreen({ slug }: { slug: string }) {
 
 /**
  * GRUPPECHAT (OSO-1634), the web's page of that name: the group's own chat
- * (OSO-1016), and what goes in it by itself, new posts and new events, each
+ * (OSO-1016), which an admin may delete again (OSO-1693), and what goes in it by itself, new posts and new events, each
  * on its own switch and both off until an admin turns them on. Whatever they
  * say, anyone with a seat can share one post from its ⋯ menu, and the footer
  * says so.
@@ -273,13 +276,21 @@ export function GroupChatScreen({ slug }: { slug: string }) {
   const update = useUpdateGroup(ref);
   const api = useApi();
   const qc = useQueryClient();
+  const tw = useT(webSettings);
+  const tco = useT(common);
   const { confirm, sayFailed } = useConfirm();
   const chat = useGroupChat(ref, !!group).data;
   const [turningOn, setTurningOn] = useState(false);
+  // Deleting (OSO-1693): `asking` opens the name field under a chat with
+  // messages, with their count (`null`: not known).
+  const [asking, setAsking] = useState<{ messages: number | null } | null>(null);
+  const [typed, setTyped] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [checking, setChecking] = useState(false);
   if (!group) return <Waiting title={ta.adminPage("gruppechat")} {...wait} />;
-  // On for good, so a button behind the question rather than a switch a
-  // cancel would leave half-flipped; once on, a switch that says so and
-  // cannot move. Only an admin with a seat may (`can.create`).
+  // Buttons behind the questions rather than a switch a cancel would leave
+  // half-flipped; the switch only says whether it is on. Only an admin with
+  // a seat may turn it on (`can.create`); seeing it at all is a seat.
   const turnOn = () =>
     confirm(tm.groupChatOnTitle, tm.groupChatOnBody, tm.groupChatOn, () => {
       setTurningOn(true);
@@ -293,19 +304,85 @@ export function GroupChatScreen({ slug }: { slug: string }) {
         .finally(() => setTurningOn(false));
     });
   const hasChat = chat?.conversationId != null;
+  const deleteChat = () => {
+    setDeleting(true);
+    api
+      .deleteGroupChat(ref)
+      .then((res) => {
+        qc.setQueryData(groupChatKey(ref), res.data);
+        void qc.invalidateQueries({ queryKey: conversationsKey });
+        // The share switches went off with the chat.
+        void qc.invalidateQueries({ queryKey: groupKey(ref), exact: true });
+        setAsking(null);
+        setTyped("");
+      })
+      // The server's own sentence: a call still running in the chat is one.
+      .catch((e) => Alert.alert(tw.groupChatDeleteFailed, serverMessage(e, tco.checkConnection)))
+      .finally(() => setDeleting(false));
+  };
+  // An empty chat asks once. One with messages opens the field below, which
+  // says how many go and holds the button until the group's name is typed.
+  // The count is asked for at the press, and only then (`?count=true`).
+  const askDelete = () => {
+    if (asking) {
+      setAsking(null);
+      return;
+    }
+    setChecking(true);
+    api
+      .groupChat(ref, true)
+      .then((res) => {
+        const count = res.data.messageCount ?? null;
+        // Another admin may have deleted it meanwhile.
+        if (res.data.conversationId == null) return;
+        if (count === 0) {
+          confirm(tw.groupChatDeleteTitle, tw.groupChatDeleteEmpty, tw.groupChatDelete, deleteChat);
+          return;
+        }
+        setTyped("");
+        setAsking({ messages: count });
+        if (count != null) AccessibilityInfo.announceForAccessibility(tw.groupChatDeleteFull(count));
+      })
+      .catch(() => sayFailed(tw.groupChatDeleteFailed))
+      .finally(() => setChecking(false));
+  };
+  const named = typed.trim().toLocaleLowerCase() === group.name.trim().toLocaleLowerCase();
   return (
     <ListScreen dockSpace={dockSpace}>
       <Stack.Screen options={{ title: ta.adminPage("gruppechat") }} />
       {chat && (
         <Section footer={hasChat || chat.can.create ? tm.groupChatHelp : tm.groupChatMemberOnly}>
           {hasChat ? (
-            <SwitchRow label={tm.groupChat} value disabled onChange={() => {}} />
+            <>
+              <SwitchRow label={tm.groupChat} value disabled onChange={() => {}} />
+              <ButtonRow
+                label={tw.groupChatDelete}
+                destructive
+                onPress={askDelete}
+                busy={checking || (deleting && !asking)}
+                expanded={!!asking}
+              />
+            </>
           ) : chat.can.create ? (
             <ButtonRow label={tm.groupChatTurnOn} onPress={turnOn} busy={turningOn} />
           ) : null}
         </Section>
       )}
-      {/* In a section of its own: the chat's "cannot be turned off again" above is not about these.
+      {/* What it is, while there is a choice to make (off). */}
+      {chat && !hasChat && <GroupChatExplainer />}
+      {hasChat && asking && (
+        <Section footer={asking.messages != null ? tw.groupChatDeleteFull(asking.messages) : tw.groupChatDeleteEmpty}>
+          <FieldRow
+            label={tw.groupChatDeleteTypeName(group.name)}
+            value={typed}
+            onChangeText={setTyped}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <ButtonRow label={tw.groupChatDelete} destructive disabled={!named} busy={deleting} onPress={deleteChat} />
+        </Section>
+      )}
+      {/* In a section of its own: these switches are not the chat's.
           Off stops new cards, old ones stay. `?? false`: a group document cached before the field. */}
       {hasChat && (
         <Section title={tm.shareHeading} footer={`${tm.shareIntro}\n\n${tm.shareByHandNote}`}>

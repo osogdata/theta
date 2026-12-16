@@ -431,8 +431,8 @@ export function ImageLightbox(props: ImageLightboxProps) {
                   onClick={() => setIndex(i)}
                   className={`shrink-0 w-14 h-14 rounded-lg overflow-hidden border-2 transition-colors ${
                     i === index
-                      ? "border-violet-500"
-                      : "border-transparent hover:border-gray-300 dark:hover:border-gray-600"
+                      ? "border-violet-500 forced-colors:border-[color:Highlight]"
+                      : "border-transparent hover:border-gray-300 dark:hover:border-gray-600 forced-colors:border-[color:Canvas]"
                   }`}
                 >
                   <LightboxThumb item={item} />
