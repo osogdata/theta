@@ -77,6 +77,8 @@ function event(id: number, e: Partial<EventDoc> & Pick<EventDoc, "title" | "star
     locationUrl: null,
     point: null,
     address: null,
+    mapPoint: null,
+    distanceKm: null,
     endsAt: null,
     isPrivate: false,
     isPubliclyVisible: false,

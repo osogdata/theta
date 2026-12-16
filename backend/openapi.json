@@ -6030,6 +6030,114 @@
           }
         ]
       },
+      "Point": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number",
+            "minimum": 54.4,
+            "maximum": 57.9
+          },
+          "lng": {
+            "type": "number",
+            "minimum": 7.9,
+            "maximum": 15.3
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "additionalProperties": false,
+        "description": "A point in Denmark, WGS84 degrees."
+      },
+      "PlaceHit": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "point": {
+            "$ref": "#/components/schemas/Point"
+          }
+        },
+        "required": [
+          "label",
+          "point"
+        ],
+        "additionalProperties": false,
+        "description": "An address from the address search, with its point."
+      },
+      "AreaShape": {
+        "type": "object",
+        "properties": {
+          "bbox": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              }
+            ],
+            "items": false,
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "polygons": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "bbox",
+          "polygons"
+        ],
+        "additionalProperties": false,
+        "description": "The simplified outline of a region, kommune or postnummer."
+      },
       "ResponseMeta": {
         "type": "object",
         "properties": {
@@ -6080,6 +6188,48 @@
               }
             },
             "additionalProperties": false
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "point": {
+                    "$ref": "#/components/schemas/Point"
+                  },
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "approximate": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "point",
+                  "label",
+                  "approximate"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unplacedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "unplacedMore": {
+            "type": "boolean"
           },
           "deprecations": {
             "type": "array",
@@ -6725,114 +6875,6 @@
           "can"
         ],
         "additionalProperties": false
-      },
-      "Point": {
-        "type": "object",
-        "properties": {
-          "lat": {
-            "type": "number",
-            "minimum": 54.4,
-            "maximum": 57.9
-          },
-          "lng": {
-            "type": "number",
-            "minimum": 7.9,
-            "maximum": 15.3
-          }
-        },
-        "required": [
-          "lat",
-          "lng"
-        ],
-        "additionalProperties": false,
-        "description": "A point in Denmark, WGS84 degrees."
-      },
-      "PlaceHit": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "type": "string"
-          },
-          "point": {
-            "$ref": "#/components/schemas/Point"
-          }
-        },
-        "required": [
-          "label",
-          "point"
-        ],
-        "additionalProperties": false,
-        "description": "An address from the address search, with its point."
-      },
-      "AreaShape": {
-        "type": "object",
-        "properties": {
-          "bbox": {
-            "type": "array",
-            "prefixItems": [
-              {
-                "type": "array",
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "items": false,
-                "minItems": 2,
-                "maxItems": 2
-              },
-              {
-                "type": "array",
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "items": false,
-                "minItems": 2,
-                "maxItems": 2
-              }
-            ],
-            "items": false,
-            "minItems": 2,
-            "maxItems": 2
-          },
-          "polygons": {
-            "type": "array",
-            "items": {
-              "type": "array",
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "array",
-                  "prefixItems": [
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "number"
-                    }
-                  ],
-                  "items": false,
-                  "minItems": 2,
-                  "maxItems": 2
-                }
-              }
-            }
-          }
-        },
-        "required": [
-          "bbox",
-          "polygons"
-        ],
-        "additionalProperties": false,
-        "description": "The simplified outline of a region, kommune or postnummer."
       },
       "GroupRuleCapabilities": {
         "type": "object",
@@ -15318,6 +15360,30 @@
         ],
         "additionalProperties": false
       },
+      "EventMapPoint": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "event",
+              "group"
+            ]
+          }
+        },
+        "required": [
+          "lat",
+          "lng",
+          "source"
+        ],
+        "additionalProperties": false
+      },
       "Event": {
         "type": "object",
         "properties": {
@@ -15403,6 +15469,27 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mapPoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventMapPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "distanceKm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
               },
               {
                 "type": "null"
@@ -15659,6 +15746,8 @@
           "locationUrl",
           "point",
           "address",
+          "mapPoint",
+          "distanceKm",
           "startsAt",
           "endsAt",
           "isPrivate",
@@ -78425,7 +78514,7 @@
     "/events": {
       "get": {
         "summary": "Begivenheder: listen, kalenderen, gruppens og den anonyme.",
-        "description": "FOUR legacy listings in one collection (§2.8 #66-68). `?group=` takes a group id or slug; `?from=`/`?to=` are ISO instants and replace `?year=&month=`, so a week view is free; `?past=true` walks backwards in time; `?attending=me` keeps only the events the caller answered going or interested to, or created and has not declined. Cursor-paginated (§1.3), never a `total`. A PRIVATE event inside a public group is not listed to a non-member (E3).",
+        "description": "FOUR legacy listings in one collection (§2.8 #66-68). `?group=` takes a group id or slug; `?from=`/`?to=` are ISO instants and replace `?year=&month=`, so a week view is free; `?past=true` walks backwards in time; `?attending=me` keeps only the events the caller answered going or interested to, or created and has not declined. Cursor-paginated (§1.3), never a `total`. A PRIVATE event inside a public group is not listed to a non-member (E3). OSO-2357: `?whose=mine` keeps the events of the caller's groups and the ones they answered, created, organize or are invited to. `?lat=&lng=` (never stored) or `?near=profile` (the centre of the caller's postnummer or kommune; none, and the list is not narrowed) with `?within=5|10|25|50` km (default 10) keeps the events whose `mapPoint` is that close; then `meta.origin` says where from, every event carries `distanceKm`, `?sort=nearest` orders by distance, then time, and the first page's `meta.unplacedCount` counts, to 100, the events left out for having no `mapPoint`, which `?placed=false` lists.",
         "parameters": [
           {
             "schema": {
@@ -78480,6 +78569,85 @@
             },
             "in": "query",
             "name": "attending",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mine"
+              ]
+            },
+            "in": "query",
+            "name": "whose",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 54.4,
+              "maximum": 57.9
+            },
+            "in": "query",
+            "name": "lat",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 7.9,
+              "maximum": 15.3
+            },
+            "in": "query",
+            "name": "lng",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "profile"
+              ]
+            },
+            "in": "query",
+            "name": "near",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "5",
+                "10",
+                "25",
+                "50"
+              ]
+            },
+            "in": "query",
+            "name": "within",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "soonest",
+                "nearest"
+              ]
+            },
+            "in": "query",
+            "name": "sort",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "false"
+              ]
+            },
+            "in": "query",
+            "name": "placed",
             "required": false
           },
           {
