@@ -20,7 +20,7 @@ import type { DataContext } from "./context.ts";
  * one, and closing or reopening its organisation, forgets the person's cached
  * sessions. The organisation losing its OWN verification (its owner's MitID,
  * a suspension, its two-step) is not seen by them until the cache's TTL runs
- * out (5 s by default), as drizzle/0215 says of the organisation itself. What
+ * out (5 s by default), as drizzle/0216 says of the organisation itself. What
  * the vouch then allows (the groups the organisation runs) is read from the
  * database on every write, never cached.
  */

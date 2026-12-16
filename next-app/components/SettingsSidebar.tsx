@@ -75,7 +75,7 @@ const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
-    // Organisationskonti (drizzle/0215): only for who has some (`useNavItems`).
+    // Organisationskonti (drizzle/0216): only for who has some (`useNavItems`).
     label: "organisations",
     href: "/indstillinger/organisationer",
     icon: (

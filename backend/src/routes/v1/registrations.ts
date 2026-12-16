@@ -503,7 +503,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
         const firstActivation = await authRepo.activateUser(ctx, found.userId);
         await authRepo.ensureProfile(ctx, found.userId);
         /**
-         * An ORGANISATION's account (drizzle/0215) is only ever a group's
+         * An ORGANISATION's account (drizzle/0216) is only ever a group's
          * admin, by a group admin's invitation: an e-mail invitation or an
          * open link waiting for its address must not make it a member.
          */
@@ -1211,7 +1211,7 @@ async function verifyMitidToken(
 }
 
 async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: string): Promise<string> {
-  // An organisation's account is vouched for by its owner, never by a person's MitID (drizzle/0215).
+  // An organisation's account is vouched for by its owner, never by a person's MitID (drizzle/0216).
   if (request.optionalUser()?.isOrganisation) {
     throw new Problem("forbidden", { message: t(organisationMessages).noPersonalMitid });
   }

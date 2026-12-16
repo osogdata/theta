@@ -284,7 +284,7 @@ export async function buildMe(
   };
 }
 
-/** `Me.organisation` for an organisation's own session (drizzle/0215). */
+/** `Me.organisation` for an organisation's own session (drizzle/0216). */
 async function meOrganisation(ctx: DataContext, userId: number): Promise<Me["organisation"]> {
   const row = await organisationsRepo.findByUserId(ctx, userId);
   if (!row) return null;

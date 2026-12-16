@@ -102,7 +102,7 @@ function serializeFactor(row: FactorRow): z.infer<typeof TwoStepFactorSchema> {
 
 /**
  * Staff before the date (to set up ahead), everyone from it (D13). Raw flags: before the date nothing is masked.
- * An organisation's account always: it may not write until it has two-step (drizzle/0215).
+ * An organisation's account always: it may not write until it has two-step (drizzle/0216).
  */
 function mayEnrol(user: AuthUser): boolean {
   return twoStepLive() || user.admin || user.moderator || user.isOrganisation;

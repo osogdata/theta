@@ -481,7 +481,7 @@ export const GroupSchema = z
     joinRequirement: JoinRequirementSchema.nullable().optional(),
 
     /**
-     * "DREVET AF" (drizzle/0215): the verified organisations that are an
+     * "DREVET AF" (drizzle/0216): the verified organisations that are an
      * active admin of the group, by name. Empty for most groups. OPTIONAL on
      * the wire, as `joinRequirement`, so fixtures that predate it still match.
      */
