@@ -718,8 +718,10 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
           // OSO-565: and the end of that wait that publishes nothing — a
           // failed transcode moves neither of the two above.
           marks.mediaMark,
-          // OSO-2354: `isBookmarked` on the caller's own saved comments.
+          // OSO-2354: `isBookmarked` on the caller's own saved comments, and
+          // the root's state, which `can.bookmark` on each of them follows.
           marks.bookmarkMark,
+          marks.rootMark,
         );
 
         if (stateHit(request.query.ifChanged, state)) {
