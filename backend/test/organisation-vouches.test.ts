@@ -844,8 +844,30 @@ describe("click-through (OSO-2344)", () => {
     expect(join.statusCode, join.body).toBe(403);
     expect(code(join)).toBe("forbidden");
     expect(join.json<{ error: { message: string } }>().error.message).toBe(
-      "En i samtalen kan kun skrive med folk, de deler en gruppe med.",
+      "En i samtalen kan kun skrive med folk, vedkommende deler en gruppe med.",
     );
+  });
+
+  it("a verified person adding a vouched-only one is told why, not sent to MitID", async () => {
+    const org = await organisation();
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    const anna = await person({ verified: true });
+    const other = await person({ verified: true });
+    await createMembership(anna.id, org.groups[0]!.id);
+    await createMembership(other.id, org.groups[0]!.id);
+    // Somebody bo shares no group with: in a named chat with anna first.
+    const outsider = await person({ verified: true });
+    const started = await call("POST", "/conversations", anna.cookie, { ...hi, recipientUserIds: [other.id, outsider.id] });
+    expect(started.statusCode, started.body).toBe(201);
+    const id = dataOf<{ id: number }>(started).id;
+    for (const who of [other, outsider]) {
+      expect((await call("POST", `/conversations/${id}/messages`, who.cookie, hi)).statusCode).toBe(201);
+    }
+
+    const add = await call("POST", `/conversations/${id}/participants`, anna.cookie, { userIds: [bo.id] });
+    expect(add.statusCode, add.body).toBe(403);
+    expect(code(add)).toBe("forbidden");
   });
 });
 
