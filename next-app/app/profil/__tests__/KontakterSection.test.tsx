@@ -191,7 +191,17 @@ describe("Kontakter", () => {
 
     it("keeps its state in the address: #kontakter written and removed in place, no Back step per press", async () => {
       mine = FULL();
-      window.history.replaceState({ next: "kept" }, "", "/profil/1?fane=x");
+      const next = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: "tree" };
+      window.history.replaceState(next, "", "/profil/1?fane=x");
+      // Next's patch, as `app-router.js` has it: a state with its `__NA` goes by
+      // untouched; any other gets Next's keys copied in, and Next the address.
+      const before = window.history.replaceState;
+      const given: unknown[] = [];
+      window.history.replaceState = function (data: Record<string, unknown> | null, unused: string, url?: string | URL | null) {
+        given.push(data);
+        if (!data?.__NA) data = { ...data, ...next };
+        return before.call(window.history, data, unused, url);
+      };
       const steps = window.history.length;
       const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
       try {
@@ -203,11 +213,33 @@ describe("Kontakter", () => {
         // Opened by its own button: no jump, and the focus stays on it.
         expect(scroll).not.toHaveBeenCalled();
         expect(document.activeElement).toBe(row);
+        // Marked as tapped, beside Next's own state, which its router reads back on Back.
+        expect(window.history.state).toEqual({ ...next, kontakter: "tapped" });
         await act(async () => fireEvent.click(row));
         expect(window.location.pathname + window.location.search + window.location.hash).toBe("/profil/1?fane=x");
         expect(window.history.length).toBe(steps);
-        // Next's own state, which its router reads back on Back.
-        expect(window.history.state).toEqual({ next: "kept" });
+        // The mark goes with the hash; Next's state stays.
+        expect(window.history.state).toEqual(next);
+        // Never Next's own state handed back, which its patch would let by: its router kept the old address.
+        expect(given.some((data) => (data as { __NA?: unknown } | null)?.__NA)).toBe(false);
+      } finally {
+        window.history.replaceState = before;
+        scroll.mockRestore();
+      }
+    });
+
+    it("drawn again with #kontakter its own button wrote (a reload, Back): no jump, no focus taken", async () => {
+      mine = FULL();
+      const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+      window.history.replaceState({ kontakter: "tapped" }, "", "#kontakter");
+      try {
+        renderPage();
+        await screen.findByRole("region", { name: "Dine kontakter" });
+        expect(screen.getByRole("button", { name: /^Kontakter,/ }).getAttribute("aria-expanded")).toBe("true");
+        // The gate's own timer draws it; give its effects the moment the arrival test waits for.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+        expect(scroll).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(document.body);
       } finally {
         scroll.mockRestore();
       }

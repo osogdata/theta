@@ -41,6 +41,8 @@ const REQUESTS = "kontakter-anmodninger";
 const MINE = "kontakter-mine";
 const SENT = "kontakter-sendt";
 const CONTENT = "kontakter-indhold";
+/** `history.state.kontakter` while the row is open by its own button. */
+const TAPPED = "tapped";
 /** Busy, a button keeps its focus (`aria-disabled`, not `disabled`) and only looks it. */
 const BUSY = "aria-disabled:opacity-50";
 /** A finger's 44px on every button here (as on /inviter). */
@@ -106,13 +108,16 @@ export function KontakterSection({ hidden = false }: {
    */
   const visit = useSyncExternalStore(subscribeToUrlHash, getHashVisit, getServerHashVisit);
   const open = hashOfVisit(visit) === `#${KONTAKTER_ID}`;
-  /** Opened by its own button: no arrival to jump to. */
-  const toggled = useRef(false);
+  /**
+   * Opened by its own button, the entry says so (`TAPPED`): a reload or Back
+   * to it is no arrival to jump to. A new object, not `history.state`: Next's
+   * patch of `replaceState` lets a state with its `__NA` by untouched, and its
+   * router kept the old address; given one without, it updates its address
+   * and writes its own keys in beside ours.
+   */
   const toggle = () => {
-    toggled.current = !open;
     const { pathname, search } = window.location;
-    // Next's own `history.state` kept: its router reads it back on Back.
-    window.history.replaceState(window.history.state, "", pathname + search + (open ? "" : `#${KONTAKTER_ID}`));
+    window.history.replaceState(open ? {} : { kontakter: TAPPED }, "", pathname + search + (open ? "" : `#${KONTAKTER_ID}`));
   };
 
   // Arrived by `#kontakter` (`/kontakter`, a notification): the browser's own
@@ -120,7 +125,8 @@ export function KontakterSection({ hidden = false }: {
   // contacts are drawn (or their failure), when the page is long enough for
   // the heading to reach the top, and take focus there for a keyboard or a
   // screen reader. Once per arrival: a later read of the list is none, a
-  // `#kontakter` the row's own button wrote is none, and one after a close is.
+  // `#kontakter` the row's own button wrote is none (then or after a reload or
+  // Back, which keep the browser's own scroll), and one after a close is.
   const heading = useRef<HTMLHeadingElement>(null);
   /** The visit last jumped to (or let pass): `null` while closed. */
   const jumped = useRef<string | null>(null);
@@ -131,11 +137,10 @@ export function KontakterSection({ hidden = false }: {
       return;
     }
     if (jumped.current === visit) return;
+    const first = jumped.current === null;
     jumped.current = visit;
-    if (toggled.current) {
-      toggled.current = false;
-      return;
-    }
+    // Only as it opens: a link to `#kontakter` clicked again later is an arrival.
+    if (first && window.history.state?.kontakter === TAPPED) return;
     heading.current?.scrollIntoView();
     heading.current?.focus({ preventScroll: true });
   }, [page.show, open, visit]);
