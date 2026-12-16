@@ -80,7 +80,7 @@ async function authorizeBunnyVideo(
 
   const { exp, sig } = query;
   if (exp != null && sig != null && verifyBunnySignature(id, rendition, exp, sig)) {
-    return bunnyRow(await request.data((ctx: DataContext) => uploadsRepo.findById(ctx, id)));
+    return bunnyRow(await request.data((ctx: DataContext) => uploadsRepo.findForSignedUrl(ctx, id)));
   }
 
   const resolved = await request.data((ctx: DataContext) => mediaRepo.resolveMedia(ctx, id));
