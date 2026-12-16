@@ -709,7 +709,7 @@ export default defineMessages({
     editMessage: "Oqariartuut aaqqissoruk",
     cancelReply: "Akissut unitsiguk",
     cancelEdit: "Aaqqissuineq unitsiguk",
-    replyingTo: (name) => `${name} akineqarpoq`,
+    replyingTo: (name) => `Akineqartoq: ${name}`,
     yourself: "illit nammineq",
     closeAttach: "Kakkiussiffik matujuk",
     attach: "Assinik filinilluunniit ilanngussigit",

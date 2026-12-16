@@ -226,7 +226,7 @@ export default defineMessages({
     linkDescription: "Suliniutip nassuiaataa atuaruk (qallunaatut)",
     linkTeam: "Thetamik tunuliaqutsiillutik suleqatigiit takukkit (qallunaatut)",
     linkSupport: "Kikkut tapersersuinersut takukkit (qallunaatut)",
-    linkInterop: "Atorsinnaassutsimut tunngasut atuakkit",
+    linkInterop: "Atorsinnaassutsimut tunngasut atuakkit (qallunaatut)",
 
     faqHeading: "Apeqqutit akulikitsumik apeqqutigineqartartut",
     faqIntro:
@@ -294,6 +294,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "newsLink", "news",
+    "newsLink", "news", "linkInterop",
   ],
 });

@@ -612,8 +612,8 @@ export default defineMessages({
     conversationLinkExistingCta: "Oqaloqatigiinnermut peqataagit",
     conversationLinkExistingFine: "Illiunngikkuit iliuuseqartariaqanngilatit. Kontot allannguuteqanngilaq.",
 
-    // The name goes into a case ending only in the subject: the body receives
-    // it wrapped in <strong>, where `klCase` would read the tag, not the name.
+    // These bodies leave the name out; the subject names the inviter. (A name
+    // wrapped in <strong> could take an ending: `klCase` skips a closing tag.)
     personalLinkActivationSubject: (inviter) => `${klCase(inviter, "-p", "-ip")} Theta-mut qaaqquvaatit`,
     personalLinkActivationBody: () => "Theta-mut qaaqqusaavutit. Isissutissamik toqqaagit, taava isissaatit.",
     personalLinkExistingSubject: (inviter) => `${klCase(inviter, "-p", "-ip")} Theta-mut qaaqquvaatit`,
