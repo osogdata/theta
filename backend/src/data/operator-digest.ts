@@ -4,7 +4,7 @@ import type { IllegalContentCategory } from "./content-reports.ts";
 import type { GroupReportReason } from "./group-reports.ts";
 
 /**
- * THE OPERATOR'S MORNING MAIL (drizzle/0181, 0190, 0197): what it reads, and the stamp
+ * THE OPERATOR'S MORNING MAIL (drizzle/0181, 0190, 0222): what it reads, and the stamp
  * that keeps it from reading the same row twice. For the job only, under
  * `withSystemData()`: `feedbacks` is RLS-guarded and the job has no viewer.
  *
@@ -26,8 +26,8 @@ export interface PendingFeedback {
 /**
  * Feedback since the last morning mail. Stamped and left out: a staff
  * submission (staff testing the widget is not news to the operator) and one
- * that is no longer open (somebody already triaged it). A deleted account's
- * feedback stays in, unnamed.
+ * that is no longer open (somebody already triaged it). Feedback goes with a
+ * deleted account (0210); a row from before that stays in, unnamed.
  */
 export async function takePendingFeedbackForJob(ctx: DataContext): Promise<PendingFeedback[]> {
   const rows = (await ctx.tx.execute(sql`
@@ -130,7 +130,7 @@ export interface PendingReasonCount<R extends string> {
 
 /**
  * Groups reported to Theta's team since the last morning mail (OSO-1721,
- * drizzle/0197), every reason, counted per reason. NEVER the group's name,
+ * drizzle/0222), every reason, counted per reason. NEVER the group's name,
  * the reporter's text or any name: anybody can name a group with a phishing
  * line and report it to have that mailed from our address. One the staff
  * already closed is stamped and left out. Most reported reason first.

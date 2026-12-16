@@ -71,6 +71,7 @@ const NO_CAPABILITIES: PostCapabilities = {
   addToDocuments: false,
   shareInChat: false,
   removalNotifiesAuthor: false,
+  bookmark: false,
 };
 
 const POST_AT = "2026-09-01T10:00:00.000Z";

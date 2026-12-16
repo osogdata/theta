@@ -409,6 +409,8 @@ type Props = {
   onOpenMedia?: (a: Attachment) => void;
   /** A post's card (OSO-1610): the post's reactions, which the card's pills show and write. */
   reaction?: PostReaction;
+  /** A group chat's preview (group chat opt-in): the pills are counts, not who reacted. */
+  preview?: boolean;
 };
 
 export const MessageBubble = memo(function MessageBubble(p: Props) {
@@ -710,6 +712,7 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
           t={t}
           ring={t.bg}
           onRowWidth={setPillsWidth}
+          readOnly={p.preview}
           onWho={(emoji) => p.onReactionsPress(message, emoji)}
           onToggle={(emoji, url) => (message.can.react ? p.onToggleReaction(message, emoji, url) : p.onReactionsPress(message, emoji))}
           style={[styles.pills, !overlap && styles.pillsUnder, mine ? styles.pillsMine : styles.pillsTheirs]}

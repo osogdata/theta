@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import Link from "next/link";
-import { MitidButton } from "@/components/MitidButton";
+import { MitidChoice } from "@/components/MitidChoice";
 import { Button } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/verificationGate";
@@ -28,7 +28,7 @@ export function HeldGroupCreation({ groupName }: { groupName: string }) {
         {t.launchTitle}
       </h1>
       <p className="text-foreground">{t.launchBody(groupName)}</p>
-      <MitidButton returnTo="/feed" />
+      <MitidChoice returnTo="/feed" />
       <div className="flex flex-col gap-2 border-t border-border pt-4">
         <p className="text-sm text-muted-foreground">{t.launchMeeting}</p>
         <Button type="button" variant="outline" onClick={() => openVerificationSheet()}>

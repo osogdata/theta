@@ -172,6 +172,14 @@ export const uploads = pgTable(
      * something references it again. See `runPurgeExpiredDataJob`.
      */
     reapAfter: ts(),
+    /**
+     * When the file was last taken off a post, a message or the document
+     * shelf, or its post was deleted — drizzle/0215, written by triggers.
+     * Never cleared: the signed media route reads it as "ask whether anything
+     * still uses this" (`findForSignedUrl`), so a deleted file's link stops
+     * working while a preview of one not yet attached keeps working.
+     */
+    detachedAt: ts(),
     ...timestamps,
   },
   (t) => [

@@ -25,7 +25,7 @@ import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-he
  * ANMELD GRUPPE — OSO-1527. A group is reported to Theta's site admins, never
  * to its own admins; one open report per person per group; the staff close it
  * with a note, and the reporter then gets a bell row. The operator's morning
- * mail counts them per reason; a person may file twenty a day (OSO-1721).
+ * mail counts them per reason (OSO-1721); a person may file ten a day (OSO-2216).
  */
 
 const OPERATOR = "operator@theta.test";
@@ -118,6 +118,42 @@ describe("filing", () => {
     expect([...(seen as unknown as { status: string }[])].map((r) => r.status)).toEqual(["pending"]);
   });
 
+  it("caps a person at ten a day, closed reports counted too, and nobody else (OSO-2216)", async () => {
+    const reporter = await createUser({ name: uniq("Ivrig") });
+    const other = await createUser({ name: uniq("Anden") });
+    for (const u of [reporter, other]) cookies[u.id] = await signIn(u.id);
+    const groups = await Promise.all(
+      Array.from({ length: 11 }, () => createGroup({ privacyLevel: "public_group", slug: uniq("loft") })),
+    );
+    for (const g of groups.slice(0, 10)) expect((await report(reporter, g)).statusCode).toBe(201);
+    await admin`UPDATE group_reports SET status = 'dismissed' WHERE reported_by_id = ${reporter.id}`;
+
+    const refused = await report(reporter, groups[10]!);
+    expect(refused.statusCode).toBe(429);
+    expect(JSON.parse(refused.body).error).toMatchObject({
+      code: "rateLimited",
+      message: "Du kan højst sende 10 anmeldelser i døgnet. Prøv igen senere.",
+    });
+    expect((await report(other, groups[10]!)).statusCode).toBe(201);
+
+    // A day later the allowance is back.
+    await admin`UPDATE group_reports SET created_at = now() - interval '25 hours' WHERE reported_by_id = ${reporter.id}`;
+    expect((await report(reporter, groups[10]!)).statusCode).toBe(201);
+  });
+
+  it("holds the cap against reports sent at the same time (OSO-2216)", async () => {
+    const reporter = await createUser({ name: uniq("Samtidig") });
+    cookies[reporter.id] = await signIn(reporter.id);
+    const groups = await Promise.all(
+      Array.from({ length: 12 }, () => createGroup({ privacyLevel: "public_group", slug: uniq("samtidig") })),
+    );
+    for (const g of groups.slice(0, 9)) {
+      await admin`INSERT INTO group_reports (group_id, reported_by_id, reason) VALUES (${g.id}, ${reporter.id}, 'spam')`;
+    }
+    const results = await Promise.all(groups.slice(9).map((g) => report(reporter, g)));
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 429, 429]);
+  });
+
   it("is a 404 for a group the reporter cannot open", async () => {
     const gone = await createGroup({ privacyLevel: "public_group", slug: uniq("slettet") });
     await admin`UPDATE groups SET deleted_at = now() WHERE id = ${gone.id}`;
@@ -144,12 +180,27 @@ describe("the group's admins are never told", () => {
     expect(counted?.n).toBe(0);
     expect((await req("GET", "/admin/group-reports", groupAdmin)).statusCode).toBe(403);
     expect((await req("GET", "/admin/group-reports/counts", groupAdmin)).statusCode).toBe(403);
-    // Not a staff rule for a site moderator either: site admins only (O-20).
-    expect((await req("GET", "/admin/group-reports", siteModerator)).statusCode).toBe(403);
   });
 });
 
 describe("the staff queue", () => {
+  it("is a site moderator's too: list, count and close (drizzle/0218)", async () => {
+    const g = await createGroup({ privacyLevel: "secret_group", slug: uniq("moderator") });
+    // A reporter of its own: closing the report leaves them a notification.
+    const reporter = await createUser({ name: "Anmelder Asta" });
+    cookies[reporter.id] = await signIn(reporter.id);
+    await createMembership(reporter.id, g.id);
+    expect((await report(reporter, g, { reason: "spam" })).statusCode).toBe(201);
+    const list = await req("GET", "/admin/group-reports", siteModerator);
+    expect(list.statusCode).toBe(200);
+    const row = JSON.parse(list.body).data.find((r: { group: { id: number } | null }) => r.group?.id === g.id);
+    expect(row).toBeDefined();
+    expect(JSON.parse((await req("GET", "/admin/group-reports/counts", siteModerator)).body).data.pending).toBeGreaterThan(0);
+    const closed = await req("PATCH", `/admin/group-reports/${row.id}`, siteModerator, { status: "dismissed" });
+    expect(closed.statusCode).toBe(200);
+    expect(JSON.parse(closed.body).data.handledBy.id).toBe(siteModerator.id);
+  });
+
   it("lists a report with its group, reason, text and reporter, and counts it", async () => {
     const g = await createGroup({ privacyLevel: "secret_group", slug: uniq("skjult") });
     await createMembership(member.id, g.id);
@@ -201,6 +252,24 @@ describe("the staff queue", () => {
     expect((await report(stranger, g)).statusCode).toBe(201);
   });
 
+  it("sends a dismissal's reply to the reporter, never the note, and keeps it on the report", async () => {
+    const g = await createGroup({ privacyLevel: "public_group", name: uniq("Svar"), slug: uniq("svar") });
+    const reporter = await createUser({ name: "Anmelder Bodil" });
+    cookies[reporter.id] = await signIn(reporter.id);
+    expect((await report(reporter, g)).statusCode).toBe(201);
+    const [filed] = await admin<{ id: string }[]>`SELECT id FROM group_reports WHERE group_id = ${g.id}`;
+    const url = `/admin/group-reports/${filed!.id}`;
+    // Only with a dismissal.
+    expect((await req("PATCH", url, staff, { status: "handled", reply: "Tak" })).statusCode).toBe(422);
+    const res = await req("PATCH", url, staff, { status: "dismissed", note: "Kun internt", reply: "  Gruppen er i orden.  " });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).data).toMatchObject({ note: "Kun internt", reply: "Gruppen er i orden." });
+    const bell = await req("GET", "/notifications", reporter);
+    const row = JSON.parse(bell.body).data.find((n: { notificationType: string }) => n.notificationType === "group_report_resolved");
+    expect(row.text).toBe(`Thetas team har set på din anmeldelse af ${g.name}. Svar fra Theta: Gruppen er i orden.`);
+    expect(bell.body).not.toContain("Kun internt");
+  });
+
   // Review round 1: the receipt is Theta's, not the group's, so muting the group does not swallow it.
   it("reaches a reporter who has muted the group", async () => {
     const g = await createGroup({ privacyLevel: "public_group", name: uniq("Lydløs"), slug: uniq("lydloes") });
@@ -232,14 +301,14 @@ describe("the staff queue", () => {
     let closedA!: () => void;
     const aClosed = new Promise<void>((resolve) => (closedA = resolve));
     const a = withData({ id: staff.id, isStaff: true }, async (ctx) => {
-      const ok = await groupReportsRepo.resolveReport(ctx, id, staff.id, "handled", null);
+      const ok = await groupReportsRepo.resolveReport(ctx, id, staff.id, "handled", null, null);
       closedA();
       await held;
       return ok;
     });
     await aClosed;
     const b = withData({ id: staff2.id, isStaff: true }, (ctx) =>
-      groupReportsRepo.resolveReport(ctx, id, staff2.id, "dismissed", null),
+      groupReportsRepo.resolveReport(ctx, id, staff2.id, "dismissed", null, null),
     );
     // B is now waiting on A's row lock (or starts after A commits: the answer is the same).
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -267,8 +336,8 @@ describe("the staff queue", () => {
     let closedA!: () => void;
     const aClosed = new Promise<void>((resolve) => (closedA = resolve));
     const a = withData({ id: staff.id, isStaff: true }, async (ctx) => {
-      const ok = await groupReportsRepo.resolveReport(ctx, id, staff.id, "handled", null);
-      await notifyGroupReportResolved(ctx, { userId: stranger.id, groupId: g.id, groupName: g.name });
+      const ok = await groupReportsRepo.resolveReport(ctx, id, staff.id, "handled", null, null);
+      await notifyGroupReportResolved(ctx, { userId: stranger.id, groupId: g.id, groupName: g.name, reply: null });
       closedA();
       await held;
       return ok;
@@ -327,25 +396,5 @@ describe("the operator's morning mail (OSO-1721)", () => {
     expect(await admin`SELECT 1 FROM group_reports WHERE operator_alerted_at IS NULL`).toHaveLength(0);
     // The next morning has nothing new.
     expect(await runOperatorDigestJob()).toMatchObject({ groupReports: 0, sent: false });
-  });
-
-  it("caps a person at twenty reports a day", async () => {
-    const reporter = await createUser({ name: uniq("Ivrig") });
-    cookies[reporter.id] = await signIn(reporter.id);
-    const groups = await Promise.all(
-      Array.from({ length: 21 }, (_, i) => createGroup({ privacyLevel: "public_group", slug: uniq(`loft-${i}`) })),
-    );
-    for (const g of groups.slice(0, 20)) expect((await report(reporter, g)).statusCode).toBe(201);
-    // Closed reports still count: the cap is on what was filed, not what is open.
-    await admin`
-      UPDATE group_reports SET status = CASE WHEN id % 2 = 0 THEN 'handled' ELSE 'dismissed' END::dm_report_status,
-        handled_by_id = ${staff.id}, handled_at = now()
-      WHERE reported_by_id = ${reporter.id} AND group_id IN ${admin(groups.slice(0, 5).map((g) => g.id))}`;
-    expect((await report(reporter, groups[20]!)).statusCode).toBe(429);
-    // A duplicate at the cap is still the duplicate.
-    expect((await report(reporter, groups[10]!)).statusCode).toBe(409);
-    // A day later the count starts over.
-    await admin`UPDATE group_reports SET created_at = now() - interval '2 days' WHERE reported_by_id = ${reporter.id}`;
-    expect((await report(reporter, groups[20]!)).statusCode).toBe(201);
   });
 });

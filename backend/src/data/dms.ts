@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { thetaVerifiedAtOf } from "../db/verified.ts";
 import { mutedNow, mutedUntilNow } from "../db/seat-mute.ts";
-import { alias } from "drizzle-orm/pg-core";
+import { alias, type PgColumn } from "drizzle-orm/pg-core";
 import {
   conversationParticipants,
   conversations,
@@ -18,6 +18,7 @@ import {
   users,
 } from "../db/schema/index.ts";
 import {
+  conversationPreviewable,
   conversationReadable,
   conversationVisible,
   eventVisible,
@@ -62,6 +63,7 @@ import { reservePublicId } from "./public-ids.ts";
 import { customEmojiMap } from "./reactions.ts";
 import type { UploadHost, UploadStatus } from "./uploads.ts";
 import { featureOnSql } from "../db/feature-flags.ts";
+import { Problem } from "../http/problems.ts";
 
 /**
  * DIRECT MESSAGES — the repository.
@@ -101,6 +103,7 @@ export interface UserRef {
   name: string | null;
   avatarUploadId: number | null;
   isBot: boolean;
+  nameVerified: boolean;
 }
 
 const userRefColumns = {
@@ -108,6 +111,7 @@ const userRefColumns = {
   name: users.name,
   avatarUploadId: users.avatarUploadId,
   isBot: users.isBot,
+  nameVerified: users.nameVerified,
 };
 
 export interface GroupRef {
@@ -284,6 +288,17 @@ function listedAsLastMessage(alias: string, viewer: number): SQL {
   return sql`(${personMessage(alias)} OR ${cardVisible(alias, viewer)})`;
 }
 
+/**
+ * WHO MAY READ THE THREAD: a live seat (`conversationReadable`), or — for a
+ * group's chat the viewer previews without one (drizzle/0193) — an active
+ * membership of its group (`conversationPreviewable`). The thread's readers
+ * take `preview` from the route, which decided it once (`requireSeatOrPreview`);
+ * nothing a preview reads is the viewer's own, and nothing it reads writes.
+ */
+function threadReadable(column: PgColumn | SQL, viewer: number, preview: boolean | undefined): SQL {
+  return preview ? conversationPreviewable(column, viewer) : conversationReadable(column, viewer);
+}
+
 /** `alias` is in the thread `viewer` reads: anything but a card whose post they may not see. */
 function inThread(alias: string, viewer: number): SQL {
   // nosemgrep: theta-drizzle-sql-raw-dynamic -- `alias` is a table alias; the three callers in this file pass the literals "m" and "messages"
@@ -444,7 +459,19 @@ async function loadUserRefs(
 async function reactionTotals(
   ctx: DataContext,
   messageIds: number[],
+  opts: {
+    /** A group chat's preview (`threadReadable`): membership, not a seat, admits the rows. */
+    preview?: boolean;
+    /**
+     * The one conversation every id is in, when the caller knows it. Without
+     * it a previewer's plan started from their memberships and read every
+     * message of all their groups' chats (627 ms on a 17k-message chat);
+     * with it, the one chat's rows.
+     */
+    conversationId?: number;
+  } = {},
 ): Promise<Map<number, ReactionTotal[]>> {
+  const { preview = false, conversationId } = opts;
   const viewer = ctx.viewer.id;
   if (viewer == null || messageIds.length === 0) return new Map();
 
@@ -461,7 +488,10 @@ async function reactionTotals(
     .where(
       and(
         inArray(messageReactions.messageId, messageIds),
-        conversationVisible(messages.conversationId, viewer),
+        conversationId === undefined ? undefined : eq(messages.conversationId, conversationId),
+        preview
+          ? conversationPreviewable(messages.conversationId, viewer)
+          : conversationVisible(messages.conversationId, viewer),
       ),
     )
     .orderBy(asc(messageReactions.createdAt));
@@ -837,13 +867,17 @@ export async function insertPostCard(
 
 /**
  * Whether the group's chat already holds this post's card, as far as the
- * viewer can see: a chat they hold no seat in reads as none (RLS). The
- * refusal `POST /posts/{id}/share-in-chat` names (OSO-1634).
+ * viewer's SEAT can see: a chat they hold no seat in reads as none. The
+ * refusal `POST /posts/{id}/share-in-chat` names (OSO-1634). Asked of the
+ * seat explicitly since drizzle/0193, whose preview policies let an active
+ * member without one read the chat: they are refused for having no seat, not
+ * told about a card.
  */
 export async function groupChatHasPost(ctx: DataContext, groupId: number, postId: number): Promise<boolean> {
   const rows = await ctx.tx.execute(sql`
     SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id
-     WHERE c.group_id = ${groupId} AND m.post_id = ${postId}`);
+     WHERE c.group_id = ${groupId} AND m.post_id = ${postId}
+       AND ${conversationReadable(sql`c.id`, ctx.viewer.id)}`);
   return [...rows].length > 0;
 }
 
@@ -895,7 +929,7 @@ export async function postCardsMark(
                       WHERE anycard.conversation_id = ${conversationId} AND anycard.post_id IS NOT NULL)
          AND m.conversation_id = ${conversationId}
          AND m.deleted_at IS NULL
-         AND ${conversationReadable(sql`m.conversation_id`, viewer)}
+         AND ${threadReadable(sql`m.conversation_id`, viewer, opts.preview)}
          AND ${publishedSql("m", viewer)}
          AND ${inThread("m", viewer)}
          AND ${bounds}
@@ -971,7 +1005,7 @@ export async function appendMessage(
   });
 
   // The sender's own message must never count as unread for them.
-  await ctx.tx
+  const seat = await ctx.tx
     .update(conversationParticipants)
     .set({ lastReadMessageId: messageId })
     .where(
@@ -979,7 +1013,17 @@ export async function appendMessage(
         eq(conversationParticipants.conversationId, conversationId),
         eq(conversationParticipants.userId, authorId),
       ),
-    );
+    )
+    .returning({ id: conversationParticipants.id });
+  /**
+   * NO SEAT ANY MORE: refused like a non-participant, and the message rolls
+   * back with the transaction. The seat was there when the INSERT above
+   * passed RLS, and went before this UPDATE could take it: the one-time
+   * opt-in trim (drizzle/0194) held it locked and deleted it, and this
+   * UPDATE waited, then found nothing. Committing would leave a message
+   * from a member with no seat, who was just told the chat is optional.
+   */
+  if (seat.length === 0) throw new Problem("notFound");
 
   await insertMessageAttachments(ctx, messageId, conversationId, key, attachments);
   return messageId;
@@ -1329,7 +1373,7 @@ export async function unpublishedWithNothingPendingForJob(
  * WHICH message it is about, and the argument is written out on
  * `markReadThrough`.
  */
-async function markDmNotificationsRead(
+export async function markDmNotificationsRead(
   ctx: DataContext,
   conversationId: number,
   userId: number,
@@ -1619,8 +1663,8 @@ export async function addParticipants(
    * participant may add, so keying this on the creator would let one invited
    * stranger seat accounts of their choosing as `accepted` on the creator's
    * standing: a transitive vouch. Keyed on the adder, a newcomer skips the
-   * request only for somebody they have already been in an accepted
-   * conversation with, exactly as a 1:1 from the adder would.
+   * request only for somebody who has already accepted a 1:1 with them,
+   * exactly as a 1:1 from the adder would.
    */
   const priorContact = await usersWithPriorContact(ctx, adderId, userIds);
 
@@ -1667,6 +1711,9 @@ export async function addParticipants(
         leftAt: sql`NULL`,
         // Added back by hand: a removal no longer stands (OSO-1713).
         removedAt: sql`NULL`,
+        // A new seating: a yes from the last one is not contact (drizzle/0213).
+        // The trigger sets it again when this one is accepted.
+        everAccepted: false,
         updatedAt: now,
       },
       setWhere: eq(conversationParticipants.state, "left"),
@@ -1689,30 +1736,27 @@ export async function addParticipants(
 /**
  * Who in `userIds` does `senderId` have PRIOR CONTACT with? The ONE
  * definition, for seating a new participant, for the silent-group refusal and
- * for `firstMessageIsRequest`: in a conversation the sender has a seat in,
- * they hold an ACCEPTED seat, or a DECLINED one in which they wrote a
- * `regular` message (not a system line: "B was added" is authored by B).
+ * for `firstMessageIsRequest`: a 1:1 with the sender in which they said yes
+ * (`ever_accepted`, drizzle/0213), and whose seat is still accepted or
+ * declined: not left, not removed.
  *
- * THE DECLINED ARM IS WHY NO ANSWER MOVES WHEN SOMEBODY BLOCKS OR DECLINES.
- * A block declines the blocker's 1:1 seat, "Rapportér" with block ticked
- * declines one in a group chat, and neither is ever told to the sender; had
- * the seat stopped counting, the sender's next create (refused, or a request
- * where there was none) would tell them. Writing always accepted the seat,
- * so a declined seat they wrote in was contact. No block is read here, so
- * unblocking changes nothing either. Left and removed seats do not count,
- * as they never did.
+ * ONLY A 1:1 COUNTS: no group conversation (`is_group`) and no group's own
+ * chat (`group_id`). Sitting in the same group conversation is not having
+ * said yes to this person: a group's chat seated every member before 0193,
+ * and anyone in a large group conversation could otherwise write to everyone
+ * else in it past the request queue.
  *
- * WRITTEN IN THIS SEATING, NOT AN EARLIER ONE: only messages after their
- * last `invited_user` line count. `addParticipants` writes that line (its
- * author is the newcomer) every time it seats somebody, and it re-seats one
- * who left or was removed as `pending`, or `declined` when they have blocked
- * the adder. Their messages from before would make that declined seat
- * contact where the pending one is none: the block, told. Coming back by
- * their own hand (`rejoin`, the invite link) seats them `accepted` whatever
- * the blocks and writes other lines, so what they wrote before still counts.
+ * A YES IS KEPT, SO NO ANSWER MOVES WHEN SOMEBODY BLOCKS OR DECLINES. A block
+ * declines the blocker's 1:1 seat and is never told to the sender; had the
+ * seat stopped counting, the sender's next create (refused, or a request
+ * where there was none) would tell them. The trigger only ever sets the flag,
+ * and no block is read here, so unblocking changes nothing either.
  *
- * NOT COVERED: an accepted seat they never wrote in and
- * then declined; nothing records that it was once accepted.
+ * WRITTEN IN THIS SEATING, NOT AN EARLIER ONE: `addParticipants` clears the
+ * flag when it seats somebody again (a left seat still counts as a seat, so
+ * adding the other person back keeps a 1:1 a 1:1). A yes from before would
+ * make a blocker's re-seated `declined` seat contact where a non-blocker's
+ * `pending` one is none: the block, told.
  *
  * This is the ONE surviving piece of the plugin's four-clause request
  * predicate, and it now runs once — when a participant row is written — rather
@@ -1736,24 +1780,15 @@ export async function usersWithPriorContact(
       theirs,
       and(eq(theirs.conversationId, mine.conversationId), eq(theirs.userId, senderId)),
     )
+    .innerJoin(conversations, eq(conversations.id, mine.conversationId))
     .where(
       and(
         inArray(mine.userId, unique),
-        or(
-          eq(mine.state, "accepted"),
-          and(
-            eq(mine.state, "declined"),
-            isNull(mine.removedAt),
-            sql`EXISTS (SELECT 1 FROM messages m
-                         WHERE m.conversation_id = ${mine.conversationId}
-                           AND m.author_id = ${mine.userId} AND m.kind = 'regular'
-                           AND m.seq > coalesce((
-                                 SELECT max(s.seq) FROM messages s
-                                  WHERE s.conversation_id = ${mine.conversationId}
-                                    AND s.author_id = ${mine.userId}
-                                    AND s.kind = 'system' AND s.action_code = 'invited_user'), 0))`,
-          ),
-        ),
+        isNull(conversations.groupId),
+        eq(conversations.isGroup, false),
+        eq(mine.everAccepted, true),
+        inArray(mine.state, ["accepted", "declined"]),
+        isNull(mine.removedAt),
       ),
     );
 
@@ -1775,6 +1810,19 @@ export async function blockedByIds(
     .select({ userId: dmBlocks.userId })
     .from(dmBlocks)
     .where(and(inArray(dmBlocks.userId, unique), eq(dmBlocks.blockedUserId, authorId)));
+  return rows.map((r) => r.userId);
+}
+
+/**
+ * Everyone who has blocked `userId`. Asked from the blocked side, so it is one
+ * bind parameter whatever the audience (`dm_blocks_blocked_user_id_idx`): the
+ * notification chokepoint asks it for fan-outs of thousands (OSO-2231).
+ */
+export async function blockersOf(ctx: DataContext, userId: number): Promise<number[]> {
+  const rows = await ctx.tx
+    .select({ userId: dmBlocks.userId })
+    .from(dmBlocks)
+    .where(eq(dmBlocks.blockedUserId, userId));
   return rows.map((r) => r.userId);
 }
 
@@ -1834,6 +1882,7 @@ export interface TenuredGroup extends GroupRef {
     name: string | null;
     /** Additive, for the v1 `UserSummary` avatar (ruling O-21). */
     avatarUploadId: number | null;
+    nameVerified: boolean;
     joinedAt: Date | null;
   }[];
 }
@@ -2282,7 +2331,7 @@ export async function seatedParticipantsForBot(
   conversationId: number,
 ): Promise<SeatedParticipantsForBot> {
   // ONE STATEMENT, counted and filtered in SQL rather than read seat by seat:
-  // a group's chat seats every member, and this runs on every message sent
+  // a group's chat can seat thousands of members, and this runs on every message sent
   // (OSO-1035). `publishMessage` hands the count on to the notification, so
   // a 1:1 pays for one seat read, not two.
   const [row] = await ctx.tx
@@ -2381,6 +2430,7 @@ export interface ReactorRow {
   name: string | null;
   /** For the v1 `UserSummary` stanza (ruling O-21). */
   avatarUploadId: number | null;
+  nameVerified: boolean;
   emoji: string;
   customEmojiUrl: string | null;
   createdAt: Date;
@@ -2446,6 +2496,7 @@ export async function listReactorsPage(
       userId: messageReactions.userId,
       name: users.name,
       avatarUploadId: users.avatarUploadId,
+      nameVerified: users.nameVerified,
       emoji: messageReactions.emoji,
       customEmojiUrl: messageReactions.customEmojiUrl,
       createdAt: messageReactions.createdAt,
@@ -2660,7 +2711,7 @@ function reportGroupGate(ctx: DataContext) {
 /**
  * One queue: a group's (`groupId`), or Theta's staff's (`null`, OSO-1341 — a
  * report filed where the two share no group). The staff queue's caller has
- * passed `requireSiteAdmin`, and `reportGroupGate` admits only staff to a
+ * passed the `STAFF` guard, and `reportGroupGate` admits only staff to a
  * row with no group.
  */
 function reportQueue(groupId: number | null) {
@@ -2896,6 +2947,7 @@ export interface ReplyPreviewV1Row {
   name: string | null;
   avatarUploadId: number | null;
   isBot: boolean | null;
+  nameVerified: boolean | null;
   bodyHtml: string | null;
   /** A Messenger name with no account behind it yet (OSO-1016). */
   importedAuthorName: string | null;
@@ -2914,6 +2966,13 @@ export interface MessageRangeOpts {
   before?: number;
   /** Strictly NEWER than this message id. */
   after?: number;
+  /**
+   * A group's chat, read by an active member WITHOUT a seat (drizzle/0193):
+   * every row is admitted by `conversationPreviewable` instead of
+   * `conversationReadable`. Set by the route only, once it has decided the
+   * viewer previews (`requireSeatOrPreview`).
+   */
+  preview?: boolean;
 }
 
 /** A card's sharer (OSO-1634), joined beside the row's author. */
@@ -2978,6 +3037,8 @@ export interface MessageRangePage {
   hasOlder: boolean;
   /** Is there anything after the last row of this page? */
   hasNewer: boolean;
+  /** Read as a preview (`MessageRangeOpts.preview`): the page's assembly reads the same way. */
+  preview: boolean;
 }
 
 /**
@@ -3016,9 +3077,10 @@ export async function messagesRange(
   opts: MessageRangeOpts,
 ): Promise<MessageRangePage> {
   const viewer = ctx.viewer.id;
-  if (viewer == null) return { items: [], keys: new Map(), hasOlder: false, hasNewer: false };
+  const preview = opts.preview ?? false;
+  if (viewer == null) return { items: [], keys: new Map(), hasOlder: false, hasNewer: false, preview };
 
-  const readable = conversationReadable(messages.conversationId, viewer);
+  const readable = threadReadable(messages.conversationId, viewer, preview);
   const base = [
     eq(messages.conversationId, conversationId),
     isNull(messages.deletedAt),
@@ -3060,10 +3122,12 @@ export async function messagesRange(
       name: users.name,
       avatarUploadId: users.avatarUploadId,
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
       sharedById: messages.sharedById,
       sharerName: sharers.name,
       sharerAvatarUploadId: sharers.avatarUploadId,
       sharerIsBot: sharers.isBot,
+      sharerNameVerified: sharers.nameVerified,
     })
     .from(messages)
     .leftJoin(users, eq(users.id, messages.authorId))
@@ -3094,17 +3158,17 @@ export async function messagesRange(
   const hasOlder = ascending
     ? olderBound == null
       ? false
-      : await existsMessage(ctx, conversationId, sql`${messages.id} < ${olderBound}`)
+      : await existsMessage(ctx, conversationId, sql`${messages.id} < ${olderBound}`, preview)
     : overflow;
 
   const hasNewer = ascending
     ? overflow
     : newerBound == null
       ? false
-      : await existsMessage(ctx, conversationId, sql`${messages.id} > ${newerBound}`);
+      : await existsMessage(ctx, conversationId, sql`${messages.id} > ${newerBound}`, preview);
 
   if (kept.length === 0) {
-    return { items: [], keys: new Map(), hasOlder, hasNewer };
+    return { items: [], keys: new Map(), hasOlder, hasNewer, preview };
   }
 
   const ids = kept.map((r) => r.id);
@@ -3115,8 +3179,8 @@ export async function messagesRange(
   // ONE key for the whole page — every row is this conversation's.
   const key = (await conversationKeys(ctx, [conversationId])).get(conversationId);
   const [reactions, previews, calls] = await Promise.all([
-    reactionTotals(ctx, ids),
-    replyPreviewsV1(ctx, conversationId, targets, key),
+    reactionTotals(ctx, ids, { preview, conversationId }),
+    replyPreviewsV1(ctx, conversationId, targets, key, preview),
     callsForMessages(
       ctx,
       kept.map((r) => r.callId).filter((v): v is number => v != null),
@@ -3144,6 +3208,7 @@ export async function messagesRange(
                 name: r.name,
                 avatarUploadId: r.avatarUploadId,
                 isBot: r.isBot ?? false,
+                nameVerified: r.nameVerified ?? false,
               },
         sharedBy:
           r.sharedById == null
@@ -3153,6 +3218,7 @@ export async function messagesRange(
                 name: r.sharerName,
                 avatarUploadId: r.sharerAvatarUploadId,
                 isBot: r.sharerIsBot ?? false,
+                nameVerified: r.sharerNameVerified ?? false,
               },
         importedAuthorName: r.importedAuthorName,
         bodyHtml: text.bodyHtml,
@@ -3170,6 +3236,7 @@ export async function messagesRange(
     keys: key ? new Map([[conversationId, key]]) : new Map(),
     hasOlder,
     hasNewer,
+    preview,
   };
 }
 
@@ -3185,6 +3252,7 @@ async function existsMessage(
   ctx: DataContext,
   conversationId: number,
   extra: SQL,
+  preview: boolean,
 ): Promise<boolean> {
   const viewer = ctx.viewer.id;
   if (viewer == null) return false;
@@ -3195,7 +3263,7 @@ async function existsMessage(
       and(
         eq(messages.conversationId, conversationId),
         isNull(messages.deletedAt),
-        conversationReadable(messages.conversationId, viewer),
+        threadReadable(messages.conversationId, viewer, preview),
         publishedRow(messages.publishedAt, messages.authorId, ctx.viewer),
         inThread("messages", viewer),
         extra,
@@ -3219,6 +3287,7 @@ async function replyPreviewsV1(
   conversationId: number,
   targetIds: number[],
   key: Buffer | undefined,
+  preview: boolean,
 ): Promise<Map<number, ReplyPreviewV1Row>> {
   const viewer = ctx.viewer.id;
   const unique = [...new Set(targetIds)];
@@ -3232,6 +3301,7 @@ async function replyPreviewsV1(
       name: users.name,
       avatarUploadId: users.avatarUploadId,
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
       importedAuthorName: messages.importedAuthorName,
       attachmentKind: sql<MessageAttachmentRow["kind"] | null>`(
         SELECT ma.kind FROM message_attachments ma
@@ -3249,7 +3319,7 @@ async function replyPreviewsV1(
         inArray(messages.id, unique),
         isNull(messages.deletedAt),
         eq(messages.kind, "regular"),
-        conversationReadable(messages.conversationId, viewer),
+        threadReadable(messages.conversationId, viewer, preview),
         publishedRow(messages.publishedAt, messages.authorId, ctx.viewer),
       ),
     );
@@ -3314,6 +3384,8 @@ async function replyPreviewsV1(
 export async function conversationMessagesFingerprint(
   ctx: DataContext,
   conversationId: number,
+  /** A group chat's preview: see `MessageRangeOpts.preview`. */
+  opts: { preview?: boolean } = {},
 ): Promise<{
   maxId: number;
   count: number;
@@ -3408,7 +3480,7 @@ export async function conversationMessagesFingerprint(
           AND EXISTS (SELECT 1 FROM messages cm WHERE cm.call_id = c.id)) AS calls_mark
       FROM messages m
      WHERE m.conversation_id = ${conversationId}
-       AND ${conversationReadable(sql`m.conversation_id`, viewer)}
+       AND ${threadReadable(sql`m.conversation_id`, viewer, opts.preview)}
        -- OSO-490 §4, on the FROM clause and not on one aggregate, so that
        -- max_id, the count and both max timestamps describe the same rows the
        -- thread RENDERS for this viewer. A predicate on the count alone would
@@ -3578,7 +3650,7 @@ export interface SearchableMessage {
   /** The opened `body_html`; "" when it would not open, so a placeholder never matches. */
   bodyHtml: string;
   createdAt: Date;
-  author: { id: number; name: string | null; avatarUploadId: number | null; isBot: boolean } | null;
+  author: { id: number; name: string | null; avatarUploadId: number | null; isBot: boolean; nameVerified: boolean } | null;
   importedAuthorName: string | null;
 }
 
@@ -3613,6 +3685,7 @@ export async function searchableMessages(
       name: users.name,
       avatarUploadId: users.avatarUploadId,
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
       importedAuthorName: messages.importedAuthorName,
     })
     .from(messages)
@@ -3643,7 +3716,7 @@ export async function searchableMessages(
     author:
       r.authorId == null
         ? null
-        : { id: r.authorId, name: r.name, avatarUploadId: r.avatarUploadId, isBot: r.isBot ?? false },
+        : { id: r.authorId, name: r.name, avatarUploadId: r.avatarUploadId, isBot: r.isBot ?? false, nameVerified: r.nameVerified ?? false },
     importedAuthorName: r.importedAuthorName,
   }));
 }
@@ -3941,6 +4014,13 @@ export interface SeatView {
 
 export interface ViewerSeat {
   state: ConversationState;
+  /**
+   * NO SEAT AT ALL: a group's chat read by an active member of the group who
+   * has not joined it (drizzle/0193), `findGroupChatPreviewV1`. The seat is
+   * then synthetic — `left`, unmuted, nothing read — and every capability but
+   * `join` is off.
+   */
+  preview: boolean;
   /** In force now: see `mutedNow`. */
   muted: boolean;
   /** When a timed mute ends (OSO-1640); `null` unmuted or muted indefinitely. */
@@ -4012,6 +4092,18 @@ export interface LastMessageV1Row {
   } | null;
 }
 
+/** The inbox line's reaction: who, with what, on which message (drizzle/0214). */
+export interface LastReactionV1Row {
+  /** A custom emoji's shortcode as is: the line is text, not the pill's image. */
+  emoji: string;
+  createdAt: Date;
+  reactor: UserRef;
+  messageId: number;
+  /** The reacted message's body, opened. */
+  bodyHtml: string | null;
+  attachmentKind: MessageAttachmentRow["kind"] | null;
+}
+
 /**
  * OSO-1105: when this is a group's own chat and the viewer is suspended in
  * that group, until when; otherwise null. The send route's gate — one probe,
@@ -4060,6 +4152,8 @@ export interface ConversationV1View {
   viewer: ViewerSeat;
   unreadCount: number;
   lastMessage: LastMessageV1Row | null;
+  /** The newest reaction, when it is newer than `lastMessage` (drizzle/0214). */
+  lastReaction: LastReactionV1Row | null;
   sharedGroups: TenuredGroup[];
   /** Who the stranger is, on a 1:1 REQUEST with no shared group (OSO-1341); `null` otherwise. */
   senderContext: SenderContext | null;
@@ -4195,16 +4289,27 @@ async function senderContextsFor(
 export async function conversationViewsV1(
   ctx: DataContext,
   ids: number[],
-  opts: { includeLeft?: boolean } = {},
+  opts: { includeLeft?: boolean; preview?: boolean } = {},
 ): Promise<ConversationV1View[]> {
   const viewer = ctx.viewer.id;
   if (viewer == null || ids.length === 0) return [];
 
-  const shellConditions = [
-    inArray(conversations.id, ids),
-    conversationVisible(conversations.id, viewer),
-  ];
-  if (!opts.includeLeft) {
+  /**
+   * `preview` (drizzle/0193, `findGroupChatPreviewV1` only): a group's chat
+   * the viewer is an active member of and has NO seat in. Every read below
+   * that asks "is the viewer in this conversation" asks "may they preview
+   * it" instead, and the viewer's own seat is not joined, because there is
+   * none — it is made up after the reads, the same for every previewer.
+   */
+  const preview = opts.preview ?? false;
+  const visible = (column: PgColumn | SQL) =>
+    preview ? conversationPreviewable(column, viewer) : conversationVisible(column, viewer);
+
+  const shellConditions = [inArray(conversations.id, ids), visible(conversations.id)];
+  if (preview) {
+    // A seat — any seat — is read as the seat, never as a preview of it.
+    shellConditions.push(isNull(conversationParticipants.id));
+  } else if (!opts.includeLeft) {
     shellConditions.push(ne(conversationParticipants.state, "left"));
   }
 
@@ -4245,7 +4350,7 @@ export async function conversationViewsV1(
       ), false)`,
     })
     .from(conversations)
-    .innerJoin(
+    .leftJoin(
       conversationParticipants,
       and(
         eq(conversationParticipants.conversationId, conversations.id),
@@ -4260,7 +4365,8 @@ export async function conversationViewsV1(
   if (shells.length === 0) return [];
   const visibleIds = shells.map((s) => s.id);
   /**
-   * A GROUP'S OWN CHAT SEATS THE WHOLE GROUP (OSO-1016), and every read of it —
+   * A GROUP'S OWN CHAT CAN SEAT THE WHOLE GROUP (OSO-1016; opt-in since
+   * drizzle/0193, but a busy group's chat still seats hundreds), and every read of it —
    * the inbox, the thread's header, the group page's badge poll — would carry
    * thousands of seats with their names and faces, and work out shared groups
    * for each (OSO-1029). Its roster is the group's member list, one tap away;
@@ -4283,7 +4389,7 @@ export async function conversationViewsV1(
       .where(
         and(
           inArray(conversationParticipants.conversationId, forIds),
-          conversationVisible(conversationParticipants.conversationId, viewer),
+          visible(conversationParticipants.conversationId),
         ),
       )
       // Seat order — by user id until OSO-883 made ids random.
@@ -4306,7 +4412,7 @@ export async function conversationViewsV1(
         and(
           inArray(conversationParticipants.conversationId, forIds),
           isNull(conversationParticipants.userId),
-          conversationVisible(conversationParticipants.conversationId, viewer),
+          visible(conversationParticipants.conversationId),
         ),
       )
       .groupBy(conversationParticipants.conversationId);
@@ -4332,6 +4438,7 @@ export async function conversationViewsV1(
       name: users.name,
       avatarUploadId: users.avatarUploadId,
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
       sharedById: messages.sharedById,
       sharerName: sql<string | null>`(SELECT su.name FROM users su WHERE su.id = ${messages.sharedById})`,
       // The first attachment the thread would SHOW this viewer — the same
@@ -4353,7 +4460,7 @@ export async function conversationViewsV1(
         // member: it is in their thread, it just is not unread (OSO-1610).
         listedAsLastMessage("messages", viewer),
         isNull(messages.deletedAt),
-        conversationVisible(messages.conversationId, viewer),
+        visible(messages.conversationId),
         // OSO-490 §4, and it has to be in BOTH places. The outer conjunct
         // stops a message that is still transcoding from being somebody
         // else's inbox excerpt; the one inside the subquery is what makes the
@@ -4371,6 +4478,43 @@ export async function conversationViewsV1(
       ),
     );
 
+  /**
+   * THE NEWEST REACTION, for the inbox line (drizzle/0214). Read by the
+   * conversation's own pointer, so it costs one row per conversation however
+   * long the thread. A reaction on a deleted message says nothing.
+   */
+  const reactionRows = await ctx.tx
+    .select({
+      conversationId: conversations.id,
+      emoji: messageReactions.emoji,
+      createdAt: messageReactions.createdAt,
+      reactorId: users.id,
+      name: users.name,
+      avatarUploadId: users.avatarUploadId,
+      isBot: users.isBot,
+      nameVerified: users.nameVerified,
+      messageId: messages.id,
+      bodyHtml: messages.bodyHtml,
+      attachmentKind: sql<MessageAttachmentRow["kind"] | null>`(
+        SELECT ma.kind FROM message_attachments ma
+        JOIN uploads u ON u.id = ma.upload_id
+        WHERE ma.message_id = ${messages.id}
+          AND (u.status = 'ready' OR ${messages.authorId} = ${viewer})
+        ORDER BY ma.position LIMIT 1
+      )`,
+    })
+    .from(conversations)
+    .innerJoin(messageReactions, eq(messageReactions.id, conversations.lastReactionId))
+    .innerJoin(messages, eq(messages.id, messageReactions.messageId))
+    .innerJoin(users, eq(users.id, messageReactions.userId))
+    .where(
+      and(
+        inArray(conversations.id, visibleIds),
+        isNull(messages.deletedAt),
+        visible(messages.conversationId),
+      ),
+    );
+
   // Left seats are read in the same query and split off here, so `seats` —
   // and everything derived from it — still means "still seated".
   const seatsByConversation = new Map<number, SeatView[]>();
@@ -4384,6 +4528,7 @@ export async function conversationViewsV1(
         name: seat.name,
         avatarUploadId: seat.avatarUploadId,
         isBot: seat.isBot,
+        nameVerified: seat.nameVerified,
       },
       state: seat.state as ConversationState,
       joinedAt: seat.joinedAt,
@@ -4405,7 +4550,8 @@ export async function conversationViewsV1(
     ? shells.filter((s) => s.groupId == null && s.state === "accepted").map((s) => s.id)
     : [];
   const [unread, people, sharedGroups, callable, activeCalls] = await Promise.all([
-    unreadRows(ctx, visibleIds),
+    // Nothing is unread in a preview: there is no read marker to count from.
+    preview ? Promise.resolve(new Map<number, number>()) : unreadRows(ctx, visibleIds),
     loadUserRefs(
       ctx,
       shells.flatMap((s) => [s.createdById, s.addedById]).filter((id): id is number => id != null),
@@ -4431,6 +4577,7 @@ export async function conversationViewsV1(
   const senderContexts = await senderContextsFor(ctx, [...new Set(strangerSenders.values())]);
 
   const lastByConversation = new Map(lastRows.map((r) => [r.conversationId, r]));
+  const reactionByConversation = new Map(reactionRows.map((r) => [r.conversationId, r]));
   const lastCards = await lastPostCards(
     ctx,
     lastRows.flatMap((r) => (r.postId != null ? [r.postId] : [])),
@@ -4442,6 +4589,10 @@ export async function conversationViewsV1(
   for (const shell of shells) {
     const seats = seatsByConversation.get(shell.id) ?? [];
     const last = lastByConversation.get(shell.id) ?? null;
+    // Only while it is the newest thing here: a message after it is the line.
+    const reaction = reactionByConversation.get(shell.id);
+    const newestReaction =
+      reaction && (!last || reaction.createdAt > last.createdAt) ? reaction : null;
     byId.set(shell.id, {
       id: shell.id,
       name: openName(keys.get(shell.id), shell.id, shell.name),
@@ -4458,20 +4609,43 @@ export async function conversationViewsV1(
       formerSeats: formerByConversation.get(shell.id) ?? [],
       deletedSeatCount: namelessByConversation.get(shell.id) ?? 0,
       participantCount: groupSeatCounts.get(shell.id) ?? seats.length,
-      viewer: {
-        state: shell.state as ConversationState,
-        muted: shell.muted,
-        mutedUntil: shell.mutedUntil,
-        lastReadMessageId: shell.lastReadMessageId,
-        hasUnseenActivity: shell.hasUnseenActivity,
-        stateChangedAt: shell.stateChangedAt,
-        leftAt: shell.leftAt,
-        addedBy: shell.addedById == null ? null : (people.get(shell.addedById) ?? null),
-        suspendedUntil: shell.suspendedUntil,
-        postCardPush: shell.postCardPush,
-        callsEnabled: shell.callsEnabled,
-        strangersRevoked: shell.strangersRevoked,
-      },
+      viewer: preview
+        ? {
+            // THE SYNTHETIC SEAT. `left` is what an app built before 0193
+            // already draws as read-only (no composer), so it previews the
+            // chat without knowing what a preview is.
+            state: "left",
+            preview: true,
+            muted: false,
+            mutedUntil: null,
+            lastReadMessageId: null,
+            hasUnseenActivity: false,
+            stateChangedAt: null,
+            leftAt: null,
+            addedBy: null,
+            // Read like a seat's: a suspended member may preview, and joins
+            // into a seat that cannot write (OSO-1105).
+            suspendedUntil: shell.suspendedUntil,
+            postCardPush: null,
+            callsEnabled: shell.callsEnabled,
+            strangersRevoked: shell.strangersRevoked,
+          }
+        : {
+            state: shell.state as ConversationState,
+            preview: false,
+            muted: shell.muted,
+            mutedUntil: shell.mutedUntil,
+            lastReadMessageId: shell.lastReadMessageId,
+            // Never null here (the seat is joined), only typed so for the preview's sake.
+            hasUnseenActivity: shell.hasUnseenActivity ?? false,
+            stateChangedAt: shell.stateChangedAt,
+            leftAt: shell.leftAt,
+            addedBy: shell.addedById == null ? null : (people.get(shell.addedById) ?? null),
+            suspendedUntil: shell.suspendedUntil,
+            postCardPush: shell.postCardPush,
+            callsEnabled: shell.callsEnabled,
+            strangersRevoked: shell.strangersRevoked,
+          },
       unreadCount: unread.get(shell.id) ?? 0,
       lastMessage: last
         ? {
@@ -4492,6 +4666,7 @@ export async function conversationViewsV1(
                     name: last.name,
                     avatarUploadId: last.avatarUploadId,
                     isBot: last.isBot ?? false,
+                    nameVerified: last.nameVerified ?? false,
                   },
             attachmentKind: last.attachmentKind,
             postCard:
@@ -4502,6 +4677,26 @@ export async function conversationViewsV1(
                       last.sharedById == null ? null : displayName({ id: last.sharedById, name: last.sharerName }),
                   }
                 : null,
+          }
+        : null,
+      lastReaction: newestReaction
+        ? {
+            emoji: newestReaction.emoji,
+            createdAt: newestReaction.createdAt,
+            reactor: {
+              id: newestReaction.reactorId,
+              name: newestReaction.name,
+              avatarUploadId: newestReaction.avatarUploadId,
+              isBot: newestReaction.isBot ?? false,
+              nameVerified: newestReaction.nameVerified ?? false,
+            },
+            messageId: newestReaction.messageId,
+            bodyHtml: openNullable(
+              keys.get(shell.id),
+              messageRef(newestReaction.messageId, shell.id, "body_html"),
+              newestReaction.bodyHtml,
+            ),
+            attachmentKind: newestReaction.attachmentKind,
           }
         : null,
       sharedGroups: sharedGroups.get(shell.id) ?? [],
@@ -4567,10 +4762,10 @@ export const GROUP_CHAT_ROSTER = 20;
 /** A group chat's first `GROUP_CHAT_ROSTER` seats, plus the viewer's own, in seat order. */
 async function groupChatSeatsV1(ctx: DataContext, ids: number[], viewer: number) {
   const rows = await ctx.tx.execute(sql`
-    SELECT x.conversation_id, x.state, x.joined_at, x.id, x.name, x.avatar_upload_id, x.is_bot
+    SELECT x.conversation_id, x.state, x.joined_at, x.id, x.name, x.avatar_upload_id, x.is_bot, x.name_verified
       FROM (
         SELECT cp.conversation_id, cp.state, cp.created_at AS joined_at,
-               u.id, u.name, u.avatar_upload_id, u.is_bot,
+               u.id, u.name, u.avatar_upload_id, u.is_bot, u.name_verified,
                row_number() OVER (PARTITION BY cp.conversation_id ORDER BY cp.created_at, u.id) AS n
           FROM conversation_participants cp
           JOIN users u ON u.id = cp.user_id
@@ -4587,6 +4782,7 @@ async function groupChatSeatsV1(ctx: DataContext, ids: number[], viewer: number)
     name: (r.name as string | null) ?? null,
     avatarUploadId: r.avatar_upload_id == null ? null : Number(r.avatar_upload_id),
     isBot: Boolean(r.is_bot),
+    nameVerified: Boolean(r.name_verified),
   }));
 }
 
@@ -4607,6 +4803,38 @@ export async function findConversationV1(
 ): Promise<ConversationV1View | null> {
   const views = await conversationViewsV1(ctx, [id], opts);
   return views[0] ?? null;
+}
+
+/**
+ * A GROUP'S CHAT AS AN ACTIVE MEMBER WITHOUT A SEAT SEES IT (drizzle/0193):
+ * `findConversationV1`'s shape, with the synthetic seat `ViewerSeat.preview`
+ * describes. `null` when the viewer may not preview it — not a group's chat,
+ * not an active member — or holds a seat, which is read as the seat.
+ *
+ * `viewerId` must be the context's viewer: it is asserted rather than
+ * trusted, since every predicate below binds `ctx.viewer.id`.
+ */
+export async function findGroupChatPreviewV1(
+  ctx: DataContext,
+  conversationId: number,
+  viewerId: number,
+): Promise<ConversationV1View | null> {
+  if (ctx.viewer.id !== viewerId) return null;
+  const views = await conversationViewsV1(ctx, [conversationId], { preview: true });
+  return views[0] ?? null;
+}
+
+/**
+ * MAY THE VIEWER PREVIEW THIS CONVERSATION? `conversationPreviewable`, as one
+ * probe — what `requireSeatOrPreview` asks once it has found no seat.
+ */
+export async function canPreviewGroupChat(ctx: DataContext, conversationId: number): Promise<boolean> {
+  const viewer = ctx.viewer.id;
+  if (viewer == null) return false;
+  const rows = await ctx.tx.execute(
+    sql`SELECT 1 WHERE ${conversationPreviewable(sql`${conversationId}::bigint`, viewer)}`,
+  );
+  return [...rows].length > 0;
 }
 
 /**
@@ -4644,6 +4872,7 @@ async function sharedGroupsWithTenureForConversations(
       userId: memberships.userId,
       name: users.name,
       avatarUploadId: users.avatarUploadId,
+      nameVerified: users.nameVerified,
       joinedAt: memberships.joinedAt,
     })
     .from(memberships)
@@ -4686,6 +4915,7 @@ async function sharedGroupsWithTenureForConversations(
           userId: row.userId,
           name: row.name,
           avatarUploadId: row.avatarUploadId,
+          nameVerified: row.nameVerified,
           joinedAt: row.joinedAt,
         });
         perGroup.set(row.groupId, group);
@@ -4873,6 +5103,17 @@ export async function setMessageReaction(
 
   if (inserted.length === 0) return { added: false };
 
+  // The inbox line (drizzle/0214): "Mette: ❤️ → …" until something newer.
+  await ctx.tx
+    .update(conversations)
+    .set({ lastReactionId: inserted[0]!.id })
+    .where(
+      eq(
+        conversations.id,
+        sql`(SELECT ${messages.conversationId} FROM ${messages} WHERE ${messages.id} = ${messageId})`,
+      ),
+    );
+
   await ctx.tx
     .insert(userEmojiFrequencies)
     .values({ userId, emoji, customEmojiUrl, count: 1, lastUsedAt: new Date() })
@@ -4895,15 +5136,24 @@ export async function deleteMessageReaction(
   userId: number,
   emoji: string,
 ): Promise<void> {
+  const mine = and(
+    eq(messageReactions.messageId, messageId),
+    eq(messageReactions.userId, userId),
+    eq(messageReactions.emoji, emoji),
+  );
+  // Cleared HERE rather than left to `ON DELETE SET NULL`: this write moves
+  // `conversations.updated_at`, which is what tells the inbox fingerprint the
+  // line changed back (drizzle/0214). The cascade moves nothing.
   await ctx.tx
-    .delete(messageReactions)
+    .update(conversations)
+    .set({ lastReactionId: null })
     .where(
-      and(
-        eq(messageReactions.messageId, messageId),
-        eq(messageReactions.userId, userId),
-        eq(messageReactions.emoji, emoji),
+      inArray(
+        conversations.lastReactionId,
+        ctx.tx.select({ id: messageReactions.id }).from(messageReactions).where(mine),
       ),
     );
+  await ctx.tx.delete(messageReactions).where(mine);
 }
 
 /**
@@ -4960,6 +5210,8 @@ export async function messageAttachmentsFor(
    * lookup. Absent: a caller that only counts the rows, and gets `altText: null`.
    */
   keys?: ReadonlyMap<number, Buffer>,
+  /** A group chat's preview: see `MessageRangeOpts.preview`. */
+  opts: { preview?: boolean } = {},
 ): Promise<Map<number, MessageAttachmentRow[]>> {
   const byMessage = new Map<number, MessageAttachmentRow[]>();
   const viewer = ctx.viewer.id;
@@ -4993,7 +5245,7 @@ export async function messageAttachmentsFor(
     .where(
       and(
         inArray(messageAttachments.messageId, messageIds),
-        conversationReadable(messages.conversationId, viewer),
+        threadReadable(messages.conversationId, viewer, opts.preview),
         /**
          * OSO-490 §4, the same conjunct as `attachmentsFor`: a message that is
          * already delivered and later carries a non-ready attachment shows it

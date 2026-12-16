@@ -22,7 +22,7 @@ import { useKnownGroup } from "@/lib/hooks/useKnownGroup";
  * The group's own pages under its card — the tabs and the admin pages — that
  * `GroupTabLoading` stands in for. Not a post, a composer, or anything newer.
  */
-const TAB_SECTIONS = new Set(["", "om", "medlemmer", "medier", "begivenheder", "undergrupper", "dokumenter", "emojis", "admin"]);
+const TAB_SECTIONS = new Set(["", "chat", "om", "medlemmer", "medier", "begivenheder", "undergrupper", "dokumenter", "emojis", "admin"]);
 
 export function isGroupTabPath(basePath: string, path: string): boolean {
   if (path !== basePath && !path.startsWith(`${basePath}/`)) return false;

@@ -27,6 +27,7 @@ import {
   shortInviteToken,
 } from "../../modules/auth/tokens.ts";
 import { canAdminister, canInvite } from "../../modules/groups/access.ts";
+import { refuseOutsideVouchScope } from "../../modules/organisations/vouch-scope.ts";
 import { refuseReviewAccount } from "../../modules/users/review-account.ts";
 import { isHeldBack } from "../../modules/verification/policy.ts";
 import { groupMentions, groupSummary, renderDescription } from "../../modules/groups/serialize.ts";
@@ -60,7 +61,9 @@ import sharedMessages from "../../messages/shared.ts";
  * account and land inside the group.
  *
  * Everything below follows from ONE difference: an emailed invitation PROVES
- * an address (we sent it there), and an open link proves nothing at all.
+ * an address (we sent it there), and an open link proves nothing at all. (Nor
+ * does an email invitation's link copied by its admin, which signs up the way
+ * an open link does: OSO-2228, `POST /registrations`.)
  *
  * 1. Signup through a link cannot sign you in. `POST /registrations` creates
  * the account ACTIVE and starts a session, and says why: "the only way to reach
@@ -340,6 +343,8 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/invite-links/token/:token/join",
     unverified: "allowed",
+    // The link's group decides, below (drizzle/0217).
+    vouched: "handler",
     visibility: AUTHENTICATED,
     summary: "Bliv medlem via invitationslinket.",
     description:
@@ -364,6 +369,11 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
        * path, which answers them as it does.
        */
       const held = await request.data(async (ctx) => {
+        // An account an organisation vouches for joins only the groups it runs (drizzle/0217).
+        if (request.authVerification === "organisation") {
+          const target = await authRepo.findGroupInviteLinkByTokenHash(ctx, tokenHash);
+          if (target) await refuseOutsideVouchScope(request, ctx, "group", [target.groupId]);
+        }
         if (!(await isHeldBack(ctx, viewer.id))) return false;
         const target = await authRepo.findGroupInviteLinkByTokenHash(ctx, tokenHash);
         if (!target) return false;

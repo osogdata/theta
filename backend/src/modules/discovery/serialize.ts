@@ -155,6 +155,7 @@ export function serializeSearchHit(
               name: row.authorName,
               avatarUploadId: row.authorAvatarUploadId,
               isBot: row.authorIsBot ?? false,
+              nameVerified: row.authorNameVerified ?? false,
             });
       const snippet = extras.snippets.get(row.id) ?? null;
       // A comment (OSO-1583): the repository's row is a post's, plus its root.
@@ -223,6 +224,7 @@ export function serializeSearchHit(
         name: row.title,
         avatarUploadId: row.authorAvatarUploadId,
         isBot: row.authorIsBot ?? false,
+        nameVerified: row.authorNameVerified ?? false,
       });
       const shared = extras.sharedGroups.get(row.id);
       return {
@@ -268,13 +270,7 @@ export function serializeAdminStats(input: {
   activityDays: number;
   topDays: number;
   totals: discoveryRepo.AdminTotals;
-  activity: {
-    date: string;
-    users: number;
-    posts: number;
-    comments: number;
-    events: number;
-  }[];
+  activity: discoveryRepo.AdminActivityDay[];
   newUsers: Awaited<ReturnType<typeof discoveryRepo.adminNewUsers>>;
   newGroups: Awaited<ReturnType<typeof discoveryRepo.adminNewGroups>>;
   topGroups: Awaited<ReturnType<typeof discoveryRepo.adminTopGroups>>;
@@ -305,6 +301,16 @@ export function serializeAdminStats(input: {
       postCount: point.posts,
       commentCount: point.comments,
       eventCount: point.events,
+      groupCount: point.groups,
+      dmMessageCount: point.dmMessages,
+      totals: {
+        userCount: point.totals.users,
+        groupCount: point.totals.groups,
+        postCount: point.totals.posts,
+        commentCount: point.totals.comments,
+        eventCount: point.totals.events,
+        dmMessageCount: point.totals.dmMessages,
+      },
     })),
     /**
      * `userSummary()` — THE person builder (O-21). It is what applies

@@ -15,16 +15,25 @@ vi.mock("@sentry/nextjs", () => ({ captureMessage: (...args: unknown[]) => captu
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 
 let result: unknown = null;
+const loginWithRedirect = vi.fn();
 vi.mock("@criipto/verify-react", () => ({
   CriiptoVerifyProvider: ({ children }: { children: ReactNode }) => children,
-  useCriiptoVerify: () => ({ result, loginWithRedirect: vi.fn() }),
+  useCriiptoVerify: () => ({ result, loginWithRedirect }),
 }));
 
 const verifyIdentity = vi.fn();
-const takeOverIdentityVerification = vi.fn();
 vi.mock("@/lib/api/session", () => ({
-  verifyIdentity: (t: string) => verifyIdentity(t),
-  takeOverIdentityVerification: (t: string) => takeOverIdentityVerification(t),
+  verifyIdentity: (...args: unknown[]) => verifyIdentity(...args),
+}));
+
+const fetchNameOffer = vi.fn();
+const goToNamePicker = vi.fn();
+const pickName = vi.fn();
+vi.mock("@/lib/hooks/useVerifiedName", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hooks/useVerifiedName")>()),
+  fetchNameOffer: (t: string) => fetchNameOffer(t),
+  goToNamePicker: () => goToNamePicker(),
+  usePickVerifiedName: () => ({ mutate: pickName, isPending: false, isError: false, error: null }),
 }));
 
 import VerificerPage from "../page";
@@ -38,9 +47,12 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
+  fetchNameOffer.mockReset();
+  goToNamePicker.mockReset();
   captureMessage.mockClear();
   verifyIdentity.mockReset();
-  takeOverIdentityVerification.mockReset();
+  pickName.mockReset();
   window.history.replaceState(null, "", "/verificer?code=c&state=s");
 });
 
@@ -114,34 +126,19 @@ describe("/verificer reports failures to Sentry", () => {
   });
 });
 
-/** OSO-1606: a MitID that verifies another account may be moved to this one. */
-describe("/verificer, when the MitID already verifies another account", () => {
-  const offer = () => {
+/** drizzle/0201: a MitID bound to another account never moves here; support moves it. */
+describe("/verificer, when the MitID is bound to another account", () => {
+  it("says to sign in to that account or write to support, offers no move, and does not report it", async () => {
     result = { id_token: "tok" };
-    verifyIdentity.mockRejectedValue(
-      new ThetaError({ code: "cprAlreadyBound", message: "x", status: 409, takeover: { maskedEmail: "a•••@e•••.dk", token: "sealed" } }),
-    );
-  };
-
-  it("shows a masked address and moves the verification on the press", async () => {
-    offer();
-    takeOverIdentityVerification.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: { joins: [], createdGroups: [] } });
+    verifyIdentity.mockRejectedValue(new ThetaError({ code: "cprAlreadyBound", message: "x", status: 409 }));
     renderPage();
-    expect(await screen.findByText("Dit MitID verificerer allerede en anden konto: a•••@e•••.dk.")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "Dit MitID er allerede knyttet til en anden konto på Theta. Log ind på den konto i stedet. Har du brug for at flytte det, så skriv til support@theta.dk.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Flyt/ })).toBeNull();
     expect(captureMessage).not.toHaveBeenCalled();
-    // The way back to the old account instead, without the address move that would hit this account's own.
-    expect(screen.getByText(/slet først denne konto/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Flyt verificeringen hertil" }));
-    expect(await screen.findByText("Identitet verificeret")).toBeTruthy();
-    expect(takeOverIdentityVerification).toHaveBeenCalledWith("sealed");
-  });
-
-  it("says so when the offer has run out", async () => {
-    offer();
-    takeOverIdentityVerification.mockRejectedValue(new ThetaError({ code: "validationFailed", message: "x", status: 422 }));
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Flyt verificeringen hertil" }));
-    expect(await screen.findByText("MitID-svaret kunne ikke bekræftes. Prøv igen.")).toBeTruthy();
   });
 });
 
@@ -233,5 +230,146 @@ describe("/verificer, where it goes on to", () => {
     renderPage();
     expect((await screen.findByRole("link", { name: "Fortsæt" })).getAttribute("href")).toBe("/feed?mitid=verified");
     sessionStorage.clear();
+  });
+});
+
+/**
+ * "Verificér dig med navn": MitID for the confirmed name (`?formaal=navn`, carried
+ * through the redirect in sessionStorage). The id token buys an offer of the
+ * name's words for the picker, never a verification.
+ */
+describe("/verificer, for the confirmed name", () => {
+  it("trades the id token for an offer, keeps it for the picker and goes back to the settings", async () => {
+    sessionStorage.setItem("mitid_purpose", "navn");
+    result = { id_token: "tok" };
+    fetchNameOffer.mockResolvedValue({ token: "sealed", words: ["Anna", "Marie", "Larsen"], sameLegalName: false });
+    renderPage();
+    await waitFor(() => expect(goToNamePicker).toHaveBeenCalledTimes(1));
+    expect(fetchNameOffer).toHaveBeenCalledWith("tok");
+    expect(verifyIdentity).not.toHaveBeenCalled();
+    expect(JSON.parse(sessionStorage.getItem("theta_verified_name_offer")!)).toEqual({ token: "sealed", words: ["Anna", "Marie", "Larsen"], sameLegalName: false });
+    expect(sessionStorage.getItem("mitid_purpose")).toBeNull();
+  });
+
+  it("shows the server's own sentence for a refusal, and does not report it", async () => {
+    sessionStorage.setItem("mitid_purpose", "navn");
+    result = { id_token: "tok" };
+    fetchNameOffer.mockRejectedValue(
+      new ThetaError({ code: "validationFailed", message: "Det er ikke den MitID, din konto er verificeret med.", status: 422 }),
+    );
+    renderPage();
+    expect(await screen.findByText("Det er ikke den MitID, din konto er verificeret med.")).toBeInTheDocument();
+    expect(goToNamePicker).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(captureMessage).not.toHaveBeenCalled();
+  });
+
+  it("leaves the ordinary flow alone: a visit without the purpose clears a stale one and verifies", async () => {
+    sessionStorage.setItem("mitid_purpose", "navn");
+    window.history.replaceState(null, "", "/verificer?return=%2Ffeed");
+    result = null;
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <VerificerPage />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Viderestiller til MitID...");
+    expect(sessionStorage.getItem("mitid_purpose")).toBeNull();
+    unmount();
+
+    window.history.replaceState(null, "", "/verificer?code=c&state=s");
+    result = { id_token: "tok" };
+    verifyIdentity.mockResolvedValue({ completed: null });
+    renderPage();
+    await waitFor(() => expect(verifyIdentity).toHaveBeenCalledWith("tok", false));
+    expect(fetchNameOffer).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * "Verificér med navn" (`?navn=ja`, carried through the redirect): one MitID
+ * verifies and offers the name; the picker comes straight after, and may be
+ * skipped.
+ */
+describe("/verificer, verifying with the name", () => {
+  const offer = { token: "sealed", words: ["Anna", "Marie", "Larsen"], sameLegalName: false };
+
+  it("asks for the name with the verification, then shows the picker; skipping goes on", async () => {
+    sessionStorage.setItem("mitid_with_name", "ja");
+    result = { id_token: "tok" };
+    verifyIdentity.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: null, nameOffer: offer });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Spring over" }));
+    expect(verifyIdentity).toHaveBeenCalledWith("tok", true);
+    expect(await screen.findByRole("link", { name: "Fortsæt" })).toBeDefined();
+    expect(pickName).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("mitid_with_name")).toBeNull();
+  });
+
+  it("saves the picked words with the sealed token, then goes on", async () => {
+    sessionStorage.setItem("mitid_with_name", "ja");
+    result = { id_token: "tok" };
+    verifyIdentity.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: null, nameOffer: offer });
+    pickName.mockImplementation((_body: unknown, opts: { onSuccess: () => void }) => opts.onSuccess());
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Gem" }));
+    expect(pickName.mock.calls[0]![0]).toEqual({ token: "sealed", keep: [0, 1, 2] });
+    expect(await screen.findByRole("link", { name: "Fortsæt" })).toBeDefined();
+  });
+
+  it("says so when MitID gave no name, and the verification stands", async () => {
+    sessionStorage.setItem("mitid_with_name", "ja");
+    result = { id_token: "tok" };
+    verifyIdentity.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: null, nameOffer: null });
+    renderPage();
+    expect(await screen.findByText(/vi kunne ikke hente dit navn fra MitID/)).toBeDefined();
+    expect(screen.getByRole("link", { name: "Fortsæt" })).toBeDefined();
+  });
+
+  it("without the choice, asks for no name", async () => {
+    result = { id_token: "tok" };
+    verifyIdentity.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: null, nameOffer: null });
+    renderPage();
+    await screen.findByRole("link", { name: "Fortsæt" });
+    expect(verifyIdentity).toHaveBeenCalledWith("tok", false);
+    expect(screen.queryByText(/vi kunne ikke hente dit navn/)).toBeNull();
+  });
+});
+
+/** Sentry THETA-APP-9Y: Firefox with site storage turned off has `sessionStorage === null`. */
+describe("/verificer, with site storage turned off", () => {
+  it("does not start MitID, which could not finish without it, says why, and does not report it", async () => {
+    vi.stubGlobal("sessionStorage", null);
+    try {
+      result = null;
+      loginWithRedirect.mockClear();
+      window.history.replaceState(null, "", "/verificer?return=%2Fgrupper%2Fhaven");
+      renderPage();
+      expect(await screen.findByRole("heading", { name: "Verificering mislykkedes" })).toBeTruthy();
+      expect(screen.getByText(/Din browser blokerer de data, som MitID-login har brug for/)).toBeTruthy();
+      expect(screen.getByText(new RegExp(`Tillad cookies og webstedsdata for ${window.location.host} `))).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Afbryd" }).getAttribute("href")).toBe("/grupper/haven");
+      expect(loginWithRedirect).not.toHaveBeenCalled();
+      expect(captureMessage).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("tries again with the purpose and return the URL carried, and without an old MitID answer", async () => {
+    vi.stubGlobal("sessionStorage", null);
+    const original = window.location;
+    try {
+      result = null;
+      window.history.replaceState(null, "", "/verificer?formaal=nulstil-totrin&return=%2Fgrupper%2Fhaven&code=c&state=s");
+      renderPage();
+      const retry = await screen.findByRole("button", { name: "Prøv igen" });
+      Object.defineProperty(window, "location", { configurable: true, value: { href: original.href } });
+      fireEvent.click(retry);
+      expect(window.location.href).toBe("/verificer?formaal=nulstil-totrin&return=%2Fgrupper%2Fhaven");
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: original });
+      vi.unstubAllGlobals();
+    }
   });
 });

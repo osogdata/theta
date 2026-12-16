@@ -47,7 +47,8 @@ import { muteCategoryFor, NOTIFICATION_TYPES, THETA_LOGO_PATH, THETA_NAME, wireN
  * rather than by the number of rows in it:
  *
  *   1. the collapsed groups           (`notificationCollapsedPage`, one query)
- *   2. the RAW rows behind them       (`notificationsByIds`, one query)
+ *   2. the RAW rows behind them       (`notificationMemberActorsByIds`, the
+ *      page's one read of `posts`, then `notificationsByIds` for the primaries)
  *   3. the actors                     (`usersRepo.userSummariesByIds`)
  *   4. the groups they name           (`visibleGroupSummariesByIds`), then
  *      their covers' tier            (`publicTierSet`, memoised per id)
@@ -101,10 +102,15 @@ export async function serializeNotificationPage(
     g.memberIds.filter((id) => id !== g.primaryId),
   );
 
-  const [primaryRows, memberActors] = await Promise.all([
-    notificationsRepo.notificationsByIds(ctx, primaryIds),
-    notificationsRepo.notificationMemberActorsByIds(ctx, otherMemberIds),
-  ]);
+  // The members first, the primaries among them: this is the page's one read
+  // of `posts`, and the wide read takes what it needs about them from it.
+  const memberActors = await notificationsRepo.notificationMemberActorsByIds(
+    ctx,
+    [...primaryIds, ...otherMemberIds],
+    primaryIds,
+  );
+  const memberById = new Map(memberActors.map((r) => [r.id, r]));
+  const primaryRows = await notificationsRepo.notificationsByIds(ctx, primaryIds, memberById);
 
   const primaryById = new Map<number, NotificationRow>(
     primaryRows.map((r) => [r.id, r]),
@@ -112,7 +118,6 @@ export async function serializeNotificationPage(
   const actorByMemberId = new Map<number, number | null>(
     memberActors.map((r) => [r.id, r.actorId]),
   );
-  const memberById = new Map(memberActors.map((r) => [r.id, r]));
 
   /**
    * ACTORS ARE COLLECTED AFTER `resolveIdentity`, NOT BEFORE.
@@ -152,7 +157,7 @@ export async function serializeNotificationPage(
     .filter((id): id is number => id != null);
 
   const reactedPostIds = primaryRows
-    .filter((r) => r.notificationType === NOTIFICATION_TYPES.reaction && r.postId != null)
+    .filter((r) => r.postId != null && memberById.get(r.id)?.subjectPost?.reactionsReadable)
     .map((r) => r.postId!);
 
   const [actors, groupSummaries, mentionLabels, linkedEvents, reactionEmojis] = await Promise.all([
@@ -216,10 +221,10 @@ export async function serializeNotificationPage(
  */
 export async function linkedEventIds(
   ctx: DataContext,
-  rows: readonly Pick<NotificationRow, "id" | "rootPostId" | "data">[],
+  rows: readonly Pick<NotificationRow, "id" | "rootPostId" | "data" | "subjectEventId">[],
 ): Promise<Map<number, number>> {
   const eventLookup = rows
-    .filter((r) => r.rootPostId != null && r.data["event_id"] === undefined)
+    .filter((r) => r.rootPostId != null && r.data["event_id"] === undefined && r.subjectEventId === undefined)
     .map((r) => r.rootPostId!);
   const seriesLookup = rows
     .filter((r) => r.data["series_repeat"] !== undefined && typeof r.data["event_id"] === "number")
@@ -233,7 +238,9 @@ export async function linkedEventIds(
     const stored = r.data["event_id"];
     const resolved =
       (r.rootPostId == null ? liveDates.get(stored as number) : eventIds.get(r.rootPostId)) ??
-      (typeof stored === "number" ? stored : undefined);
+      (typeof stored === "number" ? stored : undefined) ??
+      // A comment's container is its root's, so the subject post answers too.
+      (r.rootPostId == null ? undefined : (r.subjectEventId ?? undefined));
     if (resolved !== undefined) out.set(r.id, resolved);
   }
   return out;
@@ -367,7 +374,12 @@ function serializeOne(
    * a named person, which is two people. `foldActors` applies the SAME rule to
    * the other members, which is the half that used to be missing.
    */
-  const otherActorCount = fold.otherPersonCount;
+  // Past the member cap the fold sees only the newest members; the page then
+  // counted the whole row (`exactPersonCounts`). Never fewer than the fold.
+  const otherActorCount =
+    group.personCount === undefined
+      ? fold.otherPersonCount
+      : Math.max(fold.otherPersonCount, group.personCount - 1);
   // Missing from the map means the account was deleted, or that this actor is
   // past `ACTOR_LOOKUP_HEAD`. Either way it still COUNTS as a distinct person
   // above — somebody did react — it just has no face here.
@@ -462,7 +474,7 @@ function appOf(
   notificationType: number,
   data: Record<string, unknown>,
 ): { name: string; logoUrl: string | null } | null {
-  if (notificationType === NOTIFICATION_TYPES.thetaMessage) {
+  if (notificationType === NOTIFICATION_TYPES.thetaMessage || notificationType === NOTIFICATION_TYPES.thetaNews) {
     return { name: THETA_NAME, logoUrl: appUrl(THETA_LOGO_PATH) };
   }
   if (notificationType !== NOTIFICATION_TYPES.appNotification) return null;

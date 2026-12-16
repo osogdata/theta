@@ -1,4 +1,5 @@
 import MarkdownIt from "markdown-it";
+import type { MentionLabels } from "@/lib/richText/editorDom";
 
 /**
  * A COMMENT'S TEXT FORMATTED WHILE IT IS BEING SENT.
@@ -8,8 +9,10 @@ import MarkdownIt from "markdown-it";
  * the same way, so bold, lists, underline, links and line breaks do not show
  * as typed and then change. What is copied from the server: its markdown-it
  * settings, its linkify list, its `<ins>` rule and what it does to links.
- * Keep them in step. Mentions, custom emoji and hashtags are the server's own
- * rules and are left as typed here.
+ * Keep them in step. Mentions are drawn as the server draws them, from the
+ * names the editor's chips showed (`mentionLabelsFromEditor`): otherwise the
+ * placeholder read `@[239028854621247]` until the server's row landed. Custom
+ * emoji and hashtags are the server's own rules and are left as typed here.
  *
  * `html: false` escapes anything typed as HTML, and only http(s) and mailto
  * links keep their href, so the output is safe to draw as it is. Loaded with
@@ -61,12 +64,43 @@ md.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
   if (/^https?:\/\//i.test(href)) {
     token.attrSet("rel", "nofollow ugc noopener");
     token.attrSet("target", "_blank");
-  } else if (!/^mailto:/i.test(href)) {
+  } else if (!/^mailto:/i.test(href) && token.attrGet("class") !== "mention") {
     token.attrs = (token.attrs ?? []).filter(([name]) => name !== "href");
   }
   return self.renderToken(tokens, idx, options);
 };
 
-export function renderMarkdownPreview(raw: string): string {
-  return md.render(raw);
+/**
+ * `@[id]`, `@[id|label]` and `@[alle]` as the server's `mentionPlugin` renders
+ * them, for the tokens the editor had a chip for. Any other token stays as
+ * typed, which is also what the server does with one it cannot resolve.
+ */
+md.inline.ruler.before("emphasis", "theta_mention", (state, silent) => {
+  const { src, pos } = state;
+  if (src.charCodeAt(pos) !== 0x40 /* @ */) return false;
+  if (pos > 0 && /[\w@]/.test(src[pos - 1] as string)) return false;
+  const token = /^@\[(?:([0-9]{1,16})(?:\|([^|\]\n]{1,80}))?|alle)\]/.exec(src.slice(pos, state.posMax));
+  const key = token ? (token[1] ?? "alle") : "";
+  const name = (state.env as { labels?: MentionLabels }).labels?.get(key);
+  if (!token || !name) return false;
+  if (!silent) {
+    const all = key === "alle";
+    const open = state.push(all ? "span_open" : "link_open", all ? "span" : "a", 1);
+    if (all) {
+      open.attrSet("class", "mention mention-all");
+      open.attrSet("data-mention-all", "true");
+    } else {
+      open.attrSet("href", `/profil/${key}`);
+      open.attrSet("class", "mention");
+      open.attrSet("data-user-id", key);
+    }
+    state.push("text", "", 0).content = `@${token[2] ?? name}`;
+    state.push(all ? "span_close" : "link_close", all ? "span" : "a", -1);
+  }
+  state.pos += token[0].length;
+  return true;
+});
+
+export function renderMarkdownPreview(raw: string, labels?: MentionLabels): string {
+  return md.render(raw, { labels });
 }

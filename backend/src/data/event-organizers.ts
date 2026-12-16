@@ -16,6 +16,7 @@ export interface EventEditorRow {
   userId: number;
   name: string | null;
   avatarUploadId: number | null;
+  nameVerified: boolean;
 }
 
 /**
@@ -33,8 +34,9 @@ export async function activeEditorsFor(
     user_id: string | number;
     name: string | null;
     avatar_upload_id: string | number | null;
+    name_verified: boolean;
   }>(sql`
-    SELECT aee.id AS event_id, aeu.id AS user_id, aeu.name, aeu.avatar_upload_id
+    SELECT aee.id AS event_id, aeu.id AS user_id, aeu.name, aeu.avatar_upload_id, aeu.name_verified
       FROM events aee
       CROSS JOIN LATERAL app_event_editor_ids(aee.id) WITH ORDINALITY AS ael(user_id, ord)
       JOIN users aeu ON aeu.id = ael.user_id
@@ -45,6 +47,7 @@ export async function activeEditorsFor(
     userId: Number(r.user_id),
     name: r.name,
     avatarUploadId: r.avatar_upload_id == null ? null : Number(r.avatar_upload_id),
+    nameVerified: Boolean(r.name_verified),
   }));
 }
 

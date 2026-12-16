@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/Button";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
 import gate from "@/lib/i18n/messages/verificationGate";
 import { openVerificationSheet } from "@/lib/verificationSheet";
+import { errorText } from "@/lib/errors";
 
 /**
  * The DM composer. A close cousin of CommentComposer with three deliberate
@@ -97,6 +98,13 @@ export function MessageComposer({
   const placeholder = placeholderProp ?? t.composerPlaceholder;
   const submitLabel = submitLabelProp ?? tc.send;
   const mentionRef = useRef<RichTextInputHandle>(null);
+  // The caret, not the page: the composer stands at the bottom of a frame
+  // that is already on screen (a group's Chat tab, /beskeder), and a focus
+  // that scrolls pulled the page up from under the thread. On mount and on
+  // every flip to true, as `RichTextInput`'s own `autoFocus`.
+  useEffect(() => {
+    if (autoFocus) mentionRef.current?.focus({ preventScroll: true });
+  }, [autoFocus]);
   const draft = useDraft(draftScope);
   const body = draft.value;
   const setBody = draft.setValue;
@@ -179,13 +187,9 @@ export function MessageComposer({
       const putBack = (now: string) => (now.trim() ? `${shown}\n${now}` : shown);
       setBody(putBack);
       updateSavedDraft(draftScope, putBack);
-      // One error shape now (`ThetaError extends Error`), so the server's own
-      // Danish message comes through wherever it sent one.
-      setError(
-        e instanceof Error && e.message
-          ? e.message
-          : t.sendFailed
-      );
+      // The server's own Danish words, the field's ahead of the envelope's
+      // "Ugyldige felter."; a plain Error (a new conversation's) says its own.
+      setError(errorText(e, e instanceof Error && e.message ? e.message : t.sendFailed));
     } finally {
       setSending(false);
     }
@@ -209,6 +213,7 @@ export function MessageComposer({
 
   return (
     <form
+      data-bottom-bar
       className="group"
       onSubmit={(e) => {
         e.preventDefault();
@@ -229,7 +234,6 @@ export function MessageComposer({
         <RichTextInput
           ref={mentionRef}
           ariaLabel={t.composerLabel}
-          autoFocus={autoFocus}
           value={body}
           onChange={setBody}
           // Like the comment field: Enter breaks the line, Cmd/Ctrl+Enter

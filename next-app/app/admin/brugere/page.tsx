@@ -20,6 +20,9 @@ import {
   type SuspensionLength,
 } from "@/lib/hooks/useAdminUserActions";
 import { useMe } from "@/lib/hooks/useCurrentUser";
+import { useAdminResetTwoStep, useSecurityEvents } from "@/lib/hooks/useTwoStep";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import type { SecurityEvent } from "@/lib/api/twoStep";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { formatShortDateTime, THETA_TIME_ZONE } from "@/lib/dates";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -164,7 +167,150 @@ function PersonCard({
           <Deletion user={user} onDeleted={onDeleted} />
         </>
       )}
+      {!isMe && <TwoStepReset user={user} />}
+      <SecurityLog userId={user.id} />
     </div>
+  );
+}
+
+/**
+ * "NULSTIL TOTRINSBEKRÆFTELSE" (OSO-2225, spec D7.3): for a member who can
+ * use neither a factor nor MitID, after a video meeting with photo ID. Staff
+ * accounts too: a staff member who lost their phone needs another admin. A
+ * step-up (the transport), a security event and a mail; never for oneself,
+ * whose settings do that.
+ */
+function TwoStepReset({ user }: { user: AdminUserLookup }) {
+  const t = useT(m);
+  const tc = useT(common);
+  const [asking, setAsking] = useState(false);
+  const reset = useAdminResetTwoStep(user.id);
+  if (!user.twoStep && !reset.isSuccess) return null;
+
+  return (
+    <section className="space-y-2" aria-labelledby="admin-user-two-step">
+      <h4 id="admin-user-two-step" className="text-sm font-semibold text-foreground">
+        {t.twoStepHeading}
+      </h4>
+      {reset.isSuccess ? (
+        <Notice tone="success" role="status">
+          {t.twoStepResetDone}
+        </Notice>
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground">{t.twoStepResetHint}</p>
+          <Button type="button" variant="outline" onClick={() => setAsking(true)}>
+            {t.twoStepReset}
+          </Button>
+        </>
+      )}
+      <ConfirmDialog
+        open={asking}
+        title={t.twoStepResetTitle(user.name)}
+        description={t.twoStepResetBody}
+        confirmLabel={t.twoStepResetConfirm}
+        pending={reset.isPending}
+        onCancel={() => {
+          setAsking(false);
+          reset.reset();
+        }}
+        onConfirm={() => reset.mutate(undefined, { onSuccess: () => setAsking(false) })}
+      >
+        {reset.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {isThetaError(reset.error) ? reset.error.message : tc.somethingWentWrong}
+          </p>
+        )}
+      </ConfirmDialog>
+    </section>
+  );
+}
+
+type EventLabel = Extract<keyof (typeof m)["da"], `event${string}`>;
+
+/** The log's kinds (`backend/src/data/two-step.ts`, `SecurityEventKind`). */
+const EVENT_LABELS: Record<string, EventLabel> = {
+  two_step_enabled: "eventTwoStepEnabled",
+  two_step_disabled: "eventTwoStepDisabled",
+  factor_added: "eventFactorAdded",
+  factor_removed: "eventFactorRemoved",
+  recovery_codes_regenerated: "eventRecoveryCodesRegenerated",
+  recovery_code_used: "eventRecoveryCodeUsed",
+  two_step_failure_cap_hit: "eventTwoStepFailureCapHit",
+  user_suspended: "eventUserSuspended",
+  user_unsuspended: "eventUserUnsuspended",
+  user_deleted: "eventUserDeleted",
+  theta_verification_granted: "eventThetaVerificationGranted",
+  theta_verification_revoked: "eventThetaVerificationRevoked",
+  name_change_granted: "eventNameChangeGranted",
+  mitid_released: "eventMitidReleased",
+  verified_name_set: "eventVerifiedNameSet",
+  two_step_reset_by_admin: "eventTwoStepResetByAdmin",
+  two_step_reset_mitid: "eventTwoStepResetMitid",
+};
+
+/** An event's label; a kind added later reads as "Anden ændring", never as its key. */
+function eventLabel(event: SecurityEvent): EventLabel {
+  if (event.kind === "review_account_set") {
+    return event.detail.enabled === true ? "eventReviewAccountOn" : "eventReviewAccountOff";
+  }
+  return EVENT_LABELS[event.kind] ?? "eventOther";
+}
+
+/**
+ * THE PERSON'S SECURITY LOG (OSO-2225, spec D10): two-step changes and the
+ * staff actions taken on the account, newest first. Read again with the
+ * person after a suspension or a lift (`useSecurityEvents`'s key).
+ */
+function SecurityLog({ userId }: { userId: number }) {
+  const t = useT(m);
+  const tc = useT(common);
+  const locale = useLocale();
+  const events = useSecurityEvents(userId);
+  const rows = events.data?.pages.flatMap((p) => p.items) ?? [];
+  return (
+    <section className="space-y-2" aria-labelledby="admin-user-security">
+      <h4 id="admin-user-security" className="text-sm font-semibold text-foreground">
+        {t.securityHeading}
+      </h4>
+      <p className="text-xs text-muted-foreground">{t.securityHint}</p>
+      {events.isPending ? (
+        <Loader fill={false} />
+      ) : events.isError ? (
+        <p className="text-sm text-destructive" role="alert">
+          {tc.somethingWentWrong}
+        </p>
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t.securityEmpty}</p>
+      ) : (
+        <ul className="divide-y divide-border text-sm">
+          {rows.map((event) => (
+            <li key={event.id} className="flex justify-between gap-x-3 py-1.5">
+              <span className="min-w-0 text-foreground">
+                {t[eventLabel(event)]}
+                {event.actorId !== null && event.actorId !== userId && (
+                  <span className="text-muted-foreground"> ({t.securityByStaff})</span>
+                )}
+              </span>
+              <span className="shrink-0 text-right text-muted-foreground">
+                {formatShortDateTime(event.createdAt, locale, THETA_TIME_ZONE)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {events.hasNextPage && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={events.isFetchingNextPage}
+          onClick={() => void events.fetchNextPage()}
+        >
+          {tc.showMore}
+        </Button>
+      )}
+    </section>
   );
 }
 

@@ -8,6 +8,7 @@ import {
   createGroup,
   createMembership,
   createUser,
+  joinAs,
   setGroupFeature,
   uniq,
   type SeededGroup,
@@ -94,18 +95,27 @@ let liveId: number;
 describe("the group's chat", () => {
   it("is off until an admin turns it on — any group, no experiment", async () => {
     const res = await call("owner", "GET", `/groups/${group.id}/chat`);
-    expect(res.json().data).toEqual({ conversationId: null, messageCount: null, can: { create: true } });
+    expect(res.json().data).toEqual({ conversationId: null, joined: false, messageCount: null, can: { create: true } });
   });
 
-  it("is created by an admin, not a member, and seats every active member", async () => {
+  it("is created by an admin, not a member, and seats its creator only", async () => {
     expect((await call("member", "GET", `/groups/${group.id}/chat`)).json().data.can).toEqual({ create: false });
     expect((await call("member", "PUT", `/groups/${group.id}/chat`)).statusCode).toBe(403);
     const res = await call("owner", "PUT", `/groups/${group.id}/chat`);
     expect(res.statusCode).toBe(200);
     chatId = res.json().data.conversationId;
-    expect(await seats(chatId)).toEqual([owner.id, member.id].sort((a, b) => a - b));
+    expect(res.json().data.joined).toBe(true);
+    expect(await seats(chatId)).toEqual([owner.id]);
+    // The member previews it, unseated.
+    expect((await call("member", "GET", `/groups/${group.id}/chat`)).json().data).toMatchObject({
+      conversationId: chatId,
+      joined: false,
+    });
     // Idempotent.
     expect((await call("owner", "PUT", `/groups/${group.id}/chat`)).json().data.conversationId).toBe(chatId);
+    expect(await seats(chatId)).toEqual([owner.id]);
+    // The member joins; the tests below are about a seated member.
+    await joinAs(member, chatId);
     expect((await call("member", "GET", `/groups/${group.id}/chat`)).json().data.conversationId).toBe(chatId);
     expect((await call("owner", "GET", `/groups/${group.id}/chat`)).json().data.can).toEqual({ create: false });
   });
@@ -113,9 +123,12 @@ describe("the group's chat", () => {
   it("sends a big group's chat with the first seats only, and counts them all (OSO-1029)", async () => {
     const big = await createGroup({ privacyLevel: "private_group", slug: uniq("stor") });
     await createMembership(owner.id, big.id, { role: "admin" });
-    for (let i = 0; i < 24; i++) await createMembership((await createUser({ name: `Medlem ${i}` })).id, big.id);
+    const others: SeededUser[] = [];
+    for (let i = 0; i < 24; i++) others.push(await createUser({ name: `Medlem ${i}` }));
+    for (const u of others) await createMembership(u.id, big.id);
     await createMembership(member.id, big.id);
     const id = (await call("owner", "PUT", `/groups/${big.id}/chat`)).json().data.conversationId;
+    for (const u of [...others, member]) await joinAs(u, id);
     const conv = (await call("member", "GET", `/conversations/${id}`)).json().data;
     expect(conv.participantCount).toBe(26);
     // Twenty, and the viewer besides when their seat is not among them.
@@ -127,8 +140,10 @@ describe("the group's chat", () => {
     expect(inbox.find((c: { id: number }) => c.id === id)).toMatchObject({ participantCount: 26 });
   });
 
-  it("follows membership: joining seats you, losing it unseats you", async () => {
+  it("is joined, not given: joining the group seats nobody, losing it unseats you", async () => {
     await createMembership(latecomer.id, group.id);
+    expect(await seats(chatId)).not.toContain(latecomer.id);
+    await joinAs(latecomer, chatId);
     expect(await seats(chatId)).toContain(latecomer.id);
     await admin`UPDATE memberships SET status = 'banned' WHERE user_id = ${latecomer.id} AND group_id = ${group.id}`;
     expect(await seats(chatId)).not.toContain(latecomer.id);
@@ -136,10 +151,17 @@ describe("the group's chat", () => {
     await admin`DELETE FROM memberships WHERE user_id = ${latecomer.id} AND group_id = ${group.id}`;
   });
 
-  it("cannot be left, added to or renamed — only muted", async () => {
+  it("can be left, and joined again — but not added to or renamed", async () => {
     const conv = (await call("member", "GET", `/conversations/${chatId}`)).json().data;
-    expect(conv.can).toMatchObject({ leave: false, addParticipants: false, rename: false, mute: true });
-    expect((await call("member", "POST", `/conversations/${chatId}/leave`)).statusCode).toBe(403);
+    expect(conv.can).toMatchObject({ leave: true, addParticipants: false, rename: false, mute: true });
+    const left = await call("member", "POST", `/conversations/${chatId}/leave`);
+    expect(left.statusCode).toBe(200);
+    // Still a member of the group, so what is left is a preview of the chat.
+    expect(left.json().data).toMatchObject({ preview: true, can: { join: true } });
+    expect(await seats(chatId)).not.toContain(member.id);
+    const back = await call("member", "POST", `/conversations/${chatId}/join`);
+    expect(back.json().data).toMatchObject({ preview: false, state: "accepted" });
+    expect(await seats(chatId)).toContain(member.id);
   });
 
   it("is called what the group is called, wears its cover, and is a group even with one other seat", async () => {
@@ -390,7 +412,12 @@ describe("a Messenger import", () => {
 
     const claimed = await call("stranger", "POST", `/messenger-claims/${token}`);
     expect(claimed.json().data).toEqual({ groupId: group.id, conversationId: chatId });
-    expect(await seats(chatId)).toContain(stranger.id);
+    // The claim seats its claimant (`app_messenger_claim` joins them, drizzle/0193):
+    // a seat, accepted, not merely a preview by membership.
+    const [claimSeat] = await admin<{ state: string }[]>`
+      SELECT state FROM conversation_participants WHERE conversation_id = ${chatId} AND user_id = ${stranger.id}`;
+    expect(claimSeat).toEqual({ state: "accepted" });
+    expect((await call("stranger", "GET", `/conversations/${chatId}`)).json().data).toMatchObject({ preview: false });
     const thread = (await call("stranger", "GET", `/conversations/${chatId}/messages?limit=50`)).json().data;
     expect(thread[0]).toMatchObject({ author: { id: stranger.id }, isMine: true });
     expect(thread[2].reactions).toEqual([expect.objectContaining({ emoji: "😂", mine: true })]);

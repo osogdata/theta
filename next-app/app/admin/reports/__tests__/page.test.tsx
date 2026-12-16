@@ -13,8 +13,9 @@ import AdminReportsPage from "../page";
  * groups reported to Theta's team (OSO-1527).
  */
 
+const can = vi.hoisted(() => ({ administerSite: true, handleReports: true }));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
-  useMe: () => ({ data: { can: { administerSite: true } }, isLoading: false }),
+  useMe: () => ({ data: { can }, isLoading: false }),
 }));
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 
@@ -194,6 +195,7 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
+  can.administerSite = true;
   revoked = false;
   reportedGone = false;
   category = null;
@@ -243,6 +245,14 @@ describe("AdminReportsPage", () => {
     );
   });
 
+  it("is a site moderator's too, without the switch on the person", async () => {
+    can.administerSite = false;
+    renderPage();
+    expect(await screen.findByText("Køb mine ting")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Markér anmeldelsen af Sofie Spam som behandlet" })).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
   it("names a deleted account 'Slettet bruger' and offers no switch for it (OSO-1614)", async () => {
     reportedGone = true;
     renderPage();
@@ -272,9 +282,12 @@ describe("AdminReportsPage", () => {
 
     fireEvent.click(within(groups).getByRole("button", { name: "Afvis Olga Offers anmeldelse" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Ikke svindel" } });
+    const noteField = within(dialog).getByRole("textbox", { name: "Valgfri note om, hvorfor anmeldelsen afvises" });
+    expect(noteField).toHaveAccessibleDescription(/Intern note/);
+    fireEvent.change(noteField, { target: { value: "Ikke svindel" } });
+    fireEvent.change(within(dialog).getByLabelText("Svar til den, der anmeldte (valgfrit)"), { target: { value: "Gruppen er i orden" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Afvis anmeldelse" }));
-    await waitFor(() => expect(groupPatches).toEqual([{ status: "dismissed", note: "Ikke svindel" }]));
+    await waitFor(() => expect(groupPatches).toEqual([{ status: "dismissed", note: "Ikke svindel", reply: "Gruppen er i orden" }]));
     await waitFor(() => expect(within(groups).queryByText("De sælger falske billetter")).toBeNull());
   });
 
@@ -325,6 +338,7 @@ describe("AdminReportsPage", () => {
     const content = screen.getByRole("region", { name: "Ulovligt indhold i opslag og kommentarer" });
     fireEvent.click(await within(content).findByRole("button", { name: "Skjul kommentaren" }));
     const dialog = await screen.findByRole("dialog", { name: "Skjul som Theta" });
+    expect(within(dialog).getByLabelText("Note (valgfri)")).toHaveAccessibleDescription(/sendes til forfatteren/);
     fireEvent.change(within(dialog).getByLabelText("Note (valgfri)"), {
       target: { value: "Trussel mod en navngiven person" },
     });
@@ -345,6 +359,8 @@ describe("AdminReportsPage", () => {
     const content = screen.getByRole("region", { name: "Ulovligt indhold i opslag og kommentarer" });
     fireEvent.click(await within(content).findByRole("button", { name: "Afvis anmeldelsen af kommentaren" }));
     const dialog = await screen.findByRole("dialog", { name: "Afvis anmeldelsen" });
+    // Nobody is sent a dismissal's note, and the field says so.
+    expect(within(dialog).getByLabelText("Note (valgfri)")).toHaveAccessibleDescription(/Intern note/);
     fireEvent.click(within(dialog).getByRole("button", { name: "Afvis" }));
     await waitFor(() => expect(verdicts).toEqual([{ action: "dismiss", body: {} }]));
     fireEvent.click(await within(content).findByRole("button", { name: "Afvist" }));
@@ -353,6 +369,20 @@ describe("AdminReportsPage", () => {
     for (const name of ["Skjul kommentaren", "Slet kommentaren", "Afvis anmeldelsen af kommentaren", "Vis kommentaren igen"]) {
       expect(within(content).queryByRole("button", { name })).toBeNull();
     }
+  });
+
+  it("sends a reply to the reporters with a dismissal, and offers none with a removal", async () => {
+    renderPage();
+    const content = screen.getByRole("region", { name: "Ulovligt indhold i opslag og kommentarer" });
+    fireEvent.click(await within(content).findByRole("button", { name: "Skjul kommentaren" }));
+    const hide = await screen.findByRole("dialog", { name: "Skjul som Theta" });
+    expect(within(hide).queryByLabelText("Svar til den, der anmeldte (valgfrit)")).toBeNull();
+    fireEvent.click(within(hide).getByRole("button", { name: "Luk" }));
+    fireEvent.click(within(content).getByRole("button", { name: "Afvis anmeldelsen af kommentaren" }));
+    const dialog = await screen.findByRole("dialog", { name: "Afvis anmeldelsen" });
+    fireEvent.change(within(dialog).getByLabelText("Svar til den, der anmeldte (valgfrit)"), { target: { value: "Det er ikke en trussel" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Afvis" }));
+    await waitFor(() => expect(verdicts).toEqual([{ action: "dismiss", body: { reply: "Det er ikke en trussel" } }]));
   });
 
   it("says a message report is about illegal content, and which kind", async () => {

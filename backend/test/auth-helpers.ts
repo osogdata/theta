@@ -159,7 +159,7 @@ export async function createInvite(input: {
 export async function createEmailToken(input: {
   userId: number;
   email: string;
-  scope: "signup" | "password_reset" | "email_change" | "login" | "account_proof";
+  scope: "signup" | "password_reset" | "email_change" | "login" | "account_proof" | "name_undo";
   expiresAt?: Date;
   confirmedAt?: Date | null;
 }): Promise<string> {

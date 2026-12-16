@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { postReads, posts } from "../db/schema/index.ts";
+import { isForeignKeyViolation } from "../lib/pg-errors.ts";
 import {
   groupVisible,
   heldPostVisible,
@@ -95,28 +96,37 @@ export async function markPostsSeen(
     );
 
   const marked = new Set(visibleRows.map((r) => r.id));
-  if (marked.size > 0) {
-    await ctx.tx
-      .insert(postReads)
-      .values(
-        // Sorted for the same deadlock hygiene as the client's sorted flush
-        // (usePostReads.ts): its ordering is void unless the server's insert
-        // order is deterministic too — a SELECT has no order of its own.
-        [...marked].sort((a, b) => a - b).map((postId) => ({
-          userId: viewerId,
-          postId,
-          // Clamped on INSERT too, not only on conflict: the first row a
-          // future-dated `seenAt` creates must not start ahead of the clock.
-          lastSeenAt: sql`LEAST(${newestById.get(postId)!.toISOString()}::timestamptz, now())`,
-        })),
-      )
-      .onConflictDoUpdate({
-        target: [postReads.userId, postReads.postId],
-        set: {
-          lastSeenAt: advancedMarkSql,
-          updatedAt: sql`now()`,
-        },
-      });
+  if (marked.size === 0) return { marked };
+  try {
+    // In a savepoint, so the refusal below leaves the request's transaction usable.
+    await ctx.tx.transaction((tx) =>
+      tx
+        .insert(postReads)
+        .values(
+          // Sorted for the same deadlock hygiene as the client's sorted flush
+          // (usePostReads.ts): its ordering is void unless the server's insert
+          // order is deterministic too — a SELECT has no order of its own.
+          [...marked].sort((a, b) => a - b).map((postId) => ({
+            userId: viewerId,
+            postId,
+            // Clamped on INSERT too, not only on conflict: the first row a
+            // future-dated `seenAt` creates must not start ahead of the clock.
+            lastSeenAt: sql`LEAST(${newestById.get(postId)!.toISOString()}::timestamptz, now())`,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [postReads.userId, postReads.postId],
+          set: {
+            lastSeenAt: advancedMarkSql,
+            updatedAt: sql`now()`,
+          },
+        }),
+    );
+  } catch (error) {
+    // The account was deleted while a flush from its still-valid session was
+    // in flight (Sentry THETA-APP-A3): there is nobody left to mark for.
+    if (!isForeignKeyViolation(error, "post_reads_user_id_fkey")) throw error;
+    return { marked: new Set() };
   }
 
   return { marked };

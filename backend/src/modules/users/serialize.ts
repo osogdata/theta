@@ -1,6 +1,6 @@
 import type { DataContext } from "../../data/context.ts";
 import { profileBadgesFor } from "../interop/verification/badges.ts";
-import { authRepo, dmsRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, organisationsRepo, organisationVouchesRepo, usersRepo } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
 import { avatarObject } from "../../http/serialize.ts";
 import { mediaUrlV1VariantOrNull } from "../media/sign-url.ts";
@@ -92,6 +92,13 @@ export async function serializeUserProfile(
     // Contracts §6. Empty with THETA_INTEROP off.
     profileBadgesFor(ctx, profile.id),
   ]);
+  const organisation = profile.isOrganisation
+    ? ((await organisationsRepo.factsByUserIds(ctx, [profile.id])).get(profile.id) ?? null)
+    : null;
+  // "Verificeret af <organisation>" (drizzle/0217, OSO-2344).
+  const vouchedBy = profile.isOrganisation
+    ? []
+    : ((await organisationVouchesRepo.vouchedByForUsers(ctx, [profile.id])).get(profile.id) ?? []);
 
   const hasMoreGroups = groups.length > PROFILE_GROUP_LIMIT;
   const shown = hasMoreGroups ? groups.slice(0, PROFILE_GROUP_LIMIT) : groups;
@@ -122,6 +129,7 @@ export async function serializeUserProfile(
     createdAt: profile.createdAt.toISOString(),
     mitIdVerifiedAt: profile.mitIdVerifiedAt?.toISOString() ?? null,
     thetaVerifiedAt: profile.thetaVerifiedAt?.toISOString() ?? null,
+    verifiedName: wireVerifiedName(profile),
     verificationBadges: badges,
     postCount: counts.topics,
     commentCount: counts.comments,
@@ -163,6 +171,15 @@ export async function serializeUserProfile(
       : null,
     can: userCapabilities(rel),
     isBot: profile.isBot,
+    organisation: organisation
+      ? {
+          officialName: organisation.officialName,
+          cvr: organisation.cvr,
+          verifiedBy: organisation.method === "mitid_erhverv" ? "mitidErhverv" : "theta",
+          verified: organisation.verified,
+        }
+      : null,
+    vouchedBy,
   };
 }
 
@@ -250,6 +267,15 @@ export async function buildMeProfile(
   };
 }
 
+/** The profile row's confirmed name, as others see it: the source, never the legal name. */
+function wireVerifiedName(row: {
+  verifiedLegalName: string | null;
+  verifiedNameSource: string | null;
+}): { source: "mitid" | "theta" } | null {
+  if (row.verifiedLegalName == null) return null;
+  return { source: row.verifiedNameSource === "theta" ? "theta" : "mitid" };
+}
+
 /**
  * THE ONE BUILDER FOR THE `UserSummary` STANZA — ruling O-21
  *
@@ -283,11 +309,21 @@ export function userSummary(row: {
    * literally everywhere else in v1, since nothing else can be a bot yet.
    */
   isBot: boolean;
+  /**
+   * REQUIRED, like `isBot`: `users.name_verified` (drizzle/0199). A default
+   * would let a reader that forgot the column hide the badge of a person
+   * whose name is confirmed. Every row that names a person selects it.
+   */
+  nameVerified: boolean;
+  /** `users.is_organisation` where the row carries it (drizzle/0216); left off the wire otherwise. */
+  isOrganisation?: boolean | null | undefined;
 }): {
   id: number;
   name: string;
   avatar: { small: string; medium: string; large: string };
   isBot: boolean;
+  nameVerified: boolean;
+  isOrganisation?: boolean;
 } {
   const label = displayName(row);
   return {
@@ -295,5 +331,8 @@ export function userSummary(row: {
     name: label,
     avatar: avatarObject({ name: label, avatarUploadId: row.avatarUploadId }),
     isBot: row.isBot,
+    nameVerified: row.nameVerified,
+    // Only when it is one, as `toUserSummary` (src/data/users.ts) does.
+    ...(row.isOrganisation ? { isOrganisation: true } : {}),
   };
 }

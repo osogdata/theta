@@ -74,7 +74,7 @@ export default defineMessages({
     // A group's own chat (OSO-1016): who is in it is "the group".
     // `name` is the group's plain name, for the Greenlandic case ending after the link.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    groupChatFor: (group: ReactNode, _name: string): ReactNode => <>Gruppechat for alle medlemmer af {group}</>,
+    groupChatFor: (group: ReactNode, _name: string): ReactNode => <>Gruppechat for medlemmerne af {group}</>,
     youParticipant: "Dig",
     andMoreMembers: (n: number) => `og ${n} ${n === 1 ? "medlem" : "medlemmer"} mere — se alle`,
     participantsAndYou: (names: string) => `Deltagere: ${names} og dig`,
@@ -125,6 +125,15 @@ export default defineMessages({
     olderFailed: "Ældre beskeder kunne ikke hentes. Prøv igen.",
     notFound: "Samtalen findes ikke",
     threadFailed: "Samtalen kunne ikke hentes. Prøv igen.",
+    /** A group chat's preview (group chat opt-in): where the composer would be. */
+    joinGroupChat: "Deltag i chatten",
+    joinGroupChatIntro: "Du kan læse med. Deltag for at skrive med og få besked, når der kommer nyt.",
+    /** An empty group chat's preview, where "Ingen beskeder endnu" would be. */
+    previewEmpty: "Ingen har skrevet endnu. Deltag og skriv den første besked.",
+    joinGroupChatFailed: "Du kunne ikke komme med i chatten. Prøv igen.",
+    /** Read out once the seat has moved: joined, or left. */
+    joinedGroupChat: "Du er med i chatten",
+    leftGroupChat: "Du har forladt chatten",
     loadOlder: "Hent ældre beskeder",
     loadNewer: "Hent nyere beskeder",
 
@@ -204,7 +213,7 @@ export default defineMessages({
     backToInbox: "Back to messages",
     loadingConversation: "Loading conversation...",
     participantCount: (n) => (n === 1 ? "1 participant" : `${n} participants`),
-    groupChatFor: (group) => <>Group chat for every member of {group}</>,
+    groupChatFor: (group) => <>Group chat for the members of {group}</>,
     youParticipant: "You",
     andMoreMembers: (n) => `and ${n} more ${n === 1 ? "member" : "members"} — see all`,
     participantsAndYou: (names) => `Participants: ${names} and you`,
@@ -250,6 +259,12 @@ export default defineMessages({
     olderFailed: "Couldn't load older messages. Please try again.",
     notFound: "This conversation doesn't exist",
     threadFailed: "Couldn't load the conversation. Please try again.",
+    joinGroupChat: "Join the chat",
+    joinGroupChatIntro: "You can read along. Join to write too and to hear when there is something new.",
+    previewEmpty: "Nobody has written yet. Join and write the first message.",
+    joinGroupChatFailed: "Couldn't join the chat. Please try again.",
+    joinedGroupChat: "You're in the chat",
+    leftGroupChat: "You left the chat",
     loadOlder: "Load older messages",
     loadNewer: "Load newer messages",
 
@@ -324,7 +339,7 @@ export default defineMessages({
     participantCount: (n) => (n === 1 ? "Peqataasoq 1" : `Peqataasut ${n}`),
     // Not yet translated (OSO-1016 experiment; review: OSO-1031) — English until it is.
     // The name is a link, so its case ending follows it outside the link.
-    groupChatFor: (group, name) => <>Eqimattatut oqaloqatigiinneq {group}{klCase(name, "-p", "-ip").slice(name.length)} ilaasortaanut tamanut</>,
+    groupChatFor: (group, name) => <>Eqimattatut oqaloqatigiinneq {group}{klCase(name, "-p", "-ip").slice(name.length)} ilaasortaanut</>,
     youParticipant: "Illit",
     // Not yet translated (review: OSO-1031) — English until it is.
     andMoreMembers: (n) => `aammalu ${n === 1 ? "ilaasortaq alla" : `ilaasortat ${n} allat`} — tamaasa takukkit`,
@@ -374,6 +389,12 @@ export default defineMessages({
     olderFailed: "Oqariartuutit pisoqaanerusut aaneqarsinnaanngillat. Misileeqqigit.",
     notFound: "Oqaloqatigiinneq pinngilaq",
     threadFailed: "Oqaloqatigiinneq aaneqarsinnaanngilaq. Misileeqqigit.",
+    joinGroupChat: "Oqaloqatigiinnermut peqataagit",
+    joinGroupChatIntro: "Atuarsinnaavutit. Allassaguit oqariartuutinillu nutaanik ilisimatinneqassaguit peqataagit.",
+    previewEmpty: "Suli kianaluunniit allanngilaq. Peqataagit oqariartuullu siulleq allassallugu.",
+    joinGroupChatFailed: "Oqaloqatigiinnermut peqataasinnaanngilatit. Misileeqqigit.",
+    joinedGroupChat: "Oqaloqatigiinnermut peqataavutit",
+    leftGroupChat: "Oqaloqatigiinneq qimavat",
     loadOlder: "Oqariartuutit pisoqaanerusut aakkit",
     loadNewer: "Oqariartuutit nutaanerusut aakkit",
 
@@ -403,10 +424,12 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "searchNamesLabel", "newGroupChat", "searchLabel", "messageGone", "messageHits", "loadNewer",
+    "groupChatFor", "searchNamesLabel", "newGroupChat", "searchLabel", "messageGone", "messageHits", "loadNewer",
     "searchPeople", "searchFailed", "searchFurther", "searchingMessages", "searchMessages",
     "replyingTo", "replyingToSelf", "quoteGone", "quoteNoWords", "repliedYouTo", "repliedToYou",
     "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone", "quoteLabel",
     "quoteLabelYou",
+    "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "previewEmpty",
+    "joinedGroupChat", "leftGroupChat",
   ],
 });
