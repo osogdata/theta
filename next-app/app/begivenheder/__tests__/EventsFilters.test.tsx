@@ -94,8 +94,18 @@ describe("Begivenheder: where the page starts", () => {
     render(<EventsPage />);
     expect(screen.getByRole("button", { name: /Sted: Hele Danmark/ })).toBeTruthy();
     expect(screen.queryByText(/Din profil har ikke/)).toBeNull();
+    // The guess is dropped, so choosing something else later remembers no area.
+    expect(lastList()).toMatchObject({ place: null });
     // No place to be near: no order to choose.
     expect(screen.queryByLabelText("Sortér")).toBeNull();
+  });
+
+  it("a member who chooses Mit område without one is told how to get one", () => {
+    Object.assign(session, { data: { id: 7 }, isLoading: false });
+    nav.query = "sted=profil";
+    render(<EventsPage />);
+    expect(screen.getByText(/Din profil har ikke et postnummer eller en kommune/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Gå til din profil" }).getAttribute("href")).toBe("/profil/7");
   });
 
   it("remembered filters win over a first visit, and an address wins over both", () => {

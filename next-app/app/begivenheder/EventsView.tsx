@@ -89,9 +89,12 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   // "Now" for the time chips, read once: a key that moved every render would refetch forever.
   const [now] = useState(() => Date.now());
 
+  // A first visit's "Mit område" is the page's guess, not the reader's choice.
+  const [guessedArea, setGuessedArea] = useState(firstVisit);
   const update = (patch: Partial<BegivenhederState>) => {
     setState((s) => ({ ...s, ...patch }));
     setTouched(true);
+    if ("place" in patch) setGuessedArea(false);
   };
 
   // THE ADDRESS AND THE MEMORY FOLLOW THE PAGE, once the reader has chosen.
@@ -155,6 +158,14 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   const answered = firstPage !== undefined;
   const origin = firstPage?.origin ?? null;
   const noArea = place?.kind === "profile" && signedIn && answered && !origin;
+  // GUESSED AND WRONG: a member whose profile has no usable area gets all of
+  // Denmark, quietly, and that is what is remembered once they choose
+  // something else, so the next visit does not tell them about an area they
+  // never asked for.
+  if (guessedArea && noArea) {
+    setGuessedArea(false);
+    setState((s) => ({ ...s, place: null }));
+  }
   const placed = !!placeQuery && !noArea;
   const placeName =
     place?.kind === "point"
@@ -259,7 +270,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
           })
         }
       />
-      {noArea && !firstVisit && (
+      {noArea && (
         <p className="mb-4 text-sm text-muted-foreground">
           {t.noProfileArea}{" "}
           {currentUser && (
