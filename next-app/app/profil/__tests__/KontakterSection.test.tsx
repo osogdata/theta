@@ -283,6 +283,18 @@ describe("Kontakter", () => {
       fireEvent.change(screen.getByRole("searchbox", { name: "Søg i dine kontakter" }), { target: { value: "" } });
       expect(within(contacts).getAllByRole("link")).toHaveLength(20);
     });
+
+    it("after Fjern on the 20th drawn, focus goes to the 21st, which slides in (S7)", async () => {
+      mine = MANY();
+      renderPage();
+      const menu = await screen.findByRole("button", { name: "Flere valg for Person 20" });
+      menu.focus();
+      fireEvent.click(menu);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+      fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Fjern" }));
+      await waitFor(() => expect(screen.queryByText("Person 20")).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Flere valg for Person 21" })));
+    });
   });
 
   it("⋯ sends a message, or removes the contact after asking", async () => {

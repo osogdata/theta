@@ -169,7 +169,8 @@ export function KontakterSection({ userId, name: ownName, hidden = false }: {
   const nothingYet = !!data && data.contacts.length === 0;
   const incomingKeys = data?.incoming.map((r) => `r${r.id}`) ?? [];
   const outgoingKeys = data?.outgoing.map((r) => `s${r.id}`) ?? [];
-  const contactKeys = shown.map((c) => `c${c.user.id}`);
+  // All that match, not only the 20 drawn: the 20th removed, the focus goes to the 21st, which slides in.
+  const contactKeys = matching.map((c) => `c${c.user.id}`);
 
   return (
     <section aria-labelledby={KONTAKTER_ID} hidden={hidden} className="bg-surface rounded-2xl border border-border p-5 shadow-sm">

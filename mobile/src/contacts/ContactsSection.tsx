@@ -1,5 +1,6 @@
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, View } from "react-native";
 
 import webQr from "../../../next-app/lib/i18n/messages/cQr";
@@ -64,6 +65,16 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
   const query = useMyContacts();
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
+  // Left, it starts over: no search, the first 20. Any way out, a contact's profile on top too, the simpler rule.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setSearch("");
+        setShowAll(false);
+      },
+      [],
+    ),
+  );
   const { busy, run } = useContactWrite();
   // Read again when the profile comes back to the front (a profile's button pressed meanwhile).
   useOnReturn(() => void query.refetch());
@@ -77,11 +88,18 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
   const shown = term || showAll ? matching : matching.slice(0, FIRST);
   const loaded = !!data || query.isError;
 
-  /** "Vis alle" goes as it is pressed: the screen reader's focus to the first row it showed, the 21st. */
+  /**
+   * "Vis alle" goes as it is pressed: the screen reader's focus to the first row it showed, the 21st.
+   * A moment after, as useReturnFocus: TalkBack drops a focus set in the same frame as the rows are drawn.
+   */
   const revealed = useRef<View>(null);
   useEffect(() => {
-    const node = showAll ? findNodeHandle(revealed.current) : null;
-    if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+    if (!showAll) return;
+    const timer = setTimeout(() => {
+      const node = findNodeHandle(revealed.current);
+      if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+    }, 150);
+    return () => clearTimeout(timer);
   }, [showAll]);
 
   const contactMenu = (u: UserSummary, message: () => void) =>

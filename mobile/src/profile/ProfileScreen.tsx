@@ -133,18 +133,24 @@ export function ProfileScreen({ id }: { id: number }) {
   const scroll = useRef<ScrollView>(null);
   useScrollToTop(scroll);
 
+  // Editing happens in the card, as on the web's phone — no page of its own.
+  const [editing, setEditing] = useState(false);
+  const openEdit = () => setEditing(true);
+
   /**
    * TO KONTAKTER (`?kontakter=1`): once the section has said where it starts
    * with its lists drawn (`onReady`, which may come before or after the param;
    * before them the page is too short to bring its heading to the top),
    * scrolled to it, once, and the screen reader's focus on its heading. Its
    * place in the column, so the page's top padding (12) stays above its heading.
+   * While editing the section is gone and its last y stale: the arrival waits
+   * for it to be back and say so again.
    */
   const contactsY = useRef<number | null>(null);
   const contactsHeading = useRef<ComponentRef<typeof Text>>(null);
   const toContacts = useRef(false);
   const scrollToContacts = () => {
-    if (!toContacts.current || contactsY.current === null) return;
+    if (!toContacts.current || contactsY.current === null || editing) return;
     toContacts.current = false;
     scroll.current?.scrollTo({ y: contactsY.current, animated: true });
     const node = findNodeHandle(contactsHeading.current);
@@ -157,18 +163,13 @@ export function ProfileScreen({ id }: { id: number }) {
     navigation.setParams({ kontakter: undefined } as never);
   }, [params.kontakter]);
 
-  // Editing happens in the card, as on the web's phone — no page of its own.
-  const [editing, setEditing] = useState(false);
-  const openEdit = () => setEditing(true);
-  /** Counts the times the profile was left (below): Kontakter's key. */
-  const [visit, setVisit] = useState(0);
   /**
    * LEAVING THE PROFILE IS "ANNULLÉR". The Profil tab stays mounted under the
    * others, so an editor left open (the feed card's "Rediger profil" opens it)
    * was still open, with its unsaved words, on the way back. A blur closes it
-   * unsaved, as Annullér does, and starts Kontakter over (its search, "Vis
-   * alle"), unless the blur is a screen pushed on top of this one: the
-   * editor's own place search (`profil/placering`), a contact's profile.
+   * unsaved, as Annullér does, unless the blur is a screen pushed on top of
+   * this one: the editor's own place search (`profil/placering`), a contact's
+   * profile.
    */
   useFocusEffect(
     useCallback(() => {
@@ -180,7 +181,6 @@ export function ProfileScreen({ id }: { id: number }) {
       return () => {
         if (topKey() !== mine) return;
         setEditing(false);
-        setVisit((v) => v + 1);
       };
     }, [navigation]),
   );
@@ -409,10 +409,9 @@ export function ProfileScreen({ id }: { id: number }) {
         {!own && <SharedGroups profile={profile} t={t} openPath={openPath} />}
 
         {/* Kontakter (spec R7): only yours to see, so on your own profile only, under the card. */}
-        {/* Not while editing, as the MitID box. Mounted again for each visit, so its search and "Vis alle" start over. */}
+        {/* Not while editing, as the MitID box. */}
         {own && !editing && (
           <ContactsSection
-            key={visit}
             headingRef={contactsHeading}
             onReady={(y) => {
               contactsY.current = y;
