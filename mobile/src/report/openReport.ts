@@ -10,11 +10,13 @@ import { groupRulesKey } from "../post/hooks";
  * What is reported: a post or a comment (one table, one write: `flagPost`),
  * with its group for the rules a reporter may point at — or a person, from a
  * conversation, with the one the report came from preselected — or a group
- * itself, to Theta's own team (OSO-1527).
+ * itself, to Theta's own team (OSO-1527) — or a person from their profile,
+ * to Theta's own team too.
  */
 export type ReportSubject =
   | { kind: "post" | "comment"; id: number; groupId?: number }
   | { kind: "group"; id: number }
+  | { kind: "profile"; id: number }
   | { kind: "user"; conversationId: number; userId?: number; block?: boolean };
 
 /** A person's report: whether the reader also blocked them, or it declined their request. */
@@ -37,7 +39,7 @@ function openReport(subject: ReportSubject, onSent?: (outcome?: ReportOutcome) =
   const query =
     subject.kind === "user"
       ? `conversation=${subject.conversationId}${subject.userId ? `&user=${subject.userId}` : ""}${subject.block ? "&block=1" : ""}`
-      : subject.kind === "group"
+      : subject.kind === "group" || subject.kind === "profile"
         ? `id=${subject.id}`
         : `id=${subject.id}${subject.groupId ? `&group=${subject.groupId}` : ""}`;
   router.push(`/rapporter?kind=${subject.kind}&${query}` as never);
@@ -62,7 +64,7 @@ export function useOpenReport() {
             queryFn: async () => (await api.reportTargets(conversationId, userId)).data,
           });
         }
-      } else if (subject.kind !== "group") {
+      } else if (subject.kind !== "group" && subject.kind !== "profile") {
         if (!qc.getQueryData(postKey(subject.id))) {
           void qc.prefetchQuery({ queryKey: postKey(subject.id), queryFn: async () => (await api.post(subject.id)).data });
         }
@@ -110,6 +112,6 @@ export function subjectOf(params: ReportParams): ReportSubject | null {
     return conversationId ? { kind: "user", conversationId, userId: n(params.user), block: params.block === "1" } : null;
   }
   const id = n(params.id);
-  if (params.kind === "group") return id ? { kind: "group", id } : null;
+  if (params.kind === "group" || params.kind === "profile") return id ? { kind: params.kind, id } : null;
   return (params.kind === "post" || params.kind === "comment") && id ? { kind: params.kind, id, groupId: n(params.group) } : null;
 }

@@ -345,6 +345,9 @@ describe("GET /api/v1/openapi.json", () => {
       "/admin/organisations",
       "/admin/organisations/{id}",
       "/admin/stats",
+      "/admin/user-reports",
+      "/admin/user-reports/counts",
+      "/admin/user-reports/{id}",
       "/admin/users/lookup",
       "/admin/users/{id}",
       "/admin/users/{id}/can-invite",
@@ -652,6 +655,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/users",
       "/users/{id}",
       "/users/{id}/messaging",
+      "/users/{id}/reports",
     ]);
     // Every route's access declaration is readable from the artefact (D20) —
     // including the two group rules, which is what makes "which operations

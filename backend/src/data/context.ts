@@ -295,8 +295,9 @@ export const LockScope = {
   notificationReads: 3,
   /**
    * The per-day caps on reports (OSO-2216): a post's illegal-content report, a
-   * rule report to a group's moderators, a group report and a DM report. One
-   * scope for all four: only one person's own reports wait on each other.
+   * rule report to a group's moderators, a group report, a DM report and a
+   * person reported from their profile (OSO-1961). One scope for all five:
+   * only one person's own reports wait on each other.
    */
   reports: 4,
 } as const satisfies Record<string, number>;

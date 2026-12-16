@@ -18,6 +18,9 @@ export function profileCalls(call: Call) {
     /** Idempotent both ways — blocking twice is one block. */
     block: (userId: number) => call<S["Block"]>({ method: "PUT", path: `/me/blocks/${userId}` }),
     unblock: (userId: number) => call<null>({ method: "DELETE", path: `/me/blocks/${userId}` }),
+    /** Anmeld profil: to Theta's own team only. A second while the first is open is a 409. */
+    reportUser: (userId: number, body: S["CreateUserReportInput"]) =>
+      call<S["UserReportReceipt"]>({ method: "POST", path: `/users/${userId}/reports`, body }),
     /** Giv feedback (app/feedback.tsx), whose door is on the profile: images as `feedback`-scoped upload ids. */
     sendFeedback: (body: S["CreateFeedbackInput"]) => call<S["FeedbackReceipt"]>({ method: "POST", path: "/feedback", body }),
   };
