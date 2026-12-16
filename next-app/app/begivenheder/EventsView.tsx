@@ -360,13 +360,13 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
 
 /**
  * A list that could not be read, and what to do: a place outside Denmark is
- * the server's 422 on `lat`/`lng` (Nær mig abroad, an old link); anything
- * else can be tried again.
+ * the server's refusal of `lat`/`lng` (Nær mig abroad, an edited link);
+ * anything else can be tried again.
  */
 function LoadFailed({ error, onRetry, onWholeDenmark }: { error: unknown; onRetry: () => void; onWholeDenmark: () => void }) {
   const t = useT(m);
   const tc = useT(common);
-  const outside = isThetaError(error) && error.status === 422 && error.fields.some((f) => /^(lat|lng)\b/.test(f.path));
+  const outside = isThetaError(error) && error.status < 500 && error.fields.some((f) => /\b(lat|lng)\b/.test(f.path));
   return (
     <div role="alert" className="py-12 text-center">
       <p className="text-sm text-foreground">{outside ? t.outsideDenmark : t.loadFailed}</p>

@@ -200,7 +200,7 @@ describe("Begivenheder: the filters", () => {
 
   it("a place outside Denmark says so and offers all of Denmark", async () => {
     const { ThetaError } = await import("@theta/api-client");
-    page.error = new ThetaError({ code: "validationFailed", message: "x", status: 422, fields: [{ path: "lat", code: "tooBig", message: "x" }] } as never);
+    page.error = new ThetaError({ code: "validationFailed", message: "x", status: 400, fields: [{ path: "lat", code: "tooBig", message: "x" }] } as never);
     nav.query = "lat=48.85&lng=2.35&sted=Paris";
     render(<EventsPage />);
     expect(screen.getByRole("alert").textContent).toMatch(/uden for Danmark/);

@@ -13,6 +13,7 @@ import { thetaApi, dataOf, pageOf, unwrapV1, MAX_PAGE_LIMIT } from "@/lib/api/th
 import { retryUnlessRefused } from "./queryRetry";
 import { knownInLists } from "./knownInLists";
 import { MY_GROUPS_KEY } from "./useMyGroups";
+import type { Distance } from "../begivenhederUrl";
 
 /**
  * EVENTS, ON /api/v1 — spec §2.8
@@ -57,7 +58,7 @@ export type UpdateEventInput = Schemas["UpdateEventBodyInput"];
 export type EventPlaceQuery = { lat: number; lng: number } | { near: "profile" };
 
 /** Where the server measured from, and how many events it left out for having no place. */
-export type EventOrigin = { point: Schemas["Point"]; label: string | null; approximate: boolean };
+export type EventOrigin = NonNullable<Schemas["ResponseMeta"]["origin"]>;
 
 interface EventFilters {
   /** A group id or slug (D8) — a group the viewer may not read is a 404. */
@@ -74,7 +75,7 @@ interface EventFilters {
   mine?: boolean | undefined;
   /** Only events within `within` km of here (their own pin, else their host group's). */
   place?: EventPlaceQuery | null | undefined;
-  within?: number | undefined;
+  within?: Distance | undefined;
   /** Nearest first; needs `place`. */
   nearest?: boolean | undefined;
   /** Only the events with no place at all (the list's "Vis dem"). Never with `place`. */
@@ -122,7 +123,7 @@ function eventsQuery(filters: EventFilters, cursor: string | null) {
     ...(filters.attending ? { attending: "me" as const } : {}),
     ...(filters.mine ? { whose: "mine" as const } : {}),
     ...(place ? ("near" in place ? { near: "profile" as const } : { lat: place.lat, lng: place.lng }) : {}),
-    ...(place && filters.within ? { within: filters.within } : {}),
+    ...(place && filters.within ? { within: String(filters.within) as `${Distance}` } : {}),
     ...(place && filters.nearest ? { sort: "nearest" as const } : {}),
     ...(!place && filters.unplaced ? { placed: "false" as const } : {}),
     ...(filters.limit ? { limit: filters.limit } : {}),
@@ -145,7 +146,7 @@ export type EventsPage = Page<ThetaEvent> & {
 
 function eventsPageOf(result: Parameters<typeof unwrapV1>[0]): EventsPage {
   const envelope = unwrapV1<ThetaEvent[] | null>(result);
-  const meta = envelope.meta as { origin?: EventOrigin | null; unplacedCount?: number; unplacedMore?: boolean };
+  const meta = envelope.meta as Schemas["ResponseMeta"];
   return {
     items: envelope.data ?? [],
     nextCursor: envelope.page?.nextCursor ?? null,
