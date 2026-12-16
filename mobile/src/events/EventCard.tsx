@@ -38,16 +38,17 @@ export function EventCover({ uri, height }: { uri: string | null; height: number
  * leaf, "Offentlig" and "Efter invitation" (spec 2026-10-30), when, title, where, who is going, the group chips. The whole card is one button to the event page.
  */
 /**
- * `moreDates`: a list that shows a series by its next date says how many follow (OSO-1283).
+ * `moreDates`: a list that shows a series by its next date says how many follow (OSO-1283);
+ * `"listed"` (Begivenheder, OSO-2357): as many as the server says this list collapsed (`laterOnList`).
  * `distance`: Begivenheder around a place (OSO-2357), "3,2 km" at the end of the place's line.
  * An event with no words for its place says where the distance is to: its
  * address, or the group whose pin stands in for its own.
  */
-export function EventCard({ event: e, onPress, moreDates = false, distance }: { event: EventDoc; onPress: () => void; moreDates?: boolean; distance?: string }) {
+export function EventCard({ event: e, onPress, moreDates = false, distance }: { event: EventDoc; onPress: () => void; moreDates?: boolean | "listed"; distance?: string }) {
   const t = useTheme();
   const tm = useT(m);
   const tse = useT(seriesMessages);
-  const later = moreDates ? (e.series?.laterCount ?? 0) : 0;
+  const later = moreDates === "listed" ? (e.series?.laterOnList ?? 0) : moreDates ? (e.series?.laterCount ?? 0) : 0;
   const locale = useLocale();
   const { month, day } = monthBadge(e.startsAt, locale);
   const when = eventWhen(e.startsAt, e.endsAt, locale);

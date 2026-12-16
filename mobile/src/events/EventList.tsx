@@ -138,10 +138,10 @@ export function EventList({
       }
       renderItem={({ item }) => (
         <Arrive fade={gate.fade}>
-          {/* A group's upcoming list shows a series by its next date (OSO-1283, OSO-1490); Begivenheder wherever the server collapsed one (`laterCount`). */}
+          {/* A group's upcoming list shows a series by its next date (OSO-1283, OSO-1490); Begivenheder wherever the server collapsed one (`laterOnList`). */}
           <EventCard
             event={item}
-            moreDates={filtered ? true : !!group && !past}
+            moreDates={filtered ? "listed" : !!group && !past}
             distance={distances && item.distanceKm != null ? distanceText(item, distances.fromArea) : undefined}
             onPress={() => openPath(`/begivenheder/${item.id}`)}
           />
