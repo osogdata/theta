@@ -286,6 +286,8 @@ function LinkSection() {
         onPress={() => confirm(tm.replaceTitle, tm.replaceBody, tm.replace, () => void replace())}
         disabled={replacing}
         accessibilityRole="button"
+        // Always named: Android keeps a stale "busy" description once the state clears.
+        accessibilityLabel={tm.replace}
         accessibilityState={{ disabled: replacing, busy: replacing }}
         style={({ pressed }) => [styles.replace, (pressed || replacing) && { opacity: 0.5 }]}
       >
