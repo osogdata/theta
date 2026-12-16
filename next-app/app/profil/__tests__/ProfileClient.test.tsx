@@ -978,7 +978,7 @@ describe("ProfileClient — Kontakter (OSO-2340, D12)", () => {
     user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
     renderProfile(179);
     const section = await screen.findByRole("region", { name: "Kontakter" });
-    expect(within(section).getByRole("heading", { level: 2, name: "Kontakter" }).id).toBe("kontakter");
+    expect(within(section).getByRole("heading", { level: 2 }).id).toBe("kontakter");
     expect(await within(section).findByText("Du har ingen kontakter endnu.")).toBeTruthy();
     expect(contactsRead).toHaveBeenCalledWith("/me/contacts");
     // Right under the card (the h1's), above the phone's list; hidden on no width.

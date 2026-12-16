@@ -13,6 +13,11 @@ export default defineMessages({
     /** "Log ind for at se dine kontakter." */
     signInToSeeWhat: "dine kontakter",
     actionFailed: "Det lykkedes ikke. Prøv igen.",
+    /** The phone's row under "Kontakter" (R10): what is there, the parts that are none left out. */
+    summary: (contacts: number, requests: number) =>
+      [contacts && (contacts === 1 ? "1 kontakt" : `${contacts} kontakter`), requests && (requests === 1 ? "1 anmodning" : `${requests} anmodninger`)]
+        .filter(Boolean)
+        .join(", ") || "Ingen kontakter endnu",
 
     // Del din profil (R3, R8): the button beside Redigér, and its dialog
     shareProfile: "Del din profil",
@@ -35,8 +40,6 @@ export default defineMessages({
     declineFrom: (name: string) => `Afvis: ${name}`,
     accepted: (name: string) => `${name} er nu din kontakt.`,
     declined: "Anmodningen er afvist.",
-    /** Under a phone's first 3 requests (R9): the rest, and how many there are in all. */
-    showAllRequests: (n: number) => `Vis alle anmodninger (${n})`,
     /** Answered from a notification, the request already gone (withdrawn, answered elsewhere). */
     requestGone: "Anmodningen findes ikke længere.",
 
@@ -44,7 +47,7 @@ export default defineMessages({
     yourContacts: "Dine kontakter",
     search: "Søg i dine kontakter",
     noMatch: "Ingen kontakter passer på søgningen.",
-    /** Under the first 5 contacts on a phone, 20 on a computer (R9): the rest, and how many there are in all. */
+    /** Under the first 20 contacts: the rest, and how many there are in all. */
     showAll: (n: number) => `Vis alle (${n})`,
     contactActions: (name: string) => `Flere valg for ${name}`,
     sendMessage: "Send besked",
@@ -85,6 +88,10 @@ export default defineMessages({
     loadFailed: "Your contacts could not be loaded.",
     signInToSeeWhat: "your contacts",
     actionFailed: "That didn't work. Try again.",
+    summary: (contacts, requests) =>
+      [contacts && (contacts === 1 ? "1 contact" : `${contacts} contacts`), requests && (requests === 1 ? "1 request" : `${requests} requests`)]
+        .filter(Boolean)
+        .join(", ") || "No contacts yet",
 
     shareProfile: "Share your profile",
     shareTitle: (name: string) => `${name} on Theta`,
@@ -102,7 +109,6 @@ export default defineMessages({
     declineFrom: (name) => `Decline: ${name}`,
     accepted: (name) => `${name} is now your contact.`,
     declined: "The request has been declined.",
-    showAllRequests: (n) => `Show all requests (${n})`,
     requestGone: "The request no longer exists.",
 
     yourContacts: "Your contacts",
@@ -143,6 +149,10 @@ export default defineMessages({
     loadFailed: "Attavigisatit aallerneqarsinnaanngillat.",
     signInToSeeWhat: "attavigisatit",
     actionFailed: "Iluatsinngilaq. Misileeqqigit.",
+    summary: (contacts, requests) =>
+      [contacts && (contacts === 1 ? "attavigisaq 1" : `attavigisat ${contacts}`), requests && (requests === 1 ? "qinnuteqaat 1" : `qinnuteqaatit ${requests}`)]
+        .filter(Boolean)
+        .join(", ") || "Suli attavigisaqanngilatit",
 
     shareProfile: "Profilit siammaruk",
     shareTitle: (name) => `${name} Theta-mi`,
@@ -160,7 +170,6 @@ export default defineMessages({
     declineFrom: (name) => `Itigartiguk: ${name}`,
     accepted: (name) => `${name} maanna attavigisarivat.`,
     declined: "Qinnuteqaat itigartinneqarpoq.",
-    showAllRequests: (n) => `Qinnuteqaatit tamaasa takukkit (${n})`,
     requestGone: "Qinnuteqaat atuutinngilaq.",
 
     yourContacts: "Attavigisatit",
@@ -196,9 +205,9 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646). Kontakter (OSO-2340).
   klPending: [
-    "title", "intro", "loadFailed", "signInToSeeWhat", "actionFailed",
+    "title", "intro", "loadFailed", "signInToSeeWhat", "actionFailed", "summary",
     "shareProfile", "shareTitle", "shareProfileIntro", "profileLinkLabel", "share", "qrName", "qrHelp",
-    "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined", "showAllRequests", "requestGone",
+    "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined", "requestGone",
     "yourContacts", "search", "noMatch", "showAll", "contactActions", "sendMessage", "removeContact", "removeTitle", "removeBody",
     "remove", "removing", "removed",
     "sent", "withdraw", "withdrawTo", "withdrawn",

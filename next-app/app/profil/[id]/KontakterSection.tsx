@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isThetaError } from "@theta/api-client";
 import { personNameIn } from "@/app/beskeder/participants";
 import { Notice, useNotice } from "@/components/Notice";
@@ -14,7 +14,6 @@ import { Input } from "@/components/ui/Input";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
 import { cn } from "@/components/ui/cn";
 import { ChevronGlyph, EllipsisGlyph } from "@/components/ui/Glyph";
-import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import type { UserSummary } from "@/lib/api/messages";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -26,6 +25,7 @@ import {
   useWithdrawContactRequest,
 } from "@/lib/hooks/useContacts";
 import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
+import { getHashVisit, getServerHashVisit, hashOfVisit, subscribeToUrlHash } from "@/lib/urlHash";
 import { errorText } from "@/lib/errors";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/contacts";
@@ -40,25 +40,13 @@ const SECTION_TITLE = "text-sm font-semibold text-muted-foreground pb-3 border-b
 const REQUESTS = "kontakter-anmodninger";
 const MINE = "kontakter-mine";
 const SENT = "kontakter-sendt";
-const SENT_LIST = "kontakter-sendt-liste";
+const CONTENT = "kontakter-indhold";
 /** Busy, a button keeps its focus (`aria-disabled`, not `disabled`) and only looks it. */
 const BUSY = "aria-disabled:opacity-50";
 /** A finger's 44px on every button here (as on /inviter). */
 const TAP = "min-h-11";
-/**
- * SHORT ON A PHONE (R9). Below `lg` the account menu (Gemte opslag,
- * Indstillinger …) comes after this section, so it keeps to 3 requests, 5
- * contacts and Sendt folded; at `lg` the menu is in the avatar menu, and it
- * draws 20 contacts, every request and Sendt open. CSS decides which rows are
- * seen (`max-lg:hidden`), not a width read in JS: the server's page and the
- * first draw are the same at every width. A search looks through all
- * contacts and shows every match.
- */
+/** Contacts drawn before "Vis alle": a profile is not a list page. A search looks through all of them. */
 const FIRST = 20;
-const PHONE_CONTACTS = 5;
-const PHONE_REQUESTS = 3;
-/** A row past the phone's few, not yet shown with "Vis alle". */
-const pastPhone = (i: number, cap: number, open: boolean) => !open && i >= cap && "max-lg:hidden";
 
 /** The row after this one, or the one before when it was the last: where focus goes once it is gone. */
 function neighbour(keys: string[], key: string): string | null {
@@ -73,6 +61,13 @@ function neighbour(keys: string[], key: string): string | null {
  * requests of yours not yet answered. Only you see any of it. Del din profil
  * is the button beside Redigér (`ShareProfileButton`). The profile has the
  * page's h1; this is an h2, its parts h3.
+ *
+ * ONE ROW ON A PHONE (R10). Below `lg` the account menu (Gemte opslag,
+ * Indstillinger …) comes after this section, so the h2 is a disclosure row,
+ * "Kontakter" over "N kontakter, M anmodninger", that opens the same content
+ * in place. At `lg` the menu is in the avatar menu and the content is always
+ * shown. CSS picks (`lg:hidden`, `max-lg:hidden`), not a width read in JS, so
+ * the server's page and the first draw match at every width.
  */
 export function KontakterSection({ hidden = false }: {
   /**
@@ -100,11 +95,17 @@ export function KontakterSection({ hidden = false }: {
   const [notice, setNotice] = useNotice();
   const [term, setTerm] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const [allRequests, setAllRequests] = useState(false);
-  /** Sendt, unfolded below `lg` (open at `lg` whatever this says). */
-  const [sentOpen, setSentOpen] = useState(false);
   const searchId = useId();
   const page = useLoadGate(!contacts.isPending, { once: true });
+  /**
+   * Open below `lg`: what the row was last told on this visit, else whether
+   * it was arrived at by `#kontakter` (`/kontakter`, a notification, which
+   * opens it again when pressed again). The hash is read as a store, so the
+   * server's page (closed) and the hydrated one agree.
+   */
+  const visit = useSyncExternalStore(subscribeToUrlHash, getHashVisit, getServerHashVisit);
+  const [choice, setChoice] = useState<{ visit: string; open: boolean } | null>(null);
+  const open = choice?.visit === visit ? choice.open : hashOfVisit(visit) === `#${KONTAKTER_ID}`;
 
   // Arrived by `#kontakter` (`/kontakter`, a notification): the browser's own
   // jump missed a section drawn after the profile landed. So jump once its
@@ -121,21 +122,13 @@ export function KontakterSection({ hidden = false }: {
     heading.current?.focus({ preventScroll: true });
   }, [page.show]);
 
-  /**
-   * "Vis alle" goes as it is pressed: focus to the first row it showed. Each
-   * width has its own button, so the one pressed says which: the 6th contact
-   * on a phone, the 21st at `lg`, the 4th request.
-   */
-  const revealed = useRef<string | null>(null);
+  /** "Vis alle" goes as it is pressed: focus to the first row it showed, the 21st. */
+  const revealed = useRef<number | null>(null);
   useEffect(() => {
-    const key = revealed.current;
+    const id = revealed.current;
     revealed.current = null;
-    if (key !== null) document.querySelector(`[data-row="${key}"]`)?.closest("li")?.querySelector("a")?.focus();
-  }, [showAll, allRequests]);
-  const reveal = (key: string, show: () => void) => {
-    revealed.current = key;
-    show();
-  };
+    if (id !== null) document.querySelector(`[data-row="c${id}"]`)?.closest("li")?.querySelector("a")?.focus();
+  }, [showAll]);
 
   /**
    * WHERE FOCUS GOES WHEN ITS ROW LEAVES. A row answered (accepted, declined,
@@ -157,12 +150,8 @@ export function KontakterSection({ hidden = false }: {
     refocus.current = null;
     const active = document.activeElement;
     if (active && active !== document.body) return;
-    // A row or heading a phone does not draw takes no focus: then the next in line.
-    const row = target.row ? document.querySelector<HTMLElement>(`[data-row="${target.row}"] button`) : null;
-    for (const to of [row, document.getElementById(target.section), document.getElementById(MINE)]) {
-      to?.focus();
-      if (to && document.activeElement === to) break;
-    }
+    const row = target.row && document.querySelector<HTMLElement>(`[data-row="${target.row}"] button`);
+    (row || document.getElementById(target.section) || document.getElementById(MINE))?.focus();
   }, [contacts.data, removing]);
 
   /** One handler for every row's answer: said out loud, as a row that just vanishes is nothing to a screen reader. */
@@ -185,21 +174,49 @@ export function KontakterSection({ hidden = false }: {
   const data = contacts.data;
   const needle = term.trim().toLocaleLowerCase(locale);
   const matching = data?.contacts.filter((c) => !needle || name(c.user).toLocaleLowerCase(locale).includes(needle)) ?? [];
-  const everyContact = !!needle || showAll;
-  const shown = everyContact ? matching : matching.slice(0, FIRST);
+  const shown = needle || showAll ? matching : matching.slice(0, FIRST);
   const nothingYet = !!data && data.contacts.length === 0;
   const incomingKeys = data?.incoming.map((r) => `r${r.id}`) ?? [];
   const outgoingKeys = data?.outgoing.map((r) => `s${r.id}`) ?? [];
-  // All that match, not only the 20 drawn: the 20th removed, the focus goes to
-  // the 21st, which slides in (on a phone, the 6th into the 5th's place).
+  // All that match, not only the 20 drawn: the 20th removed, the focus goes to the 21st, which slides in.
   const contactKeys = matching.map((c) => `c${c.user.id}`);
+  const waiting = data?.incoming.length ?? 0;
 
   return (
-    <section aria-labelledby={KONTAKTER_ID} hidden={hidden} className="bg-surface rounded-2xl border border-border p-5 shadow-sm">
-      <h2 ref={heading} id={KONTAKTER_ID} tabIndex={-1} className="scroll-mt-20 mb-5 font-semibold text-foreground outline-none">
-        {t.title}
+    // Named by its title alone: below `lg` the h2 also says the counts.
+    <section aria-label={t.title} hidden={hidden} className="bg-surface rounded-2xl border border-border shadow-sm lg:p-5">
+      <h2 ref={heading} id={KONTAKTER_ID} tabIndex={-1} className="scroll-mt-20 font-semibold text-foreground outline-none">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={CONTENT}
+          onClick={() => setChoice({ visit, open: !open })}
+          className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-5 py-4 text-left lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block">{t.title}</span>
+            <span className="sr-only">,</span>{" "}
+            {/* Its line kept while the counts load: nothing below moves when they come. */}
+            <span className="block min-h-5 text-sm font-normal text-muted-foreground">
+              {data && t.summary(data.contacts.length, waiting)}
+            </span>
+          </span>
+          {/* For the eye: the line above says it in words. */}
+          {waiting > 0 && (
+            <span
+              aria-hidden
+              className="flex min-h-6 min-w-6 items-center justify-center rounded-full border border-transparent bg-primary px-1.5 text-xs font-semibold text-primary-foreground"
+            >
+              {waiting}
+            </span>
+          )}
+          <span className={cn("text-muted-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")}>
+            <ChevronGlyph />
+          </span>
+        </button>
+        <span className="max-lg:hidden">{t.title}</span>
       </h2>
-      <div className="flex flex-col gap-8">
+      <div id={CONTENT} className={cn("flex flex-col gap-8 max-lg:px-5 max-lg:pb-5 lg:mt-5", !open && "max-lg:hidden")}>
         {!page.show ? (
           <Loader />
         ) : !data ? (
@@ -225,16 +242,9 @@ export function KontakterSection({ hidden = false }: {
                   {t.requests}
                 </h3>
                 <ul>
-                  {data.incoming.map((r, i) => {
+                  {data.incoming.map((r) => {
                     return (
-                      <PersonRow
-                        key={r.id}
-                        rowKey={`r${r.id}`}
-                        user={r.user}
-                        line={t.wantsToBeContact(name(r.user))}
-                        stacked
-                        className={pastPhone(i, PHONE_REQUESTS, allRequests)}
-                      >
+                      <PersonRow key={r.id} rowKey={`r${r.id}`} user={r.user} line={t.wantsToBeContact(name(r.user))} stacked>
                         <Button
                           size="sm"
                           aria-disabled={busy || undefined}
@@ -266,16 +276,6 @@ export function KontakterSection({ hidden = false }: {
                     );
                   })}
                 </ul>
-                {!allRequests && data.incoming.length > PHONE_REQUESTS && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className={cn(TAP, "mt-3 w-full lg:hidden")}
-                    onClick={() => reveal(`r${data.incoming[PHONE_REQUESTS].id}`, () => setAllRequests(true))}
-                  >
-                    {t.showAllRequests(data.incoming.length)}
-                  </Button>
-                )}
               </section>
             )}
 
@@ -306,13 +306,8 @@ export function KontakterSection({ hidden = false }: {
                   </p>
                   {shown.length > 0 && (
                     <ul>
-                      {shown.map((c, i) => (
-                        <PersonRow
-                          key={c.user.id}
-                          rowKey={`c${c.user.id}`}
-                          user={c.user}
-                          className={pastPhone(i, PHONE_CONTACTS, everyContact)}
-                        >
+                      {shown.map((c) => (
+                        <PersonRow key={c.user.id} rowKey={`c${c.user.id}`} user={c.user}>
                           <ActionMenu
                             label={t.contactActions(name(c.user))}
                             triggerTitle={t.contactActions(name(c.user))}
@@ -331,23 +326,15 @@ export function KontakterSection({ hidden = false }: {
                       ))}
                     </ul>
                   )}
-                  {/* One button per width, each where its rows end: the one pressed says where focus goes. */}
-                  {!everyContact && matching.length > PHONE_CONTACTS && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className={cn(TAP, "mt-3 w-full lg:hidden")}
-                      onClick={() => reveal(`c${matching[PHONE_CONTACTS].user.id}`, () => setShowAll(true))}
-                    >
-                      {t.showAll(matching.length)}
-                    </Button>
-                  )}
                   {shown.length < matching.length && (
                     <Button
                       type="button"
                       variant="outline"
-                      className={cn(TAP, "mt-3 w-full max-lg:hidden")}
-                      onClick={() => reveal(`c${matching[FIRST].user.id}`, () => setShowAll(true))}
+                      className={cn(TAP, "mt-3 w-full")}
+                      onClick={() => {
+                        revealed.current = matching[shown.length].user.id;
+                        setShowAll(true);
+                      }}
                     >
                       {t.showAll(matching.length)}
                     </Button>
@@ -358,29 +345,10 @@ export function KontakterSection({ hidden = false }: {
 
             {data.outgoing.length > 0 && (
               <section aria-labelledby={SENT}>
-                {/* At `lg`, the heading; below it, the heading is a fold's button, "Sendt (N)" (R9). */}
-                <h3 id={SENT} tabIndex={-1} className={cn(SECTION_TITLE, "max-lg:hidden")}>
+                <h3 id={SENT} tabIndex={-1} className={SECTION_TITLE}>
                   {t.sent}
                 </h3>
-                <h3 className="lg:hidden">
-                  <button
-                    type="button"
-                    aria-expanded={sentOpen}
-                    aria-controls={SENT_LIST}
-                    onClick={() => setSentOpen((open) => !open)}
-                    className={cn(
-                      TAP,
-                      "flex w-full items-center justify-between gap-3 rounded-lg px-1 text-left text-sm font-semibold text-muted-foreground border-b border-border high-contrast:border high-contrast:border-foreground",
-                      BUTTON_EDGE,
-                    )}
-                  >
-                    {`${t.sent} (${data.outgoing.length})`}
-                    <span className={cn("transition-transform duration-200 motion-reduce:transition-none", sentOpen && "rotate-180")}>
-                      <ChevronGlyph />
-                    </span>
-                  </button>
-                </h3>
-                <ul id={SENT_LIST} className={cn(!sentOpen && "max-lg:hidden")}>
+                <ul>
                   {data.outgoing.map((r) => (
                     <PersonRow key={r.id} rowKey={`s${r.id}`} user={r.user} stacked>
                       <Button
@@ -438,7 +406,6 @@ function PersonRow({
   rowKey,
   line,
   stacked = false,
-  className,
   children,
 }: {
   user: UserSummary;
@@ -447,8 +414,6 @@ function PersonRow({
   line?: string;
   /** Two buttons beside a sentence: under it on a narrow phone, in line from `sm`. */
   stacked?: boolean;
-  /** `max-lg:hidden` on a row past a phone's few. */
-  className?: string | false;
   children: ReactNode;
 }) {
   const locale = useLocale();
@@ -458,7 +423,6 @@ function PersonRow({
       className={cn(
         "flex gap-3 py-3 border-b border-border",
         stacked ? "flex-col sm:flex-row sm:items-center" : "items-center",
-        className,
       )}
     >
       <Link href={`/profil/${user.id}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline">
