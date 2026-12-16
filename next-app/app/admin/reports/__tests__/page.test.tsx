@@ -377,7 +377,7 @@ describe("AdminReportsPage", () => {
     fireEvent.click(await within(content).findByRole("button", { name: "Skjul kommentaren" }));
     const hide = await screen.findByRole("dialog", { name: "Skjul som Theta" });
     expect(within(hide).queryByLabelText("Svar til den, der anmeldte (valgfrit)")).toBeNull();
-    fireEvent.click(within(hide).getByRole("button", { name: "Annullér" }));
+    fireEvent.click(within(hide).getByRole("button", { name: "Luk" }));
     fireEvent.click(within(content).getByRole("button", { name: "Afvis anmeldelsen af kommentaren" }));
     const dialog = await screen.findByRole("dialog", { name: "Afvis anmeldelsen" });
     fireEvent.change(within(dialog).getByLabelText("Svar til den, der anmeldte (valgfrit)"), { target: { value: "Det er ikke en trussel" } });
