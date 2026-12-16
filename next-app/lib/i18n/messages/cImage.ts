@@ -3,7 +3,7 @@ import type { CoverFillKey } from "../../coverFill";
 
 const FILL_DA: Record<CoverFillKey, string> = { white: "Hvid", black: "Sort", indigo: "Lilla", lightIndigo: "Lyselilla" };
 const FILL_EN: Record<CoverFillKey, string> = { white: "White", black: "Black", indigo: "Violet", lightIndigo: "Light violet" };
-// The krea karton's colour words (cKrea's KARTON_KL), unreviewed like them.
+// The krea karton's colour words (cKrea's KARTON_KL). Reviewed by Naja, round 4 (2026-12).
 const FILL_KL: Record<CoverFillKey, string> = { white: "Qaqortoq", black: "Qernertoq", indigo: "Tunguusaq", lightIndigo: "Tunguusaq qaamasoq" };
 
 /** `ImageCropper` and `ImageLightbox`. */

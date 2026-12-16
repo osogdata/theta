@@ -75,7 +75,7 @@ export default defineMessages({
     nudgeBody: "Peqatigiinnermi allat ilisarisinnaanerulissavaatsit.",
     nudgeCta: "Profilit immersoruk",
     stepProfileLabel: "Profilit aaqqissoruk",
-    stepProfileHint: "Asseq ilannguguk ilinnullu oqaluttuarilaarlutit.",
+    stepProfileHint: "Asseq ilannguguk imminullu oqaluttuarilaarlutit.",
     stepExploreLabel: "Eqimattat misissukkit",
     stepExploreHint: "Eqimattat soqutigisatit nassaarikkit ilaasortanngorfigalugillu",
     stepCreateLabel: "Eqimattamik pilersitsigit",

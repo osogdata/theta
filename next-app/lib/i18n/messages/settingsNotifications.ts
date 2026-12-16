@@ -240,7 +240,7 @@ export default defineMessages({
     // "Nittartakkami app-imilu atuuppoq"; logged in docs/i18n/glossary-kl.md.
     columnInApp: "App-imi",
     inAppFor: (category) => `App-imi: ${category}`,
-    // OSO-1686: unreviewed Greenlandic, in klPending (shown in Danish).
+    // OSO-1686. Reviewed by Naja, round 4 (2026-12).
     pushMeans: "Nalunaarut isiginnaarummi saqqummertartoq, browserinnit imaluunniit oqarasuaatinni Theta-app-imit, Theta ammanngikkaluarpalluunniit.",
     emailMeans: "Maili illit e-mailinnut nassiussaq.",
     inAppMeans: "Thetami sianeq kisitsisitaalu.",

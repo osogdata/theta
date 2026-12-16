@@ -229,7 +229,7 @@ export default defineMessages({
     newsHeading: "Theta pillugu nutaarsiassat",
     newsToggle: "Theta pillugu nutaarsiassat e-mailikkut",
     newsHint:
-      "E-mailimik nassinneqassaatit nutaanik saqqummersitsigaangatta imaluunniit suliniummi pingaarutilimmik allanngortitsigaangatta. Annerpaamik qaammammut marloriarluni. Qaqugukkulluunniit qameqqissinnaavat.",
+      "Nutartikkanik allannguutinilluunniit suliassamut pingaarutilinnik saqqummersitsigaangatta e-mailisisarit. Annerpaamik qaammammut marloriartarpoq. Qaqugukkulluunniit qamissinnaavat.",
     groups: "Eqimattat namminneq inissiiffeqartut",
     groupsFooter: "Eqimattami ataatsimi nalunaarutinut inissiiffiit allanngortinniarpigit?",
     unknownGroup: "Eqimattat ilisimaneqanngitsut",

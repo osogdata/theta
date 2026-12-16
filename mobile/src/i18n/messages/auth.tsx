@@ -1,7 +1,20 @@
-import type { ReactNode } from "react";
+import { isValidElement, type ReactNode } from "react";
 
 import type { LoginError, SignedOutNotice } from "../../auth/AuthProvider";
-import { defineMessages } from "../core";
+import { defineMessages, klCase } from "../core";
+
+/** The text of a value the screen hands over already wrapped (a bold `<Text>`). */
+function textOf(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  return isValidElement<{ children?: ReactNode }>(node) ? textOf(node.props.children) : "";
+}
+
+/** `klCase`'s ending alone, for such a wrapped value: the ending goes after the element (the web's `klEnding`). */
+function klEnding(value: ReactNode, afterVowel: string, afterConsonant: string): string {
+  const text = textOf(value);
+  return klCase(text, afterVowel, afterConsonant).slice(text.length);
+}
 
 export default defineMessages({
   da: {
@@ -245,8 +258,8 @@ export default defineMessages({
     creatingAccount: "Kontomik pilersitsisoqarpoq…",
     // A draft, not yet reviewed (klPending): readers see the Danish.
     confirmedAdult: "18-inik ukioqalereerpunga",
-    privacyNote: (policy, terms) => <>Kontomik pilersitsiguit {terms("atuinermut piumasaqaatitsinnut")} akuersivutit, paasissutissatillu {policy("inummut tunngasunut politikkimi")} allaqqasutut suliarissavavut.</>,
-    signupCodeSent: (email) => <>E-mailimik kodimik kisitsisinik arfinilinnik imalimmik uunga nassiussaqarpugut: {email}. Kontot naammassiniarlugu kodi maani allaguk.</>,
+    privacyNote: (policy, terms) => <>Kontomik pilersitsiguit {terms("atugassaritaasut uagut aalajangersakkagut")} akuerissavatit, taava {policy("paasissutissat namminermut tunngasut")} pillugit politikkitsinni allassimasut malillugit ilinnut tunngasut suliarissavagut.</>,
+    signupCodeSent: (email) => <>{email}{klEnding(email, "-mut", "-imut")} mailimik nassitsivugut kodimik arfinilimmik kisitsisitalimmik. Maana allaguk kontot naammassillugu suliarineqarniassammat.</>,
     resetHeading: "Isissutissaq peeruk",
     resetIntro: "E-mailit allaguk, taava isissutissappit nutarternissaanut linkimik nassitsissaagut.",
     sendResetLink: "Isissutissap nutarternissaanut linki nassiuguk.",
@@ -286,5 +299,6 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "error", "confirmedAdult", "signupCodeResent", "signupCodeHelp", "writeTo",
+    "askCodeIntro",
   ],
 });

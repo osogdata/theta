@@ -15,7 +15,7 @@ export default defineMessages({
     playVideo: (n) => `Play video ${n}`,
   },
   kl: {
-    showLess: "Naatsunngortiguk",
+    showLess: "Naalisiguk",
     showMore: "Takusassat ilakkit",
     showImage: (n) => `Asseq ${n} takutiguk`,
     playVideo: (n) => `Video ${n} isiginnaaruk`,

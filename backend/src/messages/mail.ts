@@ -597,9 +597,9 @@ export default defineMessages({
     linkExistingBody: (group) =>
       `Arlaata e-mailit atorlugu Theta-mi kontomik pilersitsiniarsimavoq, kontoqareerputilli. Iserlutit linki ataaniittoq maliguk ${klCase(group, "-milu", "-imilu")} ilaasortanngorlutit.`,
     linkExistingCta: "Ilaasortanngorit",
-    linkExistingFine: "Illiunngiuguit iliuuseqartariaqanngilatit. Kontot allannguuteqanngilaq.",
+    linkExistingFine: "Illiunngikkuit iliuuseqartariaqanngilatit. Kontot allannguuteqanngilaq.",
 
-    // Unreviewed Greenlandic drafts (OSO-1713, round 4): klPending, so readers get the Danish.
+    // OSO-1713. Reviewed by Naja, round 4 (2026-12).
     // The body receives the name wrapped in <strong>: klCase puts the ending after the closing tag.
     conversationLinkActivationSubject: (name) =>
       `Isissutissamik toqqaagit ${name === null ? "eqimattamilu oqaloqatigiinnermut" : klCase(name, "-mullu", "-imullu")} peqataalerlutit`,
@@ -785,7 +785,7 @@ export default defineMessages({
     verificationAnnouncementBody: (date) =>
       `${klCase(date, "-mit", "-imit")} Thetami kinaaneri uppernarsarsimasussaapput tamarmik ilanngussamik, ` +
       "oqaaseqaammik, qisuariaammik oqariartuummillu allassagunik eqimattamilu ilaasortanngorlutik. Uppernarsarneqanngikkaluarlutit suli atuarsinnaavutit.",
-    // Placeholders for the translator (OSO-1577): klPending, so readers get the Danish.
+    // OSO-1577. Reviewed by Naja, round 4 (2026-12); the Fallback, Hash and Data lines are still on klPending (readers get the Danish).
     verificationAnnouncementPassedSubject: "Theta-mi peqataaniaruit maanna uppernarsarneqarsimasariaqarputit",
     verificationAnnouncementPassedHeading: "Uppernarsaaneq maanna piumasaqaataavoq",
     verificationAnnouncementPassedBody: (date) =>

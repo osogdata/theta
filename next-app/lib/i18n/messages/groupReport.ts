@@ -17,7 +17,7 @@ const REASON_EN: Record<GroupReportReason, string> = {
 const REASON_KL: Record<GroupReportReason, string> = {
   spam: "Spam imaluunniit peqquserlunneq",
   hateful: "Uumissuineq imaluunniit inatsisinik unioqqutitsineq",
-  impersonation: "Allaasuusaarpoq",
+  impersonation: "Inuk allaasuusaarpoq",
   other: "Allat",
 };
 

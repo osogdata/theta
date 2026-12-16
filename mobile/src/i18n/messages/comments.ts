@@ -60,7 +60,7 @@ export default defineMessages({
     sendFailed: "Oqaaseqaat nassiunneqarsinnaanngilaq. Misileeqqigit.",
     loadingComment: "Oqaaseqaat aaneqarpoq…",
     editingComment: "Oqaaseqaat aaqqissorneqarpoq",
-    replyingTo: (name) => `Akineqartoq: ${name}`,
+    replyingTo: (name) => `${name} akineqarpoq`,
     editComment: "Oqaaseqaat aaqqissoruk",
     writeReplyDots: "Akissummik allagit...",
     commentAnonymouslyDots: "Ateqanngitsutut oqaaseqarit...",

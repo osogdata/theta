@@ -111,7 +111,7 @@ export default defineMessages({
     discardTitle: "Utertitsineq iginiarpiuk?",
     discardBody: "Utertitsinerit suli nassiunneqanngilaq. Maanna matukkukku, annaassavat.",
     discard: "Igiguk",
-    // Unreviewed Greenlandic drafts (round 4): Greenlandic readers see the Danish (`klPending` below) until reviewed.
+    // Reviewed by Naja, round 4 (2026-12).
     introTitle: "Theta suli misilinneqarpoq (beta)",
     introBody: "Kukkunernik naammattoorsillattaassaatit. Ataavartumik aaqqiisarpugut taamaattumik iluatsikkumanngitsut maana oqaluttuarilaarigit.",
     introOk: "Paasivara",

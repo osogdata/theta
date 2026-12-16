@@ -1,6 +1,6 @@
 import { defineMessages, klCase } from "../core";
 
-/** `aGroupChat` in Greenlandic: a chat without a name, which `withdrawConversation` inflects whole. */
+/** `aGroupChat` in Greenlandic: a chat without a name, which `withdrawConversation` and `signupKeptConversations` inflect whole. */
 const A_GROUP_CHAT_KL = "eqimattami oqaloqatigiinneq";
 
 /**
@@ -151,7 +151,7 @@ export default defineMessages({
     revokeLink: "Qaaqqusissummut linki qamiguk",
     revokeTitle: "Qaaqqusissummut linki qaminniarpiuk?",
     revokeBody: "Linki QR-kodialu atorsinnaajunnaassapput. Peqataalereersut oqaloqatigiinnermiiginnassapput.",
-    revoked: "Qaaqqusissummut linki qaminneqarpoq.",
+    revoked: "Qaaqqusissummut linki qameqqavoq.",
     revokeFailed: "Linki qaminneqarsinnaanngilaq. Misileeqqigit.",
 
     removeFromConversation: "Oqaloqatigiinnermit peeruk",
@@ -167,7 +167,7 @@ export default defineMessages({
     newGroupBody: "Oqaloqatigiinneq aallartiguk linkilu QR-kodiluunniit atorlugu qaaqqukkit. Thetami atuisooreerunik taanna atorlugu peqataaginnassapput. Piumaguit oqaloqatigiinneq atsersinnaavat.",
     newGroupName: "Oqaloqatigiinnerup aqqa (piumagaanni)",
     linkStartsNewChat: (name) =>
-      `Linkip aallartippaa illit ${klCase(name, "-lu", "-ilu")} eqimattami nutaamik oqaloqatigiinnissarsi. Illit aamma ${name} marluullusi oqaloqatigiinnersi matoqqaannassaaq.`,
+      `Linkip aallartippaa illit ${klCase(name, "-lu", "-illu")} eqimattami nutaamik oqaloqatigiinnissarsi. Illit aamma ${name} marluullusi oqaloqatigiinnersi matoqqaannassaaq.`,
     newGroupCreate: "Pilersiguk qaaqqusillutillu",
     newGroupCreating: "Pilersinneqarpoq…",
     newGroupFailed: "Oqaloqatigiinneq pilersinneqarsinnaanngilaq. Misileeqqigit.",
@@ -200,7 +200,7 @@ export default defineMessages({
       `Peqqissimigit: ${chat === A_GROUP_CHAT_KL ? "eqimattami oqaloqatigiinnermut" : klCase(chat, "-mut", "-imut")} peqataarusunnerit`,
     signupKeptConversations: (chats, n) =>
       n === 1
-        ? `${klCase(chats, "-p", "-ip")} utaqqivaatit. Uppernarsarneqarniariaruit oqaloqatigiinnermut peqataalissaatit.`
+        ? `${chats === A_GROUP_CHAT_KL ? "Eqimattami oqaloqatigiinnerup" : klCase(chats, "-p", "-ip")} utaqqivaatit. Uppernarsarneqarniariaruit oqaloqatigiinnermut peqataalissaatit.`
         : `${chats}: utaqqineqarputit. Uppernarsarneqarniariaruit oqaloqatigiinnernut peqataalissaatit.`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).

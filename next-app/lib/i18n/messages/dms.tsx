@@ -314,7 +314,7 @@ export default defineMessages({
     searchingMessages: "Oqariartuutini ujaasisoqarpoq…",
     searchFailed: "Oqariartuutini ujaasisoqarsinnaanngilaq",
     messageHits: (n, more) => (more ? `Oqariartuutit ${n} sinnerlugit` : n === 1 ? "Oqariartuut 1" : `Oqariartuutit ${n}`),
-    messageGone: "Oqariartuut piujunnaarpoq",
+    messageGone: "Oqariartuut nassaassaajunnaarsimavoq.",
     showLabel: "Oqaloqatigiinnerit takutikkit",
     noMatches: "Oqaloqatigiinnernik naapertuuttoqanngilaq",
     noUnread: "Oqariartuutinik atuarneqanngitsunik peqanngilaq",

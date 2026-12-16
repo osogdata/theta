@@ -439,7 +439,7 @@ export default defineMessages({
       `${group ? klIn(group) : "Eqimattami"} ilaasortanngoqqissinnaanngorputit`,
     groupReportResolved: (group) =>
       `Thetami sulisuisa ${group ? klCase(group, "-mik", "-imik") : "eqimattamik"} nalunaaruteqarsimaneq misissorpaat`,
-    // Unreviewed Greenlandic drafts (round 4): shown in Danish (`klPending`).
+    // Reviewed by Naja, round 4 (2026-12).
     contentRemovedByTheta: (isComment, removal, group, category, note) =>
       "Theta-p " +
       (group ? `${klIn(group)} ` : "") +
@@ -560,14 +560,12 @@ export default defineMessages({
     dmReaction: (actor, emoji) => `${actor} oqariartuutinnut ${emoji} atorlugu qisuariarpoq`,
     dmLeft: (actor, group) => `${actor} ${group ? "eqimattat oqaloqatigiinneranniit" : "oqaloqatigiinnersinniit"} anivoq`,
     dmRejoined: (actor, group) => `${actor} ${group ? "eqimattat oqaloqatigiinneranut" : "oqaloqatigiinnersinnut"} uteqqippoq`,
-    // Unreviewed Greenlandic (2026-11-30, OSO-1655): *sianerpoq* (ringer op),
-    // *sianerneq* (opkald). On klPending until the translator has read them.
+    // OSO-1655: *sianerpoq* (ringer op), *sianerneq* (opkald). Reviewed by Naja, round 4 (2026-12).
     callStarted: (actor) => `${actor} sianernermik aallartitsivoq`,
     callRinging: (actor) => `${actor} sianerpoq`,
     callAudio: "Nipikkut sianerneq",
     callVideo: "Videokkut sianerneq",
-    // Unreviewed Greenlandic (2026-11-30, OSO-1655): *akineqanngitsoq* (ikke
-    // besvaret). On klPending until the translator has read them.
+    // OSO-1655: *akineqanngitsoq* (ikke besvaret). Reviewed by Naja, round 4 (2026-12).
     callMissed: (video) => (video ? "📹 Videokkut sianerneq akineqanngitsoq" : "📞 Sianerneq akineqanngitsoq"),
     callMissedFrom: (actor, video) => `${klOf(actor)} ${video ? "videokkut " : ""}sianernera akineqanngitsoq`,
     // nutserut.gl kal2dan: "Han vil gerne skrive til dig", "Han sender en
@@ -606,7 +604,7 @@ export default defineMessages({
             : `${all} tamaasa nal. ${time}`;
     },
     eventMention: (actor, title) => `${klOf(actor)} taavaatit ${klTitle(title, "-mi", "-imi")}`,
-    // Unreviewed Greenlandic draft (round 4): shown in Danish (klPending).
+    // Reviewed by Naja, round 4 (2026-12).
     eventPost: (actor, title) => `${actor} ${klTitle(title, "-mi", "-imi")} allagarsiussamik nutaamik allappoq`,
     eventReminder: (title) => `«${title}» akunneq ataaseq qaangiuppat aallartissaaq`,
     eventUpdated: (title) => `«${title}» nutarterneqarpoq`,

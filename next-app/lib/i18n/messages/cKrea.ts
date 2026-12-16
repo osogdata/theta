@@ -57,7 +57,7 @@ const KARTON_KL: Record<KartonKey, string> = {
   orange: "Orangeqalipaatilik",
   red: "Aappaluttoq",
   rose: "Aappalutsuaraq",
-  purple: "Tungujortaarnartoq",
+  purple: "Tunguusaq",
   blue: "Tungujortoq",
   skyblue: "Tungujortuaraq",
   green: "Qorsuk",
