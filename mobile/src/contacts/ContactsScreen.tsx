@@ -81,6 +81,9 @@ export function ContactsRow() {
  * front again. Its toasts are its own: on iOS a modal covers the app's.
  * Only the reader ever sees any of it: every list is `GET /me/contacts`.
  */
+/** 48dp, so TalkBack and the scanners see the whole target, not just the glyph. */
+const closeTarget = { minWidth: 48, minHeight: 48, justifyContent: "center" } as const;
+
 export function ContactsScreen() {
   return (
     <ToastProvider>
@@ -118,7 +121,7 @@ function ContactsList() {
       title: tm.title,
       headerLeft: () => (
         <HeaderStart>
-          <Pressable onPress={close} hitSlop={12} accessibilityRole="button" accessibilityLabel={tc.close}>
+          <Pressable onPress={close} accessibilityRole="button" accessibilityLabel={tc.close} style={closeTarget}>
             <Ionicons name="close" size={26} color={t.text} style={pullBearing(6)} />
           </Pressable>
         </HeaderStart>
