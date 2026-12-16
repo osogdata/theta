@@ -40,6 +40,8 @@ export interface ContentReportRow {
   /** Which removal closed it; NULL while pending and when dismissed. */
   outcome: "hidden" | "deleted" | null;
   note: string | null;
+  /** Sent to the reporter with a dismissal. */
+  reply: string | null;
   handledAt: Date | null;
 }
 
@@ -61,6 +63,7 @@ const columns = {
   snapshotBodyHtml: contentReports.snapshotBodyHtml,
   outcome: contentReports.outcome,
   note: contentReports.note,
+  reply: contentReports.reply,
   handledAt: contentReports.handledAt,
 };
 
@@ -385,7 +388,7 @@ export async function staffGroupModeratorIds(ctx: DataContext, groupId: number):
 export async function closePendingReports(
   ctx: DataContext,
   scope: { postId: number } | { rootPostId: number },
-  verdict: { status: "handled" | "dismissed"; outcome: "hidden" | "deleted" | null; note: string | null },
+  verdict: { status: "handled" | "dismissed"; outcome: "hidden" | "deleted" | null; note: string | null; reply?: string | null },
 ): Promise<ContentReportRow[]> {
   const where =
     "rootPostId" in scope
@@ -397,6 +400,7 @@ export async function closePendingReports(
       status: verdict.status,
       outcome: verdict.outcome,
       note: verdict.note,
+      reply: verdict.reply ?? null,
       handledById: ctx.viewer.id,
       handledAt: new Date(),
       updatedAt: new Date(),

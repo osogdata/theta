@@ -27,6 +27,7 @@ import {
   AdminReportedContentSchema,
   ContentReportReceiptSchema,
   CreateContentReportBodySchema,
+  StaffDismissalBodySchema,
   StaffVerdictBodySchema,
   ReportedContentStateSchema,
   type AdminContentReport,
@@ -228,9 +229,9 @@ export async function contentReportRoutes(app: FastifyInstance): Promise<void> {
         "author, the group's admins and moderators and each reporter are told. " +
         "On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. " +
         "`dismiss`: the reports of that content are closed and the reporters " +
-        "told. `unhide`: Theta's hide is undone, nobody is told. `409` when " +
+        "told, with the optional `reply` (at most 300 characters). `unhide`: Theta's hide is undone, nobody is told. `409` when " +
         "the content is already in that state.",
-      schema: { params: ReportIdParams, body: StaffVerdictBodySchema },
+      schema: { params: ReportIdParams, body: verdict.path === "dismiss" ? StaffDismissalBodySchema : StaffVerdictBodySchema },
       response: { data: AdminContentReportSchema },
       handler: async (request) => {
         const reportId = request.params.id;
@@ -243,7 +244,8 @@ export async function contentReportRoutes(app: FastifyInstance): Promise<void> {
               note,
             });
           } else if (verdict.path === "dismiss") {
-            await dismissReport(ctx, { reportId, note });
+            const { reply } = (request.body ?? {}) as z.infer<typeof StaffDismissalBodySchema>;
+            await dismissReport(ctx, { reportId, note, reply: (reply ?? "").trim() || null });
           } else {
             await unhideReportedContent(ctx, { reportId });
           }
@@ -306,6 +308,7 @@ function entryOf(row: ContentReportRow, reporter: (row: ContentReportRow) => Adm
     status: row.status,
     outcome: row.outcome,
     note: row.note,
+    reply: row.reply,
     handledAt: row.handledAt ? row.handledAt.toISOString() : null,
   };
 }

@@ -196,7 +196,8 @@ export const NOTIFICATION_TYPES = {
   /**
    * THETA'S TEAM CLOSED YOUR REPORT OF A GROUP — OSO-1527. The reporter's
    * receipt that somebody looked, handled or dismissed alike, and nothing
-   * more: not which of the two, not who, not the team's note. BELL ONLY
+   * more: not which of the two, not who, not the team's note; a `reply` written
+   * for them, if any. BELL ONLY
    * (`bellOnly`). No actor. The group's admins never hear of a report.
    */
   groupReportResolved: 1033,
@@ -229,7 +230,8 @@ export const NOTIFICATION_TYPES = {
   groupContentRemovedByTheta: 1036,
   /**
    * THETA'S STAFF CLOSED YOUR REPORT OF A POST OR COMMENT (OSO-1595). Removed
-   * or not; never the staff's note. Bell only, like `groupReportResolved`.
+   * or not, with the staff's `reply` if they wrote one; never their note. Bell
+   * only, like `groupReportResolved`.
    */
   contentReportResolved: 1037,
   /**

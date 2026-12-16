@@ -45058,7 +45058,7 @@ export interface paths {
         head?: never;
         /**
          * Afslut en anmeldelse af en gruppe: behandlet eller afvist.
-         * @description Theta's staff, site moderators included (OSO-1527). `pending` is not accepted, a closed report is `409 conflict`, and the note is capped at 500 characters. The reporter gets a bell row saying the team has looked at it; not which verdict, not who, not the note.
+         * @description Theta's staff, site moderators included (OSO-1527). `pending` is not accepted, a closed report is `409 conflict`, and the note is capped at 500 characters. The reporter gets a bell row saying the team has looked at it; not which verdict, not who, not the note. A dismissal may carry a `reply` (at most 300 characters), which is sent in that row.
          */
         patch: {
             parameters: {
@@ -45071,7 +45071,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["ResolveDmReportInput"];
+                    "application/json": components["schemas"]["ResolveGroupReportInput"];
                 };
             };
             responses: {
@@ -45494,7 +45494,7 @@ export interface paths {
         put?: never;
         /**
          * Skjul anmeldt indhold som Theta.
-         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told, with the optional `reply` (at most 300 characters). `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
          */
         post: {
             parameters: {
@@ -45641,7 +45641,7 @@ export interface paths {
         put?: never;
         /**
          * Slet anmeldt indhold som Theta.
-         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told, with the optional `reply` (at most 300 characters). `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
          */
         post: {
             parameters: {
@@ -45788,7 +45788,7 @@ export interface paths {
         put?: never;
         /**
          * Afvis en anmeldelse af ulovligt indhold.
-         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told, with the optional `reply` (at most 300 characters). `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
          */
         post: {
             parameters: {
@@ -45801,7 +45801,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["StaffContentReportVerdictInput"];
+                    "application/json": components["schemas"]["StaffContentReportDismissalInput"];
                 };
             };
             responses: {
@@ -45935,7 +45935,7 @@ export interface paths {
         put?: never;
         /**
          * Vis indhold, Theta har skjult, igen.
-         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         * @description Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. `dismiss`: the reports of that content are closed and the reporters told, with the optional `reply` (at most 300 characters). `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
          */
         post: {
             parameters: {
@@ -59553,6 +59553,10 @@ export interface components {
         StaffContentReportVerdictInput: {
             note?: string | null;
         };
+        StaffContentReportDismissalInput: {
+            note?: string | null;
+            reply?: string | null;
+        };
         CreateConversationInput: {
             recipientUserIds: EntityId<"user">[];
             bodyMarkdown?: string;
@@ -59611,6 +59615,12 @@ export interface components {
         CreateGroupReportInput: {
             reason: components["schemas"]["GroupReportReasonInput"];
             text?: string | null;
+        };
+        ResolveGroupReportInput: {
+            /** @enum {string} */
+            status: "handled" | "dismissed";
+            note?: string | null;
+            reply?: string | null;
         };
         UpdateGroupFollowInput: {
             /** @constant */
@@ -61420,6 +61430,7 @@ export interface components {
             status: "pending" | "handled" | "dismissed";
             outcome: ("hidden" | "deleted") | null;
             note: string | null;
+            reply: string | null;
             handledAt: string | null;
             /** @enum {string} */
             contentState: "visible" | "hidden" | "staffHidden" | "deleted" | "gone";
@@ -61442,6 +61453,7 @@ export interface components {
             status: "pending" | "handled" | "dismissed";
             outcome: ("hidden" | "deleted") | null;
             note: string | null;
+            reply: string | null;
             handledAt: string | null;
         };
         AdminReportedContent: {
@@ -61753,6 +61765,7 @@ export interface components {
             handledBy: components["schemas"]["UserSummary"] | null;
             handledAt: string | null;
             note: string | null;
+            reply: string | null;
             can: {
                 resolve: boolean;
             };

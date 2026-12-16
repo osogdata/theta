@@ -282,10 +282,12 @@ describe("AdminReportsPage", () => {
 
     fireEvent.click(within(groups).getByRole("button", { name: "Afvis Olga Offers anmeldelse" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("textbox")).toHaveAccessibleDescription(/Intern note/);
-    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Ikke svindel" } });
+    const noteField = within(dialog).getByRole("textbox", { name: "Valgfri note om, hvorfor anmeldelsen afvises" });
+    expect(noteField).toHaveAccessibleDescription(/Intern note/);
+    fireEvent.change(noteField, { target: { value: "Ikke svindel" } });
+    fireEvent.change(within(dialog).getByLabelText("Svar til den, der anmeldte (valgfrit)"), { target: { value: "Gruppen er i orden" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Afvis anmeldelse" }));
-    await waitFor(() => expect(groupPatches).toEqual([{ status: "dismissed", note: "Ikke svindel" }]));
+    await waitFor(() => expect(groupPatches).toEqual([{ status: "dismissed", note: "Ikke svindel", reply: "Gruppen er i orden" }]));
     await waitFor(() => expect(within(groups).queryByText("De sælger falske billetter")).toBeNull());
   });
 
@@ -367,6 +369,20 @@ describe("AdminReportsPage", () => {
     for (const name of ["Skjul kommentaren", "Slet kommentaren", "Afvis anmeldelsen af kommentaren", "Vis kommentaren igen"]) {
       expect(within(content).queryByRole("button", { name })).toBeNull();
     }
+  });
+
+  it("sends a reply to the reporters with a dismissal, and offers none with a removal", async () => {
+    renderPage();
+    const content = screen.getByRole("region", { name: "Ulovligt indhold i opslag og kommentarer" });
+    fireEvent.click(await within(content).findByRole("button", { name: "Skjul kommentaren" }));
+    const hide = await screen.findByRole("dialog", { name: "Skjul som Theta" });
+    expect(within(hide).queryByLabelText("Svar til den, der anmeldte (valgfrit)")).toBeNull();
+    fireEvent.click(within(hide).getByRole("button", { name: "Annullér" }));
+    fireEvent.click(within(content).getByRole("button", { name: "Afvis anmeldelsen af kommentaren" }));
+    const dialog = await screen.findByRole("dialog", { name: "Afvis anmeldelsen" });
+    fireEvent.change(within(dialog).getByLabelText("Svar til den, der anmeldte (valgfrit)"), { target: { value: "Det er ikke en trussel" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Afvis" }));
+    await waitFor(() => expect(verdicts).toEqual([{ action: "dismiss", body: { reply: "Det er ikke en trussel" } }]));
   });
 
   it("says a message report is about illegal content, and which kind", async () => {
