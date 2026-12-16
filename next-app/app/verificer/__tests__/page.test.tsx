@@ -15,9 +15,10 @@ vi.mock("@sentry/nextjs", () => ({ captureMessage: (...args: unknown[]) => captu
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 
 let result: unknown = null;
+const loginWithRedirect = vi.fn();
 vi.mock("@criipto/verify-react", () => ({
   CriiptoVerifyProvider: ({ children }: { children: ReactNode }) => children,
-  useCriiptoVerify: () => ({ result, loginWithRedirect: vi.fn() }),
+  useCriiptoVerify: () => ({ result, loginWithRedirect }),
 }));
 
 const verifyIdentity = vi.fn();
@@ -337,13 +338,18 @@ describe("/verificer, verifying with the name", () => {
 
 /** Sentry THETA-APP-9Y: Firefox with site storage turned off has `sessionStorage === null`. */
 describe("/verificer, with site storage turned off", () => {
-  it("still verifies, and goes on to the feed", async () => {
+  it("does not start MitID, which could not finish without it, says why, and does not report it", async () => {
     vi.stubGlobal("sessionStorage", null);
     try {
-      result = { id_token: "tok" };
-      verifyIdentity.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: { joins: [], createdGroups: [] } });
+      result = null;
+      loginWithRedirect.mockClear();
+      window.history.replaceState(null, "", "/verificer?return=%2Fgrupper%2Fhaven");
       renderPage();
-      expect((await screen.findByRole("link", { name: "Fortsæt" })).getAttribute("href")).toBe("/feed?mitid=verified");
+      expect(await screen.findByRole("heading", { name: "Verificering mislykkedes" })).toBeTruthy();
+      expect(screen.getByText(/Din browser blokerer de data, som MitID-login har brug for/)).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Afbryd" }).getAttribute("href")).toBe("/grupper/haven");
+      expect(loginWithRedirect).not.toHaveBeenCalled();
+      expect(captureMessage).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
     }

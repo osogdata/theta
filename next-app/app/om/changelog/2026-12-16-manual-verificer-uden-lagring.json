@@ -1,1 +1,1 @@
-{"date": "2026-12-16", "fikset": ["**Verificering med MitID i Firefox uden lagring** — siden går ikke længere i stå, når Firefox er sat til ikke at gemme data fra hjemmesider."]}
+{"date": "2026-12-16", "fikset": ["**Verificering i en browser, der blokerer data fra websteder** — siden går ikke længere i stå, men siger, at MitID-login kræver data fra websteder, og hvad du kan gøre."]}

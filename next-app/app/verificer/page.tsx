@@ -42,9 +42,10 @@ const WITH_NAME_KEY = "mitid_with_name";
 
 /**
  * This tab's sessionStorage, or none: Firefox with site storage turned off
- * has `sessionStorage === null` (Sentry THETA-APP-9Y). Without it the page
- * still verifies; it only forgets the purpose and `returnTo` over the trip
- * to MitID.
+ * has `sessionStorage === null` (Sentry THETA-APP-9Y). MitID cannot work
+ * without it either: the SDK keeps the PKCE verifier there, and after the
+ * full-page redirect it has nothing to finish with. So the page does not
+ * start MitID and says why (`noStorage`).
  */
 function tabStorage(): Storage | null {
   try {
@@ -88,6 +89,8 @@ export default function VerificerPage() {
 function VerificationFlow() {
   const { result, loginWithRedirect } = useCriiptoVerify();
   const queryClient = useQueryClient();
+  // Rendered only on the client (`origin` is set first), so `window` is there.
+  const [noStorage] = useState(() => tabStorage() === null);
   const [status, setStatus] = useState<Status>("loading");
   const [errorReason, setErrorReason] = useState<string | null>(null);
   /** The server's own sentence, for the refusals only it can word (under 18, a banned MitID). */
@@ -204,7 +207,7 @@ function VerificationFlow() {
   }
 
   useEffect(() => {
-    if (result) return;
+    if (result || noStorage) return;
     const hasCode = new URLSearchParams(window.location.search).has("code");
     if (hasCode) return;
     const acrValues = "urn:grn:authn:dk:mitid:substantial";
@@ -323,6 +326,7 @@ function VerificationFlow() {
     }
   }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (noStorage) return <ErrorState reason="no_storage" serverMessage={null} returnTo={returnTo} />;
   if (resetOutcome) return <TwoStepResetState outcome={resetOutcome} returnTo={returnTo} />;
   if (status === "success" && nameOffer) {
     return <NameStep offer={nameOffer} onDone={() => setNameOffer(null)} />;
@@ -459,8 +463,11 @@ function SuccessState({
  * production and trying again almost always works (OSO-1265), so the member
  * is told that rather than "uventet fejl". Still reported: a burst of them
  * is how a MitID outage would show.
+ *
+ * `no_storage` is ours: the browser gives the page no sessionStorage, so MitID
+ * is never started (`tabStorage`). The member's own setting, so not reported.
  */
-type BrokerReason = "user_aborted" | "server_error" | "temporarily_unavailable" | "name_refused";
+type BrokerReason = "user_aborted" | "server_error" | "temporarily_unavailable" | "name_refused" | "no_storage";
 const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, keyof (typeof m)["da"]>> = {
   cprAlreadyBound: "cprAlreadyBound",
   validationFailed: "notConfirmed",
@@ -470,6 +477,7 @@ const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, keyof (typeof 
   user_aborted: "aborted",
   server_error: "mitidUnavailable",
   temporarily_unavailable: "mitidUnavailable",
+  no_storage: "noStorage",
 };
 
 /**
@@ -479,7 +487,7 @@ const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, keyof (typeof 
  */
 const SERVER_WORDED = new Set(["forbidden", "conflict"]);
 // `name_refused`: MitID for the confirmed name, refused in the server's words (another MitID, a one-word name).
-const MEMBER_REASONS = new Set(["user_aborted", "cprAlreadyBound", "rateLimited", "name_refused", ...SERVER_WORDED]);
+const MEMBER_REASONS = new Set(["user_aborted", "cprAlreadyBound", "rateLimited", "name_refused", "no_storage", ...SERVER_WORDED]);
 const KNOWN_REASONS = new Set([
   // Ours: problem codes this flow can meet, and the SDK's non-OAuth failure.
   "validationFailed", "badRequest", "unauthenticated", "integrationNotConfigured", "internalError", "auth_failed",
