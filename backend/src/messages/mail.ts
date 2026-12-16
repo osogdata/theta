@@ -176,6 +176,15 @@ export default defineMessages({
       `${name} er personale på Theta. Totrinsbekræftelse på kontoen er lige nulstillet ${byAdmin ? "af en administrator" : "med MitID"}. ` +
       "Kontoen kan ikke bruge personaleværktøjerne, før den er slået til igen.",
     twoStepStaffResetFine: "Ser det forkert ud, så se kontoens sikkerhedslog under Administration.",
+    // OSO-1596: staff suspended the account. Reply-To is the shared inbox, where staff answer by hand.
+    accountSuspendedSubject: "Din konto på Theta er suspenderet",
+    accountSuspendedHeading: "Din konto er suspenderet",
+    accountSuspendedBody:
+      "Thetas team har suspenderet din konto. Du er logget ud overalt og kan ikke logge ind, " +
+      "så længe suspenderingen varer. Det, du har skrevet, og dine grupper er ikke ændret.",
+    accountSuspendedUntil: (until: string) => `Suspenderingen varer til ${until}.`,
+    accountSuspendedUntilLifted: "Suspenderingen varer, til Thetas team ophæver den.",
+    accountSuspendedReply: "Mener du, at det er en fejl, så svar på denne mail.",
     contentRemovedSubject: (isComment: boolean): string =>
       isComment ? "Theta har fjernet din kommentar" : "Theta har fjernet dit opslag",
     contentRemovedHeading: (isComment: boolean, removal: string) =>
@@ -458,6 +467,14 @@ export default defineMessages({
       `${name} is Theta staff. Two-step verification on the account was just reset ${byAdmin ? "by an admin" : "with MitID"}. ` +
       "The account cannot use the staff tools until it is turned on again.",
     twoStepStaffResetFine: "If this looks wrong, see the account's security log under Administration.",
+    accountSuspendedSubject: "Your account on Theta has been suspended",
+    accountSuspendedHeading: "Your account has been suspended",
+    accountSuspendedBody:
+      "Theta's team has suspended your account. You have been signed out everywhere and cannot sign in " +
+      "while the suspension lasts. What you have written and your groups are unchanged.",
+    accountSuspendedUntil: (until) => `The suspension lasts until ${until}.`,
+    accountSuspendedUntilLifted: "The suspension lasts until Theta's team lifts it.",
+    accountSuspendedReply: "If you think this is a mistake, reply to this email.",
     contentRemovedSubject: (isComment) => (isComment ? "Theta has removed your comment" : "Theta has removed your post"),
     contentRemovedHeading: (isComment, removal) =>
       `${isComment ? "Your comment" : "Your post"} has been ${removal === "deleted" ? "deleted" : "hidden"}`,
@@ -765,6 +782,15 @@ export default defineMessages({
       `${name} is Theta staff. Two-step verification on the account was just reset ${byAdmin ? "by an admin" : "with MitID"}. ` +
       "The account cannot use the staff tools until it is turned on again.",
     twoStepStaffResetFine: "If this looks wrong, see the account's security log under Administration.",
+    // Not translated yet (OSO-1596): klPending, so readers get the Danish.
+    accountSuspendedSubject: "Your account on Theta has been suspended",
+    accountSuspendedHeading: "Your account has been suspended",
+    accountSuspendedBody:
+      "Theta's team has suspended your account. You have been signed out everywhere and cannot sign in " +
+      "while the suspension lasts. What you have written and your groups are unchanged.",
+    accountSuspendedUntil: (until) => `The suspension lasts until ${until}.`,
+    accountSuspendedUntilLifted: "The suspension lasts until Theta's team lifts it.",
+    accountSuspendedReply: "If you think this is a mistake, reply to this email.",
     contentRemovedSubject: (isComment) => (isComment ? "Theta-p oqaaseqaatit peerpaa" : "Theta-p allagarsiussat peerpaa"),
     contentRemovedHeading: (isComment, removal) =>
       `${isComment ? "Oqaaseqaatit" : "Allagarsiussat"} ${removal === "deleted" ? "peerneqarpoq" : "isertorneqarpoq"}`,
@@ -880,6 +906,8 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
+    "accountSuspendedBody", "accountSuspendedHeading", "accountSuspendedReply", "accountSuspendedSubject",
+    "accountSuspendedUntil", "accountSuspendedUntilLifted",
     "conversationLinkActivationBody", "conversationLinkActivationSubject",
     "contentRemovedBody", "contentRemovedCategory", "contentRemovedCta", "contentRemovedExcerpt", "contentRemovedHeading", "contentRemovedNote", "contentRemovedReply", "contentRemovedSubject",
     "conversationLinkExistingBody", "conversationLinkExistingCta", "conversationLinkExistingFine",

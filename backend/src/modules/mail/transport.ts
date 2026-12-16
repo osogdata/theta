@@ -50,6 +50,7 @@ export type EmailKind =
   | "mitid_moved"
   | "two_step_changed"
   | "account_deleted"
+  | "account_suspended"
   | "data_export_ready"
   | "notification"
   | "digest"

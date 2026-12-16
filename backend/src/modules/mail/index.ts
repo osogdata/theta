@@ -73,6 +73,7 @@ export {
   buildTwoStepEmail,
   type TwoStepChange,
   buildNameChangedEmail,
+  buildAccountSuspendedEmail,
   chat,
   cta,
   escapeHtml,

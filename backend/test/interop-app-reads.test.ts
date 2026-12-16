@@ -212,6 +212,17 @@ describe("GET /app/groups/:ref/posts", () => {
     expect((await postsAs(g.id, suspended.id)).map((p) => p.id)).toEqual([String(id)]);
   });
 
+  it("refuses a person whose whole account Theta's staff suspended (OSO-1596), until it is lifted", async () => {
+    const g = await installedGroup(vores);
+    const reader = await person(g);
+    const id = await createPost({ groupId: g.id, authorId: member.id, bodyRaw: "Ikke for en suspenderet" });
+    await admin`UPDATE users SET suspended_till = '9999-12-31' WHERE id = ${reader.id}`;
+    expect((await readPosts(g.id, reader.id)).statusCode).toBe(404);
+    expect((await readComments(id, reader.id)).statusCode).toBe(404);
+    await admin`UPDATE users SET suspended_till = NULL WHERE id = ${reader.id}`;
+    expect((await postsAs(g.id, reader.id)).map((p) => p.id)).toEqual([String(id)]);
+  });
+
   it("answers the same 404 body for: unknown sub, no consent, revoked consent, consent without feed, non-member of a public group, pending member, group not installed, unknown group", async () => {
     const notInstalled = await createGroup({ slug: uniq("ikke-installeret") });
     await createMembership(member.id, notInstalled.id);

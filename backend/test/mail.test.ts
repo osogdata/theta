@@ -23,6 +23,7 @@ import {
   buildEmailChangedEmail,
   buildNameChangedEmail,
   buildTwoStepEmail,
+  buildAccountSuspendedEmail,
   buildEventSignupEmail,
   buildContentRemovedEmail,
   buildStaffDmReportEmail,
@@ -1011,6 +1012,8 @@ describe("templates", () => {
         url: "https://x/v",
         days: 30,
       }),
+      // Theta's staff suspended the account (OSO-1596): the notice to the person.
+      buildAccountSuspendedEmail({ to: "a@x.test", until: new Date("2026-12-16T13:05:00Z") }),
     ];
 
     /**

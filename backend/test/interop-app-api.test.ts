@@ -316,6 +316,24 @@ describe("POST /app/posts", () => {
     expect(post.appCard).toBeNull();
   });
 
+  it("refuses to post as a person Theta's staff suspended (OSO-1596), until it is lifted", async () => {
+    const post = () =>
+      appCall(server, token, "POST", "/posts", {
+        group: String(group.id),
+        author: { type: "user", sub: String(formand.id) },
+        body: "Skrevet mens kontoen er suspenderet",
+      });
+    await admin`UPDATE users SET suspended_till = '9999-12-31' WHERE id = ${formand.id}`;
+    try {
+      const refused = await post();
+      expect(refused.statusCode, refused.body).toBe(403);
+      expect(refused.json().error.code).toBe("userNotEligible");
+    } finally {
+      await admin`UPDATE users SET suspended_till = NULL WHERE id = ${formand.id}`;
+    }
+    expect((await post()).statusCode).toBe(201);
+  });
+
   it("is idempotent on externalId: the same key twice is the same post, 200 the second time", async () => {
     const key = uniq("proces");
     const send = () =>

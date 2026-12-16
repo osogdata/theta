@@ -55,6 +55,11 @@ export const AdminGroupReportSchema = z
     /** What the reporter was sent with a dismissal. */
     reply: z.string().nullable(),
     can: z.object({ resolve: z.boolean() }),
+    /**
+     * OSO-1596: the group's own active admins, each a link to the person on
+     * /admin/brugere. Empty when the group is gone.
+     */
+    admins: z.array(UserSummarySchema),
   })
   .meta({ id: "AdminGroupReport" });
 
