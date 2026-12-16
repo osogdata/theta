@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, FlatList, Pressable, StyleSheet, View } from "react-native";
 
 import anonymousAuthor from "../../../next-app/lib/i18n/messages/cAnonymousAuthor";
+import searchRows from "../../../next-app/lib/i18n/messages/cSearch";
 import { useCommentMenu } from "../comments/CommentMenu";
 import { separatorLabel, timeAgo } from "../dm/format";
 import { useApi } from "../dm/hooks";
@@ -86,11 +87,14 @@ export function BookmarksScreen() {
     navigation.setOptions({ title: tm.title });
   }, [navigation, tm]);
 
-  // Nothing for a second, then the loader; the list fades in (`ui/Loading`).
-  const gate = useLoadGate(!q.isLoading);
+  // Nothing for a second, then the loader; the list fades in (`ui/Loading`). Only the first read waits so:
+  // a search typed after a failed one (nothing kept to show meanwhile) keeps the field and its keyboard.
+  const gate = useLoadGate(!q.isLoading || term !== "");
+  // A search under way with no answer of its own yet: the rows on screen (or none) are an older search's.
+  const searching = q.isLoading || q.isPlaceholderData;
 
   // What a search found, read out once as it settles (the inbox's way): not again for a further page.
-  const settled = term !== "" && gate.show && !q.isPlaceholderData && !q.isError ? term : null;
+  const settled = term !== "" && gate.show && !searching && !q.isError ? term : null;
   const found = rows.length ? tm.found(rows.length, q.hasNextPage) : tm.noMatches(term);
   const announced = useRef<string | null>(null);
   useEffect(() => {
@@ -125,6 +129,8 @@ export function BookmarksScreen() {
         ListEmptyComponent={
           q.isError ? (
             <LoadFailed style={styles.footer} error={q.error} onRetry={() => q.refetch()} busy={q.isFetching} failed={{ title: tc.pageFailed }} />
+          ) : searching ? (
+            <Loader fill={false} />
           ) : (
             <Text style={[styles.empty, { color: t.muted }]}>{term ? tm.noMatches(term) : tm.empty}</Text>
           )
@@ -155,7 +161,7 @@ const editPath = (c: Pick<SavedComment, "permalink">) => {
 
 /**
  * A SAVED COMMENT: its author, its words (a few lines), when, and which post
- * it is on (the start of the post's text, never a title) in which group. A tap
+ * it is on (the start of the post's text, never a title) in which group, in the web's words. A tap
  * opens the post at the comment (`#kommentar-N`, as a notification's link); its
  * ⋮ is the comment's own menu (CommentMenu), "Fjern fra gemte" first. Read out
  * as one: what it is and whose, when, the words, then where.
@@ -164,6 +170,7 @@ function SavedCommentRow({ comment: c, selfId }: { comment: SavedComment; selfId
   const t = useTheme();
   const tm = useT(m);
   const tp = useT(postMessages);
+  const ts = useT(searchRows);
   const ta = useT(anonymousAuthor);
   const locale = useLocale();
   const { openPath } = useShell();
@@ -173,14 +180,16 @@ function SavedCommentRow({ comment: c, selfId }: { comment: SavedComment; selfId
   const name = c.byAnonymousPostAuthor ? `${label.name}, ${ta.postAuthor}` : label.name;
   const text = commentText(c).trim();
   const excerpt = c.post.excerpt?.replace(/\s+/g, " ").trim();
-  const on = excerpt ? tm.commentOn(excerpt) : tm.commentOnPost;
+  // The web's words for the same two lines (its search rows', cSearch).
+  const on = excerpt ? ts.commentOn(excerpt) : tm.commentOnAPost;
+  const where = ts.commentInGroup(c.group.name);
   const more = menu.open(c);
   return (
     <View style={[styles.card, { backgroundColor: t.card, borderColor: t.cardBorder }]}>
       <Pressable
         onPress={() => openPath(c.permalink)}
         accessibilityRole="button"
-        accessibilityLabel={[tm.commentBy(name), separatorLabel(c.createdAt, locale), text, on, c.group.name].filter(Boolean).join(", ")}
+        accessibilityLabel={[tm.commentBy(name), separatorLabel(c.createdAt, locale), text, on, where].filter(Boolean).join(", ")}
         style={({ pressed }) => [styles.comment, pressed && { backgroundColor: t.surface }]}
       >
         <AuthorAvatar anon={label.anon} user={c.author} size={32} t={t} app={label.app} />
@@ -204,7 +213,7 @@ function SavedCommentRow({ comment: c, selfId }: { comment: SavedComment; selfId
           <View style={styles.context}>
             <Ionicons name="people-outline" size={14} color={t.muted} style={styles.contextIcon} />
             <Text numberOfLines={1} style={[styles.contextText, { color: t.muted }]}>
-              {c.group.name}
+              {where}
             </Text>
           </View>
         </View>

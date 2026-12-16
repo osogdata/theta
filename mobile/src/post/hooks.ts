@@ -231,12 +231,18 @@ export function applyRsvpToCards(
 
 /**
  * Take a deleted or hidden post out of every cached list — the row itself, or
- * the `FeedEntry` around it, or Gemte's entry around a comment (OSO-2354) — so a list that remounts the card from its cache
+ * the `FeedEntry` around it, or Gemte's entry around a comment, or under the
+ * post (OSO-2354) — so a list that remounts the card from its cache
  * does not bring it back. Its own document (the post screen's) is left to
  * that screen (`onRemoved`).
  */
 export function dropPostEverywhere(qc: QueryClient, id: number) {
-  replaceEverywhere(qc, (r) => (isPostRow(r, id) || isPostRow(r.post, id) || (r.kind === "comment" && isPostRow(r.comment, id)) ? DROP : undefined));
+  replaceEverywhere(qc, (r) => {
+    if (isPostRow(r, id) || isPostRow(r.post, id)) return DROP;
+    // Gemte's comment entry: the comment itself, or one under the post that went.
+    const c = r.kind === "comment" ? (r.comment as Rec | undefined) : undefined;
+    return c && (isPostRow(c, id) || (c.post as Rec | undefined)?.id === id) ? DROP : undefined;
+  });
 }
 
 // ---------------------------------------------------------------------------
