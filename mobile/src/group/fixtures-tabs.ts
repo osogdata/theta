@@ -149,9 +149,9 @@ const PLACES = [
 
 /** The event's own pin, else its first host group's; and how far that is from `from`, one decimal. */
 function withPlace(e: EventDoc, from: { lat: number; lng: number } | null): EventDoc {
-  const own = e.point ? { lat: e.point.lat, lng: e.point.lng, source: "event" as const } : null;
-  const pin = e.groups.map((g) => GROUP_PINS.get(g.id)).find(Boolean);
-  const mapPoint = own ?? (pin ? { ...pin, source: "group" as const } : null);
+  const own = e.point ? { lat: e.point.lat, lng: e.point.lng, source: "event" as const, groupId: null, groupName: null } : null;
+  const host = e.groups.find((g) => GROUP_PINS.has(g.id));
+  const mapPoint = own ?? (host ? { ...GROUP_PINS.get(host.id)!, source: "group" as const, groupId: host.id, groupName: host.name } : null);
   return { ...e, mapPoint, distanceKm: from && mapPoint ? Math.round(km(from, mapPoint) * 10) / 10 : null };
 }
 

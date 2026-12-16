@@ -42,8 +42,7 @@ export function EventCover({ uri, height }: { uri: string | null; height: number
  * `"listed"` (Begivenheder, OSO-2357): as many as the server says this list collapsed (`laterOnList`).
  * `distance`: Begivenheder around a place (OSO-2357), "3,2 km" at the end of the place's line.
  * An event with no words for its place says where the distance is to: its
- * address, or the group whose pin stands in for its own (named only when it
- * is the one group: with co-hosts the card cannot tell whose pin it is).
+ * address, or the group whose pin stands in for its own (`mapPoint.groupName`).
  */
 export function EventCard({ event: e, onPress, moreDates = false, distance }: { event: EventDoc; onPress: () => void; moreDates?: boolean | "listed"; distance?: string }) {
   const t = useTheme();
@@ -58,7 +57,7 @@ export function EventCard({ event: e, onPress, moreDates = false, distance }: { 
   const tf = useT(filterMessages);
   // A card cached before the field existed has none.
   const inviteOnly = e.inviteOnly === true;
-  const where = e.location || (distance ? (e.address ?? (e.mapPoint?.source === "group" && e.groups.length === 1 ? e.groups[0].name : null) ?? null) : null);
+  const where = e.location || (distance ? (e.address ?? e.mapPoint?.groupName ?? null) : null);
   return (
     <Pressable
       onPress={onPress}
