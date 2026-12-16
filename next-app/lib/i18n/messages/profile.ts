@@ -121,7 +121,7 @@ export default defineMessages({
     lastNames: "Naggat (naggatit)",
     realNameHint: "Atit ilumoortoq atoqqullugu kajumissaarpatsigit",
     bio: "Illit pillutit",
-    bioPlaceholder: "Ilinnut oqaluttuarilaarit...",
+    bioPlaceholder: "Imminut oqaluttuarilaarit...",
     location: "Inissiiffik",
     saving: "Toqqorneqarpoq...",
     save: "Toqqoruk",

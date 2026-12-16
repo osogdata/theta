@@ -70,7 +70,7 @@ export default defineMessages({
     userId: "Atuisup ID-a",
     userIdHint: "Atuisup ID-a allanngortinneqarsinnaanngilaq.",
     name: "Ateq",
-    nameHint: (link) => <>Ateq takutinneqartartoq {link("profilinni")} aaqqissoruk.</>,
+    nameHint: (link) => <>Atit {link("profilinniittussaq")} aaqqissoruk.</>,
     email: "E-mail",
     changeEmail: "E-mailit taarseruk",
     changePassword: "Isissutissaq taarseruk",
@@ -93,6 +93,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "nameHint", "twoFactor", "twoFactorOff", "twoFactorOn",
+    "twoFactor", "twoFactorOff", "twoFactorOn",
   ],
 });

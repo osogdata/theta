@@ -2,6 +2,21 @@ import { EMOJI_CATEGORIES, type EmojiCategory } from "../../../../next-app/lib/e
 import { joinList } from "../../../../next-app/lib/joinList";
 import { defineMessages, klCase, klClock, klNum } from "../core";
 
+/** `aGroupConversation` in Greenlandic: what a caller passes for a group conversation with no name. */
+const KL_UNNAMED_CHAT = "eqimattami oqaloqatigiinneq";
+/**
+ * "to the conversation": `-mut` on a conversation's (or group's) name. The
+ * unnamed fallback and `theGroupChat`'s lead-in are Greenlandic words, so they
+ * inflect as words (*oqaloqatigiinnermut*), never with a hyphen ending.
+ * `first` is for the start of a sentence.
+ */
+export function klToChat(name: string, first = false): string {
+  const lead = `${first ? "E" : "e"}qimattami oqaloqatigiinnermut`;
+  if (name === KL_UNNAMED_CHAT) return lead;
+  if (name.startsWith(`${KL_UNNAMED_CHAT} `)) return `${lead} ${klCase(name.slice(KL_UNNAMED_CHAT.length + 1), "-mut", "-imut")}`;
+  return klCase(name, "-mut", "-imut");
+}
+
 /** Beskeder: the inbox, a thread, new message, the sheets. */
 export default defineMessages({
   da: {
@@ -622,7 +637,7 @@ export default defineMessages({
     yourselfTitle: (name) => `${name} (illit)`,
     notesToSelf: "Maani illit nammineq atugassannik allattuisinnaavutit. Illit kisivit takusinnaavatit.",
     searchHint: "Oqariartuutini ujarlerit",
-    searchNameHint: "Atimik ujarlerit",
+    searchNameHint: "Atermik ujarlerit",
     searchPeople: "Inuit",
     searchMessages: "Oqariartuutit",
     searchFurther: "Siusinnerusuni ujarlerit",
@@ -630,7 +645,7 @@ export default defineMessages({
     searchFailed: "Oqariartuutini ujaasisoqarsinnaanngilaq",
     searchOffline: "Oqariartuutini ujaasinissamut internet pisariaqarpoq",
     messageHits: (n, more) => (more ? `Oqariartuutit ${n} sinnerlugit` : n === 1 ? "Oqariartuut 1" : `Oqariartuutit ${n}`),
-    messageGone: "Oqariartuut piujunnaarpoq",
+    messageGone: "Oqariartuut nassaassaajunnaarsimavoq.",
     showLabel: "Oqaloqatigiinnerit takutikkit",
     signInToSee: "Oqariartuutit takuniarlugit iserit",
     loadFailed: "Oqariartuutit aaneqarsinnaanngillat",
@@ -841,20 +856,20 @@ export default defineMessages({
     newGroupChat: "Eqimattami oqaloqatigiinneq nutaaq",
     newGroupChatHint: "Oqaloqatigiinnermik pilersitsigit linkilu atorlugu qaaqqusigit",
     newGroupChatHeading: "Inuit suli Theta-miinngitsut allaffigerusuppigit?",
-    newGroupChatBody: "Oqaloqatigiinnermik aallartitsigit, linkilu imaluunniit QR-kodi atorlugu qaaqqukkit. Theta-mi kontoqareerpata soorunami taanna atorlugu peqataassapput. Piumaguit oqaloqatigiinneq atsersinnaavat.",
+    newGroupChatBody: "Oqaloqatigiinneq aallartiguk linkilu QR-kodiluunniit atorlugu qaaqqukkit. Thetami atuisooreerunik taanna atorlugu peqataaginnassapput. Piumaguit oqaloqatigiinneq atsersinnaavat.",
     goToConversation: "Oqaloqatigiinnermukarit",
-    directLinkHelp: (name) => `Linkip eqimattami oqaloqatigiinneq nutaaq aallartissavaa, illit ${klCase(name, "-lu", "-ilu")} peqataaffigisassarsi. Marluullusi oqaloqatigiinnersi suli allanut matoqqassaaq.`,
+    directLinkHelp: (name) => `Linkip eqimattami oqaloqatigiinneq nutaaq aallartissavaa, illit ${klCase(name, "-lu", "-illu")} peqataaffigisassarsi. Marluullusi oqaloqatigiinnersi suli allanut matoqqassaaq.`,
     createConversation: "Oqaloqatigiinnermik pilersitsigit",
     createFailed: "Oqaloqatigiinneq pilersinneqanngilaq. Misileeqqigit.",
     inviteLandingTitle: "Qaaqqusissut",
-    invitedTo: (what) => `Uunga qaaqqusaavutit: ${what}`,
-    theGroupChat: (name) => `eqimattami oqaloqatigiinneq ${name}`,
-    inviterLine: (name) => `Qaaqqusisoq: ${name}`,
-    aGroupConversation: "eqimattami oqaloqatigiinneq",
+    invitedTo: (what) => `${klToChat(what, true)} qaaqqusaavutit`,
+    theGroupChat: (name) => `${KL_UNNAMED_CHAT} ${name}`,
+    inviterLine: (name) => `${name} qaaqqusisuuvoq`,
+    aGroupConversation: KL_UNNAMED_CHAT,
     inviteParticipants: (n) => (n === 1 ? "Peqataasoq 1" : `Peqataasut ${n}`),
     joinConversation: "Oqaloqatigiinnermut peqataagit",
-    joinFailed: "Oqaloqatigiinnermut peqataalinngilatit. Misileeqqigit.",
-    inviteFull: "Oqaloqatigiinneq ulikkaarpoq. Peqataasut 100-t sinnersinnaanngillat.",
+    joinFailed: "Oqaloqatigiinnermut peqataanngitsoorputit. Misileeqqigit.",
+    inviteFull: "Oqaloqatigiinneq ulikkaaqqavoq. Peqataasut amerlanerpaamik 100-sinnaapput.",
     inviteDeadTitle: "Linki atorsinnaajunnaarpoq",
     inviteDeadBody: "Oqaloqatigiinnermi peqataasut arlaat linkimik nutaamik qinnuigiuk.",
     inviteLoadFailed: "Qaaqqusissut aaneqarsinnaanngilaq.",
@@ -863,26 +878,12 @@ export default defineMessages({
     disableLink: "Linki qamiguk",
     disableLinkTitle: "Qaaqqusissummut linki qaminniarpiuk?",
     disableLinkBody: "Linki QR-kodialu atorsinnaajunnaassapput. Peqataareersut oqaloqatigiinnermiiginnassapput.",
-    linkDisabled: "Qaaqqusissummut linki qaminneqarpoq.",
+    linkDisabled: "Qaaqqusissummut linki qameqqavoq.",
     disableLinkFailed: "Linki qaminneqanngilaq.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "startGroup", "startGroupIntro", "startGroupNext",
-    "groupChatFor", "searchNameHint", "searchHint", "messageGone", "messageHits", "searchPeople", "searchFailed",
-    "searchFurther", "searchingMessages", "searchMessages", "searchOffline", "repliedYouTo",
-    "repliedToYou", "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone",
-    "quoteGone", "quoteNoWords", "quoteLabel", "quoteLabelYou", "shareALink", "inviteLinkHelp",
-    "inviteLinkFailed", "inviteJoinCount", "inviteShareTitle", "newLink", "newLinkTitle",
-    "newLinkBody", "removeFromConversation", "removeNamed", "removeTitle", "removeBody",
-    "removeFailed", "systemJoinedViaLink", "systemRemovedBy", "newGroupChat", "newGroupChatHint",
-    "newGroupChatBody", "createConversation", "createFailed", "inviteLandingTitle", "invitedTo",
-    "theGroupChat", "inviterLine", "aGroupConversation", "inviteParticipants", "joinConversation",
-    "joinFailed", "inviteFull", "inviteDeadTitle", "inviteDeadBody", "inviteLoadFailed",
-    "joinHeldNote", "getVerified", "newGroupChatHeading", "goToConversation", "directLinkHelp",
-    "disableLink", "disableLinkTitle", "disableLinkBody", "linkDisabled", "disableLinkFailed",
-    "reportIntroStaff",
-    "requestNotice",
+    "startGroup", "startGroupIntro", "startGroupNext", "groupChatFor", "inviteShareTitle",
     "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "leaveGroupChat",
     "chatNotifications", "postCardPush", "postCardPushNotInEffect",
   ],

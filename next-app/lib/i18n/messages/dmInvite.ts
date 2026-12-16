@@ -1,5 +1,8 @@
 import { defineMessages, klCase } from "../core";
 
+/** `aGroupChat` in Greenlandic: a chat without a name, which `withdrawConversation` and `signupKeptConversations` inflect whole. */
+const A_GROUP_CHAT_KL = "eqimattami oqaloqatigiinneq";
+
 /**
  * A GROUP CONVERSATION'S INVITATION LINK, AND REMOVING SOMEBODY (OSO-1713):
  * the link part of "Tilføj deltagere", "Fjern fra samtalen", the nobody-picked start on Ny
@@ -148,7 +151,7 @@ export default defineMessages({
     revokeLink: "Qaaqqusissummut linki qamiguk",
     revokeTitle: "Qaaqqusissummut linki qaminniarpiuk?",
     revokeBody: "Linki QR-kodialu atorsinnaajunnaassapput. Peqataalereersut oqaloqatigiinnermiiginnassapput.",
-    revoked: "Qaaqqusissummut linki qaminneqarpoq.",
+    revoked: "Qaaqqusissummut linki qameqqavoq.",
     revokeFailed: "Linki qaminneqarsinnaanngilaq. Misileeqqigit.",
 
     removeFromConversation: "Oqaloqatigiinnermit peeruk",
@@ -161,42 +164,47 @@ export default defineMessages({
     removeFailed: "Inuk peerneqarsinnaanngilaq. Misileeqqigit.",
 
     newGroupTitle: "Inuit suli Theta-miinngitsut allaffigerusuppigit?",
-    newGroupBody: "Oqaloqatigiinneq aallartiguk, linkilu QR-kodiluunniit atorlugu qaaqqukkit. Theta-mi kontoqareerpata taanna atorlugu peqataaginnassapput. Piumaguit oqaloqatigiinneq atsersinnaavat.",
+    newGroupBody: "Oqaloqatigiinneq aallartiguk linkilu QR-kodiluunniit atorlugu qaaqqukkit. Thetami atuisooreerunik taanna atorlugu peqataaginnassapput. Piumaguit oqaloqatigiinneq atsersinnaavat.",
     newGroupName: "Oqaloqatigiinnerup aqqa (piumagaanni)",
     linkStartsNewChat: (name) =>
-      `Linkip eqimattami oqaloqatigiinneq nutaaq aallartissavaa, illit aamma ${name} peqataaffigisassarsi. Illit aamma ${name} marluullusi oqaloqatigiinnersi matoqqaannassaaq.`,
-    newGroupCreate: "Pilersiguk qaaqqusigillu",
+      `Linkip aallartippaa illit ${klCase(name, "-lu", "-illu")} eqimattami nutaamik oqaloqatigiinnissarsi. Illit aamma ${name} marluullusi oqaloqatigiinnersi matoqqaannassaaq.`,
+    newGroupCreate: "Pilersiguk qaaqqusillutillu",
     newGroupCreating: "Pilersinneqarpoq…",
     newGroupFailed: "Oqaloqatigiinneq pilersinneqarsinnaanngilaq. Misileeqqigit.",
 
     pageTitle: "Eqimattami oqaloqatigiinnermut qaaqqusissut",
-    aGroupChat: "eqimattami oqaloqatigiinneq",
+    aGroupChat: A_GROUP_CHAT_KL,
     theGroupChat: (name) => `eqimattami oqaloqatigiinneq ${name}`,
     invitedToChat: (inviter, chat) =>
-      `${inviter ? `${klCase(inviter, "-p", "-ip")} qaaqquvaatit` : "Uunga qaaqqusaavutit"}: ${chat ? `eqimattami oqaloqatigiinneq ${chat}` : "eqimattami oqaloqatigiinneq"}`,
+      inviter
+        ? chat
+          ? `${klCase(inviter, "-p", "-ip")} qaaqquvaatit eqimattami ${chat} pillugu oqaloqatigiinnissamut`
+          : `${klCase(inviter, "-p", "-ip")} eqimattami oqaloqatigiinnissamut qaaqquvaatit`
+        : chat
+          ? `${chat} pillugu eqimattami oqaloqatigiinnissamut qaaqqusaavutit`
+          : "Eqimattami oqaloqatigiinnissamut qaaqqusaavutit",
     peopleIn: (n) => (n === 1 ? "Inuk 1 oqaloqatigiinnermi peqataavoq." : `Inuit ${n} oqaloqatigiinnermi peqataapput.`),
     join: "Oqaloqatigiinnermut peqataagit",
     opening: "Oqaloqatigiinneq ammarneqarpoq…",
     fullHeading: "Oqaloqatigiinneq ulikkaarpoq",
-    fullBody: "Maanna peqataasinnaanngilatit. Qaaqqusisut allaffigiuk.",
+    fullBody: "Maannakkuugallartoq peqataasinnaanngilatit. Qaaqqusisoq allaffigiuk.",
     mitidRequiredTitle: "Oqaloqatigiinnerup uppernarsarneqarsimanissat piumasaraa",
     heldTitle: "Oqaloqatigiinnermi inissat toqqorneqarpoq",
-    heldBody: "MitID atorlugu uppernarsarneqariaruit oqaloqatigiinnermut peqataalissaatit.",
+    heldBody: "MitID atorlugu uppernarsarneqarniariaruit oqaloqatigiinnermut peqataalissaatit.",
     ogDescription: "Theta-mi oqaloqatigiinnermut peqataarusukkuit linki maliguk.",
 
-    heldConversationsIntro: "Uppernarsarneqariaruit oqaloqatigiinnernut makkununnga peqataalissaatit:",
+    heldConversationsIntro: "Uppernarsarneqarniariaruit oqaloqatigiinnernut makkununnga peqataalissaatit:",
     joinedConversations: "Maanna uani peqataavutit:",
-    withdrawConversation: (chat) => `Peqqissimigit: ${chat}, peqataarusunnerit`,
+    // The button's own word first (WCAG 2.5.3); a chat without a name is `aGroupChat`, inflected whole.
+    withdrawConversation: (chat) =>
+      `Peqqissimigit: ${chat === A_GROUP_CHAT_KL ? "eqimattami oqaloqatigiinnermut" : klCase(chat, "-mut", "-imut")} peqataarusunnerit`,
     signupKeptConversations: (chats, n) =>
-      `${chats}: utaqqineqarputit. Uppernarsarneqariaruit ${n === 1 ? "oqaloqatigiinnermut" : "oqaloqatigiinnernut"} peqataalissaatit.`,
+      n === 1
+        ? `${chats === A_GROUP_CHAT_KL ? "Eqimattami oqaloqatigiinnerup" : klCase(chats, "-p", "-ip")} utaqqivaatit. Uppernarsarneqarniariaruit oqaloqatigiinnermut peqataalissaatit.`
+        : `${chats}: utaqqineqarputit. Uppernarsarneqarniariaruit oqaloqatigiinnernut peqataalissaatit.`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "aGroupChat", "theGroupChat", "addPeopleOnTheta", "shareLink", "shareLinkIntro", "fullBody", "fullHeading", "mitidRequiredTitle", "goToConversation", "heldBody", "heldConversationsIntro",
-    "heldTitle", "invitedToChat", "join", "joinCount", "joinedConversations",
-    "linkLabel", "linkStartsNewChat", "newGroupBody", "newGroupCreate", "newGroupCreating", "newGroupFailed", "newGroupName",
-    "downloadQr", "newGroupTitle", "newLink", "newLinkBody", "newLinkMade", "newLinkTitle", "ogDescription", "opening",
-    "pageTitle", "peopleIn", "remove", "removeBody", "removeFailed", "removeFromConversation", "removePerson",
-    "removeTitle", "removing", "revokeBody", "revokeFailed", "revokeLink", "revokeTitle", "revoked", "signupKeptConversations", "withdrawConversation",
+    "removePerson",
   ],
 });

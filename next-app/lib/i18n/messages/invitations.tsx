@@ -178,7 +178,7 @@ export default defineMessages({
     signInToTheta: "Theta-mut iserit",
     newToTheta: "Theta-mi nutaajuvit? Kontomik pilersitsigit",
     acceptInvitation: "Qaaqqusissut akueriuk",
-    noThanks: "Naamik, qujanaq",
+    noThanks: "Naamik, qujaannarpunga",
     // Unreviewed Greenlandic: *uppernarsaruk* as in the MitID texts.
     mitidRequiredTitle: "Eqimattap uppernarsarneqarsimanissat piumasaraa",
     mitidRequiredBody: "Illiunerit MitID atorlugu uppernarsaruk",
@@ -227,8 +227,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "invitingYou", "youAreInvitedTo", "invitedBy", "signInToTheta", "newToTheta",
-    "acceptInvitation", "noThanks", "mitidRequiredTitle", "mitidRequiredBody",
     "visitGroupFirst",
+    "invitedBy",
   ],
 });

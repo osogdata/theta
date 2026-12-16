@@ -151,9 +151,9 @@ export default defineMessages({
     hideHint:
       "Allattup kisimi suli takusinnaavaa. Eqimattap aqutsisuisa takuteqqissinnaanngilaat. Allattoq, eqimattap aqutsisui nalunaarutiginnittullu nalunaarfigineqassapput.",
     deleteHint:
-      "Tamanut peerneqassaaq. Assinga ataaniittoq Theta-p toqqortarissavaa. Allattoq, eqimattap aqutsisui nalunaarutiginnittullu nalunaarfigineqassapput.",
+      "Tamani peerneqarpoq. Kinguliiniittoq assilinera Thetamit toqqorneqassaaq. Allattoq, eqimattami aqutsisut aamma nalunaarutiginnittut nalunaarfigineqassapput.",
     dismissHint: "Imarisaq peerneqassanngilaq. Nalunaarutiginnittut ilisimatinneqassapput Theta-p taanna peernianngikkaa.",
-    unhideHint: "Eqimattami takuneqarsinnaaleqqissaaq. Nalunaarfigineqartoqassanngilaq.",
+    unhideHint: "Eqimattani takuneqarsinnaaleqqissaaq. Nalunaarfigitittoqassanngilaq.",
     noteLabel: "Nalunaarsugaq (piumagaanni)",
     noteHint: "Allattup eqimattallu aqutsisuisa nalunaarsugaq takussavaat. Nalunaarutiginnittunit takuneqassanngilaq.",
     noteHintDismiss: "Nalunaarsugaq Theta-mi sulisuinnarnit takuneqarsinnaavoq. Kimulluunniit nassiunneqassanngilaq.",
@@ -169,9 +169,9 @@ export default defineMessages({
     thePost: "allagarsiussaq",
     theComment: "oqaaseqaat",
     author: (name) => `${klCase(name, "-mit", "-imit")} allanneqarpoq`,
-    anonymousAuthor: "Ateqanngitsumit allanneqarpoq",
+    anonymousAuthor: "Kinaassuseq isertuullugu allanneqarpoq",
     reported: "Nalunaarutigineqartoq",
-    noCopy: "Assingaqanngilaq: Theta-p assinginik toqqorsilernera sioqqullugu imarisaq piujunnaarsimavoq.",
+    noCopy: "Assinganik peqanngilaq: Theta assilinerinik suli toqqortuinngitsoq imarisaa piiarneqarsimavoq.",
     state: (state) =>
       ({
         visible: "Eqimattami takuneqarsinnaavoq",
@@ -190,26 +190,25 @@ export default defineMessages({
     empty: (filter) =>
       ({
         open: "Nalunaarutiginninnernik ammasoqanngilaq",
-        hidden: "Imarisanik isertorneqartoqanngilaq",
-        deleted: "Imarisanik peerneqartoqanngilaq",
+        hidden: "Imarisat isertuussartaqanngillat",
+        deleted: "Imarisat peerneqarsimasunik ilaqanngillat",
         dismissed: "Nalunaarutiginninnernik itigartitanik peqanngilaq",
-        all: "Suli inatsisinik unioqqutitsinermik nalunaarutiginninneqanngilaq",
+        all: "Suli inatsisinik unioqqutitsisimanermik nalunaaruteqartoqarsimanngilaq",
       })[filter],
-    postIn: (group) => `Allagarsiussaq ${klCase(group, "-mi", "-imi")}`,
+    postIn: (group) => `${klCase(group, "-mi", "-imi")} allagarsiussaq`,
     commentIn: (group) => `Oqaaseqaat ${klCase(group, "-mi", "-imi")}`,
     reportCount: (n) => (n === 1 ? "Nalunaarutiginninneq 1" : `Nalunaarutiginninnerit ${n}`),
     reportBy: (name, category) => `${name}: ${category}`,
     showMore: "Takusassat ilakkit",
-    showLess: "Naatsunngortiguk",
+    showLess: "Naalisiguk",
     pictureDescription: (n) => `Asseq ${n}:`,
     videoDescription: (n) => `Video ${n}:`,
   },
   klPending: [
-    "anonymousAuthor", "author", "closed", "delete", "deleteFor", "deleteHint", "deleteTitle", "dismiss",
-    "dismissFor", "dismissHint", "dismissTitle", "failed", "hide", "hideFor", "hideHint", "hideTitle",
-    "noCopy", "noteHint", "noteHintDismiss", "replyHint", "replyLabel", "replyShown", "noteLabel", "noteShown", "reported", "state", "thePost", "theComment",
-    "unhide", "unhideFor", "unhideHint", "unhideTitle",
-    "commentIn", "empty", "filter", "filterLabel", "pictureDescription", "postIn", "reportBy", "reportCount",
-    "showLess", "showMore", "videoDescription",
+    "dismissFor",
+    // Danish changed after round 4 (the note now goes to moderators too): back to her for round 5.
+    "noteHint",
+    // New on main after round 4: not yet reviewed.
+    "noteHintDismiss", "replyHint", "replyLabel", "replyShown",
   ],
 });

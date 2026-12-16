@@ -1,4 +1,5 @@
 import { defineMessages, klCase } from "../core";
+import { klToChat } from "./dm";
 
 /**
  * Verification is required to take part (OSO-1577): the sheet a read-only
@@ -191,15 +192,11 @@ export default defineMessages({
     createdToast: (group: string) => `${group} pilersinneqarpoq.`,
     verifiedByTheta: "Theta-mit uppernarsagaq",
     dmThetaVerified: "Theta-mit uppernarsagaq",
-    heldConversationJoin: (name: string) => `Uppernarsarneqarniariaruit uunga peqataalissaatit: ${name}.`,
-    heldConversation: (name: string) => `Uunga qaaqqusaanerit: ${name}`,
-    undoConversationJoin: (name: string) => `Peqqissimigit: qaaqqusaanerit (${name})`,
-    joinedConversationToast: (name: string) => `Maanna uani peqataavutit: ${name}.`,
+    heldConversationJoin: (name: string) => `Uppernarsarneqarniariaruit ${klToChat(name)} peqataalissaatit.`,
+    heldConversation: (name: string) => `${klToChat(name, true)} qaaqqusissutit`,
+    undoConversationJoin: (name: string) => `Peqqissimigit: ${klToChat(name)} qaaqqusissutit`,
+    joinedConversationToast: (name: string) => `Maanna ${klToChat(name)} peqataavutit.`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "heldConversationJoin", "heldConversation", "joinedConversationToast", "undoConversationJoin",
-    "heldCreation",
-    "consentLabel",
-  ],
+  klPending: ["consentLabel"],
 });

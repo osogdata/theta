@@ -117,7 +117,7 @@ export default defineMessages({
     dmReportedStaff: "Inuk taanna Thetamut nalunaarutigereerpat. Suli imarisami inatsisinik unioqqutitsineq nalunaarutigisinnaavat.",
     dmReportedIllegal: "Inuup taassuma imarisani inatsisinik unioqqutitsinera Thetamut nalunaarutigereerpat.",
     contentHeading: "Allagarsiussat oqaaseqaatillu imarisaanni inatsisinik unioqqutitsinerit",
-    contentIntro: "Allagarsiussani oqaaseqaatinilu inatsisinik unioqqutitsinernik imallit Thetamut nalunaarutigineqarput. Ataasiakkaarlugit isertuukkit, peekkit imaluunniit itigartikkit. Allattoq nalunaarfigineqassaaq, eqimattallu aqutsisui nalunaarfigineqassapput Thetap arlaat peeraangagu; kina nalunaarutiginnissimanersoq kimulluunniit oqaatigineqassanngilaq. Nalunaarutiginninneq peerneqarnavianngilaq, allagarsiussaq imaluunniit eqimattaq peerneqaraluarpataluunniit.",
+    contentIntro: "Allagarsiussani oqaaseqaatinilu inatsisinik unioqqutitsinernik imallit Thetamut nalunaarutigineqarput. Tamaasa ataasiakkaarlugit isertuutikkit, piikkit imaluunniit itigartikkit. Allattoq nalunaarfigineqassaaq aamma eqimattami aqutsisut oqariartuummik pisarput Theta allannguigaangat; arlaannaalluunniit ilisimatinneqarnavianngilaq kina nalunaaruteqarsimanersoq. Nalunaarutiginninneq ataannassaaq ilanngussaq eqimattarluunniit peerneqaraluartut.",
     noContentReports: "Imarisaq inatsisinik unioqqutitsinerusoq pillugu suli nalunaarutiginnittoqanngilaq.",
     reportedPost: (reporter: string, group: string) => `${reporter}: allagarsiussaq nalunaarutigaa (${group})`,
     reportedComment: (reporter: string, group: string) => `${reporter}: oqaaseqaat nalunaarutigaa (${group})`,

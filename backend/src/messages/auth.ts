@@ -136,8 +136,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "emailChangeNeedsCode", "emailChangeNeedsPassword", "identityBanned", "loginCodeInvalid",
-    "mitidUnderage", "mitidNoBirthdate", "mitidBoundElsewhere",
+    "identityBanned", "mitidUnderage", "mitidNoBirthdate", "mitidBoundElsewhere",
     "signupCodeExpired", "signupCodeTooManyTries", "signupCodeWrong",
   ],
 });

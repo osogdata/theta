@@ -136,8 +136,4 @@ export default defineMessages({
     tierMunicipality: "Kommune",
     tierPostcode: "Allakkeriviup normua",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "comment", "reaction",
-  ],
 });
