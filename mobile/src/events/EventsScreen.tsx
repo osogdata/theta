@@ -1,7 +1,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigation } from "expo-router";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 
+import { locationLabel, lookupLocation } from "../../../next-app/lib/locations";
+import { useProfile } from "../profile/hooks";
 import { useApi } from "../dm/hooks";
 import { Segmented } from "../ui/Segmented";
 import { useShell } from "../shell/Shell";
@@ -9,18 +12,19 @@ import { HeaderIconButton } from "../ui/HeaderButtons";
 import { HeaderSpace } from "../ui/HidingHeader";
 import { TabPage } from "../ui/PageHeader";
 import { Empty } from "../ui/Empty";
-import { useOnReturn } from "../group/ui";
-import { useT } from "../i18n";
+import { useLocale, useT } from "../i18n";
 import m from "../i18n/messages/events";
 import fm from "../i18n/messages/eventFilters";
 import { EventList, eventsKey, type EventPage } from "./EventList";
 import { EventFilterBar, UnplacedNote } from "./EventFilters";
-import { DISTANCES, eventsParams, isAround, type EventFilters } from "./filters";
+import { DISTANCES, eventsParams, isAround, usableArea, zoneDay, type EventFilters, type EventsParams, type Place, type TimeChoice } from "./filters";
 import { loadFilters, saveFilters } from "./filterStore";
 
 const WHOSE = ["all", "mine"] as const;
-/** A window measured from "now" is measured again when the tab is come back to after this long. */
+/** A window measured from "now" is measured again when the app comes back after this long (or on another day). */
 const STALE_WINDOW_MS = 15 * 60_000;
+/** The time choices measured from "now". */
+const WINDOWED: readonly TimeChoice[] = ["today", "weekend", "week", "month"];
 
 /**
  * The Begivenheder tab's root (the web's /begivenheder): Alle / Mine, then
@@ -32,43 +36,64 @@ const STALE_WINDOW_MS = 15 * 60_000;
  * (OSO-1214: Mine alone hid the events you had not answered yet); the wider
  * Mine has your groups' unanswered events in it, so the tab now opens on
  * whatever was chosen last, place and time with it (filterStore.ts). The
- * first time: Alle, 10 km around the profile area, Alle kommende; without a
- * usable area the server answers for all of Denmark. + top right is the web's
+ * first time: Alle, 10 km around the profile area, Alle kommende; without an
+ * area to search around (a postnummer or a kommune), all of Denmark. + top right is the web's
  * "Opret begivenhed", native since OSO-1268 (src/events/EventForm.tsx).
  */
 export function EventsScreen() {
   const navigation = useNavigation();
-  const { openPath } = useShell();
+  const { openPath, me } = useShell();
   const api = useApi();
+  const locale = useLocale();
   const tm = useT(m);
   const tf = useT(fm);
   const [filters, setFiltersState] = useState(loadFilters);
-  // The instant the time window is measured from: a cursor is minted for one window, so it holds while the list is paged.
-  const [stamp, setStamp] = useState(Date.now);
+  // "Vis dem" is a look at the leftovers: what is stored meanwhile keeps the place it came from.
+  const placeBefore = useRef<Place | null>(null);
   const setFilters = (next: EventFilters) => {
+    if (next.place?.kind === "unplaced" && filters.place?.kind !== "unplaced") placeBefore.current = filters.place;
     setFiltersState(next);
-    setStamp(Date.now());
-    saveFilters(next);
+    saveFilters(next.place?.kind === "unplaced" ? { ...next, place: placeBefore.current } : next);
   };
-  const params = useMemo(() => eventsParams(filters, stamp), [filters, stamp]);
-  useOnReturn(() => {
-    if (Date.now() - stamp > STALE_WINDOW_MS) setStamp(Date.now());
-  });
+
+  // The profile area, from the member's own profile (kept on disk, so mostly there at once):
+  // whether there is one to search around and its name, decided before anything is asked.
+  const profile = useProfile(me?.id ?? 0);
+  const token = profile.data?.baseLocation;
+  const areaKnown = profile.data !== undefined || profile.isError || !me;
+  const areaToken = usableArea(token) ? token : null;
+  const areaInfo = lookupLocation(areaToken);
+  const area = areaToken ? (areaInfo ? locationLabel(areaInfo, locale) : null) : null;
+  const place = filters.place?.kind === "profile" && !areaToken ? null : filters.place;
+  const around = isAround(place);
 
   const query = useInfiniteQuery({
-    queryKey: [...eventsKey, "tab", params],
-    initialPageParam: "",
-    queryFn: async ({ pageParam }): Promise<EventPage> => {
-      const res = await api.filteredEvents({ ...params, cursor: pageParam || undefined });
-      return { rows: res.data ?? [], next: res.page?.nextCursor ?? null, meta: res.meta };
+    queryKey: [...eventsKey, "tab", { ...filters, place }],
+    // Around the profile area: not before it is known whether there is one.
+    enabled: filters.place?.kind !== "profile" || areaKnown,
+    // The window is measured as the first page is read, and every later page asks for the same
+    // one (a cursor is minted for one window): a refetch, pulled or on return, measures it again.
+    initialPageParam: null as { cursor: string; params: EventsParams } | null,
+    queryFn: async ({ pageParam }): Promise<EventPage & { params: EventsParams }> => {
+      const params = pageParam?.params ?? eventsParams({ ...filters, place }, Date.now());
+      const res = await api.filteredEvents({ ...params, cursor: pageParam?.cursor });
+      return { rows: res.data ?? [], next: res.page?.nextCursor ?? null, meta: res.meta, params };
     },
-    getNextPageParam: (last) => last.next ?? undefined,
+    getNextPageParam: (last) => (last.next ? { cursor: last.next, params: last.params } : undefined),
   });
   const meta = query.data?.pages[0]?.meta;
-  const origin = meta?.origin ?? null;
-  // Around the profile area, and the server found none worth searching around: the list is all of Denmark.
-  const place = filters.place?.kind === "profile" && meta && meta.origin === null ? null : filters.place;
-  const around = isAround(place);
+
+  // Back in the app after a while, or on another day: a window measured from "now" is out of date.
+  const readAt = query.dataUpdatedAt;
+  const refetch = query.refetch;
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active" || !readAt || !WINDOWED.includes(filters.time)) return;
+      const now = Date.now();
+      if (now - readAt > STALE_WINDOW_MS || zoneDay(now) !== zoneDay(readAt)) void refetch();
+    });
+    return () => sub.remove();
+  }, [readAt, refetch, filters.time]);
 
   // The useNavigation header is not this tab's: its own title is the page's (PageHeader).
   useLayoutEffect(() => {
@@ -103,10 +128,9 @@ export function EventsScreen() {
         <EventList
           filtered={{
             query,
-            distances: around ? { approximate: origin?.approximate ?? false } : null,
+            distances: around ? { fromArea: place?.kind === "profile" } : null,
             empty,
             end: unplaced ? <UnplacedNote count={unplaced} onShow={() => setFilters({ ...filters, place: { kind: "unplaced" } })} /> : null,
-            moreDates: filters.whose === "mine" && filters.time !== "past",
           }}
           header={
             <>
@@ -118,7 +142,7 @@ export function EventsScreen() {
                 accessibilityLabel={tm.showWhose}
                 fill
               />
-              <EventFilterBar filters={filters} place={place} origin={origin} onChange={setFilters} />
+              <EventFilterBar filters={filters} place={place} area={area} onChange={setFilters} />
             </>
           }
           onScroll={onScroll}

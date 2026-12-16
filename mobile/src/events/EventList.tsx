@@ -16,6 +16,7 @@ import { EventCard } from "./EventCard";
 import type { Scroll } from "../ui/HidingHeader";
 import type { EventDoc, EventsMeta } from "./api";
 import { formatDistance } from "../geo/distance";
+import filterMessages from "../i18n/messages/eventFilters";
 import { CARD_INSET } from "../ui/layout";
 import { Arrive, Loader, useLoadGate } from "../ui/Loading";
 
@@ -45,13 +46,11 @@ export type EventPage = { rows: EventDoc[]; next: string | null; meta?: EventsMe
  */
 export type FilteredList = {
   query: UseInfiniteQueryResult<InfiniteData<EventPage>>;
-  /** A distance on each card; approximate when measured from a profile area. */
-  distances: { approximate: boolean } | null;
+  /** A distance on each card; "ca." when measured from the profile area or to a group's pin. */
+  distances: { fromArea: boolean } | null;
   empty: ReactElement;
   /** Under the last page: the note on events with no place. */
   end: ReactElement | null;
-  /** A series by its next date, as the group tab shows one: Mine, coming. */
-  moreDates: boolean;
 };
 
 /**
@@ -104,6 +103,9 @@ export function EventList({
   });
   const query = filtered?.query ?? own;
   const distances = filtered?.distances ?? null;
+  const tf = useT(filterMessages);
+  const distanceText = (e: EventDoc, fromArea: boolean) =>
+    e.distanceKm! < 0.1 ? tf.veryNear : formatDistance(e.distanceKm! * 1000, fromArea || e.mapPoint?.source === "group", locale);
   const rows = query.data?.pages.flatMap((p) => p.rows) ?? [];
   useOnReturn(() => void query.refetch());
   const refreshControl = useRefresh(query.refetch, ...(refreshGroup ? [refreshGroup] : []));
@@ -136,11 +138,11 @@ export function EventList({
       }
       renderItem={({ item }) => (
         <Arrive fade={gate.fade}>
-          {/* A group's upcoming list and Mine show a series by its next date (OSO-1283, OSO-1490). */}
+          {/* A group's upcoming list shows a series by its next date (OSO-1283, OSO-1490); Begivenheder wherever the server collapsed one (`laterCount`). */}
           <EventCard
             event={item}
-            moreDates={filtered ? filtered.moreDates : !!group && !past}
-            distance={distances && item.distanceKm != null ? formatDistance(item.distanceKm * 1000, distances.approximate, locale) : undefined}
+            moreDates={filtered ? true : !!group && !past}
+            distance={distances && item.distanceKm != null ? distanceText(item, distances.fromArea) : undefined}
             onPress={() => openPath(`/begivenheder/${item.id}`)}
           />
         </Arrive>

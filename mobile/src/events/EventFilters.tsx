@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { useApi } from "../dm/hooks";
@@ -19,10 +19,8 @@ import { SortButton } from "../ui/SortButton";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 import { DateTimeSheet } from "./DateTimeSheet";
-import type { EventsMeta } from "./api";
 import { DISTANCES, isAround, TIMES, type EventFilters, type EventSort, type Place, type TimeChoice, type Within } from "./filters";
 
-type Origin = NonNullable<EventsMeta["origin"]>;
 const SORTS: readonly EventSort[] = ["soonest", "nearest"];
 
 /**
@@ -33,19 +31,19 @@ const SORTS: readonly EventSort[] = ["soonest", "nearest"];
  * colour as well, never by its fill alone. No map and no "Nær mig" in the
  * app yet: both need native modules, so they come with a store build.
  *
- * `place` is what the list is around in fact: a profile area the server found
- * unusable is no place (the screen works that out from the answer).
+ * `place` is what the list is around in fact: around the profile area only
+ * when the member has one narrow enough (`usableArea`), named by `area`.
  */
 export function EventFilterBar({
   filters,
   place,
-  origin,
+  area,
   onChange,
 }: {
   filters: EventFilters;
   place: Place | null;
-  /** Where the distances are from, when the server said (the profile area's name). */
-  origin: Origin | null;
+  /** The member's profile area by name ("2200 København N"), when it is one to search around. */
+  area: string | null;
   onChange: (next: EventFilters) => void;
 }) {
   const tm = useT(m);
@@ -53,21 +51,22 @@ export function EventFilterBar({
   const [sheet, setSheet] = useState<"place" | "time" | null>(null);
   const [datesStep, setDatesStep] = useState<"from" | "to" | null>(null);
   const [firstDay, setFirstDay] = useState("");
+  // The Til drawer closed by a pick, not dismissed (a dismissal keeps the Fra day, from it on).
+  const toPicked = useRef(false);
 
-  const placeText =
-    place === null
-      ? null
-      : place.kind === "unplaced"
-        ? tm.unplaced
-        : tm.placeAround(place.kind === "point" ? place.label : (origin?.label || tm.profileArea), filters.within);
-  const timeText = filters.time === "dates" && filters.dates ? dateSpanText(filters.dates, locale, tm.dateSpan) : tm.timeChoice(filters.time);
+  // The place's name and the distance apart, so a long name is cut short and the distance never is.
+  const placeName = place === null ? null : place.kind === "unplaced" ? tm.unplaced : place.kind === "point" ? place.label : (area ?? tm.profileArea);
+  const km = isAround(place) ? tm.km(filters.within) : null;
+  const placeText = placeName && km ? tm.placeAround(placeName, filters.within) : placeName;
+  const timeText = filters.time === "dates" && filters.dates ? dateSpanText(filters.dates, locale, tm) : tm.timeChoice(filters.time);
 
   return (
     <>
       <View style={styles.row}>
         <FilterChip
           icon="location-outline"
-          label={placeText ?? tm.place}
+          label={placeName ?? tm.place}
+          suffix={km ? `, ${km}` : undefined}
           name={tm.placeName(placeText ?? tm.allOfDenmark)}
           chosen={placeText !== null}
           expanded={sheet === "place"}
@@ -83,7 +82,7 @@ export function EventFilterBar({
         />
         {isAround(place) && (
           <View style={styles.sort}>
-            <SortButton sort={filters.sort} options={SORTS} onChange={(sort) => onChange({ ...filters, sort })} label={tm.sort} name={tm.sortName} />
+            <SortButton sort={filters.sort} options={SORTS} onChange={(sort) => onChange({ ...filters, sort })} label={tm.sort} name={tm.sortName} named />
           </View>
         )}
       </View>
@@ -93,7 +92,7 @@ export function EventFilterBar({
           <PlacePicker
             filters={filters}
             place={place}
-            origin={origin}
+            area={area}
             onChange={onChange}
             onDone={(next) => {
               onChange(next);
@@ -110,7 +109,7 @@ export function EventFilterBar({
             <ChoiceRow
               key={key}
               label={tm.timeChoice(key)}
-              detail={key === "dates" && filters.time === "dates" && filters.dates ? dateSpanText(filters.dates, locale, tm.dateSpan) : undefined}
+              detail={key === "dates" && filters.time === "dates" && filters.dates ? dateSpanText(filters.dates, locale, tm) : undefined}
               chosen={filters.time === key}
               leadsOn={key === "dates"}
               onPress={() => {
@@ -132,6 +131,7 @@ export function EventFilterBar({
         onClose={() => setDatesStep((s) => (s === "from" ? null : s))}
         onPick={(day) => {
           setFirstDay(day);
+          toPicked.current = false;
           setDatesStep("to");
         }}
       />
@@ -139,10 +139,16 @@ export function EventFilterBar({
         open={datesStep === "to"}
         mode="date"
         title={tm.toDate}
-        value={filters.dates && filters.dates.from === firstDay ? filters.dates.to : ""}
+        value={filters.dates && filters.dates.from === firstDay ? (filters.dates.to ?? "") : ""}
         near={{ day: firstDay }}
-        onClose={() => setDatesStep((s) => (s === "to" ? null : s))}
+        onClose={() => {
+          setDatesStep((s) => (s === "to" ? null : s));
+          // Dismissed: the Fra day stands, with no last day.
+          if (datesStep === "to" && !toPicked.current) onChange({ ...filters, time: "dates", dates: { from: firstDay, to: null } });
+          toPicked.current = true;
+        }}
         onPick={(day) => {
+          toPicked.current = true;
           const [from, to] = firstDay <= day ? [firstDay, day] : [day, firstDay];
           onChange({ ...filters, time: "dates", dates: { from, to } });
         }}
@@ -151,16 +157,22 @@ export function EventFilterBar({
   );
 }
 
-/** "20. dec. til 24. dec.": the days as the phone's language writes a short date. */
-function dateSpanText(dates: { from: string; to: string }, locale: keyof typeof INTL_TAG, span: (from: string, to: string) => string) {
-  const fmt = new Intl.DateTimeFormat(INTL_TAG[locale], { day: "numeric", month: "short", timeZone: "UTC" });
+/**
+ * "20. dec. til 24. dec.", "Fra 20. dec.": the days as the phone's language
+ * writes a short date, with the year when one of them is not this year's.
+ */
+function dateSpanText(dates: { from: string; to: string | null }, locale: keyof typeof INTL_TAG, tm: { dateSpan: (from: string, to: string) => string; dateFrom: (from: string) => string }) {
+  const thisYear = new Date().getFullYear().toString();
+  const otherYear = dates.from.slice(0, 4) !== thisYear || (dates.to !== null && dates.to.slice(0, 4) !== thisYear);
+  const fmt = new Intl.DateTimeFormat(INTL_TAG[locale], { day: "numeric", month: "short", ...(otherYear ? { year: "numeric" } : {}), timeZone: "UTC" });
   const day = (d: string) => fmt.format(new Date(`${d}T12:00:00Z`));
-  return span(day(dates.from), day(dates.to));
+  return dates.to === null ? tm.dateFrom(day(dates.from)) : tm.dateSpan(day(dates.from), day(dates.to));
 }
 
 function FilterChip({
   icon,
   label,
+  suffix,
   name,
   chosen,
   expanded,
@@ -168,6 +180,8 @@ function FilterChip({
 }: {
   icon: "location-outline" | "time-outline";
   label: string;
+  /** Kept whole when the label is cut short: ", 10 km". */
+  suffix?: string;
   name: string;
   chosen: boolean;
   expanded: boolean;
@@ -188,9 +202,12 @@ function FilterChip({
       ]}
     >
       <Ionicons name={icon} size={18} color={ink} />
-      <Text numberOfLines={1} style={{ color: ink, fontSize: 15, fontWeight: chosen ? "600" : "500", flexShrink: 1 }}>
-        {label}
-      </Text>
+      <View style={styles.chipWords}>
+        <Text numberOfLines={1} style={{ color: ink, fontSize: 15, fontWeight: chosen ? "600" : "500", flexShrink: 1 }}>
+          {label}
+        </Text>
+        {suffix ? <Text style={{ color: ink, fontSize: 15, fontWeight: "600" }}>{suffix}</Text> : null}
+      </View>
       <Ionicons name="chevron-down" size={16} color={ink} />
     </Pressable>
   );
@@ -226,13 +243,13 @@ function ChoiceRow({ label, detail, chosen, leadsOn, onPress }: { label: string;
 function PlacePicker({
   filters,
   place,
-  origin,
+  area,
   onChange,
   onDone,
 }: {
   filters: EventFilters;
   place: Place | null;
-  origin: Origin | null;
+  area: string | null;
   onChange: (next: EventFilters) => void;
   onDone: (next: EventFilters) => void;
 }) {
@@ -248,17 +265,10 @@ function PlacePicker({
     staleTime: 60_000,
     retry: false,
   });
-  // The profile area, asked once while the drawer is up when the list is around something else.
-  const profileProbe = useQuery({
-    queryKey: ["event-profile-origin"],
-    enabled: place?.kind !== "profile",
-    queryFn: async () => (await api.filteredEvents({ near: "profile", within: 10, limit: 1 })).meta.origin ?? null,
-    staleTime: 10 * 60_000,
-  });
-  const profile = place?.kind === "profile" ? origin : (profileProbe.data ?? null);
   const hits = typed.length >= 2 ? (search.data ?? []) : [];
+  // Said as it changes, the number of hits too: a screen reader hears that the rows came.
   const status =
-    typed.length < 2 ? null : search.isError ? tm.searchFailed : search.isFetching && !search.data ? tm.searching : search.data && search.data.length === 0 ? tm.noHits : null;
+    typed.length < 2 ? null : search.isError ? tm.searchFailed : search.isFetching && !search.data ? tm.searching : !search.data ? null : search.data.length === 0 ? tm.noHits : tm.hits(search.data.length);
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={styles.rows} bounces={false}>
@@ -277,8 +287,8 @@ function PlacePicker({
           onPress={() => onDone({ ...filters, place: { kind: "point", lat: hit.point.lat, lng: hit.point.lng, label: hit.label } })}
         />
       ))}
-      {profile ? (
-        <PlaceChoice icon="home-outline" label={tm.profileArea} detail={profile.label ?? undefined} chosen={place?.kind === "profile"} onPress={() => onDone({ ...filters, place: { kind: "profile" } })} />
+      {area ? (
+        <PlaceChoice icon="home-outline" label={tm.profileArea} detail={area} chosen={place?.kind === "profile"} onPress={() => onDone({ ...filters, place: { kind: "profile" } })} />
       ) : null}
 
       <Text style={[styles.label, { color: t.text }]}>{tm.distance}</Text>
@@ -337,6 +347,7 @@ const styles = StyleSheet.create({
   // The chips as wide as their words, on a second line when both do not fit: what the list is narrowed to is read in full.
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginHorizontal: CARD_INSET, marginTop: 4 },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, maxWidth: "100%", paddingHorizontal: 14, borderRadius: 22, borderWidth: 1 },
+  chipWords: { flexDirection: "row", flexShrink: 1 },
   sort: { marginLeft: "auto" },
   rows: { paddingHorizontal: 8, paddingBottom: 16 },
   choice: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },

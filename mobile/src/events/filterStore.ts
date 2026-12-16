@@ -18,12 +18,16 @@ export function loadFilters(): EventFilters {
   }
 }
 
-/** "Vis dem" is a look at the leftovers, not a place to come back to: the filters before it stay stored. */
+/** The caller stores "Vis dem" (no place) as the place it came from: it is a look at the leftovers, not a place to come back to. */
 export function saveFilters(f: EventFilters) {
-  if (f.place?.kind === "unplaced") return;
   try {
     SecureStore.setItem(KEY, JSON.stringify(f));
   } catch {
     // Held while the app runs.
   }
+}
+
+/** Signed out (cache.ts `forgetEverything`): the next member on this phone starts afresh. */
+export function forgetEventFilters() {
+  void SecureStore.deleteItemAsync(KEY).catch(() => {});
 }

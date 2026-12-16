@@ -34,13 +34,20 @@ export type EventFilters = {
   place: Place | null;
   within: Within;
   time: TimeChoice;
-  /** "YYYY-MM-DD", both, for `time: "dates"`. */
-  dates: { from: string; to: string } | null;
+  /** "YYYY-MM-DD", for `time: "dates"`; no `to`: from that day on. */
+  dates: { from: string; to: string | null } | null;
   sort: EventSort;
 };
 
 /** The first opening (decision 9): Alle, 10 km around the profile area, Alle kommende. Without a usable area the server answers as if no place was asked. */
 export const FIRST_FILTERS: EventFilters = { whose: "all", place: { kind: "profile" }, within: 10, time: "upcoming", dates: null, sort: "soonest" };
+
+/**
+ * A profile area the server searches around: a postnummer or a kommune. A
+ * region or the whole country is too wide for "10 km around", so it is no place
+ * (the backend's `areaIsNarrow`).
+ */
+export const usableArea = (token: string | null | undefined): token is string => !!token && /^(postnummer|kommune):/.test(token);
 
 /** A place that is a distance from somewhere: what Nærmest and the distance steps need. */
 export const isAround = (p: Place | null): p is Exclude<Place, { kind: "unplaced" }> => p !== null && p.kind !== "unplaced";
@@ -85,7 +92,8 @@ function zoneOffset(ms: number): number {
     minute: "numeric",
   }).formatToParts(new Date(ms));
   const at = (type: string) => Number(parts.find((p) => p.type === type)!.value);
-  const wall = Date.UTC(at("year"), at("month") - 1, at("day"), at("hour"), at("minute"));
+  // `% 24`: an engine that writes midnight as 24 despite h23.
+  const wall = Date.UTC(at("year"), at("month") - 1, at("day"), at("hour") % 24, at("minute"));
   return wall - Math.floor(ms / 60_000) * 60_000;
 }
 
@@ -119,6 +127,7 @@ export function timeWindow(time: TimeChoice, dates: EventFilters["dates"], now: 
       return { from: iso(now), to: iso(now + 30 * DAY_MS) };
     case "dates": {
       if (!dates) return {};
+      if (!dates.to) return { from: iso(zoneMidnight(dates.from)) };
       const [first, last] = dates.from <= dates.to ? [dates.from, dates.to] : [dates.to, dates.from];
       return { from: iso(zoneMidnight(first)), to: iso(zoneMidnight(addDays(last, 1))) };
     }
@@ -138,7 +147,12 @@ export function eventsParams(f: EventFilters, now: number): EventsParams {
   };
 }
 
-const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+/** A real calendar day, "YYYY-MM-DD": "2026-13-45" from a damaged store would make an invalid instant. */
+const isDay = (v: unknown): v is string => {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const ms = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === v;
+};
 
 /** What is stored, checked field by field: a field that does not read falls back to the first opening's. */
 export function readFilters(raw: string | null): EventFilters | null {
@@ -160,7 +174,7 @@ export function readFilters(raw: string | null): EventFilters | null {
           ? { kind: "point", lat: place.lat, lng: place.lng, label: place.label }
           : FIRST_FILTERS.place;
   const dates = v.dates as Record<string, unknown> | null;
-  const okDates = dates && isDay(dates.from) && isDay(dates.to) ? { from: dates.from, to: dates.to } : null;
+  const okDates = dates && isDay(dates.from) && (dates.to === null || isDay(dates.to)) ? { from: dates.from, to: dates.to } : null;
   const time = TIMES.includes(v.time as TimeChoice) ? (v.time as TimeChoice) : FIRST_FILTERS.time;
   return {
     whose: v.whose === "mine" ? "mine" : "all",

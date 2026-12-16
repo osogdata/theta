@@ -270,6 +270,8 @@ eq(ef.timeWindow("month", null, WED).to, "2027-01-15T10:00:00.000Z");
 // Vælg datoer: whole days, the last one included, either order.
 eq(ef.timeWindow("dates", { from: "2026-12-24", to: "2026-12-20" }, WED), { from: "2026-12-19T23:00:00.000Z", to: "2026-12-24T23:00:00.000Z" });
 eq(ef.timeWindow("dates", { from: "2026-06-01", to: "2026-06-01" }, WED), { from: "2026-05-31T22:00:00.000Z", to: "2026-06-01T22:00:00.000Z" });
+// Vælg datoer with no last day (Til dismissed): from the first day on.
+eq(ef.timeWindow("dates", { from: "2026-12-24", to: null }, WED), { from: "2026-12-23T23:00:00.000Z" });
 // The days the clocks change: midnight is before the change.
 eq([ef.zoneMidnight("2027-03-28"), ef.zoneMidnight("2027-03-29"), ef.zoneMidnight("2026-10-25"), ef.zoneMidnight("2026-10-26")].map((ms) => new Date(ms).toISOString()), [
   "2027-03-27T23:00:00.000Z", "2027-03-28T22:00:00.000Z", "2026-10-24T22:00:00.000Z", "2026-10-25T23:00:00.000Z",
@@ -285,5 +287,11 @@ eq(ef.readFilters(null), null);
 eq(ef.readFilters("{"), null);
 eq(ef.readFilters(JSON.stringify({ whose: "mine", place: null, within: 7, time: "dates", dates: null, sort: "x" })), { whose: "mine", place: null, within: 10, time: "upcoming", dates: null, sort: "soonest" });
 eq(ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, place: point, time: "dates", dates: { from: "2026-12-20", to: "2026-12-24" } })).dates, { from: "2026-12-20", to: "2026-12-24" });
+eq(ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, time: "dates", dates: { from: "2026-12-20", to: null } })).dates, { from: "2026-12-20", to: null });
+// A day that is no day (a damaged store) is no range: it would be an invalid instant.
+eq(ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, time: "dates", dates: { from: "2026-13-45", to: "2026-12-24" } })).time, "upcoming");
+eq(ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, time: "dates", dates: { from: "2026-02-30", to: null } })).dates, null);
+// A profile area to search around: a postnummer or a kommune, not a region or the country.
+eq(["postnummer:8000", "kommune:0751", "region:1082", "land:dk", null, ""].map(ef.usableArea), [true, true, false, false, false, false]);
 
 console.log("event form: all assertions passed");
