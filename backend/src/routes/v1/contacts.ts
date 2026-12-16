@@ -27,7 +27,8 @@ import userMessages from "../../messages/users.ts";
  * nobody; the 50 cap counts what the sender sees as sent, declined ones
  * included. `DELETE /me/contacts/{userId}` answers `204` for any id.
  *
- * Personal links (D3/D4) make contacts too: `personal-invite-links.ts`.
+ * An accepted request is the only way two people become contacts: a personal
+ * invite link makes none (spec revision R1).
  */
 
 /** D6: what the sender may have outstanding at once. */
@@ -211,7 +212,7 @@ function viewerOf(request: FastifyRequest): number {
 
 /** Accept the other's request: contacts, and they hear who accepted. */
 async function accept(ctx: DataContext, viewerId: number, requesterId: number) {
-  if (await contactsRepo.makeContact(ctx, viewerId, requesterId, "request")) {
+  if (await contactsRepo.makeContact(ctx, viewerId, requesterId)) {
     await notifyContactAccepted(ctx, { requesterId, accepterId: viewerId });
     // Answered, so read (OSO-2340): the bell stops counting it.
     await notificationsRepo.markContactRequestNotificationsRead(ctx, requesterId);

@@ -23,7 +23,7 @@ import { jobQueue, QUEUES, RecordingQueue, setJobQueue } from "../src/modules/no
  *  4. The 50 cap, a mutual add, removal.
  *  5. A block ends it and reveals nothing.
  *  6. Contacts count for the DM gate and rank first in the pickers.
- *  7. Personal links: Kontakter's link, the landing, accepting by token.
+ *  7. A personal link makes no contact: only an accepted request does.
  *  8. Nobody else can read anybody's contacts.
  */
 
@@ -179,15 +179,6 @@ describe("2. accepting", () => {
     expect(await unread(ada.id, dan.id)).toBe(0);
     // Nobody else's rows move: Dan's own bell is untouched by Ada's reading.
     expect(await told(dan.id, ACCEPTED)).toBe(1);
-
-    // Answered by accepting the requester's personal link.
-    const eve = await person(`Eve ${tag}`);
-    await add(eve, ada);
-    expect(await unread(ada.id, eve.id)).toBe(1);
-    const { url } = dataOf(await req("POST", "/me/contact-link", eve));
-    const token = (url as string).split("/").pop()!;
-    expect((await req("POST", `/personal-invite-links/token/${token}/contact`, ada)).statusCode).toBe(204);
-    expect(await unread(ada.id, eve.id)).toBe(0);
   });
 
   /** OSO-1442: a request read on the web puts the phones' badge right, whichever way it was answered. */
@@ -199,8 +190,6 @@ describe("2. accepting", () => {
     await add(bo, ada);
     await add(cy, ada);
     await add(dan, ada);
-    const { url } = dataOf(await req("POST", "/me/contact-link", dan));
-    const token = (url as string).split("/").pop()!;
     const before = jobQueue();
     const queue = new RecordingQueue();
     setJobQueue(queue);
@@ -209,10 +198,10 @@ describe("2. accepting", () => {
       expect((await req("POST", `/me/contact-requests/${accepted.requestId}/accept`, ada)).statusCode).toBe(200);
       const declined = await stateOf(ada, cy);
       expect((await req("POST", `/me/contact-requests/${declined.requestId}/decline`, ada)).statusCode).toBe(204);
-      expect((await req("POST", `/personal-invite-links/token/${token}/contact`, ada)).statusCode).toBe(204);
+      expect(dataOf(await add(ada, dan)).state).toBe("contact");
       expect(queue.for(QUEUES.badgeSync)).toEqual([{ userId: ada.id }, { userId: ada.id }, { userId: ada.id }]);
-      // Nothing left to read: the link again moves no badge.
-      expect((await req("POST", `/personal-invite-links/token/${token}/contact`, ada)).statusCode).toBe(204);
+      // Nothing left to read: declining again is a 404 and moves no badge.
+      expect((await req("POST", `/me/contact-requests/${declined.requestId}/decline`, ada)).statusCode).toBe(404);
       expect(queue.for(QUEUES.badgeSync)).toHaveLength(3);
     } finally {
       setJobQueue(before);
@@ -471,47 +460,20 @@ describe("6. the DM gate and the pickers", () => {
   });
 });
 
-describe("7. personal links", () => {
-  it("answers one link for Kontakter, makes one when there is none, and replaces it", async () => {
-    const ada = await person("Ada Linkejer");
-    const first = dataOf(await req("POST", "/me/contact-link", ada));
-    expect(first.url).toContain("/invitationer/personlig/");
-    expect(dataOf(await req("POST", "/me/contact-link", ada)).link.id).toBe(first.link.id);
+describe("7. a personal link makes no contact (spec R1)", () => {
+  it("opening someone's link signed in offers and makes nothing", async () => {
+    const [ada, bo] = [await person("Ada Deler"), await person("Bo Åbner")];
+    const created = await req("POST", "/me/invite-links", ada, { groupIds: [] });
+    expect(created.statusCode).toBe(201);
+    const minted = await req("POST", `/me/invite-links/${dataOf(created).id}/link`, ada);
+    const token = (dataOf(minted).url as string).split("/").pop()!;
 
-    await app.inject({
-      method: "PATCH",
-      url: `/api/v1/me/invite-links/${first.link.id}`,
-      headers: { ...CLIENT, cookie: cookies.get(ada.id)! },
-      payload: { label: "Kontakter", notifySignups: false },
-    });
-    const replaced = dataOf(await req("POST", "/me/contact-link/replace", ada));
-    expect(replaced.link.id).not.toBe(first.link.id);
-    expect(replaced.link.label).toBe("Kontakter");
-    expect(replaced.link.notifySignups).toBe(false);
-    const token = (first.url as string).split("/").pop()!;
-    expect((await req("GET", `/personal-invite-links/token/${token}`, null)).statusCode).toBe(404);
-  });
-
-  it("offers a signed-in opener the contact, and the token makes it at once", async () => {
-    const [ada, bo, cy] = [await person("Ada Deler"), await person("Bo Åbner"), await person("Cy Blokeret")];
-    const { url } = dataOf(await req("POST", "/me/contact-link", ada));
-    const token = (url as string).split("/").pop()!;
-    const landing = (who: SeededUser | null) => req("GET", `/personal-invite-links/token/${token}`, who);
-
-    expect(dataOf(await landing(null)).contactState).toBeNull();
-    expect(dataOf(await landing(ada)).contactState).toBe("own");
-    expect(dataOf(await landing(bo)).contactState).toBe("none");
-    await req("PUT", `/me/blocks/${ada.id}`, cy);
-    expect(dataOf(await landing(cy)).contactState).toBeNull();
-
-    expect((await req("POST", `/personal-invite-links/token/${token}/contact`, ada)).statusCode).toBe(422);
-    expect((await req("POST", `/personal-invite-links/token/${token}/contact`, bo)).statusCode).toBe(204);
-    expect(dataOf(await landing(bo)).contactState).toBe("contact");
-    expect((await stateOf(ada, bo)).state).toBe("contact");
-    expect(await told(ada.id, ACCEPTED)).toBe(0);
-
-    expect((await req("POST", `/personal-invite-links/token/${token}/contact`, cy)).statusCode).toBe(204);
-    expect((await stateOf(ada, cy)).state).toBe("none");
+    const landing = await req("GET", `/personal-invite-links/token/${token}`, bo);
+    expect(landing.statusCode).toBe(200);
+    expect(Object.keys(dataOf(landing)).sort()).toEqual(["groups", "inviter", "message"]);
+    expect((await req("POST", `/personal-invite-links/token/${token}/contact`, bo)).statusCode).toBe(404);
+    expect((await req("POST", "/me/contact-link", ada)).statusCode).toBe(404);
+    expect((await stateOf(ada, bo)).state).toBe("none");
   });
 });
 

@@ -332,19 +332,6 @@ export async function ownInviteLinkNotifies(ctx: DataContext, userId: number): P
   return rows[0]?.notifies ?? null;
 }
 
-/**
- * OSO-2339 (D5): whether the personal link the CALLER came in through is still
- * live. A link revoked between signup and activation makes no contact. Through
- * a definer function for the same reason as `ownInviteLinkNotifies`
- * (drizzle/0216); null when they came in by none.
- */
-export async function ownInviteLinkLive(ctx: DataContext, userId: number): Promise<boolean | null> {
-  const rows = (await ctx.tx.execute(sql`
-    SELECT app_own_invite_link_live(${userId}) AS live
-  `)) as unknown as Array<{ live: boolean | null }>;
-  return rows[0]?.live ?? null;
-}
-
 /** The welcome screen was shown (OSO-974). Idempotent: the first stamp stands. */
 export async function markWelcomed(ctx: DataContext, userId: number): Promise<void> {
   await ctx.tx

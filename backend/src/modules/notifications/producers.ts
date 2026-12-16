@@ -1320,7 +1320,7 @@ export async function notifyInviteAccepted(
  */
 export async function notifyInviteeJoined(
   ctx: DataContext,
-  input: { inviterId: number; newcomerId: number; contact?: boolean },
+  input: { inviterId: number; newcomerId: number },
 ): Promise<void> {
   const newcomer = await producersRepo.actorRef(ctx, input.newcomerId);
   if (!newcomer) return;
@@ -1329,8 +1329,7 @@ export async function notifyInviteeJoined(
     userId: input.inviterId,
     actorId: newcomer.id,
     notificationType: NOTIFICATION_TYPES.inviteeJoined,
-    // `contact`: came through a personal link, so now a contact (OSO-2339, D5).
-    data: { display_name: display(newcomer), user_id: newcomer.id, ...(input.contact ? { contact: true } : {}) },
+    data: { display_name: display(newcomer), user_id: newcomer.id },
   });
 }
 

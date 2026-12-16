@@ -465,17 +465,11 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       break;
     }
 
-    case "inviteeJoined": {
-      // OSO-2339 (D5): through a personal link, the newcomer is now a contact.
-      const contact = d["contact"] === true;
+    case "inviteeJoined":
       set("actorName", actors);
       set("otherActorCount", input.otherActorCount);
-      if (contact) set("contact", true);
-      text = contact
-        ? grouped ? m.inviteeJoinedContactGrouped(actors) : m.inviteeJoinedContact(actorName)
-        : grouped ? m.inviteeJoinedGrouped(actors) : m.inviteeJoined(actorName);
+      text = grouped ? m.inviteeJoinedGrouped(actors) : m.inviteeJoined(actorName);
       break;
-    }
 
     case "contactRequest":
       set("actorName", actorName);

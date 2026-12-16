@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { entityId, timestamp } from "./common.ts";
-import { PersonalInviteLinkSchema } from "./invites.ts";
 import { ContactStateSchema, UserSummarySchema } from "./user.ts";
 
 /**
@@ -34,7 +33,7 @@ export const ContactRequestSchema = z
   })
   .meta({ id: "ContactRequest" });
 
-/** `GET /me/contacts`: the whole Kontakter page but the link. */
+/** `GET /me/contacts`: the whole Kontakter page. */
 export const MyContactsSchema = z
   .object({
     /** A-Å by name. */
@@ -47,11 +46,3 @@ export const MyContactsSchema = z
   .meta({ id: "MyContacts" });
 
 export const CreateContactRequestBodySchema = z.strictObject({ userId: entityId("user") });
-
-/** The link Kontakter shows (D3): one of the caller's personal links, and its URL. */
-export const ContactLinkSchema = z
-  .object({
-    link: PersonalInviteLinkSchema,
-    url: z.string(),
-  })
-  .meta({ id: "ContactLink" });

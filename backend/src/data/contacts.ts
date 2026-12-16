@@ -9,7 +9,6 @@ import type { DataContext } from "./context.ts";
  * side as well, so a missing policy would not widen it.
  */
 
-export type ContactSource = "link" | "request";
 export type ContactState = "none" | "outgoing" | "incoming" | "contact";
 
 /** Two people, lower id first: the `contacts` row's order. */
@@ -19,8 +18,8 @@ function ordered(a: number, b: number): [number, number] {
 
 /**
  * Serialises every write about one pair to the end of the transaction, so a
- * request crossing the other's request, or a request racing a link accept,
- * cannot make two pending rows or a pending row beside a contact.
+ * request crossing the other's request, or an accept racing a block, cannot
+ * make two pending rows or a pending row beside a contact.
  */
 export async function lockPair(ctx: DataContext, a: number, b: number): Promise<void> {
   const [low, high] = ordered(a, b);
@@ -59,15 +58,10 @@ export async function blockedEitherWay(ctx: DataContext, a: number, b: number): 
  * nothing, and nothing said. Their requests to each other go: the contact is
  * what they were for. True when they are contacts afterwards.
  */
-export async function makeContact(
-  ctx: DataContext,
-  a: number,
-  b: number,
-  source: ContactSource,
-): Promise<boolean> {
+export async function makeContact(ctx: DataContext, a: number, b: number): Promise<boolean> {
   if (a === b || (await blockedEitherWay(ctx, a, b))) return false;
   const [low, high] = ordered(a, b);
-  await ctx.tx.insert(contacts).values({ userAId: low, userBId: high, source }).onConflictDoNothing();
+  await ctx.tx.insert(contacts).values({ userAId: low, userBId: high }).onConflictDoNothing();
   await ctx.tx
     .delete(contactRequests)
     .where(

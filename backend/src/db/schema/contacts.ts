@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { check, index, pgTable, primaryKey, uniqueIndex } from "drizzle-orm/pg-core";
 import { fk, nowDefault, publicPk, ts } from "./_shared.ts";
 import { users } from "./users.ts";
 
@@ -9,9 +9,9 @@ import { users } from "./users.ts";
  * ONE ROW PER PAIR, in canonical order (`user_a_id < user_b_id`), so "are
  * these two contacts" is one primary-key probe and removing it removes it for
  * both. Only the two people in it can read it (RLS); nobody else's response
- * ever says who your contacts are. `source` is how it came about: somebody's
- * personal link (`link`) or an accepted request (`request`). Both sides
- * cascade with their account and nothing is carried across a re-signup (D13).
+ * ever says who your contacts are. Every row is an accepted request (D6). Both
+ * sides cascade with their account and nothing is carried across a re-signup
+ * (D13).
  */
 export const contacts = pgTable(
   "contacts",
@@ -22,14 +22,12 @@ export const contacts = pgTable(
     userBId: fk()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    source: text().notNull(),
     createdAt: ts().notNull().default(nowDefault),
   },
   (t) => [
     primaryKey({ name: "contacts_pkey", columns: [t.userAId, t.userBId] }),
     index("contacts_user_b_id_idx").on(t.userBId),
     check("contacts_ordered", sql`${t.userAId} < ${t.userBId}`),
-    check("contacts_source_known", sql`${t.source} IN ('link', 'request')`),
   ],
 );
 
@@ -44,8 +42,7 @@ export const contacts = pgTable(
  *
  * One row per pair is what bounds it: a send, withdraw, send loop rewrites the
  * same row and cannot fill the table or keep notifying (`createdAt` is when
- * the recipient was last told). Accepting, or becoming contacts any other way,
- * deletes the pair's rows.
+ * the recipient was last told). Accepting deletes the pair's rows.
  */
 export const contactRequests = pgTable(
   "contact_requests",

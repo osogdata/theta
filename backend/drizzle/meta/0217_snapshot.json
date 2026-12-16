@@ -1741,12 +1741,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1815,10 +1809,6 @@
         "contacts_ordered": {
           "name": "contacts_ordered",
           "value": "\"contacts\".\"user_a_id\" < \"contacts\".\"user_b_id\""
-        },
-        "contacts_source_known": {
-          "name": "contacts_source_known",
-          "value": "\"contacts\".\"source\" IN ('link', 'request')"
         }
       },
       "isRLSEnabled": false
