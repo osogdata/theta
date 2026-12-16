@@ -575,17 +575,17 @@ describe("the v1 media signature", () => {
   });
 
   /**
-   * DOCUMENTED, NOT A BUG — asserted so that a change to it is visible.
-   *
    * A signature is an AUTHORIZATION, not an identity, so one person's URL works
-   * in another person's browser and nothing re-reads the row while honouring
-   * it. What makes it worth a test is that REMOVING THE REFERENCE — the act
-   * that makes an upload protected again, and the one an operator would reach
-   * for after a mistake — does not revoke anything. The bound is
-   * `signatureExpiry()` and nothing else; there is no revocation short of
-   * rotating the signing secret.
+   * in another person's browser until `signatureExpiry()`. That half is
+   * documented, not a bug.
+   *
+   * REMOVING THE REFERENCE ENDS IT. It did not until GHSA-wccx-7mpp-r2gp: this
+   * test pinned a 200 after the delete, and drizzle/0215 changed that on
+   * purpose (test/deleted-file-links.test.ts has the cases). Losing ACCESS
+   * still ends nothing: somebody removed from the group keeps a link they
+   * already hold until it expires.
    */
-  it("is a bearer credential: it works for anybody, and survives revocation", async () => {
+  it("is a bearer credential: it works for anybody, until the file is deleted", async () => {
     const upload = await seedUpload({ userId: victim.id });
     const postId = await createPost({
       groupId: openGroup.id,
@@ -603,10 +603,8 @@ describe("the v1 media signature", () => {
     forgetPublicMedia();
     expect((await get(attackerSession, byteUrl(upload.id))).statusCode).toBe(404);
 
-    // The signature does not care. If this ever becomes 404, the change was
-    // deliberate and this comment should say so.
-    expect((await get(attackerSession, signed)).statusCode).toBe(200);
-    // …and it is bounded, which is the only thing that ever ends it.
+    expect((await get(attackerSession, signed)).statusCode).toBe(404);
+    // …and one whose file stays is bounded by its expiry.
     expect(signatureExpiry()).toBeGreaterThan(Math.floor(Date.now() / 1000));
   });
 });
