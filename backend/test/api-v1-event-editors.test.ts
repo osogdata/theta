@@ -254,6 +254,20 @@ describe("the organizing group", () => {
     expect((await read(ev.id, member)).hostGroup).toBeNull();
   });
 
+  it("keeps its co-editors to the people who edit it (OSO-2347)", async () => {
+    const id = await editedEvent(group.id);
+    await admin`UPDATE events SET is_public = true WHERE id = ${id}`;
+    const anonymous = (await app.inject({ method: "GET", url: `/api/v1/events/${id}` })).json().data;
+    expect(anonymous.hostGroup.id).toBe(group.id);
+    expect(anonymous.editors).toEqual([]);
+    const listed = (await app.inject({ method: "GET", url: `/api/v1/events?group=${group.id}&limit=100` })).json().data;
+    expect(listed.find((e: { id: number }) => e.id === id)).toMatchObject({ editors: [] });
+    expect((await read(id, member)).editors).toEqual([]);
+    for (const user of [editor, groupAdmin]) {
+      expect((await read(id, user)).editors.map((u: { id: number }) => u.id)).toEqual([editor.id]);
+    }
+  });
+
   it("shows its cover sharp in the app's 36 pt circle (OSO-1251)", async () => {
     // Covers are 3:1 and a variant is sized on its long side: `s96` was a
     // 32 px tall picture blown up to 108 px on a 3x phone. `s512` is 171.

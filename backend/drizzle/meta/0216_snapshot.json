@@ -1,6 +1,6 @@
 {
-  "id": "f7d83d0c-87b3-4019-81f9-9de80baa2ef0",
-  "prevId": "c4e419d2-eb2c-4f4f-a4a1-232eb8e4c160",
+  "id": "10b6bd1a-e950-4651-80cd-d518803de8dd",
+  "prevId": "a59caa1c-5be5-483a-a4b0-a4a745496513",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4599,26 +4599,7 @@
           "name": "email",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invited_by_id": {
-          "name": "invited_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stranger": {
-          "name": "stranger",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -4664,63 +4645,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "event_invitees_event_id_user_id_key": {
-          "name": "event_invitees_event_id_user_id_key",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "event_invitees_user_id_idx": {
-          "name": "event_invitees_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "event_invitees_invited_by_id_created_at_idx": {
-          "name": "event_invitees_invited_by_id_created_at_idx",
-          "columns": [
-            {
-              "expression": "invited_by_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -4736,43 +4660,12 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "event_invitees_user_id_users_id_fk": {
-          "name": "event_invitees_user_id_users_id_fk",
-          "tableFrom": "event_invitees",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_invitees_invited_by_id_users_id_fk": {
-          "name": "event_invitees_invited_by_id_users_id_fk",
-          "tableFrom": "event_invitees",
-          "tableTo": "users",
-          "columnsFrom": [
-            "invited_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "event_invitees_email_or_user": {
-          "name": "event_invitees_email_or_user",
-          "value": "num_nonnulls(\"event_invitees\".\"email\", \"event_invitees\".\"user_id\") = 1"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.event_mutes": {
@@ -15718,6 +15611,12 @@
         },
         "reap_after": {
           "name": "reap_after",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "detached_at": {
+          "name": "detached_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

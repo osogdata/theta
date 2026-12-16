@@ -367,6 +367,8 @@ export const EventSchema = z
      * a group admin added, who may edit the event while they are active
      * members of one of its groups. Somebody who left is not listed (and is
      * listed again on rejoining). With `createdBy`, "Arrangeret af".
+     * Empty on an event a group organizes (`hostGroup`) unless the caller
+     * may edit it: the group is named in their place (OSO-2347).
      */
     editors: z.array(UserSummarySchema),
     /**
