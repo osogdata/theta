@@ -171,8 +171,11 @@ describe("the group's admins are never told", () => {
 describe("the staff queue", () => {
   it("is a site moderator's too: list, count and close (drizzle/0218)", async () => {
     const g = await createGroup({ privacyLevel: "secret_group", slug: uniq("moderator") });
-    await createMembership(member.id, g.id);
-    expect((await report(member, g, { reason: "spam" })).statusCode).toBe(201);
+    // A reporter of its own: closing the report leaves them a notification.
+    const reporter = await createUser({ name: "Anmelder Asta" });
+    cookies[reporter.id] = await signIn(reporter.id);
+    await createMembership(reporter.id, g.id);
+    expect((await report(reporter, g, { reason: "spam" })).statusCode).toBe(201);
     const list = await req("GET", "/admin/group-reports", siteModerator);
     expect(list.statusCode).toBe(200);
     const row = JSON.parse(list.body).data.find((r: { group: { id: number } | null }) => r.group?.id === g.id);

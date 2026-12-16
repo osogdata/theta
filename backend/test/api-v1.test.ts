@@ -147,7 +147,7 @@ describe("GET /api/v1/me", () => {
       unreadMessageCount: 0,
       hasUnseenDmActivity: false,
     });
-    expect(data.can).toEqual({ createGroup: true, administerSite: false, invite: true });
+    expect(data.can).toEqual({ createGroup: true, administerSite: false, handleReports: false, invite: true });
     expect(meta.pollAfterMs).toBeGreaterThan(0);
   });
 
