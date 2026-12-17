@@ -15,9 +15,10 @@ vi.mock("@sentry/nextjs", () => ({ captureMessage: (...args: unknown[]) => captu
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 
 let result: unknown = null;
+const loginWithRedirect = vi.fn();
 vi.mock("@criipto/verify-react", () => ({
   CriiptoVerifyProvider: ({ children }: { children: ReactNode }) => children,
-  useCriiptoVerify: () => ({ result, loginWithRedirect: vi.fn() }),
+  useCriiptoVerify: () => ({ result, loginWithRedirect }),
 }));
 
 const verifyIdentity = vi.fn();
@@ -332,5 +333,43 @@ describe("/verificer, verifying with the name", () => {
     await screen.findByRole("link", { name: "Fortsæt" });
     expect(verifyIdentity).toHaveBeenCalledWith("tok", false);
     expect(screen.queryByText(/vi kunne ikke hente dit navn/)).toBeNull();
+  });
+});
+
+/** Sentry THETA-APP-9Y: Firefox with site storage turned off has `sessionStorage === null`. */
+describe("/verificer, with site storage turned off", () => {
+  it("does not start MitID, which could not finish without it, says why, and does not report it", async () => {
+    vi.stubGlobal("sessionStorage", null);
+    try {
+      result = null;
+      loginWithRedirect.mockClear();
+      window.history.replaceState(null, "", "/verificer?return=%2Fgrupper%2Fhaven");
+      renderPage();
+      expect(await screen.findByRole("heading", { name: "Verificering mislykkedes" })).toBeTruthy();
+      expect(screen.getByText(/Din browser blokerer de data, som MitID-login har brug for/)).toBeTruthy();
+      expect(screen.getByText(new RegExp(`Tillad cookies og webstedsdata for ${window.location.host} `))).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Afbryd" }).getAttribute("href")).toBe("/grupper/haven");
+      expect(loginWithRedirect).not.toHaveBeenCalled();
+      expect(captureMessage).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("tries again with the purpose and return the URL carried, and without an old MitID answer", async () => {
+    vi.stubGlobal("sessionStorage", null);
+    const original = window.location;
+    try {
+      result = null;
+      window.history.replaceState(null, "", "/verificer?formaal=nulstil-totrin&return=%2Fgrupper%2Fhaven&code=c&state=s");
+      renderPage();
+      const retry = await screen.findByRole("button", { name: "Prøv igen" });
+      Object.defineProperty(window, "location", { configurable: true, value: { href: original.href } });
+      fireEvent.click(retry);
+      expect(window.location.href).toBe("/verificer?formaal=nulstil-totrin&return=%2Fgrupper%2Fhaven");
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: original });
+      vi.unstubAllGlobals();
+    }
   });
 });

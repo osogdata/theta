@@ -290,6 +290,29 @@ export async function findById(
 }
 
 /**
+ * The upload a valid signed URL names, unless what it was on has been deleted
+ * (drizzle/0215, GHSA-wccx-7mpp-r2gp). The signature says the link was handed
+ * out; it cannot say the file is still there to be handed out. `null` for
+ * both, so the route answers the one 404 it has.
+ */
+export async function findForSignedUrl(
+  ctx: DataContext,
+  id: number,
+): Promise<UploadRow | null> {
+  const rows = await ctx.tx
+    .select(columns)
+    .from(uploads)
+    .where(
+      and(
+        eq(uploads.id, id),
+        sql`CASE WHEN ${uploads.detachedAt} IS NULL THEN true ELSE app_upload_in_use(${uploads.id}) END`,
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
  * Finish a processing upload — the only writer of `status` after the insert.
  *
  * `UPDATE … WHERE id = $1 AND status = 'processing'`, and the boolean is
@@ -801,7 +824,8 @@ export async function canWriteToScope(
  * question about who is asking.
  *
  * THE LIST IS THE CONTRACT, SO ADDING A REFERENCE MEANS ADDING A LINE TO
- * `referencedSql` BELOW — the reaper deletes whatever it does not name.
+ * `referencedSql` BELOW — the reaper deletes whatever it does not name — and
+ * one to `app_upload_in_use` (drizzle/0215), which the signed media route asks.
  * `feedbacks.voice_upload_id` and `feedback_uploads.upload_id` (drizzle/0019)
  * were the proof: both foreign keys were added with NO `ON DELETE` clause —
  * deliberately, so a reaper's DELETE is REFUSED rather than nulling a

@@ -31,8 +31,4 @@ export default defineMessages({
     // Unreviewed Greenlandic (OSO-1339). New wording.
     unplayable: "Tusarnaarneqarsinnaanngilaq",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "unplayable",
-  ],
 });

@@ -193,15 +193,17 @@ describe("a post or a comment reported as illegal", () => {
     expect([...(changed as unknown as unknown[])]).toHaveLength(0);
   });
 
-  it("is listed to a site admin only, with who, what kind, their words and where", async () => {
+  it("is listed to staff only, with who, what kind, their words and where", async () => {
     const postId = await newPost();
     const commentId = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "Hemmelig kommentar", parentId: postId });
     expect((await reportIllegal(member, postId, { category: "fraud" })).statusCode).toBe(201);
     expect((await reportIllegal(member, commentId, { category: "other", text: "Ulovligt salg" })).statusCode).toBe(201);
 
-    for (const who of [siteModerator, member, stranger]) {
+    for (const who of [groupAdmin, groupModerator, member, stranger]) {
       expect((await req("GET", "/admin/content-reports", who)).statusCode).toBe(403);
     }
+    // A site moderator is staff here (drizzle/0218).
+    expect((await req("GET", "/admin/content-reports", siteModerator)).statusCode).toBe(200);
     expect((await req("GET", "/admin/content-reports", null)).statusCode).toBe(401);
 
     const list = await req("GET", "/admin/content-reports", staff);
@@ -224,7 +226,7 @@ describe("a post or a comment reported as illegal", () => {
       ].sort(),
     );
     expect(Object.keys(byPost[postId].reports[0]).sort()).toEqual(
-      ["category", "createdAt", "handledAt", "id", "note", "outcome", "reportedBy", "status", "text"].sort(),
+      ["category", "createdAt", "handledAt", "id", "note", "outcome", "reply", "reportedBy", "status", "text"].sort(),
     );
     expect(byPost[postId]).toMatchObject({ author: { id: author.id }, state: "open", contentState: "visible" });
     expect(byPost[commentId]).toMatchObject({
@@ -593,8 +595,9 @@ describe("a person's messages reported as illegal", () => {
     expect(mine).toMatchObject({ category: "intimate_images", reportedBy: { id: f.victim.id }, can: { resolve: true } });
     expect(mine.messages.map((m: { text: string }) => m.text)).toEqual(["Jeg ved hvor du bor"]);
     expect(list.body).not.toContain("Lad mig være i fred");
-    // A site moderator is not a site admin.
-    expect((await req("GET", "/admin/dm-reports", siteModerator)).statusCode).toBe(403);
+    // A site moderator is staff here too; a group's moderator is not (drizzle/0218).
+    expect((await req("GET", "/admin/dm-reports", siteModerator)).statusCode).toBe(200);
+    expect((await req("GET", "/admin/dm-reports", groupModerator)).statusCode).toBe(403);
   });
 
   it("is in the operator's morning mail once, without names or message text, and nothing is mailed at once", async () => {

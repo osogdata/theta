@@ -182,9 +182,4 @@ export default defineMessages({
     inviteeEmailInvalid: "E-mailip allassimanera atorsinnaanngilaq.",
     tooManyInvitees: (n) => `Allattorsimaffimmi e-mailit allassimaffii annerpaamik ${klNum(n, "-t", "-it")} ilaasinnaapput.`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "cannotRemoveAttendees", "cannotRemoveAuthor", "editorNotAttendee", "grouplessShape",
-    "groupsRequired", "listedNeedsGroupless", "removedFromEvent",
-  ],
 });

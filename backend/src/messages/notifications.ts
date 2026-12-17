@@ -94,10 +94,14 @@ export default defineMessages({
     /** OSO-1595: to each reporter. Never the staff's note. */
     contentReportRemoved: (isComment: boolean, group: string | null) =>
       `Theta har fjernet ${isComment ? "den kommentar" : "det opslag"}, du anmeldte` + (group ? ` i ${group}` : ""),
-    contentReportDismissed: (isComment: boolean, group: string | null) =>
+    /** `advice`: where else to report it, when Theta wrote no reply. */
+    contentReportDismissed: (isComment: boolean, group: string | null, advice: boolean) =>
       `Theta har set på din anmeldelse af ${isComment ? "en kommentar" : "et opslag"}` +
       (group ? ` i ${group}` : "") +
-      " og fjerner det ikke. Bryder det gruppens regler, kan du anmelde det til gruppens admins",
+      " og fjerner det ikke" +
+      (advice ? ". Bryder det gruppens regler, kan du anmelde det til gruppens admins" : ""),
+    /** After either receipt: the staff's own words to the reporter. */
+    replyFromTheta: (reply: string) => `. Svar fra Theta: ${reply}`,
     /** The report form's own names for the six categories (OSO-1594). */
     illegalCategory: (category: string) =>
       ({
@@ -209,11 +213,13 @@ export default defineMessages({
     dmPushOnlyYou: "Kun dig",
     dmPushUnknown: "Ukendt",
     dmPushNoText: "Sendte en besked",
-    dmPushReaction: (emoji: string, quote: string | null) =>
-      quote ? `Reagerede med ${emoji} på «${quote}»` : `Reagerede med ${emoji} på din besked`,
+    /**
+     * A reaction whose message cannot be quoted (an old row, no key). With a
+     * quote the line is "❤️ → Vi ses…", in every language (`dm-push.ts`).
+     */
+    dmPushReaction: (emoji: string) => `Reagerede med ${emoji} på din besked`,
     /** A group chat's reaction, headed by the chat alone (OSO-1177): who reacted goes in the line. */
-    dmPushReactionBy: (actor: string, emoji: string, quote: string | null) =>
-      quote ? `${actor} reagerede med ${emoji} på «${quote}»` : `${actor} reagerede med ${emoji} på din besked`,
+    dmPushReactionBy: (actor: string, emoji: string) => `${actor} reagerede med ${emoji} på din besked`,
     dmPushAdded: (actor: string) => `${actor} tilføjede dig til samtalen`,
     /** The same, under a face that already names them (the push's `comm.text`). */
     dmPushAddedYou: "Tilføjede dig til samtalen",
@@ -293,10 +299,12 @@ export default defineMessages({
       (note ? `. Note from Theta: ${note}` : ""),
     contentReportRemoved: (isComment, group) =>
       `Theta has removed the ${isComment ? "comment" : "post"} you reported` + (group ? ` in ${group}` : ""),
-    contentReportDismissed: (isComment, group) =>
+    contentReportDismissed: (isComment, group, advice) =>
       `Theta has looked at your report of ${isComment ? "a comment" : "a post"}` +
       (group ? ` in ${group}` : "") +
-      " and is not removing it. If it breaks the group's rules, you can report it to the group's admins",
+      " and is not removing it" +
+      (advice ? ". If it breaks the group's rules, you can report it to the group's admins" : ""),
+    replyFromTheta: (reply) => `. Reply from Theta: ${reply}`,
     illegalCategory: (category) =>
       ({
         threats: "Threats or violence",
@@ -376,10 +384,8 @@ export default defineMessages({
     dmPushOnlyYou: "Only you",
     dmPushUnknown: "Unknown",
     dmPushNoText: "Sent a message",
-    dmPushReaction: (emoji, quote) =>
-      quote ? `Reacted ${emoji} to “${quote}”` : `Reacted ${emoji} to your message`,
-    dmPushReactionBy: (actor, emoji, quote) =>
-      quote ? `${actor} reacted ${emoji} to “${quote}”` : `${actor} reacted ${emoji} to your message`,
+    dmPushReaction: (emoji) => `Reacted ${emoji} to your message`,
+    dmPushReactionBy: (actor, emoji) => `${actor} reacted ${emoji} to your message`,
     dmPushAdded: (actor) => `${actor} added you to the conversation`,
     dmPushAddedYou: "Added you to the conversation",
     dmPushRequest: "Wants to message you",
@@ -439,24 +445,25 @@ export default defineMessages({
       `${group ? klIn(group) : "Eqimattami"} ilaasortanngoqqissinnaanngorputit`,
     groupReportResolved: (group) =>
       `Thetami sulisuisa ${group ? klCase(group, "-mik", "-imik") : "eqimattamik"} nalunaaruteqarsimaneq misissorpaat`,
-    // Unreviewed Greenlandic drafts (round 4): shown in Danish (`klPending`).
+    // Reviewed by Naja, round 4 (2026-12).
     contentRemovedByTheta: (isComment, removal, group, category, note) =>
-      `Theta-p ${isComment ? "oqaaseqaatit" : "allagarsiussat"} ` +
+      "Theta-p " +
       (group ? `${klIn(group)} ` : "") +
-      `${removal === "deleted" ? "peerpaa" : "isertorpaa"}. Peqqutaa: ${category}` +
+      `${isComment ? "oqaaseqaatit" : "allagarsiussat"} ${removal === "deleted" ? "peerpaa" : "isertorpaa"}. Peqqutaa: ${category}` +
       (note ? `. Theta-p oqaaseqaataa: ${note}` : ""),
     groupContentRemovedByTheta: (author, isComment, removal, group, category, note) =>
-      `Theta-p ${klOf(author)} ${isComment ? "oqaaseqaataa" : "allagarsiussaa"} ` +
+      `Theta-p ${klOf(author)} ` +
       (group ? `${klIn(group)} ` : "") +
-      `${removal === "deleted" ? "peerpaa" : "isertorpaa"}. Peqqutaa: ${category}` +
+      `${isComment ? "oqaaseqaataa" : "allagarsiussaa"} ${removal === "deleted" ? "peerpaa" : "isertorpaa"}. Peqqutaa: ${category}` +
       (note ? `. Theta-p oqaaseqaataa: ${note}` : ""),
     contentReportRemoved: (isComment, group) =>
       `Theta-p ${isComment ? "oqaaseqaat" : "allagarsiussaq"} ` + (group ? `${klIn(group)} ` : "") + "nalunaarutigisat peerpaa",
-    contentReportDismissed: (isComment, group) =>
+    contentReportDismissed: (isComment, group, advice) =>
       `Theta-p ${isComment ? "oqaaseqaammik" : "allagarsiussamik"} ` +
       (group ? `${klIn(group)} ` : "") +
-      `nalunaarutiginninnerit misissorpaa, ${isComment ? "oqaaseqaalli" : "allagarsiussarli"} peerneqassanngilaq. ` +
-      "Eqimattap malittarisassaanik unioqqutitsippat eqimattap aqutsisuinut nalunaarutigisinnaavat",
+      `nalunaarutiginninnerit misissorpaa, ${isComment ? "oqaaseqaalli" : "allagarsiussarli"} peerneqassanngilaq` +
+      (advice ? ". Eqimattap malittarisassaanik unioqqutitsippat eqimattap aqutsisuinut nalunaarutigisinnaavat" : ""),
+    replyFromTheta: (reply) => `. Theta-p akissutaa: ${reply}`,
     // The web's reviewed illegalReport.category.
     illegalCategory: (category) =>
       ({
@@ -560,29 +567,21 @@ export default defineMessages({
     dmReaction: (actor, emoji) => `${actor} oqariartuutinnut ${emoji} atorlugu qisuariarpoq`,
     dmLeft: (actor, group) => `${actor} ${group ? "eqimattat oqaloqatigiinneranniit" : "oqaloqatigiinnersinniit"} anivoq`,
     dmRejoined: (actor, group) => `${actor} ${group ? "eqimattat oqaloqatigiinneranut" : "oqaloqatigiinnersinnut"} uteqqippoq`,
-    // Unreviewed Greenlandic (2026-11-30, OSO-1655): *sianerpoq* (ringer op),
-    // *sianerneq* (opkald). On klPending until the translator has read them.
+    // OSO-1655: *sianerpoq* (ringer op), *sianerneq* (opkald). Reviewed by Naja, round 4 (2026-12).
     callStarted: (actor) => `${actor} sianernermik aallartitsivoq`,
     callRinging: (actor) => `${actor} sianerpoq`,
     callAudio: "Nipikkut sianerneq",
     callVideo: "Videokkut sianerneq",
-    // Unreviewed Greenlandic (2026-11-30, OSO-1655): *akineqanngitsoq* (ikke
-    // besvaret). On klPending until the translator has read them.
+    // OSO-1655: *akineqanngitsoq* (ikke besvaret). Reviewed by Naja, round 4 (2026-12).
     callMissed: (video) => (video ? "📹 Videokkut sianerneq akineqanngitsoq" : "📞 Sianerneq akineqanngitsoq"),
-    callMissedFrom: (actor, video) => `${klCase(actor, "-mit", "-imit")} ${video ? "videokkut " : ""}sianerneq akineqanngitsoq`,
+    callMissedFrom: (actor, video) => `${klOf(actor)} ${video ? "videokkut " : ""}sianernera akineqanngitsoq`,
     // nutserut.gl kal2dan: "Han vil gerne skrive til dig", "Han sender en
     // besked", "Han reagerer til din besked". The first two are the app's.
     dmPushOnlyYou: "Illit kisivit",
     dmPushUnknown: "Ilisimaneqanngitsoq",
     dmPushNoText: "Oqariartuummik nassiussivoq",
-    dmPushReaction: (emoji, quote) =>
-      quote
-        ? `${klTitle(quote, "-mi", "-imi")} ${emoji}-mik atuilluni qisuariarpoq`
-        : `Oqariartuutit ${emoji} atorlugu qisuariarfigaa`,
-    dmPushReactionBy: (actor, emoji, quote) =>
-      quote
-        ? `${klTitle(quote, "-mi", "-imi")} ${emoji} atorlugu ${actor} qisuariarpoq`
-        : `${actor} oqariartuutinnut ${emoji} atorlugu qisuariarpoq`,
+    dmPushReaction: (emoji) => `Oqariartuutit ${emoji} atorlugu qisuariarfigaa`,
+    dmPushReactionBy: (actor, emoji) => `${actor} oqariartuutinnut ${emoji} atorlugu qisuariarpoq`,
     dmPushAdded: (actor) => `${actor} ilinnik oqaloqatigiinnermut ilanngussivoq`,
     dmPushAddedYou: "Oqaloqatigiinnermut ilannguppaatit.",
     dmPushRequest: "Allaffigerusuppaatit",
@@ -602,17 +601,17 @@ export default defineMessages({
         "s\u00f8ndag": ["sapaataasa", "sapaatit", "sapaatikkut"],
       };
       const [ofMonth, all, on] = days[weekday] ?? [weekday, weekday, weekday];
-      const which = ["siullianni", "aappaanni", "pingajuanni", "sisamaanni", "tallimaanni"][nth - 1] ?? `${nth}.`;
+      const which = ["siullersaanni", "aappaanni", "pingajuanni", "sisamaanni", "tallimaanni"][nth - 1] ?? `${nth}.`;
       return repeat === "monthly"
         ? `qaammatip ${ofMonth} ${which} nal. ${time}`
         : repeat === "biweekly"
-          ? `sapaatip akunneri marlukkaarlugit ${on} nal. ${time}`
+          ? `sapaatip akunneri allortarlugit ${on} nal. ${time}`
           : repeat === "triweekly"
-            ? `sapaatip akunneri pingasukkaarlugit ${on} nal. ${time}`
+            ? `sapaatip akunneri pingasukkuutaarlugit ${on} nal. ${time}`
             : `${all} tamaasa nal. ${time}`;
     },
     eventMention: (actor, title) => `${klOf(actor)} taavaatit ${klTitle(title, "-mi", "-imi")}`,
-    // Unreviewed Greenlandic draft (round 4): shown in Danish (klPending).
+    // Reviewed by Naja, round 4 (2026-12).
     eventPost: (actor, title) => `${actor} ${klTitle(title, "-mi", "-imi")} allagarsiussamik nutaamik allappoq`,
     eventReminder: (title) => `«${title}» akunneq ataaseq qaangiuppat aallartissaaq`,
     eventUpdated: (title) => `«${title}» nutarterneqarpoq`,
@@ -650,10 +649,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "callAudio", "callMissed", "callMissedFrom", "callRinging", "callStarted", "callVideo",
-    "eventPost", "eventSeriesCreated", "seriesWhen",
-    "postShared",
-    "contentRemovedByTheta", "contentReportDismissed", "contentReportRemoved", "groupContentRemovedByTheta", "illegalCategory",
-    "groupChatOptIn",
+    "groupChatOptIn", "replyFromTheta",
   ],
 });

@@ -11,6 +11,7 @@ export default defineMessages({
     verification: "Verificering",
     connectedApps: "Forbundne apps",
     experimental: "Eksperimentelt",
+    organisations: "Organisationer",
   },
   en: {
     settings: "Settings",
@@ -21,6 +22,7 @@ export default defineMessages({
     verification: "Verification",
     connectedApps: "Connected apps",
     experimental: "Experimental",
+    organisations: "Organisations",
   },
   kl: {
     settings: "Inissiiffiit",
@@ -31,5 +33,8 @@ export default defineMessages({
     verification: "Uppernarsaaneq",
     connectedApps: "App-it atassusikkat",
     experimental: "Misiliutit",
+    organisations: "Organisations",
   },
+  // Organisationskonti v1: a draft, shown in Danish until the translator approves it.
+  klPending: ["organisations"],
 });

@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import type { components } from "@theta/api-client";
@@ -5,6 +6,7 @@ import { attendeeCountLabel, interestedCountLabel } from "../../../next-app/lib/
 import { softHyphenate } from "../../../next-app/lib/softHyphenate";
 import { timeAgo } from "../dm/format";
 import { useTheme } from "../ui/theme";
+import { useReturnFocus } from "../ui/useReturnFocus";
 import { EventCover, InviteOnlyBadge } from "../events/EventCard";
 import { EventRsvpButton } from "../events/EventRsvpButton";
 import { eventWhen, isPast } from "../events/format";
@@ -51,11 +53,15 @@ export function EventFeedCard({
   onOpenGroup: (group: GroupSummary) => void;
 }) {
   const t = useTheme();
+  // Not one screen-reader element, as a post's card is: whatever it opened,
+  // the reader comes back to the event itself (useReturnFocus).
+  const back = useReturnFocus(`post:${post.id}`);
+  const openProfile = (userId: number) => (back.leave(), onOpenProfile(userId));
   return (
     <View style={[styles.card, styles.inset, { backgroundColor: t.card, borderColor: showGroup ? t.feedEdge : t.cardBorder }]}>
-      {showGroup && <GroupTab group={post.group} onPress={() => onOpenGroup(post.group)} style={styles.tab} />}
-      <EventByline post={post} series={!!event.series} onOpenProfile={onOpenProfile} />
-      <EventSummary event={event} onOpenPath={onOpenPath} />
+      {showGroup && <GroupTab group={post.group} onPress={() => (back.leave(), onOpenGroup(post.group))} style={styles.tab} />}
+      <EventByline post={post} series={!!event.series} onOpenProfile={openProfile} />
+      <EventSummary ref={back.ref} event={event} onOpenPath={(path) => (back.leave(), onOpenPath(path))} />
     </View>
   );
 }
@@ -86,7 +92,7 @@ export function EventByline({ post, series, onOpenProfile }: { post: Pick<CardPo
  * the event page's own document has every field read here.
  */
 /** `flat` (a chat card, OSO-1610): the card around it is the only frame, so the event is a row with a thumb. */
-export function EventSummary({ event, onOpenPath, flat = false }: { event: Omit<FeedEvent, "can"> & { can: Pick<FeedEvent["can"], "rsvp" | "rsvpGoing"> }; onOpenPath: (path: string) => void; flat?: boolean }) {
+export function EventSummary({ ref, event, onOpenPath, flat = false }: { /** The button to the event. */ ref?: Ref<View>; event: Omit<FeedEvent, "can"> & { can: Pick<FeedEvent["can"], "rsvp" | "rsvpGoing"> }; onOpenPath: (path: string) => void; flat?: boolean }) {
   const t = useTheme();
   const ta = useT(attendance);
   const tse = useT(seriesMessages);
@@ -100,6 +106,7 @@ export function EventSummary({ event, onOpenPath, flat = false }: { event: Omit<
   return (
     <>
       <Pressable
+        ref={ref}
         onPress={() => onOpenPath(`/begivenheder/${event.id}`)}
         accessibilityRole="button"
         accessibilityLabel={[event.title, when, event.location, event.inviteOnly === true && ta.inviteOnly, counts].filter(Boolean).join(", ")}

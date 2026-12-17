@@ -223,7 +223,7 @@ function MessagesPanel({
           const preview = c.isRequest
             ? t.requestPreview
             : c.lastMessage
-              ? <LastMessagePreview last={c.lastMessage} isGroup={c.isGroup} />
+              ? <LastMessagePreview last={c.lastMessage} isGroup={c.isGroup} reaction={c.lastReaction} />
               : t.noMessages;
 
           return (

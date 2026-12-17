@@ -215,7 +215,7 @@ export default defineMessages({
     // Unreviewed Greenlandic (2026-11-11, OSO-1298), docs/i18n/glossary-kl.md.
     inAppFor: (category) => `App-imi (sianeq kisitsisaalu): ${category.toLowerCase()}`,
     // OSO-1686: unreviewed Greenlandic draft (round 4), in klPending (shown in Danish).
-    channelsNote: "Push tassaavoq oqarasuaatip isiginnaarutaani nalunaarut, Theta ammasimanngikkaluartoq. E-mail tassaavoq e-mailinnut nassiunneqartoq. App-imi tassaavoq Theta-mi sianeq kisitsisaalu.",
+    channelsNote: "Push tassaavoq oqarasuaatip isiginnaarutaani nalunaarut, aamma Theta ammanngikkaluartoq, takkuttartoq. E-mail tassaavoq maili tigooraavinniittoq. App-imi tassaavoq Thetami nalunaaqutaq kisitsisitaalu.",
     quietHours: "Akunnerit nipaatsut",
     quietFooter: "Piffissami matumani push-nalunaaruteqassanngilaq",
     quietToggle: "Akunnerit nipaatsut ikikkit",
@@ -229,7 +229,7 @@ export default defineMessages({
     newsHeading: "Theta pillugu nutaarsiassat",
     newsToggle: "Theta pillugu nutaarsiassat e-mailikkut",
     newsHint:
-      "E-mailimik nassinneqassaatit nutaanik saqqummersitsigaangatta imaluunniit suliniummi pingaarutilimmik allanngortitsigaangatta. Annerpaamik qaammammut marloriarluni. Qaqugukkulluunniit qameqqissinnaavat.",
+      "Nutartikkanik allannguutinilluunniit suliassamut pingaarutilinnik saqqummersitsigaangatta e-mailisisarit. Annerpaamik qaammammut marloriartarpoq. Qaqugukkulluunniit qamissinnaavat.",
     groups: "Eqimattat namminneq inissiiffeqartut",
     groupsFooter: "Eqimattami ataatsimi nalunaarutinut inissiiffiit allanngortinniarpigit?",
     unknownGroup: "Eqimattat ilisimaneqanngitsut",
@@ -250,6 +250,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "inAppFor", "newsHeading", "newsToggle", "newsHint", "channelsNote",
+    "inAppFor",
+    "channelsNote",
   ],
 });

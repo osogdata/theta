@@ -113,7 +113,4 @@ export default defineMessages({
     dmReportedStaff: "Inuk Theta-mut nalunaarutigereerpat. Imarisaq inatsisinik unioqqutitsisoq suli nalunaarutigisinnaavat.",
     dmReportedIllegal: "Inuup taassuma imarisani inatsisinik unioqqutitsinera Thetamut nalunaarutigereerpat.",
   },
-  klPending: [
-    "category",
-  ],
 });

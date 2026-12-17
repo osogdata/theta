@@ -413,8 +413,4 @@ export default defineMessages({
     deleteCommentBody: "Oqaaseqaat una peerniarluinnarpiuk?",
     deleteCommentFailed: "Misileeqqigit.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "commentVideoFailedOnly", "commentVideoFailedRemove",
-  ],
 });

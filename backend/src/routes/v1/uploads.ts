@@ -799,6 +799,8 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/uploads/video",
     visibility: AUTHENTICATED,
+    // Their own file, as `POST /uploads`; where it is posted is checked there.
+    vouched: "anywhere",
     status: 201,
     summary: "Bed om et sted at lægge en video (TUS).",
     description:

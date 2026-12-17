@@ -14,7 +14,6 @@ import { defineRoute, groupExists, STAFF } from "../../http/define-route.ts";
 import { ok, okPage } from "../../http/envelope.ts";
 import { requireGroupScope } from "../../http/group-scope.ts";
 import { Problem } from "../../http/problems.ts";
-import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { serializeDmReport } from "../../modules/dms/serialize.ts";
 import {
   AdminDmReportSchema,
@@ -250,8 +249,8 @@ export async function dmReportRoutes(app: FastifyInstance): Promise<void> {
    * share no group (`group_id` NULL), so no group's admins may read them. The
    * same frozen snapshot, the same `reported_user_id <> viewer` rule and the
    * same closed-stays-closed PATCH as a group's queue, one repository call
-   * each, so the two cannot drift. Site admins only (`requireSiteAdmin`, ruling
-   * O-20): a 403 for anybody else, before anything is read.
+   * each, so the two cannot drift. Theta's staff (`STAFF`: site admins and site
+   * moderators, drizzle/0218): a 403 for anybody else, before anything is read.
    */
   defineRoute(app, {
     method: "GET",
@@ -260,7 +259,7 @@ export async function dmReportRoutes(app: FastifyInstance): Promise<void> {
     tier: "internal",
     summary: "Thetas kø af anmeldte beskeder fra folk uden fælles gruppe.",
     description:
-      "Site admins only (OSO-1341). Reports filed where the two share no " +
+      "Theta's staff, site moderators included (OSO-1341). Reports filed where the two share no " +
       "group, and every report filed as illegal content (`category`, " +
       "OSO-1594). The FROZEN snapshot only, as on `GET /groups/{ref}/dm-reports`; " +
       "`?status=` defaults to `pending`. Each carries " +
@@ -269,7 +268,6 @@ export async function dmReportRoutes(app: FastifyInstance): Promise<void> {
     schema: { querystring: QueueQuery },
     response: { collection: AdminDmReportSchema },
     handler: async (request) => {
-      requireSiteAdmin(request);
       const status = request.query.status ?? "pending";
       const limit = limitOf(request.query);
       const fingerprint = cursorFingerprint("staffDmReports", status, request.viewer.id ?? 0);
@@ -293,12 +291,11 @@ export async function dmReportRoutes(app: FastifyInstance): Promise<void> {
     tier: "internal",
     summary: "Hvor mange anmeldelser venter i Thetas kø.",
     description:
-      "Site admins only (OSO-1341). The number beside the queue in the " +
+      "Theta's staff, site moderators included (OSO-1341). The number beside the queue in the " +
       "admin menu: a resource of its own, as `/admin/feedbacks/counts` is, " +
       "because §1.3 forbids a total on a collection.",
     response: { data: z.object({ pending: z.number().int().nonnegative() }).meta({ id: "AdminDmReportCounts" }) },
     handler: async (request) => {
-      requireSiteAdmin(request);
       return ok({ pending: await request.data((ctx) => dmsRepo.staffPendingReportCount(ctx)) });
     },
   });
@@ -310,13 +307,12 @@ export async function dmReportRoutes(app: FastifyInstance): Promise<void> {
     tier: "internal",
     summary: "Afslut en anmeldelse i Thetas kø: behandlet eller afvist.",
     description:
-      "Site admins only (OSO-1341). The group queue's PATCH for the staff " +
+      "Theta's staff, site moderators included (OSO-1341). The group queue's PATCH for the staff " +
       "queue: `pending` is not accepted, a closed report is `409 conflict`, " +
       "and an id that is not in this queue is 404.",
     schema: { params: StaffReportParams, body: ResolveDmReportBodySchema },
     response: { data: AdminDmReportSchema },
     handler: async (request) => {
-      requireSiteAdmin(request);
       const user = request.optionalUser();
       if (!user) throw new Problem("unauthenticated");
       const reportId = request.params.id;

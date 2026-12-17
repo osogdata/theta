@@ -60,7 +60,7 @@ export default defineMessages({
     noGroupsIntro: "Peqatigiinnerit ilinnut naleqquttut nassaarikkit, imaluunniit nammineq aallartitsigit. Alloriarnerit ukua atorlugit aallartigit:",
     hideWelcome: "Tikilluaqqusissut isertuuguk",
     editProfile: "Profilit aaqqissoruk",
-    editProfileHint: "Asseq ilannguguk ilinnullu oqaluttuarilaarlutit",
+    editProfileHint: "Asseq ilannguguk imminullu oqaluttuarilaarlutit",
     exploreGroups: "Eqimattat misissukkit",
     exploreGroupsHint: "Eqimattat soqutigisatit nassaarikkit ilaasortanngorfigalugillu",
     createGroup: "Eqimattanik pilersitsigit",

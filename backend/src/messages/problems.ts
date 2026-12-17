@@ -27,6 +27,9 @@ export default defineMessages({
       "Dit ønske om at blive medlem er gemt og går videre, så snart du er verificeret. Åbn Indstillinger og vælg Verificering.",
     groupCreationHeld:
       "Fællesskabet bliver oprettet, så snart du har verificeret din identitet. Åbn Indstillinger og vælg Verificering.",
+    // OSO-2344: an account an organisation vouches for, outside the organisation's groups.
+    organisationScopeOnly:
+      "Din organisation har bekræftet, hvem du er, i de grupper, den driver. Her skal du verificere dig med MitID. Åbn Indstillinger og vælg Verificering.",
     userNotEligible:
       "Personen har ikke givet appen adgang eller er ikke aktivt medlem af gruppen.",
     appRefused: "Appen afviste handlingen.",
@@ -108,6 +111,8 @@ export default defineMessages({
     appUpdateRequired: "Update the Theta app to sign in.",
     groupCreationHeld:
       "The community will be created as soon as you have verified your identity. Open Settings and choose Verification.",
+    organisationScopeOnly:
+      "Your organisation has confirmed who you are in the groups it runs. Here you need to verify with MitID. Open Settings and choose Verification.",
     userNotEligible:
       "The person has not given the app access or is not an active member of the group.",
     appRefused: "The app refused the action.",
@@ -188,6 +193,8 @@ export default defineMessages({
     appUpdateRequired: "Update the Theta app to sign in.",
     groupCreationHeld:
       "The community will be created as soon as you have verified your identity. Open Settings and choose Verification.",
+    organisationScopeOnly:
+      "Your organisation has confirmed who you are in the groups it runs. Here you need to verify with MitID. Open Settings and choose Verification.",
     userNotEligible:
       "Inuk app-imut akuersissuteqanngilaq imaluunniit eqimattami ilaasortaasuunngilaq.",
     appRefused: "App-ip iliuuseq itigartippaa.",
@@ -252,7 +259,7 @@ export default defineMessages({
   klPending: [
     "alreadyInCall", "appRefused", "appUnavailable", "approvalRequired", "audienceChangeRemovesMembers",
     "callAlreadyAnswered", "callEnded", "callFull", "callInProgress", "groupCreationHeld", "groupCycle", "groupTooDeep", "identityVerificationRequired", "joinHeld",
-    "parentMembershipRequired", "pinOutsideDenmark", "placesUnavailable", "searchTimedOut",
+    "organisationScopeOnly", "parentMembershipRequired", "pinOutsideDenmark", "placesUnavailable", "searchTimedOut",
     "userNotEligible", "verificationRequired",
     "signupCodeExpired", "signupCodeTooManyTries", "signupCodeWrong",
     "appUpdateRequired", "twoStepRequired", "twoStepStepUpRequired",

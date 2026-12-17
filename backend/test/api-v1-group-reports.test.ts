@@ -165,12 +165,27 @@ describe("the group's admins are never told", () => {
     expect(counted?.n).toBe(0);
     expect((await req("GET", "/admin/group-reports", groupAdmin)).statusCode).toBe(403);
     expect((await req("GET", "/admin/group-reports/counts", groupAdmin)).statusCode).toBe(403);
-    // Not a staff rule for a site moderator either: site admins only (O-20).
-    expect((await req("GET", "/admin/group-reports", siteModerator)).statusCode).toBe(403);
   });
 });
 
 describe("the staff queue", () => {
+  it("is a site moderator's too: list, count and close (drizzle/0218)", async () => {
+    const g = await createGroup({ privacyLevel: "secret_group", slug: uniq("moderator") });
+    // A reporter of its own: closing the report leaves them a notification.
+    const reporter = await createUser({ name: "Anmelder Asta" });
+    cookies[reporter.id] = await signIn(reporter.id);
+    await createMembership(reporter.id, g.id);
+    expect((await report(reporter, g, { reason: "spam" })).statusCode).toBe(201);
+    const list = await req("GET", "/admin/group-reports", siteModerator);
+    expect(list.statusCode).toBe(200);
+    const row = JSON.parse(list.body).data.find((r: { group: { id: number } | null }) => r.group?.id === g.id);
+    expect(row).toBeDefined();
+    expect(JSON.parse((await req("GET", "/admin/group-reports/counts", siteModerator)).body).data.pending).toBeGreaterThan(0);
+    const closed = await req("PATCH", `/admin/group-reports/${row.id}`, siteModerator, { status: "dismissed" });
+    expect(closed.statusCode).toBe(200);
+    expect(JSON.parse(closed.body).data.handledBy.id).toBe(siteModerator.id);
+  });
+
   it("lists a report with its group, reason, text and reporter, and counts it", async () => {
     const g = await createGroup({ privacyLevel: "secret_group", slug: uniq("skjult") });
     await createMembership(member.id, g.id);
@@ -222,6 +237,24 @@ describe("the staff queue", () => {
     expect((await report(stranger, g)).statusCode).toBe(201);
   });
 
+  it("sends a dismissal's reply to the reporter, never the note, and keeps it on the report", async () => {
+    const g = await createGroup({ privacyLevel: "public_group", name: uniq("Svar"), slug: uniq("svar") });
+    const reporter = await createUser({ name: "Anmelder Bodil" });
+    cookies[reporter.id] = await signIn(reporter.id);
+    expect((await report(reporter, g)).statusCode).toBe(201);
+    const [filed] = await admin<{ id: string }[]>`SELECT id FROM group_reports WHERE group_id = ${g.id}`;
+    const url = `/admin/group-reports/${filed!.id}`;
+    // Only with a dismissal.
+    expect((await req("PATCH", url, staff, { status: "handled", reply: "Tak" })).statusCode).toBe(422);
+    const res = await req("PATCH", url, staff, { status: "dismissed", note: "Kun internt", reply: "  Gruppen er i orden.  " });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).data).toMatchObject({ note: "Kun internt", reply: "Gruppen er i orden." });
+    const bell = await req("GET", "/notifications", reporter);
+    const row = JSON.parse(bell.body).data.find((n: { notificationType: string }) => n.notificationType === "group_report_resolved");
+    expect(row.text).toBe(`Thetas team har set på din anmeldelse af ${g.name}. Svar fra Theta: Gruppen er i orden.`);
+    expect(bell.body).not.toContain("Kun internt");
+  });
+
   // Review round 1: the receipt is Theta's, not the group's, so muting the group does not swallow it.
   it("reaches a reporter who has muted the group", async () => {
     const g = await createGroup({ privacyLevel: "public_group", name: uniq("Lydløs"), slug: uniq("lydloes") });
@@ -253,14 +286,14 @@ describe("the staff queue", () => {
     let closedA!: () => void;
     const aClosed = new Promise<void>((resolve) => (closedA = resolve));
     const a = withData({ id: staff.id, isStaff: true }, async (ctx) => {
-      const ok = await groupReportsRepo.resolveReport(ctx, id, staff.id, "handled", null);
+      const ok = await groupReportsRepo.resolveReport(ctx, id, staff.id, "handled", null, null);
       closedA();
       await held;
       return ok;
     });
     await aClosed;
     const b = withData({ id: staff2.id, isStaff: true }, (ctx) =>
-      groupReportsRepo.resolveReport(ctx, id, staff2.id, "dismissed", null),
+      groupReportsRepo.resolveReport(ctx, id, staff2.id, "dismissed", null, null),
     );
     // B is now waiting on A's row lock (or starts after A commits: the answer is the same).
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -288,8 +321,8 @@ describe("the staff queue", () => {
     let closedA!: () => void;
     const aClosed = new Promise<void>((resolve) => (closedA = resolve));
     const a = withData({ id: staff.id, isStaff: true }, async (ctx) => {
-      const ok = await groupReportsRepo.resolveReport(ctx, id, staff.id, "handled", null);
-      await notifyGroupReportResolved(ctx, { userId: stranger.id, groupId: g.id, groupName: g.name });
+      const ok = await groupReportsRepo.resolveReport(ctx, id, staff.id, "handled", null, null);
+      await notifyGroupReportResolved(ctx, { userId: stranger.id, groupId: g.id, groupName: g.name, reply: null });
       closedA();
       await held;
       return ok;

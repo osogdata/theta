@@ -320,6 +320,17 @@ export function serializeConversation(
           actionCode: newsCode(view.lastMessage.actionCode),
         }
       : null,
+    lastReaction: view.lastReaction
+      ? {
+          emoji: view.lastReaction.emoji,
+          createdAt: view.lastReaction.createdAt.toISOString(),
+          author: userSummary(view.lastReaction.reactor),
+          isMine: view.lastReaction.reactor.id === viewerId,
+          messageId: view.lastReaction.messageId,
+          excerpt: htmlExcerpt(view.lastReaction.bodyHtml, EXCERPT_LENGTH),
+          attachmentKind: view.lastReaction.attachmentKind,
+        }
+      : null,
     sharedGroups: view.sharedGroups.map((group) => ({
       group: groupSummary(group),
       members: group.members.map((m) => ({

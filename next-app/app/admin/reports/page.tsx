@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { getStaffDmReports, resolveStaffDmReport, type AdminDmReport } from "@/lib/api/dmReports";
 import { useSetDmStrangersRevoked } from "@/lib/hooks/useAdminUserInvites";
+import { canHandleReports } from "@/lib/api/session";
 import { useMe } from "@/lib/hooks/useCurrentUser";
 import {
   STAFF_CONTENT_REPORTS_KEY,
@@ -69,7 +70,7 @@ export default function AdminReportsPage() {
   const queryClient = useQueryClient();
 
   if (isLoading) return <AdminReportsLoading />;
-  if (!me?.can.administerSite) {
+  if (!canHandleReports(me)) {
     return (
       <div className="min-h-screen bg-ground flex items-center justify-center">
         <p className="text-muted-foreground">{t.noAccess}</p>
@@ -98,7 +99,8 @@ export default function AdminReportsPage() {
               resolve: resolveStaffDmReport,
               onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_DM_REPORTS_KEY, "counts"] }),
               pendingTotal: pending,
-              actions: (report) => <StrangersSwitch report={report} />,
+              // The switch answers with the whole admin lookup, so it is a site admin's.
+              actions: me?.can.administerSite ? (report) => <StrangersSwitch report={report} /> : undefined,
             }}
             label={(report) =>
               // `?? null`: a server from before the field (a rolling deploy).
@@ -129,6 +131,7 @@ export default function AdminReportsPage() {
               resolve: resolveStaffGroupReport,
               onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_GROUP_REPORTS_KEY, "counts"] }),
               pendingTotal: groupsPending,
+              replyOnDismiss: true,
             }}
           />
         </Card>

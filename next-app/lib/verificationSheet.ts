@@ -67,7 +67,8 @@ export function subscribeToKeptJoins(l: () => void) {
   return () => keptListeners.delete(l);
 }
 
-export type VerificationSheetView = "write" | "held";
+/** `scope`: an organisation's vouch counts in its groups only, and this was elsewhere (drizzle/0217). */
+export type VerificationSheetView = "write" | "held" | "scope";
 
 let view: VerificationSheetView | null = null;
 const listeners = new Set<() => void>();
@@ -97,6 +98,8 @@ export async function noteRefusal(response: Response): Promise<void> {
   try {
     const body = (await response.clone().json()) as { error?: { code?: string } };
     if (body.error?.code === "identityVerificationRequired") openVerificationSheet("write");
+    // Verified by an organisation's vouch, writing outside its groups (backend drizzle/0217).
+    if (body.error?.code === "organisationScopeOnly") openVerificationSheet("scope");
   } catch {
     // Not the contract's JSON (a proxy's 403): nothing to say about verification.
   }

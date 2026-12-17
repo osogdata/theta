@@ -75,6 +75,7 @@ export function ReportedContentCard({ item }: { item: AdminReportedContent }) {
                 <p className="italic text-muted-foreground whitespace-pre-wrap break-words">{report.text}</p>
               )}
               {report.note && <p className="text-xs text-muted-foreground">{t.noteShown(report.note)}</p>}
+              {report.reply && <p className="text-xs text-muted-foreground">{t.replyShown(report.reply)}</p>}
             </li>
           ))}
         </ul>

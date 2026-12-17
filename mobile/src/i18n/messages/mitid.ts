@@ -60,10 +60,10 @@ export default defineMessages({
     windowFailed: "MitID-ip igalaasaa ammarneqarsinnaanngilaq. Misileeqqigit.",
     mitidUnavailable: "MitID ammarneqarsinnaanngilaq. Sivikitsumik utaqqigit misileeqqillutillu.",
     flowExpired: "Misileeqqigit.",
-    // Unreviewed Greenlandic drafts (round 4): Greenlandic readers see the Danish (`klPending`).
+    // Reviewed by Naja, round 4 (2026-12), except `stillOpenBody`: a draft, still on `klPending` (shown in Danish).
     stillOpenTitle: "MitID naammassineqanngilaq",
     stillOpenBody:
-      "MitID-appimi akuersereerpit? Taava MitID-ip igalaasaanut uterit: appit ammasut takussutissiaat ammaruk, browserillu igalaasaa MitID-talik toqqaruk. Taamaanngippat aallarteqqissinnaavutit.",
+      "MitID-ip igalaasaa naammassitinnak matuneqarpoq, taamaattumik aallarteqqittariaqarputit. MitID-appimi akuersereeruit utertinneqarnissavit tungaanut utaqqigit. Theta nammineq ammarukku MitID-ip igalaasaa matussaaq.",
     startOver: "Aallarteqqigit",
     troubleTitle: "MitID iluatsinngila?",
     troubleBody:
@@ -71,7 +71,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "cprAlreadyBound", "startOver", "stillOpenBody", "stillOpenTitle",
-    "troubleBody", "troubleTitle",
+    "cprAlreadyBound", "stillOpenBody",
   ],
 });

@@ -47,6 +47,8 @@ export type Verdict = {
   confirm: string;
   destructive?: boolean;
   placeholder: string;
+  /** Who will read the note. */
+  noteHint: string;
   /** Offered for Skjul/Slet: the rule the content broke (OSO-648), seeded from the reporter's claim. */
   rules?: GroupRule[];
   initialRuleId?: number | null;
@@ -150,7 +152,8 @@ function VerdictForm({ verdict: v }: { verdict: Verdict }) {
       {/* A visible name, not only the placeholder, which goes once typing starts (WCAG 2.4.6). */}
       <View style={{ gap: 6 }}>
         <Text style={[styles.label, { color: t.muted }]}>{tm.noteLabel}</Text>
-        <TextField value={note} onChangeText={setNote} placeholder={v.placeholder} accessibilityLabel={tm.noteLabel} multiline />
+        <TextField value={note} onChangeText={setNote} placeholder={v.placeholder} accessibilityLabel={tm.noteLabel} accessibilityHint={v.noteHint} multiline />
+        <Text style={{ color: t.muted, fontSize: 13 }}>{v.noteHint}</Text>
       </View>
       {error && (
         <LiveText style={{ color: t.danger, fontSize: 14 }}>

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { DataContext } from "../../data/context.ts";
-import { conversationInvitesRepo, dmsRepo, groupChatRepo, producersRepo, usersRepo } from "../../data/index.ts";
+import { conversationInvitesRepo, dmsRepo, groupChatRepo, organisationVouchesRepo, producersRepo, usersRepo } from "../../data/index.ts";
 import type { ConversationV1View, UserRef, ViewerParticipation } from "../../data/dms.ts";
 import {
   cursorFingerprint,
@@ -82,6 +82,7 @@ import {
 import { t } from "../../lib/i18n.ts";
 import { sqlStateOf } from "../../lib/pg-errors.ts";
 import conversationMessages from "../../messages/conversations.ts";
+import organisationMessages from "../../messages/organisations.ts";
 
 /**
  * CONVERSATIONS — spec §2.10
@@ -690,6 +691,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/conversations",
     visibility: AUTHENTICATED,
+    // The recipients decide: `messagingVerdict` and drizzle/0217's participant check.
+    vouched: "handler",
     status: 201,
     summary: "Start en samtale med en eller flere personer.",
     description:
@@ -733,6 +736,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     response: { data: ConversationSchema },
     handler: async (request, reply) => {
       const user = requireUser(request);
+      // An organisation's account (drizzle/0216) is in no direct conversation, not even one to itself or an empty named one.
+      if (request.optionalUser()?.isOrganisation) throw new Problem("forbidden", { message: t(organisationMessages).noDms });
       const body = request.body;
 
       const asked = [...new Set(body.recipientUserIds)];
@@ -935,6 +940,16 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
           async () => {
             const seat = await requireSeat(ctx, conversationId);
             await refuseSuspendedInGroupChat(ctx, conversationId);
+            /**
+             * A DIRECT CONVERSATION FROM BEFORE A VOUCH (drizzle/0217): somebody
+             * whose only verification is an organisation's vouch writes, and is
+             * written to one-to-one, only with people in a group it runs. Their
+             * own send is refused by the write gate first; this is mainly the
+             * other direction. Never two other people's chat (see `dmApart`).
+             */
+            if (await organisationVouchesRepo.dmApart(ctx, conversationId, user.id)) {
+              throw new Problem("forbidden", { message: t(conversationMessages).noSharedGroup });
+            }
             /**
              * READ BEFORE THE WRITE. `acceptIfNotLeft` is a single UPDATE with
              * no useful return, so whether this send ACCEPTED anything is a

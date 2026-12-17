@@ -9,7 +9,9 @@ import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/admin";
 import mf from "@/lib/i18n/messages/adminFeedback";
 import mv from "@/lib/i18n/messages/adminVerification";
+import mo from "@/lib/i18n/messages/organisations";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
+import { useMe } from "@/lib/hooks/useCurrentUser";
 import { useStaffDmReportCount, useStaffGroupReportCount } from "@/lib/hooks/useStaffDmReports";
 
 /**
@@ -22,8 +24,10 @@ import { useStaffDmReportCount, useStaffGroupReportCount } from "@/lib/hooks/use
 function useAdminItems(): SectionItem[] {
   const t = useT(m);
   const tv = useT(mv);
+  const to = useT(mo);
+  const { data: me } = useMe();
   const waiting = (useStaffDmReportCount() ?? 0) + (useStaffGroupReportCount() ?? 0);
-  return [
+  const items: SectionItem[] = [
     {
       href: "/admin",
       label: t.navDashboard,
@@ -84,6 +88,19 @@ function useAdminItems(): SectionItem[] {
       ),
     },
     {
+      // Organisationskonti (drizzle/0216): the list, and creating one without MitID Erhverv.
+      href: "/admin/organisationer",
+      label: to.adminTitle,
+      // A building.
+      icon: (
+        <>
+          <path d="M3 21h18" />
+          <path d="M5 21V7l7-4 7 4v14" />
+          <path d="M9 21v-6h6v6" />
+        </>
+      ),
+    },
+    {
       // Experiment `calls`: the newest calls with stats, logs and feedback.
       href: "/admin/opkald",
       label: t.navCalls,
@@ -105,6 +122,8 @@ function useAdminItems(): SectionItem[] {
       ),
     },
   ];
+  // A site moderator has the report queues and nothing else. Until `me` is here: the whole menu, as before.
+  return me && !me.can.administerSite ? items.filter((item) => item.href === "/admin/reports") : items;
 }
 
 export function AdminFrame({ children }: { children: ReactNode }) {

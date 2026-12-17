@@ -239,5 +239,7 @@ export default defineMessages({
     heldNext: "Uppernarsarneqarniariaruit ilaasortanngussaatit imaluunniit qinnuteqaatit eqimattami aqutsisunut nassiunneqassaaq.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["consentLabel", "mitidPromise", "confirmWithMitid", "heldNext"],
+  klPending: [
+    "mitidPromise", "consentLabel", "confirmWithMitid", "heldNext",
+  ],
 });
