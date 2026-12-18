@@ -358,6 +358,31 @@ describe("middleware: the Sentry tunnel", () => {
 });
 
 /**
+ * drizzle/0220: MitID Erhverv on a request's page comes back to /verificer
+ * with the state "org.<token>", maybe signed out. It goes back to that page
+ * with its query, and never to /login.
+ */
+describe("middleware: MitID Erhverv back to a request's page", () => {
+  const TOKEN = "k1.Zm9vYmFyYmF6cXV4cXV1eGZvb2Jhcg";
+  it("302s the callback to /organisationsbekraeftelse/<token>, signed out", async () => {
+    const query = `?code=abc-123&state=org.${TOKEN}`;
+    const res = await middleware(request(`/verificer${query}`, "GET", { ...BROWSER }));
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(`https://app.theta.dk/organisationsbekraeftelse/${TOKEN}${query}`);
+  });
+
+  it("lets nothing but a token's characters into the path", async () => {
+    const res = await middleware(request(`/verificer?code=x&state=${encodeURIComponent("org.../../admin/x?y=1")}`, "GET", { ...BROWSER }));
+    expect(res.headers.get("location") ?? "").not.toContain("organisationsbekraeftelse");
+  });
+
+  it("serves the request's page signed out", async () => {
+    const res = await middleware(request(`/organisationsbekraeftelse/${TOKEN}`, "GET", { ...BROWSER }));
+    expect(res.headers.get("location") ?? "").not.toContain("/login");
+  });
+});
+
+/**
  * OSO-846: a MitID callback whose state starts "app." belongs to the app's
  * auth session. It is handed to `theta://verificer` with its query untouched,
  * by a server redirect (Custom Tabs may refuse a scripted jump to a custom

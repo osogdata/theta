@@ -11,8 +11,10 @@ import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Notice } from "@/components/ui/Notice";
 import { useMe } from "@/lib/hooks/useCurrentUser";
+import { copyToClipboard } from "@/lib/clipboard";
+import { formatFullDate } from "@/lib/dates";
 import { useTitle } from "@/lib/hooks/useTitle";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/organisations";
 import vm from "@/lib/i18n/messages/organisationVouches";
 import { acceptVoucher, removeVoucher, vouchingPath } from "@/lib/api/organisationVouches";
@@ -23,17 +25,21 @@ import {
   ORGANISATIONS_PATH,
   acceptOrganisationInvite,
   acceptOwnership,
+  cancelErhvervRequest,
+  createErhvervRequest,
   createOrganisation,
   declineOrganisationInvite,
   fetchMyOrganisationInvites,
   fetchMyOrganisations,
   offerOwnership,
+  renewErhvervRequestLink,
   resendActivation,
   resetOrganisationTwoStep,
   takeErhvervLogin,
   takeOverOrganisation,
   withdrawOwnerOffer,
   type ErhvervLogin,
+  type ErhvervRequest,
   type OwnedOrganisation,
 } from "@/lib/api/organisations";
 
@@ -75,6 +81,7 @@ function Owner({ me }: { me: Me }) {
   }, []);
 
   const organisations = mine.data?.organisations ?? [];
+  const requests = mine.data?.requests ?? [];
   const offers = organisations.filter((o) => o.pendingOwner?.id === me.id && o.owner?.id !== me.id);
   const owned = organisations.filter((o) => o.owner?.id === me.id);
 
@@ -91,6 +98,7 @@ function Owner({ me }: { me: Me }) {
         <OrganisationCard key={o.id} organisation={o} />
       ))}
       {mine.isSuccess && owned.length === 0 && !login && <p className="text-sm text-muted-foreground">{t.noneYet}</p>}
+      {!login && requests.length > 0 && <Requests requests={requests} onContinue={setLogin} />}
       {mine.data?.canCreate && !login && (
         <div className={CARD}>
           <p className="text-sm text-muted-foreground">{t.createHint}</p>
@@ -103,6 +111,7 @@ function Owner({ me }: { me: Me }) {
           </ButtonLink>
         </div>
       )}
+      {mine.data?.canCreate && !login && <AskOther />}
     </div>
   );
 }
@@ -135,7 +144,7 @@ function AfterErhverv({ login, onDone }: { login: ErhvervLogin; onDone: () => vo
     return (
       <div className={CARD}>
         <Notice tone="success" role="status">{done}</Notice>
-        <Button variant="secondary" onClick={onDone}>{t.cancel}</Button>
+        <Button variant="secondary" onClick={onDone}>{t.done}</Button>
       </div>
     );
   }
@@ -177,7 +186,7 @@ function AfterErhverv({ login, onDone }: { login: ErhvervLogin; onDone: () => vo
           <Input {...input} type="email" autoComplete="off" value={email} onChange={(e) => { setEmail(e.target.value); if (create.isError) create.reset(); }} required maxLength={254} />
         )}
       </Field>
-      <p className="text-xs text-muted-foreground">{t.emailHint}</p>
+      <p className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground">{t.emailHint}</p>
       {create.isError && <Notice tone="destructive" role="alert">{reasonOf(create.error, t.failed)}</Notice>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" disabled={create.isPending}>
@@ -186,6 +195,115 @@ function AfterErhverv({ login, onDone }: { login: ErhvervLogin; onDone: () => vo
         <Button type="button" variant="secondary" onClick={onDone}>{t.cancel}</Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * SOMEBODY ELSE'S MITID ERHVERV (backend drizzle/0220): a link for whoever
+ * holds the organisation's business login. Its address is shown once, here,
+ * after it is made; only its hash is kept.
+ */
+function AskOther() {
+  const t = useT(m);
+  const queryClient = useQueryClient();
+  const make = useMutation({
+    mutationFn: createErhvervRequest,
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: MY_ORGANISATIONS_KEY }),
+  });
+  return (
+    <section className={CARD} aria-labelledby="ask-other-title">
+      <h3 id="ask-other-title" className="text-base font-semibold text-foreground">{t.askOtherTitle}</h3>
+      <p className="text-sm text-muted-foreground">{t.askOtherHint}</p>
+      {make.isError && <Notice tone="destructive" role="alert">{reasonOf(make.error, t.failed)}</Notice>}
+      {make.data?.url ? (
+        <NewLink url={make.data.url} />
+      ) : (
+        <Button variant="secondary" disabled={make.isPending} onClick={() => make.mutate()}>
+          {t.askOther}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+function NewLink({ url }: { url: string }) {
+  const t = useT(m);
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="space-y-2">
+      <Field label={t.requestLinkLabel}>
+        {(input) => <Input {...input} readOnly value={url} onFocus={(e) => e.currentTarget.select()} />}
+      </Field>
+      <p className="text-xs text-muted-foreground">{t.requestLinkHint}</p>
+      <Button
+        variant="primary"
+        onClick={() => void copyToClipboard(url).then((ok) => setCopied(ok))}
+      >
+        {copied ? t.copied : t.copy}
+      </Button>
+    </div>
+  );
+}
+
+/** Open requests: waiting for an answer, or answered and ready to go on with. */
+function Requests({ requests, onContinue }: { requests: ErhvervRequest[]; onContinue: (login: ErhvervLogin) => void }) {
+  const t = useT(m);
+  const locale = useLocale();
+  const queryClient = useQueryClient();
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: MY_ORGANISATIONS_KEY });
+  const [fresh, setFresh] = useState<{ id: ErhvervRequest["id"]; url: string } | null>(null);
+  const renew = useMutation({
+    mutationFn: renewErhvervRequestLink,
+    onSuccess: (r) => {
+      if (r.url) setFresh({ id: r.id, url: r.url });
+      refresh();
+    },
+  });
+  const cancel = useMutation({ mutationFn: cancelErhvervRequest, onSuccess: refresh });
+  const failure = renew.error ?? cancel.error;
+  return (
+    <section className={CARD} aria-labelledby="requests-title">
+      <h3 id="requests-title" className="text-base font-semibold text-foreground">{t.requestsTitle}</h3>
+      {failure && <Notice tone="destructive" role="alert">{reasonOf(failure, t.failed)}</Notice>}
+      <ul className="space-y-4">
+        {requests.map((r) => (
+          <li key={r.id} className="space-y-2">
+            {r.confirmed ? (
+              <>
+                <p className="text-sm text-foreground">{t.requestConfirmed(r.confirmed.officialName, r.confirmed.cvr)}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      const { claim, cvr, officialName, role, existing } = r.confirmed!;
+                      onContinue({ claim, cvr, officialName, role, existing });
+                    }}
+                  >
+                    {t.requestContinue}
+                  </Button>
+                  <Button variant="secondary" disabled={cancel.isPending} onClick={() => cancel.mutate(r.id)}>
+                    {t.requestCancel}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">{t.requestWaiting(formatFullDate(r.expiresAt, locale))}</p>
+                {fresh?.id === r.id && <NewLink url={fresh.url} />}
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" disabled={renew.isPending} onClick={() => renew.mutate(r.id)}>
+                    {t.requestNewLink}
+                  </Button>
+                  <Button variant="secondary" disabled={cancel.isPending} onClick={() => cancel.mutate(r.id)}>
+                    {t.requestCancel}
+                  </Button>
+                </div>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

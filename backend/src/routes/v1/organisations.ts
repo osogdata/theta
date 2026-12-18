@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { AuthUser } from "../../auth/session.ts";
-import { hashToken } from "../../auth/tokens.ts";
+import { hashToken, mintToken } from "../../auth/tokens.ts";
 import {
   ANONYMOUS,
   authRepo,
@@ -15,7 +15,7 @@ import {
   type DataContext,
 } from "../../data/index.ts";
 import type { OrganisationRow } from "../../data/organisations.ts";
-import { AUTHENTICATED, defineRoute, groupExists, STAFF } from "../../http/define-route.ts";
+import { AUTHENTICATED, defineRoute, groupExists, PUBLIC, STAFF } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { requireGroupScope } from "../../http/group-scope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -25,13 +25,14 @@ import { currentLocale, t, withLocale } from "../../lib/i18n.ts";
 import authMessages from "../../messages/auth.ts";
 import messages from "../../messages/organisations.ts";
 import { isUniqueViolation } from "../../lib/pg-errors.ts";
-import { requireMitidConfig } from "../../modules/auth/env.ts";
+import { mitidConfig, requireMitidConfig } from "../../modules/auth/env.ts";
 import { groupLinkSignupUrl } from "../../modules/auth/links.ts";
 import { mintEmailToken } from "../../modules/auth/tokens.ts";
 import { canAdminister } from "../../modules/groups/access.ts";
 import { groupSummary } from "../../modules/groups/serialize.ts";
 import { buildActivationEmail, sendEmailInTx } from "../../modules/mail/index.ts";
-import { openClaim, sealClaim, verifyErhvervToken } from "../../modules/organisations/erhverv.ts";
+import { appUrl } from "../../modules/mail/templates.ts";
+import { openClaim, REQUEST_HOLDER, sealClaim, verifyErhvervToken, type ErhvervClaim } from "../../modules/organisations/erhverv.ts";
 import { requireFreshTwoStep } from "../../modules/two-step/service.ts";
 import {
   AdminCreateOrganisationBodySchema,
@@ -40,6 +41,11 @@ import {
   CreateOrganisationGroupInviteBodySchema,
   ErhvervLoginBodySchema,
   ErhvervLoginSchema,
+  ErhvervRequestConfirmBodySchema,
+  ErhvervRequestIdParams,
+  ErhvervRequestLoginSchema,
+  ErhvervRequestSchema,
+  ErhvervRequestTokenParams,
   InviteIdParams,
   OrganisationClaimBodySchema,
   OrganisationGroupInviteSchema,
@@ -47,6 +53,7 @@ import {
   OrganisationSearchQuery,
   OwnedOrganisationSchema,
   OwnerOfferBodySchema,
+  PublicErhvervRequestSchema,
 } from "../../schemas/organisations.ts";
 import { UserSummarySchema } from "../../schemas/user.ts";
 import type { UserSummary } from "../../schemas/user.ts";
@@ -61,7 +68,10 @@ import type { UserSummary } from "../../schemas/user.ts";
  * it as its owner. Four audiences, four sets of routes:
  *
  *   the owner      MitID Erhverv login → create; see what they own; reset the
- *                  account's two-step; hand it over; a signatory takes over
+ *                  account's two-step; hand it over; a signatory takes over.
+ *                  Or a link for somebody else's MitID Erhverv (drizzle/0220):
+ *                  whoever holds it opens the link, logs in and gives the
+ *                  owner access, and the owner goes on as after their own
  *   the account    the groups that asked it in, accept or decline
  *   a group admin  ask an organisation in
  *   staff          make one by hand (no CVR), close one, allow a shared CVR
@@ -71,6 +81,18 @@ import type { UserSummary } from "../../schemas/user.ts";
  */
 
 const ACTIVATION_TTL_MS = 48 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long a request's link waits for somebody with MitID Erhverv. */
+const REQUEST_TTL_MS = 7 * DAY_MS;
+/** How long the would-be owner has, once the access is given. */
+const CONFIRMED_TTL_MS = 14 * DAY_MS;
+/** Open requests one person may have at a time. */
+const OPEN_REQUESTS_CAP = 5;
+
+/** The request's page on the web. Not under a path the shipped app claims (lib/appLinks.ts). */
+export function erhvervRequestUrl(token: string): string {
+  return appUrl(`/organisationsbekraeftelse/${token}`);
+}
 const RefParams = z.object({ ref: z.string().min(1).meta({ description: "Group id or slug" }) });
 const GroupInviteParams = z.object({
   ref: z.string().min(1).meta({ description: "Group id or slug" }),
@@ -169,6 +191,89 @@ async function mailActivation(ctx: DataContext, request: FastifyRequest, userId:
   );
 }
 
+/** The open organisation already on the CVR, as `ErhvervLogin.existing` says it, for this would-be owner. */
+async function existingOnCvr(ctx: DataContext, cvr: string, role: ErhvervClaim["role"], personId: number) {
+  const row = (await organisationsRepo.findLiveByCvr(ctx, cvr))[0];
+  if (!row) return null;
+  const people = await usersRepo.userSummariesByIds(ctx, [row.userId]);
+  return {
+    id: row.id,
+    account: accountSummary(people, row.userId, row.name),
+    ownerActive: row.ownerActive,
+    canTakeOver: role === "signatory" && row.ownerId !== personId,
+  };
+}
+
+/**
+ * A request's claim spends the request, in the same transaction as what it
+ * made; a second use is refused. A claim from the owner's own login has no
+ * request and spends nothing.
+ */
+async function spendRequest(ctx: DataContext, claim: ErhvervClaim, personId: number): Promise<void> {
+  if (claim.requestId === undefined) return;
+  if (!(await organisationsRepo.useErhvervRequest(ctx, claim.requestId, personId))) {
+    throw new Problem("validationFailed", { message: t(messages).claimExpired });
+  }
+}
+
+/** The owner's view of their open requests; a confirmed one carries a fresh claim. */
+async function serializeRequests(
+  ctx: DataContext,
+  secret: string,
+  personId: number,
+  rows: organisationsRepo.ErhvervRequestRow[],
+  urls: Map<number, string> = new Map(),
+) {
+  return Promise.all(
+    rows.map(async (r) => ({
+      id: r.id,
+      ...(urls.has(r.id) ? { url: urls.get(r.id)! } : {}),
+      createdAt: r.createdAt.toISOString(),
+      expiresAt: r.expiresAt.toISOString(),
+      confirmed:
+        r.confirmedAt && r.cvr && r.erhvervRole && r.erhvervSubjectHash
+          ? {
+              claim: sealClaim(secret, {
+                personId,
+                cvr: r.cvr,
+                officialName: r.officialName ?? `CVR ${r.cvr}`,
+                role: r.erhvervRole,
+                subjectHash: r.erhvervSubjectHash,
+                requestId: r.id,
+              }),
+              cvr: r.cvr,
+              officialName: r.officialName ?? `CVR ${r.cvr}`,
+              role: r.erhvervRole,
+              confirmedAt: r.confirmedAt.toISOString(),
+              existing: await existingOnCvr(ctx, r.cvr, r.erhvervRole, personId),
+            }
+          : null,
+    })),
+  );
+}
+
+/**
+ * The open request behind a link, whose requester may still create: 404 for
+ * an unknown link, 410 when it is spent, withdrawn, run out, or its requester
+ * is no longer a verified person granted `organisations`.
+ */
+async function liveRequest(ctx: DataContext, token: string): Promise<organisationsRepo.ErhvervRequestRow> {
+  const row = await organisationsRepo.findOpenErhvervRequestByToken(ctx, hashToken(token));
+  if (!row) throw new Problem("gone", { message: t(messages).requestGone });
+  /**
+   * AS THE REQUESTER: the page's reader is usually signed out, and a
+   * person's grants and verification are theirs to read (user_features,
+   * user_profiles RLS), so the question is put as them.
+   */
+  const mayCreate = await withData({ id: row.requesterId, isStaff: false }, async (asRequester) =>
+    (await isVerifiedPerson(asRequester, row.requesterId)) &&
+    !(await organisationsRepo.isOrganisationAccount(asRequester, row.requesterId)) &&
+    (await userFeaturesRepo.isGranted(asRequester, row.requesterId, "organisations")),
+  );
+  if (!mayCreate) throw new Problem("gone", { message: t(messages).requestGone });
+  return row;
+}
+
 /** The owner's own organisation, open, or 404 (also to somebody who is not its owner). */
 async function ownedOrganisation(ctx: DataContext, id: number, ownerId: number): Promise<OrganisationRow> {
   const row = await organisationsRepo.findById(ctx, id);
@@ -221,18 +326,7 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
       const cfg = requireMitidConfig(request.id);
       await request.data((ctx) => requireGrant(ctx, user.id));
       const facts = await verifyErhvervToken(request, cfg, request.body.idToken);
-      const existing = await request.data(async (ctx) => {
-        const rows = await organisationsRepo.findLiveByCvr(ctx, facts.cvr);
-        const row = rows[0];
-        if (!row) return null;
-        const people = await usersRepo.userSummariesByIds(ctx, [row.userId]);
-        return {
-          id: row.id,
-          account: accountSummary(people, row.userId, row.name),
-          ownerActive: row.ownerActive,
-          canTakeOver: facts.role === "signatory" && row.ownerId !== user.id,
-        };
-      });
+      const existing = await request.data((ctx) => existingOnCvr(ctx, facts.cvr, facts.role, user.id));
       return ok({
         claim: sealClaim(cfg.cprHmacSecret, { personId: user.id, ...facts }),
         cvr: facts.cvr,
@@ -251,6 +345,7 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
     summary: "Opret en organisationskonto.",
     description:
       "Redeems a MitID Erhverv `claim` (this caller's, not expired, else " +
+      "`422 validationFailed`; one from a request spends it, once, " +
       "`422 validationFailed`): makes the account, inactive and with no " +
       "password, with the caller as its owner, and mails an activation link " +
       "to `email`, where the organisation chooses its password. `409 conflict` " +
@@ -274,6 +369,8 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
             message: holder.id === user.id ? t(messages).ownEmail : t(authMessages).emailTaken,
           });
         }
+        // First: a spent request says so, rather than "the CVR is taken" by the account it made.
+        await spendRequest(ctx, claim, user.id);
         let ids: { id: number; userId: number };
         try {
           ids = await organisationsRepo.insertOrganisation(ctx, {
@@ -325,6 +422,7 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
       const answer = await request.data(async (ctx) => {
         const row = await organisationsRepo.findById(ctx, request.params.id);
         if (!row || row.closedAt || row.cvr !== claim.cvr) throw new Problem("notFound");
+        await spendRequest(ctx, claim, user.id);
         await organisationsRepo.setOwner(ctx, row.id, user.id, {
           erhvervRole: "signatory",
           erhvervSubjectHash: claim.subjectHash,
@@ -335,7 +433,7 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
           actorId: user.id,
           sessionId: request.authSession?.id ?? null,
           kind: "organisation_owner_changed",
-          detail: { from: row.ownerId, to: user.id, how: "signatory" },
+          detail: { from: row.ownerId, to: user.id, how: "signatory", ...(claim.requestId ? { requestId: claim.requestId } : {}) },
         });
         return (await serializeOwned(ctx, [(await organisationsRepo.findById(ctx, row.id))!]))[0]!;
       });
@@ -351,19 +449,32 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
     description:
       "The open organisations the caller owns, and those offered to them " +
       "(`pendingOwner` is the caller). Also `canCreate`: whether the caller may " +
-      "make one (a verified person granted `organisations`).",
+      "make one (a verified person granted `organisations`), and `requests`: " +
+      "their open links for somebody else's MitID Erhverv (only while they may).",
     response: {
-      data: z.object({ organisations: z.array(OwnedOrganisationSchema), canCreate: z.boolean() }),
+      data: z.object({
+        organisations: z.array(OwnedOrganisationSchema),
+        canCreate: z.boolean(),
+        requests: z.array(ErhvervRequestSchema),
+      }),
     },
     handler: async (request) => {
       const user = requireUser(request);
-      if (user.isOrganisation) return ok({ organisations: [], canCreate: false });
+      if (user.isOrganisation) return ok({ organisations: [], canCreate: false, requests: [] });
       const verified = request.authVerification === "mitid" || request.authVerification === "theta";
+      const secret = mitidConfig()?.cprHmacSecret;
       return ok(
-        await request.data(async (ctx) => ({
-          organisations: await serializeOwned(ctx, await organisationsRepo.listForOwner(ctx, user.id)),
-          canCreate: verified && (await userFeaturesRepo.isGranted(ctx, user.id, "organisations")),
-        })),
+        await request.data(async (ctx) => {
+          const canCreate = verified && (await userFeaturesRepo.isGranted(ctx, user.id, "organisations"));
+          return {
+            organisations: await serializeOwned(ctx, await organisationsRepo.listForOwner(ctx, user.id)),
+            canCreate,
+            requests:
+              canCreate && secret
+                ? await serializeRequests(ctx, secret, user.id, await organisationsRepo.listOpenErhvervRequests(ctx, user.id))
+                : [],
+          };
+        }),
       );
     },
   });
@@ -491,6 +602,183 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
         return (await serializeOwned(ctx, [(await organisationsRepo.findById(ctx, before.id))!]))[0]!;
       });
       return ok(answer);
+    },
+  });
+
+  /* ------------------------------------- somebody else's MitID Erhverv (drizzle/0220) */
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/organisations/erhverv-requests",
+    visibility: AUTHENTICATED,
+    status: 201,
+    summary: "Bed en anden om at bekræfte organisationen med MitID Erhverv.",
+    description:
+      "A link for whoever holds the organisation's MitID Erhverv, when it is " +
+      "not the caller. They open it, log in and give the caller access to " +
+      "create and run the organisation's account; the caller then goes on as " +
+      "after their own login (`GET /me/organisations`, `requests[].confirmed`). " +
+      "`url` is in this answer only. Lives 7 days. At most 5 open at a time " +
+      "(`409 conflict`). A verified person granted `organisations` only.",
+    response: { data: ErhvervRequestSchema },
+    handler: async (request) => {
+      const user = requireVerifiedPerson(request);
+      const cfg = requireMitidConfig(request.id);
+      return ok(
+        await request.data(async (ctx) => {
+          await requireGrant(ctx, user.id);
+          if ((await organisationsRepo.listOpenErhvervRequests(ctx, user.id)).length >= OPEN_REQUESTS_CAP) {
+            throw new Problem("conflict", { message: t(messages).requestsCap });
+          }
+          const token = mintToken();
+          const row = await organisationsRepo.insertErhvervRequest(ctx, {
+            requesterId: user.id,
+            tokenHash: hashToken(token),
+            expiresAt: new Date(Date.now() + REQUEST_TTL_MS),
+          });
+          const [answer] = await serializeRequests(ctx, cfg.cprHmacSecret, user.id, [row], new Map([[row.id, erhvervRequestUrl(token)]]));
+          return answer!;
+        }),
+      );
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/organisations/erhverv-requests/:id/link",
+    visibility: AUTHENTICATED,
+    summary: "Lav et nyt link til en anmodning.",
+    description:
+      "For a request nobody has answered yet: a new link that lives 7 days, " +
+      "and the old one stops working. `url` is in this answer only.",
+    schema: { params: ErhvervRequestIdParams },
+    response: { data: ErhvervRequestSchema },
+    handler: async (request) => {
+      const user = requireVerifiedPerson(request);
+      const cfg = requireMitidConfig(request.id);
+      return ok(
+        await request.data(async (ctx) => {
+          await requireGrant(ctx, user.id);
+          const token = mintToken();
+          const row = await organisationsRepo.replaceErhvervRequestToken(
+            ctx,
+            request.params.id,
+            user.id,
+            hashToken(token),
+            new Date(Date.now() + REQUEST_TTL_MS),
+          );
+          if (!row) throw new Problem("notFound");
+          const [answer] = await serializeRequests(ctx, cfg.cprHmacSecret, user.id, [row], new Map([[row.id, erhvervRequestUrl(token)]]));
+          return answer!;
+        }),
+      );
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/organisations/erhverv-requests/:id",
+    visibility: AUTHENTICATED,
+    status: 204,
+    summary: "Træk en anmodning tilbage.",
+    description: "The requester only. The link stops working, and a given access can no longer be used. Idempotent.",
+    schema: { params: ErhvervRequestIdParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      const user = requireUser(request);
+      await request.data((ctx) => organisationsRepo.cancelErhvervRequest(ctx, request.params.id, user.id));
+    },
+  });
+
+  defineRoute(app, {
+    method: "GET",
+    url: "/organisation-erhverv-requests/token/:token",
+    visibility: PUBLIC,
+    summary: "Anmodningen bag et link: hvem der beder om adgang.",
+    description:
+      "What the request's page shows before anybody logs in: the person who " +
+      "asks to run the organisation's account. The token is the proof. " +
+      "Answered, withdrawn, run out, or a requester who may no longer create, is `410 gone`.",
+    schema: { params: ErhvervRequestTokenParams },
+    response: { data: PublicErhvervRequestSchema },
+    handler: async (request) =>
+      ok(
+        await request.data(async (ctx) => {
+          const row = await liveRequest(ctx, request.params.token);
+          if (row.confirmedAt) throw new Problem("gone", { message: t(messages).requestAnswered });
+          const people = await usersRepo.userSummariesByIds(ctx, [row.requesterId]);
+          const requester = people.get(row.requesterId);
+          if (!requester) throw new Problem("gone", { message: t(messages).requestGone });
+          return { requester, expiresAt: row.expiresAt.toISOString() };
+        }),
+      ),
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/organisation-erhverv-requests/token/:token/erhverv",
+    visibility: PUBLIC,
+    unverified: "allowed",
+    summary: "Log ind med MitID Erhverv på en anmodning.",
+    description:
+      "The id token of a MitID Erhverv login on the request's page, by " +
+      "whoever holds it; no Theta account needed. Read as `POST " +
+      "/organisations/erhverv` reads it, and nothing is stored: the answer " +
+      "says what the login vouches for, and `confirmation` is what `POST " +
+      ".../confirm` takes when they press \"Giv adgang\" (30 minutes, this " +
+      "request only).",
+    schema: { params: ErhvervRequestTokenParams, body: ErhvervLoginBodySchema },
+    response: { data: ErhvervRequestLoginSchema },
+    handler: async (request) => {
+      const cfg = requireMitidConfig(request.id);
+      const row = await request.data(async (ctx) => {
+        const r = await liveRequest(ctx, request.params.token);
+        if (r.confirmedAt) throw new Problem("gone", { message: t(messages).requestAnswered });
+        return r;
+      });
+      const facts = await verifyErhvervToken(request, cfg, request.body.idToken);
+      const existing = await request.data((ctx) => existingOnCvr(ctx, facts.cvr, facts.role, row.requesterId));
+      return ok({
+        confirmation: sealClaim(cfg.cprHmacSecret, { personId: REQUEST_HOLDER, ...facts, requestId: row.id }),
+        cvr: facts.cvr,
+        officialName: facts.officialName,
+        role: facts.role,
+        existing: existing ? { name: existing.account.name ?? facts.officialName, canTakeOver: existing.canTakeOver } : null,
+      });
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/organisation-erhverv-requests/token/:token/confirm",
+    visibility: PUBLIC,
+    unverified: "allowed",
+    status: 204,
+    summary: "Giv adgang: personen må oprette og styre organisationens konto.",
+    description:
+      "The holder of the MitID Erhverv login gives the requester access: the " +
+      "business facts go on the request, which the requester may use for 14 " +
+      "days to create the organisation's account (or, for a signatory's, take " +
+      "the existing one over). A `confirmation` of another request, or an " +
+      "expired one, is `422 validationFailed`; an answered request is `410 gone`.",
+    schema: { params: ErhvervRequestTokenParams, body: ErhvervRequestConfirmBodySchema },
+    response: { noContent: true },
+    handler: async (request) => {
+      const cfg = requireMitidConfig(request.id);
+      const claim = openClaim(cfg.cprHmacSecret, request.body.confirmation);
+      await request.data(async (ctx) => {
+        const row = await liveRequest(ctx, request.params.token);
+        if (!claim || claim.personId !== REQUEST_HOLDER || claim.requestId !== row.id) {
+          throw new Problem("validationFailed", { message: t(messages).claimExpired });
+        }
+        const confirmed = await organisationsRepo.confirmErhvervRequest(
+          ctx,
+          row.id,
+          { cvr: claim.cvr, officialName: claim.officialName, role: claim.role, subjectHash: claim.subjectHash },
+          CONFIRMED_TTL_MS,
+        );
+        if (!confirmed) throw new Problem("gone", { message: t(messages).requestAnswered });
+      });
     },
   });
 

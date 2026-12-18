@@ -221,6 +221,9 @@ describe("the write gate", () => {
     // An organisation's invitation (drizzle/0217): what makes them count, in its groups.
     "POST /api/v1/organisation-vouches/token/:token/accept",
     "POST /api/v1/organisation-vouches/token/:token/registrations",
+    // Somebody else's MitID Erhverv (drizzle/0220): the holder of the business login, who may have no account at all.
+    "POST /api/v1/organisation-erhverv-requests/token/:token/erhverv",
+    "POST /api/v1/organisation-erhverv-requests/token/:token/confirm",
     // Getting verified, and signing in or out.
     "POST /api/v1/me/identity-verification",
     "POST /api/v1/me/identity-verification/app-flow",

@@ -31,6 +31,14 @@ import { fetchJwks, verifyIdToken, type JwtClaims } from "../auth/jwt.ts";
  * (AES-256-GCM under a key derived from `IDURA_CPR_HMAC_SECRET`, the
  * `mitid-takeover.ts` shape), for the person who logged in only, for 30
  * minutes. Nothing is stored until the organisation is made.
+ *
+ * SOMEBODY ELSE'S LOGIN (drizzle/0220). When the person with MitID Erhverv is
+ * not the would-be owner, the login happens on a request's page, by somebody
+ * who may have no Theta account: its claim names nobody (`personId` 0, which
+ * no account has) and only that request (`requestId`), and is redeemed there
+ * when they press "Giv adgang". The requester's claim, minted from the
+ * confirmed request, carries `requestId` too, so creating the account or
+ * taking one over spends the request.
  */
 
 export interface ErhvervClaim {
@@ -41,7 +49,12 @@ export interface ErhvervClaim {
   role: ErhvervRole;
   /** HMAC-SHA256 of the business login's `sub`. */
   subjectHash: string;
+  /** The request (drizzle/0220) the facts came through, when somebody else logged in. */
+  requestId?: number;
 }
+
+/** `personId` of a claim made on a request's page: nobody's, so only the request redeems it. */
+export const REQUEST_HOLDER = 0;
 
 const LABEL = "theta-organisation-erhverv-v1";
 export const CLAIM_TTL_S = 30 * 60;
@@ -74,12 +87,20 @@ export function openClaim(secret: string, token: string, now = Date.now()): Erhv
       typeof b.officialName !== "string" ||
       (b.role !== "employee" && b.role !== "signatory") ||
       typeof b.subjectHash !== "string" ||
-      typeof b.e !== "number"
+      typeof b.e !== "number" ||
+      (b.requestId !== undefined && typeof b.requestId !== "number")
     ) {
       return null;
     }
     if (b.e < Math.floor(now / 1000)) return null;
-    return { personId: b.personId, cvr: b.cvr, officialName: b.officialName, role: b.role, subjectHash: b.subjectHash };
+    return {
+      personId: b.personId,
+      cvr: b.cvr,
+      officialName: b.officialName,
+      role: b.role,
+      subjectHash: b.subjectHash,
+      ...(typeof b.requestId === "number" ? { requestId: b.requestId } : {}),
+    };
   } catch {
     return null;
   }

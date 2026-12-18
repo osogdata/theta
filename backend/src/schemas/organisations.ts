@@ -125,6 +125,69 @@ export const InviteIdParams = z.object({ id: pathId("organisationGroupInvite") }
 
 export const OrganisationSearchQuery = z.strictObject({ q: z.string().trim().min(2).max(80) });
 
+/* --- somebody else's MitID Erhverv (drizzle/0220) -------------------------- */
+
+const ErhvervExistingSchema = ErhvervLoginSchema.shape.existing;
+
+/**
+ * The would-be owner's view of a request. `url` only in the answer that made
+ * the link (or a new one): only its hash is kept. `confirmed` once somebody
+ * gave the access with MitID Erhverv: what it said, and a fresh `claim` (30
+ * minutes, for this caller) for `POST /organisations` or a takeover, which
+ * spends the request.
+ */
+export const ErhvervRequestSchema = z
+  .object({
+    id: entityId("organisationErhvervRequest"),
+    url: z.string().optional(),
+    createdAt: timestamp(),
+    expiresAt: timestamp(),
+    confirmed: z
+      .object({
+        claim: z.string(),
+        cvr: z.string(),
+        officialName: z.string(),
+        role: z.enum(["employee", "signatory"]),
+        confirmedAt: timestamp(),
+        existing: ErhvervExistingSchema,
+      })
+      .nullable(),
+  })
+  .meta({ id: "OrganisationErhvervRequest" });
+
+export const ErhvervRequestIdParams = z.object({ id: pathId("organisationErhvervRequest") });
+
+export const ErhvervRequestTokenParams = z.object({ token: z.string().min(20).max(200) });
+
+/** What the request's page shows before anybody logs in: who asks. */
+export const PublicErhvervRequestSchema = z
+  .object({
+    requester: UserSummarySchema,
+    expiresAt: timestamp(),
+  })
+  .meta({ id: "PublicOrganisationErhvervRequest" });
+
+/**
+ * The MitID Erhverv login on a request's page, read and not yet stored: what
+ * it says, and `confirmation`, the sealed proof `POST
+ * .../confirm` takes when they press "Giv adgang" (30 minutes, this request
+ * only). `existing`: the CVR already has an open organisation account; then
+ * only a signatory's access is any use (`canTakeOver`).
+ */
+export const ErhvervRequestLoginSchema = z
+  .object({
+    confirmation: z.string(),
+    cvr: z.string(),
+    officialName: z.string(),
+    role: z.enum(["employee", "signatory"]),
+    existing: z.object({ name: z.string(), canTakeOver: z.boolean() }).nullable(),
+  })
+  .meta({ id: "OrganisationErhvervRequestLogin" });
+
+export const ErhvervRequestConfirmBodySchema = z
+  .strictObject({ confirmation: z.string().min(1).max(4000) })
+  .meta({ id: "OrganisationErhvervRequestConfirmBody" });
+
 /* --- organisation vouches (drizzle/0217, OSO-2344) ------------------------- */
 
 /** A person with "Kan verificere" for an organisation. */
