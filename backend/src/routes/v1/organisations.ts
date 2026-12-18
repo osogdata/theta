@@ -369,6 +369,8 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
             message: holder.id === user.id ? t(messages).ownEmail : t(authMessages).emailTaken,
           });
         }
+        // First: a spent request says so, rather than "the CVR is taken" by the account it made.
+        await spendRequest(ctx, claim, user.id);
         let ids: { id: number; userId: number };
         try {
           ids = await organisationsRepo.insertOrganisation(ctx, {
@@ -388,7 +390,6 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
           }
           throw error;
         }
-        await spendRequest(ctx, claim, user.id);
         await authRepo.ensureProfile(ctx, ids.userId);
         await mailActivation(ctx, request, ids.userId, email);
         const row = await organisationsRepo.findById(ctx, ids.id);
