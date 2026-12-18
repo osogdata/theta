@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  EVENT_MAP_CAP,
   flatEvents,
   useV1EventMap,
   useV1EventWindow,
@@ -401,7 +400,7 @@ export function EventsView({ initial = DEFAULT_STATE }: { initial?: Begivenheder
         <>
           {mapAnswer?.capped && (
             <p role="status" className="mb-3 text-sm text-muted-foreground">
-              {t.mapCapped(EVENT_MAP_CAP)}
+              {t.mapCapped(mapAnswer.pins.length)}
             </p>
           )}
           {mapQuery.isError ? (
