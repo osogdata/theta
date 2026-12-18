@@ -133,6 +133,34 @@ const asker = (over: Partial<AttendanceRequest> = {}) => ({
 });
 let events: EventDoc[] | null = null;
 
+/* OSO-2357: where the events are, for Begivenheder's Sted. */
+/** The reader's groups (src/post/fixtures.ts' memberships): Mine is theirs. */
+const MY_GROUPS: number[] = [HAVE.id, CYKEL.id];
+/** Fælleshaven's pin, standing in for its events that have none of their own. */
+const GROUP_PINS = new Map<number, { lat: number; lng: number }>([[HAVE.id, { lat: 55.69, lng: 12.55 }]]);
+const PROFILE_ORIGIN = { point: { lat: 55.697, lng: 12.545 }, label: "2200 København N", approximate: true };
+const PLACES = [
+  { label: "Aarhus C", point: { lat: 56.1572, lng: 10.2107 } },
+  { label: "Aarhus N", point: { lat: 56.19, lng: 10.19 } },
+  { label: "København N", point: { lat: 55.697, lng: 12.545 } },
+  { label: "Nørrebrogade, 2200 København N", point: { lat: 55.692, lng: 12.548 } },
+  { label: "Odense C", point: { lat: 55.3959, lng: 10.3883 } },
+];
+
+/** The event's own pin, else its first host group's; and how far that is from `from`, one decimal. */
+function withPlace(e: EventDoc, from: { lat: number; lng: number } | null): EventDoc {
+  const own = e.point ? { lat: e.point.lat, lng: e.point.lng, source: "event" as const, groupId: null, groupName: null } : null;
+  const host = e.groups.find((g) => GROUP_PINS.has(g.id));
+  const mapPoint = own ?? (host ? { ...GROUP_PINS.get(host.id)!, source: "group" as const, groupId: host.id, groupName: host.name } : null);
+  return { ...e, mapPoint, distanceKm: from && mapPoint ? Math.round(km(from, mapPoint) * 10) / 10 : null };
+}
+
+function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const rad = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
 function allEvents(): EventDoc[] {
   if (events) return events;
   // 501 is the post fixtures' own event (its discussion lives there): read, then owned here.
@@ -165,6 +193,7 @@ function allEvents(): EventDoc[] {
       startsAt: inDays(5, 17),
       endsAt: inDays(5, 19),
       location: "Værkstedet, Rantzausgade 40",
+      point: { lat: 55.6889, lng: 12.544 },
       createdBy: PETER,
       description: "Lær at lappe et dæk og skifte bremseklodser.",
     }),
@@ -228,6 +257,9 @@ function allEvents(): EventDoc[] {
       postCount: 2,
       can: { ...can, edit: true, delete: true, manageEditors: true, removeAttendees: true },
     }),
+    // OSO-2357: two public events in Aarhus, for Sted around Aarhus C.
+    event(512, { title: "Brætspilsaften på Dokk1", groups: [NABO], startsAt: inDays(3, 19), location: "Dokk1, Hack Kampmanns Plads 2", point: { lat: 56.1535, lng: 10.2141 }, isPubliclyVisible: true }),
+    event(513, { title: "Juleløb rundt om søen", groups: [LAST], startsAt: inDays(4, 10), location: "Brabrand Sø", point: { lat: 56.1513, lng: 10.1108 }, isPubliclyVisible: true }),
     // A friend's party, by its link only, and the reader removed from it: the calm line, no
     // answer, no discussion. Not in any list (D3): opened by its address, /begivenheder/511.
     event(511, {
@@ -429,15 +461,35 @@ export function handleTabRequest({ method, path, query, body }: ApiRequest): Api
   // Events.
   if (method === "GET" && path === "/events") {
     const past = query?.past === "true";
-    const rows = allEvents()
+    const from = query?.from ? Date.parse(String(query.from)) : null;
+    const to = query?.to ? Date.parse(String(query.to)) : null;
+    // OSO-2357: around a point, or the profile area's centre (2200 København N here).
+    const origin = query?.lat != null ? { point: { lat: Number(query.lat), lng: Number(query.lng) }, label: null, approximate: false } : query?.near === "profile" ? PROFILE_ORIGIN : null;
+    const within = Number(query?.within ?? 10);
+    const answered = (e: EventDoc) => e.myRsvp === "going" || e.myRsvp === "interested" || e.createdBy?.id === ME.id;
+    const others = allEvents()
+      .map((e) => withPlace(e, origin?.point ?? null))
       .filter((e) => (query?.group ? e.groups.some((g) => g.slug === query.group || String(g.id) === query.group) : true))
-      .filter((e) => (new Date(e.startsAt).getTime() < now) === past)
+      // A window when given (OSO-2357's time chips), else coming or begun.
+      .filter((e) => {
+        const at = new Date(e.startsAt).getTime();
+        return from !== null || to !== null ? (from === null || at >= from) && (to === null || at < to) : (at < now) === past;
+      })
       // `?attending=me`: answered going or interested, or made by the reader.
-      .filter((e) => query?.attending !== "me" || e.myRsvp === "going" || e.myRsvp === "interested" || e.createdBy?.id === ME.id)
+      .filter((e) => query?.attending !== "me" || answered(e))
+      // `?whose=mine` (OSO-2357): the reader's groups' events, and the ones they answered or made.
+      .filter((e) => query?.whose !== "mine" || e.groups.some((g) => MY_GROUPS.includes(g.id)) || answered(e))
       // OSO-1643 (D3): a groupless event is listed when shown on Theta, or to its organizers and who answered.
-      .filter((e) => !e.groupless || e.listed || e.myRsvp === "going" || e.myRsvp === "interested" || e.createdBy?.id === ME.id)
-      .sort((x, y) => (past ? y.startsAt.localeCompare(x.startsAt) : x.startsAt.localeCompare(y.startsAt)));
-    return ok(rows, { page: {} });
+      .filter((e) => !e.groupless || e.listed || answered(e));
+    const unplaced = others.filter((e) => !e.mapPoint);
+    const rows = (query?.placed === "false" ? unplaced : origin ? others.filter((e) => e.distanceKm !== null && e.distanceKm <= within) : others).sort((x, y) =>
+      query?.sort === "nearest" ? x.distanceKm! - y.distanceKm! || x.startsAt.localeCompare(y.startsAt) : past ? y.startsAt.localeCompare(x.startsAt) : x.startsAt.localeCompare(y.startsAt),
+    );
+    return ok(rows, { page: {}, meta: origin || query?.near === "profile" ? { origin, unplacedCount: unplaced.length } : {} });
+  }
+  if (method === "GET" && path === "/places/search") {
+    const q = String(query?.q ?? "").trim().toLowerCase();
+    return ok(q.length < 2 ? [] : PLACES.filter((p) => p.label.toLowerCase().includes(q)));
   }
   // OSO-1268: the native form's writes, so a made or edited event shows on its page and in the lists.
   if (method === "POST" && path === "/events") {
