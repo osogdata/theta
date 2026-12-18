@@ -8,6 +8,7 @@ import { BackLink } from "@/components/BackLink";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Card } from "@/components/ui/Card";
+import { cn } from "@/components/ui/cn";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { LoadGate } from "@/components/ui/Loading";
@@ -18,68 +19,107 @@ import {
   type FeedbackFaq,
   type FeedbackFaqTopic,
 } from "@/lib/api/feedbackFaq";
-import { FEEDBACK_FAQ_PATH } from "@/lib/feedbackFaq";
+import { FAQ_PATH } from "@/lib/support";
 import { showNotice } from "@/lib/notice";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useT } from "@/lib/i18n/client";
 import common from "@/lib/i18n/messages/common";
 import m from "@/lib/i18n/messages/feedbackFaq";
+import aboutMessages from "@/lib/i18n/messages/about";
 import { ABOUT_COLUMN_CLASS } from "../aboutColumn";
 import { Faq, type FaqTopic } from "../Faq";
 import { FaqText } from "../FaqText";
 import { SectionIcon } from "../SectionIcon";
 
 const KEY = ["v1", "feedback-faq"];
-/** "Feedback" over the heading: the bulb's menu this page is one row of. */
-const EYEBROW = "text-sm font-medium text-muted-foreground";
 const H1 = "font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground";
+/** As Om Theta's other boxes' headings (`H2` in app/om/page.tsx). */
+const H2 = "pt-1.5 text-xl leading-7 font-semibold text-foreground";
 const BODY = "text-[15px] leading-relaxed text-foreground";
 
+/** The list, seeded by the server's read when the page had one (`loadFaq`), so the answers are in the first HTML. */
+function useFaq(initial?: FeedbackFaq | null) {
+  return useQuery({
+    queryKey: KEY,
+    queryFn: getFeedbackFaq,
+    retry: retryUnlessRefused,
+    ...(initial ? { initialData: initial } : {}),
+  });
+}
+
 /**
- * SPØRGSMÅL OG SVAR: Om Theta's questions box (`Faq`), filled from the server.
- * A site admin gets Redigér, which opens the form on a page of its own
- * (`FeedbackFaqEditPage`), as Native does.
+ * OFTE STILLEDE SPØRGSMÅL: its own page (`/om/faq`), the bulb's menu's first
+ * row, with a link up to Om Theta.
  */
-export function FeedbackFaqPage() {
+export function FeedbackFaqPage({ initial }: { initial?: FeedbackFaq | null }) {
   const t = useT(m);
+  const about = useT(aboutMessages);
   useTitle(t.pageTitle);
-  const query = useQuery({ queryKey: KEY, queryFn: getFeedbackFaq, retry: retryUnlessRefused });
+  const query = useFaq(initial);
 
   return (
     <div className="min-h-screen bg-ground">
       <LoadGate ready={!query.isPending} className={ABOUT_COLUMN_CLASS}>
         {() => (
-          <Card className="p-5 lg:p-6">
-            <div className="flex items-end gap-3">
-              <SectionIcon mark="faq" />
-              <div className="min-w-0 flex-1">
-                <p className={EYEBROW}>{t.menu}</p>
-                <h1 className={`break-words hyphens-auto ${H1}`}>{t.title}</h1>
-              </div>
-              {query.data?.can.edit && (
-                <Button variant="secondary" asChild className="shrink-0">
-                  <Link href={EDIT_PATH}>{t.edit}</Link>
-                </Button>
-              )}
-            </div>
-            <p className={`mt-3 ${BODY}`}>{t.intro}</p>
-            <div className="mt-4">
-              {/* Only with nothing to show: a failed refetch keeps the list. */}
-              {query.isError && !query.data ? (
-                <LoadFailed onRetry={() => void query.refetch()} busy={query.isFetching} />
-              ) : (
-                <Answers topics={query.data?.topics ?? []} />
-              )}
-            </div>
-          </Card>
+          <>
+            {/* Up to Om Theta, as the user guide's; in the app the header's own back button does this. */}
+            <BackLink href="/om" className="native:hidden">
+              {about.heading}
+            </BackLink>
+            <FaqCard initial={initial} page className="mt-2 native:mt-0" />
+          </>
         )}
       </LoadGate>
     </div>
   );
 }
 
-const EDIT_PATH = `${FEEDBACK_FAQ_PATH}/rediger`;
+/**
+ * THE FAQ, ONE BOX FOR TWO PLACES: the whole of `/om/faq`, and a box on Om
+ * Theta (`/om#faq`). Filled from the server, the one list the site's admins
+ * keep in Redigér, which a site admin gets beside the heading in both.
+ * `page` makes its heading the page's h1; on Om Theta it is a box's h2.
+ */
+export function FaqCard({
+  initial,
+  page = false,
+  id,
+  className,
+}: {
+  initial?: FeedbackFaq | null;
+  page?: boolean;
+  id?: string;
+  className?: string;
+}) {
+  const t = useT(m);
+  const query = useFaq(initial);
+  const Heading = page ? "h1" : "h2";
+  return (
+    <Card id={id} className={cn("p-5 lg:p-6", className)}>
+      <div className={cn("flex gap-3", page ? "items-end" : "items-start")}>
+        <SectionIcon mark="faq" />
+        <Heading className={cn("min-w-0 flex-1 break-words hyphens-auto", page ? H1 : H2)}>{t.title}</Heading>
+        {query.data?.can.edit && (
+          <Button variant="secondary" asChild className="shrink-0">
+            <Link href={EDIT_PATH}>{t.edit}</Link>
+          </Button>
+        )}
+      </div>
+      <p className={`mt-3 ${BODY}`}>{t.intro}</p>
+      <div className="mt-4">
+        {/* Only with nothing to show: a failed refetch keeps the list. */}
+        {query.isError && !query.data ? (
+          <LoadFailed onRetry={() => void query.refetch()} busy={query.isFetching} />
+        ) : query.data ? (
+          <Answers topics={query.data.topics} topLevel={page} />
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+const EDIT_PATH = `${FAQ_PATH}/rediger`;
 
 /**
  * REDIGÉR, ITS OWN PAGE: a back link to the questions, then the form of the
@@ -96,7 +136,7 @@ export function FeedbackFaqEditPage() {
   const query = useQuery({ queryKey: KEY, queryFn: getFeedbackFaq, retry: retryUnlessRefused });
   const refused = query.data !== undefined && !query.data.can.edit;
   useEffect(() => {
-    if (refused) router.replace(FEEDBACK_FAQ_PATH);
+    if (refused) router.replace(FAQ_PATH);
   }, [refused, router]);
 
   return (
@@ -104,7 +144,7 @@ export function FeedbackFaqEditPage() {
       <LoadGate ready={!query.isPending} className={ABOUT_COLUMN_CLASS}>
         {() => (
           <>
-            <BackLink href={FEEDBACK_FAQ_PATH}>{t.title}</BackLink>
+            <BackLink href={FAQ_PATH}>{t.title}</BackLink>
             <Card className="mt-2 p-5 lg:p-6">
               <div className="flex items-end gap-3">
                 <SectionIcon mark="faq" />
@@ -141,7 +181,7 @@ function LoadFailed({ onRetry, busy }: { onRetry: () => void; busy: boolean }) {
   );
 }
 
-function Answers({ topics }: { topics: FeedbackFaqTopic[] }) {
+function Answers({ topics, topLevel }: { topics: FeedbackFaqTopic[]; topLevel: boolean }) {
   const t = useT(m);
   if (topics.length === 0) return <p className="text-sm text-muted-foreground">{t.empty}</p>;
   const shown: FaqTopic[] = topics.map((topic) => ({
@@ -152,7 +192,7 @@ function Answers({ topics }: { topics: FeedbackFaqTopic[] }) {
       answer: <FaqText text={q.answer} />,
     })),
   }));
-  return <Faq topics={shown} topicsLabel={t.topics} topLevel />;
+  return <Faq topics={shown} topicsLabel={t.topics} topLevel={topLevel} />;
 }
 
 /** A row in the form, with a key of its own so a deleted row takes its fields with it. */

@@ -1,12 +1,12 @@
 import { defineMessages } from "../core";
 
-/** Feedback: Ofte stillede spørgsmål (`/om/greatest-feedback`) and the bulb's menu that leads there. */
+/** Ofte stillede spørgsmål: its page (`/om/faq`), the same box on Om Theta, and the bulb's menu that leads there. */
 export default defineMessages({
   da: {
     title: "Ofte stillede spørgsmål",
     pageTitle: "Ofte stillede spørgsmål",
-    description: "Her har vi samlet de spørgsmål, med deres svar, som vi oftest finder gennem de feedback og emails der lander hos Theta-teamet.",
-    intro: "Her har vi samlet de spørgsmål, med deres svar, som vi oftest finder gennem de feedback og emails der lander hos Theta-teamet.",
+    description: "Her får du svar på det meste: hvem der står bag, hvordan det bliver finansieret, hvad vi gør med dine data, og hvordan du bruger Theta.",
+    intro: "Her får du svar på det meste: hvem der står bag, hvordan det bliver finansieret, hvad vi gør med dine data, og hvordan du bruger Theta.",
     topics: "Emner",
     questionCount: (n: number) => `${n} spørgsmål`,
     empty: "Der er ingen svar endnu.",
@@ -32,8 +32,8 @@ export default defineMessages({
   en: {
     title: "Frequently asked questions",
     pageTitle: "Frequently asked questions",
-    description: "Here we have gathered the questions, with their answers, that we most often find in the feedback and emails that reach the Theta team.",
-    intro: "Here we have gathered the questions, with their answers, that we most often find in the feedback and emails that reach the Theta team.",
+    description: "Answers to most things: who is behind Theta, how it is funded, what we do with your data, and how to use it. The answers are in Danish.",
+    intro: "Answers to most things: who is behind Theta, how it is funded, what we do with your data, and how to use it. The answers are in Danish.",
     topics: "Topics",
     questionCount: (n) => `${n} ${n === 1 ? "question" : "questions"}`,
     empty: "There are no answers yet.",
@@ -59,8 +59,8 @@ export default defineMessages({
   kl: {
     title: "Apeqqutit akulikitsumik apeqqutigineqartartut",
     pageTitle: "Apeqqutit akulikitsumik apeqqutigineqartartut",
-    description: "Utertitsinerit akulikinnerpaamik pisartagut, akissutivullu.",
-    intro: "Utertitsinerit akulikinnerpaamik pisartagut, akissutivullu.",
+    description: "Maana akissutissat amerlanerpaat pissarsiarisinnaavatit: kikkut tunuliaqutaappat, qanoq aningaasalersugaava, qarasaasiatigut paasissutissat ilinnut tunngasut qanoq pisarpat aamma teknikki qanoq ataqatigiissagaava.",
+    intro: "Maana akissutissat amerlanerpaat pissarsiarisinnaavatit: kikkut tunuliaqutaappat, qanoq aningaasalersugaava, qarasaasiatigut paasissutissat ilinnut tunngasut qanoq pisarpat aamma teknikki qanoq ataqatigiissagaava.",
     topics: "Sammisat",
     questionCount: (n) => (n === 1 ? "apeqqut 1" : `apeqqutit ${n}`),
     empty: "Suli akissuteqanngilaq.",

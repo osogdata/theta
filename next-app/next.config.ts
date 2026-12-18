@@ -210,6 +210,10 @@ const nextConfig: NextConfig = {
         destination: "/beskeder/send",
         permanent: false,
       },
+      // Ofte stillede spørgsmål was `/om/greatest-feedback` until 2026-12-18:
+      // old links and bookmarks reach `/om/faq`, its form `/om/faq/rediger`.
+      { source: "/om/greatest-feedback", destination: "/om/faq", permanent: true },
+      { source: "/om/greatest-feedback/rediger", destination: "/om/faq/rediger", permanent: true },
     ];
   },
   async rewrites() {

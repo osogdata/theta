@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 const LINK = "font-medium text-primary underline underline-offset-2 hover:text-primary-hover";
 
 /**
- * AN FAQ ANSWER, FROM ITS LITTLE MARKDOWN (`aboutFaq`): a paragraph per blank
+ * AN FAQ ANSWER, FROM ITS LITTLE MARKDOWN (as an admin writes it in Redigér): a paragraph per blank
  * line, `- ` and `1. ` lists, a `## ` subheading, and `**bold**`, `*italic*`
  * and `[text](href)` inside a line, `->` as an arrow (Profil → Indstillinger).
  * Only what the answers use; a full

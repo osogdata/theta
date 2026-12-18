@@ -721,7 +721,7 @@ describe("SiteHeader user menu", () => {
       const menu = document.getElementById(id)!;
       expect(within(menu).queryByRole("heading")).toBeNull();
       const rows = menu.querySelectorAll("a, button");
-      expect(rows[0].getAttribute("href")).toBe("/om/greatest-feedback");
+      expect(rows[0].getAttribute("href")).toBe("/om/faq");
       expect(rows[0].textContent).toBe("Ofte stillede spørgsmål");
       expect(rows[1].textContent).toBe("Giv feedback");
       fireEvent.click(within(menu).getByRole("button", { name: "Giv feedback" }));

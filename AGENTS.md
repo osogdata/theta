@@ -19,7 +19,7 @@ and how to update a ratchet, are in
 
 ## Ofte stillede spørgsmål: check the answers before a PR
 
-The answers on `/om/greatest-feedback` live in the database, not in the code:
+The answers on `/om/faq` live in the database, not in the code:
 site admins edit them in Redigér, so a PR cannot change them. Before you open
 or push to a PR that changes what members see, read the live answers
 (`curl https://app.theta.dk/api/v1/feedback-faq`, public) and check each one

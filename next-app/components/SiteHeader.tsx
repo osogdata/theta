@@ -48,7 +48,7 @@ import authMessages from "@/lib/i18n/messages/auth";
 import { loginHref, signUpHref } from "@/lib/loginHref";
 import { Button } from "@/components/ui/Button";
 import feedbackFaqMessages from "@/lib/i18n/messages/feedbackFaq";
-import { FEEDBACK_FAQ_PATH } from "@/lib/feedbackFaq";
+import { FAQ_PATH } from "@/lib/support";
 import inviterMessages from "@/lib/i18n/messages/inviter";
 import bookmarkMessages from "@/lib/i18n/messages/bookmarks";
 import { SideMenu } from "@/components/SideMenu";
@@ -158,9 +158,9 @@ function FeedbackMenu({
           )}
         >
           <Link
-            href={FEEDBACK_FAQ_PATH}
+            href={FAQ_PATH}
             onClick={() => setOpen(false)}
-            aria-current={pathname === FEEDBACK_FAQ_PATH ? "page" : undefined}
+            aria-current={pathname === FAQ_PATH ? "page" : undefined}
             className={MENU_ROW}
           >
             <MenuRowIcon>{FAQ_GLYPH}</MenuRowIcon>
