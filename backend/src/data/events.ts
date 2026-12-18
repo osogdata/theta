@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
   effectiveMemberships,
   eventEditors,
@@ -33,12 +33,15 @@ import {
   suspensionInForce,
   EVENT_ROW,
   eventRowSql,
+  type EventRowColumns,
+  type ViewerId,
 } from "../db/visibility.ts";
 import type { Block } from "../lib/body-blocks.ts";
 import type { EventFaqItem, SeriesRepeat } from "../db/schema/events.ts";
 import type { DataContext } from "./context.ts";
 import type { MemberStatus } from "./groups.ts";
 import { roundPoint, type Point } from "../modules/places/areas.ts";
+import { packKey, unpackKey } from "../http/cursor.ts";
 /**
  * The discussion is content, and it is deliberately not re-implemented here.
  *
@@ -118,6 +121,17 @@ export interface EventRow<A extends CommentAudience = CommentAudience> {
   locationLat: number | null;
   locationLng: number | null;
   locationAddress: string | null;
+  /**
+   * OSO-2357 (decision 4): where the event stands on a map when it has no pin
+   * of its own: the pin of its first host group that the viewer could see on
+   * `/grupper` (`mapPointRows`), and that group. Null when the event has its
+   * own pin.
+   */
+  groupPin: GroupPin | null;
+  /** OSO-2357: km from the list's place, one decimal; only on a list read with a place. */
+  distanceKm?: number | null;
+  /** OSO-2357: the list this row came from shows its series by the next date only (`Event.series.laterOnList`). */
+  seriesCollapsed?: boolean;
   startsAt: Date;
   endsAt: Date | null;
   capacity: number | null;
@@ -204,6 +218,61 @@ function seriesFromJson(value: unknown): EventSeriesRow | null {
     lastStartsAt: new Date(String(v["lastStartsAt"])),
     laterCount: Number(v["laterCount"]),
   };
+}
+
+/** A host group's pin standing in for the event's own, and that group (review round 2). */
+export interface GroupPin extends Point {
+  groupId: number;
+  groupName: string;
+}
+
+function groupPinFromJson(value: unknown): GroupPin | null {
+  if (value == null) return null;
+  const v = (typeof value === "string" ? JSON.parse(value) : value) as Record<string, unknown>;
+  return {
+    lat: Number(v["lat"]),
+    lng: Number(v["lng"]),
+    groupId: Number(v["groupId"]),
+    groupName: String(v["groupName"]),
+  };
+}
+
+/** The columns of an `events` row its map point is read from. */
+interface MapRow {
+  id: SQLWrapper;
+  lat: SQLWrapper;
+  lng: SQLWrapper;
+  hostGroupId: SQLWrapper;
+}
+
+const EVENT_MAP_ROW: MapRow = {
+  id: events.id,
+  lat: events.locationLat,
+  lng: events.locationLng,
+  hostGroupId: events.hostGroupId,
+};
+const SERIES_MAP_ROW: MapRow = {
+  id: sql`s.id`,
+  lat: sql`s.location_lat`,
+  lng: sql`s.location_lng`,
+  hostGroupId: sql`s.host_group_id`,
+};
+
+/**
+ * OSO-2357 (decision 4): where the row stands on a map, as zero or one row
+ * `(lat, lng, group_id, group_name)`: its own pin (no group), else `app_event_group_pin` (drizzle/0220), the
+ * first host group pin the viewer could see on `/grupper` (`groupListed`,
+ * read past `event_groups`' RLS), so a Skjult group's pin never places an
+ * event for anybody outside that group, platform staff included. Each arm is
+ * gated on the row's own pin, so a pinned event never reads its groups.
+ */
+function mapPointRows(row: MapRow, viewerId: ViewerId): SQL {
+  return sql`(SELECT ${row.lat} AS lat, ${row.lng} AS lng, NULL::bigint AS group_id, NULL::text AS group_name
+       WHERE ${row.lat} IS NOT NULL
+      UNION ALL
+      SELECT gp.lat, gp.lng, gp.group_id, gp.name
+        FROM app_event_group_pin(${row.id}, ${row.hostGroupId}, ${viewerId}::bigint) gp
+       WHERE ${row.lat} IS NULL)`;
 }
 
 /** The viewer's attendance request on the row — `EventRow.viewerRequest`. */
@@ -416,6 +485,12 @@ function selection<A extends CommentAudience>(ctx: DataContext, audience: A) {
     locationLat: events.locationLat,
     locationLng: events.locationLng,
     locationAddress: events.locationAddress,
+    groupPin: sql<GroupPin | null>`(
+      SELECT json_build_object('lat', gp.lat, 'lng', gp.lng, 'groupId', gp.group_id, 'groupName', gp.name)
+        FROM app_event_group_pin(${events.id}, ${events.hostGroupId}, ${viewer}::bigint) gp
+       WHERE ${events.locationLat} IS NULL)`
+      .mapWith(groupPinFromJson)
+      .as("group_pin"),
     startsAt: events.startsAt,
     endsAt: events.endsAt,
     capacity: events.capacity,
@@ -492,10 +567,20 @@ function selection<A extends CommentAudience>(ctx: DataContext, audience: A) {
   };
 }
 
-/** The list a series is counted on: a group's, the viewer's own (`?attending=me`, OSO-1490), or both. */
+/**
+ * The list a series is counted on: a group's, the viewer's own (`?attending=me`,
+ * OSO-1490), the viewer's Mine (`?whose=mine`, OSO-2357), or several at once,
+ * and within a place or without one (OSO-2357): a date counts only where the
+ * list would show it.
+ */
 interface SeriesList {
   groupId?: number | undefined;
   attending?: boolean | undefined;
+  mine?: boolean | undefined;
+  place?: EventPlace | undefined;
+  unplaced?: boolean | undefined;
+  /** The list's time window (`listWindow`), on a date's `starts_at`. */
+  window?: ((startsAt: SQLWrapper) => SQL) | undefined;
 }
 
 /**
@@ -518,7 +603,46 @@ function seriesDateSeen(ctx: DataContext, list: SeriesList | null): SQL {
     : viewer == null
       ? sql` AND FALSE`
       : sql` AND ${attendedBy(sql`s.id`, sql`s.author_id`, viewer)}`;
-  return sql`s.deleted_at IS NULL AND ${eventListed(sql`s.id`, sql`s.is_private`, viewer, eventRowSql("s"))}${inGroup}${answered}`;
+  const mine = !list.mine
+    ? sql``
+    : viewer == null
+      ? sql` AND FALSE`
+      : sql` AND ${mineBy(sql`s.id`, eventRowSql("s"), viewer)}`;
+  const placed = list.place
+    ? sql` AND EXISTS (SELECT 1 FROM ${mapPointRows(SERIES_MAP_ROW, viewer)} smp
+                        WHERE ${withinPlace(sql`smp.lat`, sql`smp.lng`, list.place)})`
+    : list.unplaced
+      ? sql` AND NOT EXISTS (SELECT 1 FROM ${mapPointRows(SERIES_MAP_ROW, viewer)} smp)`
+      : sql``;
+  const inWindow = list.window ? sql` AND ${list.window(sql`s.starts_at`)}` : sql``;
+  return sql`s.deleted_at IS NULL AND ${eventListed(sql`s.id`, sql`s.is_private`, viewer, eventRowSql("s"))}${inGroup}${answered}${mine}${placed}${inWindow}`;
+}
+
+/**
+ * OSO-2357, `?whose=mine` (decision 1): an event hosted by a group the viewer
+ * is a member of, or one they answered going or interested to, created,
+ * organize or are invited to. Never a visibility rule: every caller ANDs it
+ * with `eventFindable`/`eventListed`, so an answer or a membership left behind
+ * does not keep a private event of a group the viewer left.
+ *
+ * "A member" is `app_user_sees_event_groups(…, true)`, the members-only arm of
+ * `eventListed` (an effective membership, drizzle/0184): a definer probe of
+ * the one event, so `event_groups`' RLS is not run per row of the table. A
+ * group event's co-organizer in force is a member of one of its groups
+ * (`app_event_editor_ids`), so only a groupless event needs the organizer arm.
+ */
+function mineBy(id: SQL, row: EventRowColumns, viewerId: number): SQL {
+  return sql`(
+      ${row.authorId} = ${viewerId}
+      OR EXISTS (
+        SELECT 1 FROM event_rsvps mer
+         WHERE mer.event_id = ${id}
+           AND mer.user_id = ${viewerId}
+           AND mer.status IN ('going', 'interested'))
+      OR app_user_sees_event_groups(${id}, ${viewerId}::bigint, true)
+      OR ${grouplessOrganizer(id, viewerId, row)}
+      OR ${eventInvited(id, viewerId, row)}
+    )`;
 }
 
 /**
@@ -2516,8 +2640,22 @@ export interface EventPageOptions {
   groupId?: number | undefined;
   /** `?attending=me`: only events the viewer answered going or interested to, or created (and has not declined). */
   attendingOnly?: boolean | undefined;
+  /** OSO-2357 `?whose=mine`: `mineBy`. */
+  mine?: boolean | undefined;
+  /** OSO-2357: only events whose map point (`EventRow.groupPin` or their own) is within `withinKm` of `origin`. */
+  place?: EventPlace | undefined;
+  /** OSO-2357 `?placed=false`: only events with no map point at all. Never with `place`. */
+  unplacedOnly?: boolean | undefined;
+  /** OSO-2357: `nearest` needs `place`; distance, then time in the list's direction, then id. */
+  sort?: "soonest" | "nearest" | undefined;
   limit: number;
   after: EventCursorPosition | null;
+}
+
+/** OSO-2357: a place to search around. */
+export interface EventPlace {
+  origin: Point;
+  withinKm: number;
 }
 
 /**
@@ -2559,44 +2697,262 @@ export async function listEventsPage(
   ctx: DataContext,
   opts: EventPageOptions,
 ): Promise<EventsPage> {
+  const plan = listPlan(ctx, opts);
+  if (!plan) return { rows: [], hasMore: false, last: null };
+  const { conditions, list } = plan;
+
+  const distance = opts.place ? distanceKmSql(MAP_LAT, MAP_LNG, opts.place.origin) : null;
+  // Rounded to a millimetre and compared as numeric, so the cursor's text
+  // key is the exact value the next page's bound is compared with.
+  const distanceKey = distance ? sql`round((${distance})::numeric, 6)` : null;
+  const nearest = distanceKey != null && opts.sort === "nearest";
+
+  const after = opts.after;
+  if (after && nearest) {
+    const [distanceBound, startsAtBound] = unpackKey(after.key, 2);
+    const d = sql`${distanceBound}::numeric`;
+    const at = sql`${startsAtBound}::timestamptz`;
+    conditions.push(
+      opts.past
+        ? sql`(${distanceKey} > ${d} OR (${distanceKey} = ${d} AND (${events.startsAt} < ${at}
+               OR (${events.startsAt} = ${at} AND ${events.id} < ${after.id}))))`
+        : sql`((${distanceKey}, ${events.startsAt}, ${events.id}) > (${d}, ${at}, ${after.id}))`,
+    );
+  } else if (after) {
+    const bound = sql`${after.key}::timestamptz`;
+    conditions.push(
+      opts.past
+        ? sql`(${events.startsAt} < ${bound}
+               OR (${events.startsAt} = ${bound} AND ${events.id} < ${after.id}))`
+        : sql`(${events.startsAt} > ${bound}
+               OR (${events.startsAt} = ${bound} AND ${events.id} > ${after.id}))`,
+    );
+  }
+
+  const time = opts.past
+    ? [desc(events.startsAt), desc(events.id)]
+    : [asc(events.startsAt), asc(events.id)];
+  const query = ctx.tx
+    .select({
+      ...selection(ctx, "discussionPage"),
+      // OSO-1283: a list counts the series' dates on that list.
+      ...(list ? { series: seriesSql(ctx, list) } : {}),
+      // The pin the filter used, read once from the join below.
+      ...(plan.pinJoin ? { groupPin: GROUP_PIN_JOINED } : {}),
+      ...(distance
+        ? { distanceKm: sql<number>`round((${distance})::numeric, 1)`.mapWith(Number).as("distance_km") }
+        : {}),
+      /**
+       * The sort key as text, and it is not optional: `timestamptz` stores
+       * MICROSECONDS and a JavaScript `Date` holds milliseconds, so a bound
+       * minted from a Date silently skips every row that shares a millisecond
+       * with the page boundary. `timestampKey` in src/http/cursor.ts throws on
+       * a Date precisely so this cannot be forgotten.
+       */
+      sortKey: sql<string>`${events.startsAt}::text`.as("sort_key"),
+      ...(nearest ? { distanceSortKey: sql<string>`${distanceKey}::text`.as("distance_sort_key") } : {}),
+    })
+    .from(events)
+    .leftJoin(users, eq(users.id, events.authorId))
+    .$dynamic();
+  const rows = await (plan.pinJoin ? query.leftJoinLateral(mapPointJoin(ctx), sql`true`) : query)
+    .where(and(...conditions))
+    .orderBy(...(nearest ? [asc(sql`${distanceKey}`), ...time] : time))
+    .limit(opts.limit + 1);
+
+  const all = rows as (EventRow<"discussionPage"> & { sortKey: string; distanceSortKey?: string })[];
+  const hasMore = all.length > opts.limit;
+  const page = hasMore ? all.slice(0, opts.limit) : all;
+  const tail = page[page.length - 1];
+
+  return {
+    rows: page.map(({ sortKey: _key, distanceSortKey: _distance, ...row }) => ({
+      ...(row as EventRow<"discussionPage">),
+      seriesCollapsed: plan.collapsed,
+    })),
+    hasMore,
+    last:
+      tail === undefined
+        ? null
+        : {
+            key: nearest ? packKey([tail.distanceSortKey ?? "", tail.sortKey]) : tail.sortKey,
+            id: Number(tail.id),
+          },
+  };
+}
+
+/** OSO-2357: how many events `placed=false` would list, counted to this many and no further. */
+export const UNPLACED_COUNT_CAP = 100;
+
+/**
+ * OSO-2357 (decision 11): the events matching every filter but the place that
+ * have no map point, for "N begivenheder uden sted er ikke med". The rows
+ * `listEventsPage` with `unplacedOnly` walks, counted to one past the cap and
+ * no further, so it is never a total of the collection (D4).
+ */
+export async function countUnplacedEvents(
+  ctx: DataContext,
+  opts: Omit<EventPageOptions, "place" | "sort" | "unplacedOnly" | "limit" | "after">,
+): Promise<number> {
+  const plan = listPlan(ctx, { ...opts, unplacedOnly: true, limit: 0, after: null });
+  if (!plan) return 0;
+  const rows = await ctx.tx.execute<{ n: number }>(sql`
+    SELECT count(*)::int AS n FROM (
+      SELECT 1 FROM events
+        LEFT JOIN LATERAL ${mapPointJoin(ctx)} ON true
+       WHERE ${and(...plan.conditions)}
+       LIMIT ${UNPLACED_COUNT_CAP + 1}) unplaced`);
+  return Number([...rows][0]?.n ?? 0);
+}
+
+/** `mapPointRows` of the listed row, joined as `mp`, for a list that filters on the map point. */
+function mapPointJoin(ctx: DataContext): SQL {
+  return sql`${mapPointRows(EVENT_MAP_ROW, ctx.viewer.id)} mp`;
+}
+
+const GROUP_PIN_JOINED = sql<GroupPin | null>`(CASE WHEN ${events.locationLat} IS NULL AND mp.lat IS NOT NULL
+    THEN json_build_object('lat', mp.lat, 'lng', mp.lng, 'groupId', mp.group_id, 'groupName', mp.group_name) END)`
+  .mapWith(groupPinFromJson)
+  .as("group_pin");
+/** The listed row's map point; needs `mapPointJoin`. */
+const MAP_LAT = sql`mp.lat`;
+const MAP_LNG = sql`mp.lng`;
+
+/** Great-circle km from `origin` (haversine, as `listNearGroups`). */
+function distanceKmSql(lat: SQLWrapper, lng: SQLWrapper, origin: Point): SQL<number> {
+  return sql<number>`2 * 6371 * asin(sqrt(least(1,
+      power(sin(radians((${lat} - ${origin.lat}::float8) / 2)), 2)
+      + cos(radians(${origin.lat}::float8)) * cos(radians(${lat}))
+        * power(sin(radians((${lng} - ${origin.lng}::float8) / 2)), 2))))`;
+}
+
+/** Km per degree of latitude at its shortest (the equator), so the box errs wide. */
+const KM_PER_DEG_LAT = 110.574;
+
+/**
+ * The box around a place's circle: half its height and width in degrees,
+ * widened 1 % and by the latitude of its far edge, where a degree of
+ * longitude is shortest.
+ */
+function placeBox({ origin, withinKm }: EventPlace) {
+  const dLat = (withinKm / KM_PER_DEG_LAT) * 1.01;
+  const farLat = Math.min(89, Math.abs(origin.lat) + dLat);
+  const dLng = (withinKm / (KM_PER_DEG_LAT * Math.cos((farLat * Math.PI) / 180))) * 1.01;
+  return {
+    minLat: origin.lat - dLat,
+    maxLat: origin.lat + dLat,
+    minLng: origin.lng - dLng,
+    maxLng: origin.lng + dLng,
+  };
+}
+
+function inBox(lat: SQLWrapper, lng: SQLWrapper, place: EventPlace): SQL {
+  const b = placeBox(place);
+  return sql`(${lat} BETWEEN ${b.minLat}::float8 AND ${b.maxLat}::float8
+      AND ${lng} BETWEEN ${b.minLng}::float8 AND ${b.maxLng}::float8)`;
+}
+
+/** The map point `(lat, lng)` is within the place's distance: the box first, then the haversine. */
+function withinPlace(lat: SQLWrapper, lng: SQLWrapper, place: EventPlace): SQL {
+  return sql`(${inBox(lat, lng, place)} AND ${distanceKmSql(lat, lng, place.origin)} <= ${place.withinKm}::float8)`;
+}
+
+/** OSO-2357: how far back "Tidligere" sorted by distance reaches without a window of its own. */
+const PAST_NEAREST_REACH = sql`interval '12 months'`;
+
+/**
+ * THE LIST'S TIME WINDOW, AS ONE RULE (review round 2): the list's own rows,
+ * the series dates it collapses and counts, and the id sets it starts from
+ * all read it from here, so no reader can be narrower than another.
+ *
+ *   `exact`  `from` (inclusive) and `to` (exclusive) when either is given;
+ *            otherwise "still to come" or, `past`, "already started"; and
+ *            "Tidligere" by distance reaches back `PAST_NEAREST_REACH`.
+ *   `lower`/`upper`  the same as an inclusive-exclusive range for the sets,
+ *            NULL where unbounded: a superset of `exact`.
+ *
+ * The bounds go in as text with an explicit cast, not as `Date` objects. A
+ * `Date` interpolated into a drizzle `sql` fragment reaches postgres-js with
+ * no type hint and the driver refuses it outright ("the string argument must
+ * be of type string ... received an instance of Date"). The same convention
+ * the cursor bound uses, for the same reason.
+ */
+function listWindow(opts: EventPageOptions, nearest: boolean) {
+  const from = opts.from ? sql`${opts.from.toISOString()}::timestamptz` : null;
+  const to = opts.to ? sql`${opts.to.toISOString()}::timestamptz` : null;
+  const implicit = !from && !to;
+  const past = opts.past === true;
+  // OSO-2357: "Tidligere" by distance has to read every past event it could
+  // rank, so without a window of its own it reaches back a year, not forever.
+  const pastReach = past && nearest && !from ? sql`now() - ${PAST_NEAREST_REACH}` : null;
+  return {
+    implicit,
+    exact: (startsAt: SQLWrapper): SQL => {
+      const parts: SQL[] = [];
+      if (from) parts.push(sql`${startsAt} >= ${from}`);
+      if (to) parts.push(sql`${startsAt} < ${to}`);
+      if (implicit) parts.push(past ? sql`${startsAt} <= now()` : sql`${startsAt} > now()`);
+      if (pastReach) parts.push(sql`${startsAt} >= ${pastReach}`);
+      return sql`(${sql.join(parts, sql` AND `)})`;
+    },
+    lower: from ?? pastReach ?? (implicit && !past ? sql`now()` : sql`NULL::timestamptz`),
+    upper: to ?? (implicit && past ? sql`now() + interval '1 second'` : sql`NULL::timestamptz`),
+  };
+}
+
+/**
+ * The WHERE arms every reader of the list shares: the list itself and the
+ * unplaced count, so the two cannot disagree. Null: a list that is empty for
+ * this viewer whatever the rows (`attending=me` or `whose=mine` signed out).
+ */
+function listPlan(
+  ctx: DataContext,
+  opts: EventPageOptions,
+): { conditions: SQL[]; list: SeriesList | null; collapsed: boolean; pinJoin: boolean } | null {
   const conditions: SQL[] = [
     sql`${events.deletedAt} IS NULL`,
     // OSO-1643: plus a groupless event its organizer put on Theta.
     eventFindable(events.id, events.isPrivate, ctx.viewer.id, EVENT_ROW),
   ];
+  const nearest = opts.place != null && opts.sort === "nearest";
+
+  const window = listWindow(opts, nearest);
+  conditions.push(window.exact(events.startsAt));
+
+  // Nobody's answers or groups are an anonymous caller's: the same empty page
+  // `listGroupsPage` gives `?member=me`.
+  if ((opts.attendingOnly || opts.mine) && ctx.viewer.id == null) return null;
 
   /**
-   * The bounds go in as text with an explicit cast, not as `Date` objects.
-   * A `Date` interpolated into a drizzle `sql` fragment reaches postgres-js
-   * with no type hint and the driver refuses it outright ("the string argument
-   * must be of type string ... received an instance of Date"). The same
-   * convention the cursor bound below uses, for the same reason.
+   * OSO-1283: a group's upcoming list shows a series by its next date only;
+   * the card says "+N flere datoer" from `series.laterCount`. So does your own
+   * (`?attending=me`, the side menu; OSO-1490) and Mine (OSO-2357), and so
+   * does any upcoming list sorted by distance (OSO-2357), where every date of
+   * a nearby series stands at the same distance and would fill the page. "On
+   * the list" includes the place: an earlier date outside it does not hide
+   * this one, and a later one outside it is not counted.
    */
-  if (opts.from) {
-    conditions.push(sql`${events.startsAt} >= ${opts.from.toISOString()}::timestamptz`);
-  }
-  if (opts.to) {
-    conditions.push(sql`${events.startsAt} < ${opts.to.toISOString()}::timestamptz`);
-  }
-  if (!opts.from && !opts.to) {
-    conditions.push(
-      opts.past ? sql`${events.startsAt} <= now()` : sql`${events.startsAt} > now()`,
-    );
-  }
-
-  // OSO-1283: a group's upcoming list shows a series by its next date only;
-  // the card says "+N flere datoer" from `series.laterCount`. So does your own
-  // (`?attending=me`, the side menu and the app's Mine; OSO-1490).
+  const ownList = opts.groupId != null || opts.attendingOnly || opts.mine;
+  const collapsed = (ownList || nearest) && !opts.past && (window.implicit || nearest);
   const list: SeriesList | null =
-    opts.groupId != null || opts.attendingOnly
-      ? { groupId: opts.groupId, attending: opts.attendingOnly }
+    ownList || nearest
+      ? {
+          groupId: opts.groupId,
+          attending: opts.attendingOnly,
+          mine: opts.mine,
+          place: opts.place,
+          unplaced: opts.unplacedOnly,
+          // Only a collapsed list counts its window: elsewhere `laterCount`
+          // stays "the dates after this one" on the list (review round 3).
+          window: collapsed ? window.exact : undefined,
+        }
       : null;
-  if (list && !opts.past && !opts.from && !opts.to) {
-    // An earlier date counts only if it would be on this same list (review round 1).
+  if (collapsed) {
+    // An earlier date counts only if it would be on this same list (review
+    // round 1), window included: a window is only ever collapsed by distance.
     conditions.push(sql`(${events.seriesId} IS NULL OR NOT EXISTS (
       SELECT 1 FROM events s
        WHERE s.series_id = ${events.seriesId}
-         AND s.starts_at > now()
          AND (s.starts_at, s.id) < (${events.startsAt}, ${events.id})
          AND ${seriesDateSeen(ctx, list)}))`);
   }
@@ -2611,62 +2967,51 @@ export async function listEventsPage(
       WHERE eg.event_id = events.id AND eg.group_id = ${opts.groupId}
     )`);
   }
-  if (opts.attendingOnly) {
-    // Nobody's answers are an anonymous caller's — the same empty page
-    // `listGroupsPage` gives `?member=me`.
-    if (ctx.viewer.id == null) return { rows: [], hasMore: false, last: null };
+  const viewer = ctx.viewer.id;
+  if (opts.attendingOnly && viewer != null) {
     // ON TOP of `eventListed`, never instead of it: an answer given before
     // leaving a group must not keep its PRIVATE event in the list (an RSVP
     // keeps a non-private one — the attendee arm, OSO-785).
-    conditions.push(attendedBy(sql`events.id`, sql`events.author_id`, ctx.viewer.id));
+    conditions.push(attendedBy(sql`events.id`, sql`events.author_id`, viewer));
+  }
+  if (opts.mine && viewer != null) {
+    conditions.push(mineBy(sql`events.id`, EVENT_ROW, viewer));
   }
 
-  const after = opts.after;
-  if (after) {
-    const bound = sql`${after.key}::timestamptz`;
-    conditions.push(
-      opts.past
-        ? sql`(${events.startsAt} < ${bound}
-               OR (${events.startsAt} = ${bound} AND ${events.id} < ${after.id}))`
-        : sql`(${events.startsAt} > ${bound}
-               OR (${events.startsAt} = ${bound} AND ${events.id} > ${after.id}))`,
-    );
+  /**
+   * THE NARROW FILTERS START FROM A SET OF IDS (drizzle/0220), read past RLS
+   * and bounded by the list's window: the events a place could find, the
+   * events that can have no place, the viewer's Mine. `events`' own policy
+   * runs on every row the scan reads before any filter that is not leakproof,
+   * so without them every upcoming event in the country paid for a definer
+   * call (1.4 s a page for a stranger over 20,000). They are supersets; the
+   * exact tests stay below and `eventFindable` above.
+   */
+  const { lower: windowFrom, upper: windowTo } = window;
+  // ONE set to start from, the narrowest as a rule: a planner handed two
+  // tends to drive from the wrong one. Mine is a person's own events.
+  const mineSet = opts.mine && viewer != null;
+  if (mineSet) {
+    conditions.push(sql`${events.id} IN (
+      SELECT app_user_mine_event_ids(${viewer}::bigint, ${windowFrom}, ${windowTo}))`);
+  }
+  if (opts.place) {
+    const b = placeBox(opts.place);
+    if (!mineSet) {
+      conditions.push(sql`${events.id} IN (
+        SELECT app_event_ids_near(${b.minLat}::float8, ${b.maxLat}::float8,
+                                  ${b.minLng}::float8, ${b.maxLng}::float8,
+                                  ${windowFrom}, ${windowTo}))`);
+    }
+    conditions.push(withinPlace(MAP_LAT, MAP_LNG, opts.place));
+  } else if (opts.unplacedOnly) {
+    if (!mineSet) {
+      conditions.push(sql`${events.id} IN (SELECT app_event_ids_unplaced(${windowFrom}, ${windowTo}))`);
+    }
+    conditions.push(sql`${MAP_LAT} IS NULL`);
   }
 
-  const rows = await ctx.tx
-    .select({
-      ...selection(ctx, "discussionPage"),
-      // OSO-1283: a list counts the series' dates on that list.
-      ...(list ? { series: seriesSql(ctx, list) } : {}),
-      /**
-       * The sort key as text, and it is not optional: `timestamptz` stores
-       * MICROSECONDS and a JavaScript `Date` holds milliseconds, so a bound
-       * minted from a Date silently skips every row that shares a millisecond
-       * with the page boundary. `timestampKey` in src/http/cursor.ts throws on
-       * a Date precisely so this cannot be forgotten.
-       */
-      sortKey: sql<string>`${events.startsAt}::text`.as("sort_key"),
-    })
-    .from(events)
-    .leftJoin(users, eq(users.id, events.authorId))
-    .where(and(...conditions))
-    .orderBy(
-      ...(opts.past
-        ? [desc(events.startsAt), desc(events.id)]
-        : [asc(events.startsAt), asc(events.id)]),
-    )
-    .limit(opts.limit + 1);
-
-  const all = rows as (EventRow<"discussionPage"> & { sortKey: string })[];
-  const hasMore = all.length > opts.limit;
-  const page = hasMore ? all.slice(0, opts.limit) : all;
-  const tail = page[page.length - 1];
-
-  return {
-    rows: page.map(({ sortKey: _key, ...row }) => row as EventRow<"discussionPage">),
-    hasMore,
-    last: tail === undefined ? null : { key: tail.sortKey, id: Number(tail.id) },
-  };
+  return { conditions, list, collapsed, pinJoin: opts.place != null || opts.unplacedOnly === true };
 }
 
 export interface RsvpRow {
