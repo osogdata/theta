@@ -275,6 +275,26 @@ export const EventHostGroupSchema = GroupSummarySchema.extend({
 }).meta({ id: "EventHostGroup" });
 
 /** OSO-2357: `Event.mapPoint`, and where it came from. */
+/**
+ * OSO-2360: one dot on the events map (`GET /events/map`), so light that the
+ * map draws every event in its window from one request. A series is one dot,
+ * at its first date on the map in the window.
+ */
+export const EventMapPinSchema = z
+  .object({
+    id: entityId("event"),
+    title: z.string(),
+    startsAt: timestamp(),
+    endsAt: timestamp().nullable(),
+    /** The event's own pin, else its host group's, as `Event.mapPoint`. */
+    point: PointSchema,
+    /** The host group whose pin stands in for the event's own; `null` when the event has its own. */
+    groupName: z.string().nullable(),
+    /** The series' other dates on the map in this window; 0 for a single event. */
+    laterCount: z.number().int().nonnegative(),
+  })
+  .meta({ id: "EventMapPin" });
+
 export const EventMapPointSchema = z
   .object({
     lat: z.number(),

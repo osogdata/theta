@@ -579,6 +579,8 @@ interface SeriesList {
   mine?: boolean | undefined;
   place?: EventPlace | undefined;
   unplaced?: boolean | undefined;
+  /** OSO-2360: only dates with a map point (`GET /events/map`). */
+  placed?: boolean | undefined;
   /** The list's time window (`listWindow`), on a date's `starts_at`. */
   window?: ((startsAt: SQLWrapper) => SQL) | undefined;
 }
@@ -613,7 +615,9 @@ function seriesDateSeen(ctx: DataContext, list: SeriesList | null): SQL {
                         WHERE ${withinPlace(sql`smp.lat`, sql`smp.lng`, list.place)})`
     : list.unplaced
       ? sql` AND NOT EXISTS (SELECT 1 FROM ${mapPointRows(SERIES_MAP_ROW, viewer)} smp)`
-      : sql``;
+      : list.placed
+        ? sql` AND EXISTS (SELECT 1 FROM ${mapPointRows(SERIES_MAP_ROW, viewer)} smp)`
+        : sql``;
   const inWindow = list.window ? sql` AND ${list.window(sql`s.starts_at`)}` : sql``;
   return sql`s.deleted_at IS NULL AND ${eventListed(sql`s.id`, sql`s.is_private`, viewer, eventRowSql("s"))}${inGroup}${answered}${mine}${placed}${inWindow}`;
 }
@@ -2805,6 +2809,77 @@ export async function countUnplacedEvents(
   return Number([...rows][0]?.n ?? 0);
 }
 
+/** OSO-2360: the most `GET /events/map` draws; `meta.capped` says there were more. */
+export const EVENT_MAP_CAP = 2000;
+
+/** OSO-2360: one dot on the events map. */
+export interface EventMapPinRow {
+  id: number;
+  title: string;
+  startsAt: Date;
+  endsAt: Date | null;
+  lat: number;
+  lng: number;
+  /** The host group whose pin stands in for the event's own; null when it has its own. */
+  groupName: string | null;
+  /** The series' other dates on this map; 0 for an event that is not a series. */
+  laterCount: number;
+}
+
+/**
+ * OSO-2360 (decision 2): every event in the window the viewer may find that
+ * has a map point, as a dot, in ONE query: no author, no answers, no `can`.
+ *
+ * The rows are the list's (`listPlan` with only the time window: the same
+ * `eventFindable`, the same window rule) less the ones with no map point, and
+ * the point is the list's (`mapPointRows`, so a Skjult group's pin places an
+ * event for its members alone). A series is one dot, at its first date on the
+ * map in the window (its newest under `past`, the end the map is read from),
+ * and `laterCount` counts its other dates on the map in the window. Ordered by
+ * `startsAt` (newest first under `past`) and cut at `EVENT_MAP_CAP`, so a cut
+ * drops the dates furthest from now.
+ */
+export async function listEventMapPins(
+  ctx: DataContext,
+  opts: Pick<EventPageOptions, "from" | "to" | "past">,
+): Promise<{ rows: EventMapPinRow[]; capped: boolean }> {
+  const plan = listPlan(ctx, { ...opts, limit: 0, after: null });
+  if (!plan) return { rows: [], capped: false };
+  const past = opts.past === true;
+  const onMap: SeriesList = { placed: true, window: listWindow(opts, false).exact };
+  const first = past ? sql`>` : sql`<`;
+  const rows = await ctx.tx
+    .select({
+      id: events.id,
+      title: events.title,
+      startsAt: events.startsAt,
+      endsAt: events.endsAt,
+      lat: sql<number>`mp.lat`.mapWith(Number),
+      lng: sql<number>`mp.lng`.mapWith(Number),
+      groupName: sql<string | null>`mp.group_name`,
+      laterCount: sql<number>`(CASE WHEN ${events.seriesId} IS NULL THEN 0 ELSE (
+          SELECT count(*)::int FROM events s
+           WHERE s.series_id = ${events.seriesId} AND s.deleted_at IS NULL
+             AND s.id <> ${events.id}
+             AND ${seriesDateSeen(ctx, onMap)}) END)`.mapWith(Number),
+    })
+    .from(events)
+    .innerJoinLateral(mapPointJoin(ctx), sql`true`)
+    .where(
+      and(
+        ...plan.conditions,
+        sql`(${events.seriesId} IS NULL OR NOT EXISTS (
+          SELECT 1 FROM events s
+           WHERE s.series_id = ${events.seriesId} AND s.deleted_at IS NULL
+             AND (s.starts_at, s.id) ${first} (${events.startsAt}, ${events.id})
+             AND ${seriesDateSeen(ctx, onMap)}))`,
+      ),
+    )
+    .orderBy(...(past ? [desc(events.startsAt), desc(events.id)] : [asc(events.startsAt), asc(events.id)]))
+    .limit(EVENT_MAP_CAP + 1);
+  return { rows: rows.slice(0, EVENT_MAP_CAP), capped: rows.length > EVENT_MAP_CAP };
+}
+
 /** `mapPointRows` of the listed row, joined as `mp`, for a list that filters on the map point. */
 function mapPointJoin(ctx: DataContext): SQL {
   return sql`${mapPointRows(EVENT_MAP_ROW, ctx.viewer.id)} mp`;
@@ -2877,7 +2952,7 @@ const PAST_NEAREST_REACH = sql`interval '12 months'`;
  * be of type string ... received an instance of Date"). The same convention
  * the cursor bound uses, for the same reason.
  */
-function listWindow(opts: EventPageOptions, nearest: boolean) {
+function listWindow(opts: Pick<EventPageOptions, "from" | "to" | "past">, nearest: boolean) {
   const from = opts.from ? sql`${opts.from.toISOString()}::timestamptz` : null;
   const to = opts.to ? sql`${opts.to.toISOString()}::timestamptz` : null;
   const implicit = !from && !to;

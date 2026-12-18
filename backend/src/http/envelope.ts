@@ -119,6 +119,8 @@ export const ResponseMetaSchema = z
      */
     unplacedCount: z.number().int().min(0).max(100).optional(),
     unplacedMore: z.boolean().optional(),
+    /** OSO-2360, `GET /events/map`: there were more events than the map draws (2,000). */
+    capped: z.boolean().optional(),
     /** §1.13. Populated when a route carries a `Sunset`. */
     deprecations: z
       .array(z.object({ operation: z.string(), sunsetAt: z.string() }))
