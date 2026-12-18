@@ -7,7 +7,8 @@ import { LocaleProvider } from "@/lib/i18n/client";
 /**
  * /login as drawn in Figma (Login, Check email, 2026-11-27). Start: the
  * address and the password, both in sight; "Log ind" (what Enter does) signs
- * in with the password, "Få tilsendt engangskode" mails a code instead. Sent:
+ * in with the password; "Jeg har glemt min adgangskode" opens a dialog whose
+ * "Få tilsendt engangskode" mails a code instead (2026-12-18). Sent:
  * the code in six boxes, "Fortsæt", "Send igen". `?redirect=` is followed
  * after every way in.
  */
@@ -57,7 +58,11 @@ const typePassword = (value: string) => fireEvent.change(screen.getByLabelText("
 /** The form's own buttons: a phone's "Log ind" over the pitch has the same name. */
 const inForm = () => within(screen.getByLabelText("E-mail").closest("form")!);
 const signIn = () => fireEvent.click(inForm().getByRole("button", { name: "Log ind" }));
-const askForCode = () => fireEvent.click(screen.getByRole("button", { name: "Få tilsendt engangskode" }));
+/** "Jeg har glemt min adgangskode", then the dialog's "Få tilsendt engangskode". */
+const askForCode = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Jeg har glemt min adgangskode" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Få tilsendt engangskode/ }));
+};
 
 beforeEach(() => {
   // Passkeys are off on the site (v1); these tests switch them on (lib/webauthn.ts).
@@ -96,7 +101,12 @@ describe("/login — start", () => {
     // `webauthn`: a passkey for Theta is offered in the same autofill (OSO-2225, D3).
     expect(screen.getByLabelText("E-mail")).toHaveAttribute("autocomplete", "username webauthn");
     expect(screen.getByLabelText("Adgangskode")).toHaveAttribute("autocomplete", "current-password");
-    expect(screen.getByRole("link", { name: "Jeg har glemt min adgangskode" })).toHaveAttribute("href", "/login/forgot-password");
+    // The one-time code is not on the form: it is one of the forgotten password's two choices.
+    expect(screen.queryByRole("button", { name: "Få tilsendt engangskode" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Jeg har glemt min adgangskode" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Jeg har glemt min adgangskode" }));
+    expect(dialog.getByRole("link", { name: /Nulstil adgangskode/ })).toHaveAttribute("href", "/login/forgot-password");
+    expect(dialog.getByRole("button", { name: /Få tilsendt engangskode/ })).toBeInTheDocument();
     for (const link of screen.getAllByRole("link", { name: "Ny på Theta? Opret konto" })) {
       expect(link).toHaveAttribute("href", "/login/opret-konto");
     }

@@ -74,10 +74,11 @@ const light = {
   // Violet text, and a fill for counts and the chosen pill (white on it 7.9:1).
   primary: "#5d17e0",
   primaryText: "#ffffff",
-  // A FILLED BUTTON (Button's primary, a swipe's action): a light fill under
-  // dark ink (9.3:1), as the web's --primary-solid.
-  primarySolid: "#e6e5ff",
-  onPrimarySolid: "#40189d",
+  // A FILLED BUTTON (Button's primary: Log ind, a swipe's action): the strong
+  // violet under white, 7.9:1, as the web's --primary-solid (Figma "Login
+  // screen tweaks", 2026-12-18; a pale violet-100 from 2026-12-03 until then).
+  primarySolid: "#5d17e0",
+  onPrimarySolid: "#ffffff",
   primaryMuted: "#f1f1fe",
   /** An edge round a solid fill that alone does not stand off the page
    *  (primarySolid, mineBubble, dangerSolid): only dark Høj kontrast's, where

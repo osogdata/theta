@@ -107,9 +107,9 @@ describe("a private event's link, opened by someone who may not see it", () => {
     expect(screen.getByRole("heading", { name: "Log ind" })).toBeDefined();
     expect(screen.queryByText("Velkommen tilbage")).toBeNull();
     expect(screen.getByLabelText("E-mail")).toBeDefined();
-    // The address and the password in sight, the code by mail one press away (2026-11-27).
+    // The address and the password in sight; the code by mail is under "Jeg har glemt min adgangskode" (2026-12-18).
     expect(screen.getByLabelText("Adgangskode")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Få tilsendt engangskode" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Jeg har glemt min adgangskode" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "Anmod om medlemskab" })).toBeNull();
   });
 

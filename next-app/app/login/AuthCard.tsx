@@ -188,9 +188,9 @@ const CONTROL =
   "w-full h-11 px-4 inline-flex items-center justify-center gap-2 rounded-control text-sm font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 /** The main action: primary, "Log ind". */
 export const buttonClass = `${CONTROL} bg-primary-solid text-primary-solid-foreground hover:bg-primary-solid-hover ${BUTTON_EDGE}`;
-/** A choice beside it: outline, "Ny på Theta? Opret konto". */
-export const secondaryButtonClass = `${CONTROL} border border-border text-foreground hover:bg-muted`;
-/** The quietest: ghost, "Få tilsendt engangskode". */
+/** A choice beside it: outline, "Ny på Theta? Opret konto" (violet edge and words, as `Button`'s outline). */
+export const secondaryButtonClass = `${CONTROL} border border-primary text-primary hover:bg-primary-muted`;
+/** The quietest: ghost, "Spring over". */
 export const ghostButtonClass = `${CONTROL} text-foreground hover:bg-muted`;
 export const linkClass =
   "text-sm text-primary hover:text-primary-hover transition-colors";
