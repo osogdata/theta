@@ -31,6 +31,8 @@ export const OwnedOrganisationSchema = z
     cvrFlaggedAt: timestamp().nullable(),
     closedAt: timestamp().nullable(),
     createdAt: timestamp(),
+    /** Staff have offered somebody "Kan verificere" for it: the owner may open its vouching page. */
+    vouching: z.boolean(),
   })
   .meta({ id: "OwnedOrganisation" });
 

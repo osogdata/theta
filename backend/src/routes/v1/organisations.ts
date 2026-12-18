@@ -132,6 +132,7 @@ async function serializeOwned(ctx: DataContext, rows: OrganisationRow[]) {
   const hasPassword = new Map(
     await Promise.all(rows.map(async (r) => [r.userId, await authRepo.hasPassword(ctx, r.userId)] as const)),
   );
+  const vouching = await organisationVouchesRepo.withVouchers(ctx, rows.map((r) => r.id));
   return rows.map((r) => ({
     id: r.id,
     account: accountSummary(people, r.userId, r.name),
@@ -149,6 +150,7 @@ async function serializeOwned(ctx: DataContext, rows: OrganisationRow[]) {
     cvrFlaggedAt: r.cvrFlaggedAt?.toISOString() ?? null,
     closedAt: r.closedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
+    vouching: vouching.has(r.id),
   }));
 }
 
