@@ -59,8 +59,9 @@ import { completeHeld } from "./verification-completion.ts";
  * organisation runs, and only there (src/db/verified.ts, `vouched` on
  * `defineRoute`, drizzle/0217's triggers).
  *
- *   staff            grant and revoke the role
- *   the role holder  the page: invite, send again, remove
+ *   staff            grant and revoke the role; only staff give the FIRST one
+ *   the role holder  the page: invite, send again, remove; offer the role on
+ *   the owner        sees the page once staff switched it on; removes the role
  *   the invitee      the invitation's page, accept, or sign up
  */
 
@@ -115,8 +116,10 @@ async function requireVoucher(
 }
 
 /**
- * WHO MANAGES THE ROLE and sees the organisation's page: its owner, a live
- * role holder (both verified now), or staff. Anybody else gets 404.
+ * WHO MANAGES THE ROLE and sees the organisation's page: a live role holder
+ * (verified now), staff, and its owner (verified now) once vouching is
+ * switched on for it, i.e. staff have offered somebody the role. Until then the
+ * owner gets 404 like anybody else: the feature is not announced yet.
  */
 async function requireManager(
   request: FastifyRequest,
@@ -126,7 +129,9 @@ async function requireManager(
   const user = requireUser(request);
   const holder = await organisationVouchesRepo.isVoucher(ctx, organisation.id, user.id);
   const verified = !user.isOrganisation && isVerifiedPersonMethod(request.authVerification);
-  if (holder || organisation.ownerId === user.id) {
+  const owner =
+    organisation.ownerId === user.id && (await organisationVouchesRepo.withVouchers(ctx, [organisation.id])).has(organisation.id);
+  if (holder || owner) {
     if (!verified) throw new Problem("forbidden", { message: t(messages).voucherMustBeVerified });
     return { user, canVouch: holder };
   }
@@ -295,8 +300,9 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
     visibility: AUTHENTICATED,
     summary: "Organisationens side for verificering.",
     description:
-      "For the organisation's owner, a live holder of \"Kan verificere\" " +
-      "(both verified with MitID or by Theta now) and site admins: who holds " +
+      "For a live holder of \"Kan verificere\", the organisation's owner once " +
+      "staff have offered somebody the role (both verified with MitID or by " +
+      "Theta now), and site admins: who holds " +
       "the role or has been offered it, the groups the organisation runs " +
       "(the invitation form's choices), and ALL its vouches, newest first, " +
       "whoever made them. `can.vouch` is true for a live holder only. " +
@@ -333,8 +339,8 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
     status: 204,
     summary: "Tilbyd en kollega \"Kan verificere\".",
     description:
-      "By the organisation's owner, a live holder of the role, or a site " +
-      "admin. The colleague must be verified with MitID or by Theta (an " +
+      "By a live holder of the role or a site admin, so the first holder is " +
+      "always given it by staff (the owner alone gets 403). The colleague must be verified with MitID or by Theta (an " +
       "organisation's vouch is not enough), and the role is live once they " +
       "accept it (`POST /organisations/{id}/vouchers/accept`). Offering it " +
       "again changes nothing. The row records who offered it and when.",
@@ -343,7 +349,9 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
     handler: async (request) => {
       await request.data(async (ctx) => {
         const organisation = await openOrganisation(ctx, request.params.id);
-        const { user } = await requireManager(request, ctx, organisation);
+        const { user, canVouch } = await requireManager(request, ctx, organisation);
+        // Only staff give the first role; after that its holders pass it on. Not the owner alone.
+        if (!canVouch && !canAdministerSite(user)) throw new Problem("forbidden");
         const userId = request.body.userId;
         if (
           !isVerifiedPersonMethod(await usersRepo.verificationMethodOf(ctx, userId)) ||

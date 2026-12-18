@@ -38334,7 +38334,7 @@ export interface paths {
         };
         /**
          * Organisationens side for verificering.
-         * @description For the organisation's owner, a live holder of "Kan verificere" (both verified with MitID or by Theta now) and site admins: who holds the role or has been offered it, the groups the organisation runs (the invitation form's choices), and ALL its vouches, newest first, whoever made them. `can.vouch` is true for a live holder only. Anybody else gets 404.
+         * @description For a live holder of "Kan verificere", the organisation's owner once staff have offered somebody the role (both verified with MitID or by Theta now), and site admins: who holds the role or has been offered it, the groups the organisation runs (the invitation form's choices), and ALL its vouches, newest first, whoever made them. `can.vouch` is true for a live holder only. Anybody else gets 404.
          */
         get: {
             parameters: {
@@ -38479,7 +38479,7 @@ export interface paths {
         put?: never;
         /**
          * Tilbyd en kollega "Kan verificere".
-         * @description By the organisation's owner, a live holder of the role, or a site admin. The colleague must be verified with MitID or by Theta (an organisation's vouch is not enough), and the role is live once they accept it (`POST /organisations/{id}/vouchers/accept`). Offering it again changes nothing. The row records who offered it and when.
+         * @description By a live holder of the role or a site admin, so the first holder is always given it by staff (the owner alone gets 403). The colleague must be verified with MitID or by Theta (an organisation's vouch is not enough), and the role is live once they accept it (`POST /organisations/{id}/vouchers/accept`). Offering it again changes nothing. The row records who offered it and when.
          */
         post: {
             parameters: {
@@ -63557,6 +63557,7 @@ export interface components {
             closedAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            vouching: boolean;
         };
         ErhvervLogin: {
             claim: string;

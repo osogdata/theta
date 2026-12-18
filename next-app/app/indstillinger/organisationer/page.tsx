@@ -290,7 +290,8 @@ function OrganisationCard({ organisation: org }: { organisation: OwnedOrganisati
           )}
         </div>
       )}
-      {!org.closedAt && (
+      {/* Only once staff have offered somebody "Kan verificere" for it: not announced to other organisations yet. */}
+      {!org.closedAt && org.vouching && (
         <ButtonLink href={vouchingPath(org.id)} variant="secondary">
           {tv.manageVouchers}
         </ButtonLink>
