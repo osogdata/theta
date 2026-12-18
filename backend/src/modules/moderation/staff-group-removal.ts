@@ -1,6 +1,6 @@
 import type { DataContext } from "../../data/context.ts";
 import type { StaffDeleteOutcome } from "../../data/groups.ts";
-import { contentReportsRepo, groupsRepo, usersRepo } from "../../data/index.ts";
+import { contentReportsRepo, groupReportsRepo, groupsRepo, usersRepo } from "../../data/index.ts";
 import { t, withLocale } from "../../lib/i18n.ts";
 import staffGroupMessages from "../../messages/staff-groups.ts";
 import { buildGroupDeletedEmail, sendEmailInTx, type MailLogger } from "../mail/index.ts";
@@ -13,6 +13,10 @@ import { NOTIFICATION_TYPES } from "../notifications/types.ts";
  * 2026-12-17: the same hard delete a group's own admin makes, refused while
  * the group has sub-groups, with a reason that is logged
  * (`staff_group_deletions`) and told to the group's admins and moderators.
+ *
+ * WHOEVER HAS A PENDING REPORT ABOUT THE GROUP is told too (a bell row,
+ * not the reason): the cascade takes their report with the group, and the
+ * deletion log keeps a copy of it (`staff_group_deletions.reports`).
  *
  * THEY ARE TOLD FIRST, in the same transaction, while the group still has a
  * name and members to read: a bell row and an email each, in their own
@@ -42,9 +46,17 @@ export async function deleteGroupAsTheta(
     (u) => u != null,
   );
 
-  await notifyBatch(
-    ctx,
-    recipients.map((user) => ({
+  const told = new Set(recipients.map((u) => u.id));
+  const reporters = (
+    await Promise.all(
+      (await groupReportsRepo.pendingReporterIds(ctx, input.groupId))
+        .filter((id) => id !== ctx.viewer.id && !told.has(id))
+        .map((id) => usersRepo.findUserById(ctx, id)),
+    )
+  ).filter((u) => u != null);
+
+  await notifyBatch(ctx, [
+    ...recipients.map((user) => ({
       userId: user.id,
       actorId: null,
       notificationType: NOTIFICATION_TYPES.thetaMessage,
@@ -56,7 +68,19 @@ export async function deleteGroupAsTheta(
       },
       pushOnly: true,
     })),
-  );
+    ...reporters.map((user) => ({
+      userId: user.id,
+      actorId: null,
+      notificationType: NOTIFICATION_TYPES.thetaMessage,
+      data: {
+        text: withLocale(user.locale, () =>
+          clip(t(staffGroupMessages).reporterBell(input.groupName), THETA_MESSAGE_TEXT_MAX),
+        ),
+        href: AFTER_DELETE_PATH,
+      },
+      pushOnly: true,
+    })),
+  ]);
   for (const user of recipients) {
     if (!user.email) continue;
     const message = withLocale(user.locale, () =>

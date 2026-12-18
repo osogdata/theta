@@ -5,6 +5,7 @@ import {
   check,
   foreignKey,
   index,
+  jsonb,
   pgTable,
   text,
   uniqueIndex,
@@ -300,7 +301,7 @@ export const staffGroupPeeks = pgTable(
 
 /**
  * A GROUP THETA'S STAFF DELETED (drizzle/0220): who, which group by name, why,
- * and its admins and moderators at the time. Written only by
+ * its admins and moderators at the time, and the reports about it. Written only by
  * `app_staff_delete_group`, in the same statement as the delete.
  */
 export const staffGroupDeletions = pgTable(
@@ -312,6 +313,8 @@ export const staffGroupDeletions = pgTable(
     groupName: text().notNull(),
     reason: text().notNull(),
     adminIds: bigint({ mode: "number" }).array().notNull().default(sql`'{}'::bigint[]`),
+    /** Every report about the group, copied: `group_reports` goes with the cascade. */
+    reports: jsonb().notNull().default(sql`'[]'::jsonb`),
     ...createdAtOnly,
   },
   (t) => [index("staff_group_deletions_created_at_idx").on(t.createdAt)],

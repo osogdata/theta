@@ -108,6 +108,18 @@ export async function pendingCount(ctx: DataContext): Promise<number> {
 }
 
 /**
+ * Who has a PENDING report about the group: told when Theta deletes it
+ * (drizzle/0220), since the cascade takes their report with the group.
+ */
+export async function pendingReporterIds(ctx: DataContext, groupId: number): Promise<number[]> {
+  const rows = await ctx.tx
+    .selectDistinct({ id: groupReports.reportedById })
+    .from(groupReports)
+    .where(and(eq(groupReports.groupId, groupId), eq(groupReports.status, "pending")));
+  return rows.map((r) => r.id);
+}
+
+/**
  * Close a PENDING report. `false` when it was not pending any more: two staff
  * closing it at once both read "pending", and only the first UPDATE matches,
  * so the second neither overwrites the first's verdict nor tells the reporter

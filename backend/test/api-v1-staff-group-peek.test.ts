@@ -207,6 +207,15 @@ describe("a peek", () => {
     expect((await req("GET", `/groups/${group.id}/posts`, former)).statusCode).toBe(404);
   });
 
+  it("leaves no read marks: the feed's read flush is not stored for a peeked post", async () => {
+    const { group, postId } = await privateGroup();
+    await peek(group, siteAdmin);
+    const res = await req("POST", "/posts/read", siteAdmin, { marks: [{ id: postId, seenAt: new Date().toISOString() }] });
+    expect(res.statusCode).toBeLessThan(500);
+    const rows = await admin`SELECT 1 FROM post_reads WHERE user_id = ${siteAdmin.id} AND post_id = ${postId}`;
+    expect(rows).toHaveLength(0);
+  });
+
   it("is logged with who, which group and why, and tells nobody in the group", async () => {
     const { group } = await privateGroup();
     const before = await admin<{ n: number }[]>`SELECT count(*)::int AS n FROM notifications WHERE user_id = ${groupAdmin.id}`;
@@ -241,6 +250,28 @@ describe("Slet gruppen", () => {
       expect(outbox.to(told.email).map((m) => m.subject).join(" ")).toContain(group.name);
     }
     expect(outbox.to(member.email)).toHaveLength(0);
+  });
+
+  it("tells whoever reported the group, without the reason, and keeps a copy of the report", async () => {
+    const { group } = await privateGroup();
+    const reporter = await createUser({ name: "Anmelder Anna" });
+    await admin`
+      INSERT INTO group_reports (group_id, reported_by_id, reason, body)
+      VALUES (${group.id}, ${reporter.id}, 'other', 'Ulovligt')`;
+    const res = await req("DELETE", `/admin/groups/${group.id}`, siteAdmin, { reason: "Hemmelig begrundelse" });
+    expect(res.statusCode).toBe(204);
+
+    const [bell] = await admin<{ data: { text: string } }[]>`
+      SELECT data FROM notifications WHERE user_id = ${reporter.id} AND notification_type = 1038`;
+    expect(bell!.data.text).toContain(group.name);
+    expect(bell!.data.text).not.toContain("Hemmelig begrundelse");
+    expect(outbox.to(reporter.email)).toHaveLength(0);
+
+    const [logged] = await admin<{ reports: { reported_by_id: number; body: string; status: string }[] }[]>`
+      SELECT reports FROM staff_group_deletions WHERE group_id = ${group.id}`;
+    expect(logged!.reports).toEqual([
+      expect.objectContaining({ reported_by_id: reporter.id, body: "Ulovligt", status: "pending" }),
+    ]);
   });
 
   it("is refused while the group has sub-groups, and nobody is told", async () => {

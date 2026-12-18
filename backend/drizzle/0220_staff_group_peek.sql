@@ -28,8 +28,9 @@
 --    recent two-step, 0206), the same as the report queues since 0218.
 --
 -- 4. A GROUP DELETED BY THETA leaves a row in `staff_group_deletions` (who,
---    which group by name, why, and its admins and moderators at the time) with
---    no foreign key to `groups`, so it outlives the cascade. The delete itself
+--    which group by name, why, its admins and moderators at the time, and a
+--    copy of every report about it, which `group_reports` loses to the
+--    cascade) with no foreign key to `groups`, so it outlives the cascade. The delete itself
 --    is the same hard delete a group's own admin makes (quirk G3), refused
 --    while the group has sub-groups.
 --
@@ -56,6 +57,7 @@ CREATE TABLE "staff_group_deletions" (
   "group_name" text NOT NULL,
   "reason" text NOT NULL,
   "admin_ids" bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+  "reports" jsonb DEFAULT '[]'::jsonb NOT NULL,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );--> statement-breakpoint
 
@@ -159,8 +161,19 @@ BEGIN
    WHERE m.group_id = p_group_id
      AND m.status = 'active'
      AND m.role IN ('admin', 'moderator');
-  INSERT INTO staff_group_deletions (actor_id, group_id, group_name, reason, admin_ids)
-  VALUES (app_current_user_id(), p_group_id, v_name, btrim(p_reason), v_admins);
+  INSERT INTO staff_group_deletions (actor_id, group_id, group_name, reason, admin_ids, reports)
+  VALUES (
+    app_current_user_id(), p_group_id, v_name, btrim(p_reason), v_admins,
+    coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+               'id', r.id, 'reported_by_id', r.reported_by_id, 'reason', r.reason,
+               'body', r.body, 'status', r.status, 'handled_by_id', r.handled_by_id,
+               'handled_at', r.handled_at, 'note', r.note, 'created_at', r.created_at)
+             ORDER BY r.created_at)
+        FROM group_reports r
+       WHERE r.group_id = p_group_id
+    ), '[]'::jsonb)
+  );
   DELETE FROM groups WHERE id = p_group_id;
   RETURN 'deleted';
 END

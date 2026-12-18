@@ -76708,7 +76708,7 @@
     "/admin/groups/{ref}": {
       "delete": {
         "summary": "Slet en gruppe som Theta.",
-        "description": "Theta's staff, site moderators included, with a fresh two-step. The same HARD delete as the group admin's `DELETE /groups/{ref}`: posts, memberships, documents and emoji go with it. The group's admins and moderators are told first, with the `reason`, by a notification and an email; the deletion, the reason and who ran the group are logged. A group with SUB-GROUPS is `422` until those are dealt with. `204`, no body.",
+        "description": "Theta's staff, site moderators included, with a fresh two-step. The same HARD delete as the group admin's `DELETE /groups/{ref}`: posts, memberships, documents and emoji go with it. The group's admins and moderators are told first, with the `reason`, by a notification and an email. Whoever has a pending report about the group gets a notification without the reason. The deletion, the reason, who ran the group and a copy of the reports about it are logged. A group with SUB-GROUPS is `422` until those are dealt with. `204`, no body.",
         "requestBody": {
           "required": true,
           "content": {

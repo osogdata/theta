@@ -131,6 +131,7 @@ export type ViewerId = number | null;
 export function groupVisible(
   groupIdColumn: PgColumn | SQL,
   viewerId: ViewerId,
+  opts: { staffPeek?: boolean } = {},
 ): SQL {
   const isPublic = sql`EXISTS (
     SELECT 1 FROM groups g
@@ -142,6 +143,7 @@ export function groupVisible(
 
   if (viewerId == null) return isPublic;
 
+  if (opts.staffPeek === false) return sql`(${isPublic} OR ${effectiveMembership(groupIdColumn, viewerId)})`;
   return sql`(${isPublic} OR ${effectiveMembership(groupIdColumn, viewerId)} OR ${staffPeek(groupIdColumn, viewerId)})`;
 }
 
@@ -156,6 +158,9 @@ export function groupVisible(
  * READS ONLY. `groupVisible` also guards some writes' lookups; those writes
  * are still refused, by the capabilities (`groupCapabilities` reads the
  * membership, not this) and by the tables' WITH CHECK, which no peek passes.
+ * A write that the viewer is allowed to make about themselves (the read marks
+ * in `post_reads`) passes `{ staffPeek: false }`, so a peek leaves no trace in
+ * the viewer's own rows either.
  */
 function staffPeek(groupIdColumn: PgColumn | SQL, viewerId: number): SQL {
   return sql`(${viewerId}::bigint = app_current_user_id() AND ${groupIdColumn} IN (SELECT app_staff_peek_group_ids()))`;
