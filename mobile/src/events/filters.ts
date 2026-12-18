@@ -40,11 +40,17 @@ export type EventFilters = {
   time: TimeChoice;
   /** "YYYY-MM-DD", for `time: "dates"`; no `to`: from that day on. */
   dates: { from: string; to: string | null } | null;
-  sort: EventSort;
+  /**
+   * The order picked by hand, kept until another is picked; `null`: none, so the
+   * list starts on Nærmest around a place and in time order otherwise (`listSort`).
+   * Stored as `sortPick`: a `sort` stored before there was a default by place
+   * says nothing about a pick.
+   */
+  sortPick: EventSort | null;
 };
 
 /** The first opening (decision 9): Alle, 10 km around the profile area, Alle kommende. Without a usable area the server answers as if no place was asked. */
-export const FIRST_FILTERS: EventFilters = { whose: "all", place: { kind: "profile" }, within: 10, time: "upcoming", dates: null, sort: "soonest" };
+export const FIRST_FILTERS: EventFilters = { whose: "all", place: { kind: "profile" }, within: 10, time: "upcoming", dates: null, sortPick: null };
 
 /**
  * A profile area the server searches around: a postnummer or a kommune. A
@@ -55,6 +61,16 @@ export const usableArea = (token: string | null | undefined): token is string =>
 
 /** A place that is a distance from somewhere: what Nærmest and the distance steps need. */
 export const isAround = (p: Place | null): p is Exclude<Place, { kind: "unplaced" }> => p !== null && p.kind !== "unplaced";
+
+/**
+ * The list's order (Niels, 2026-12-18): the one picked by hand, else Nærmest
+ * around a place and time order without one. Under Tidligere time order (the
+ * newest first) stays the default. Nærmest needs a place: without one it is time.
+ */
+export function listSort(f: Pick<EventFilters, "place" | "time" | "sortPick">): EventSort {
+  if (!isAround(f.place)) return "soonest";
+  return f.sortPick ?? (f.time === "past" ? "soonest" : "nearest");
+}
 
 /** The query `GET /events` takes for the Begivenheder tab. */
 export type EventsParams = {
@@ -147,7 +163,7 @@ export function eventsParams(f: EventFilters, now: number): EventsParams {
     ...(p?.kind === "point" ? { lat: p.lat, lng: p.lng, within: f.within } : {}),
     ...(p?.kind === "profile" ? { near: "profile" as const, within: f.within } : {}),
     ...(p?.kind === "unplaced" ? { placed: false as const } : {}),
-    ...(isAround(p) && f.sort === "nearest" ? { sort: "nearest" as const } : {}),
+    ...(listSort(f) === "nearest" ? { sort: "nearest" as const } : {}),
   };
 }
 
@@ -186,6 +202,6 @@ export function readFilters(raw: string | null): EventFilters | null {
     within: DISTANCES.includes(v.within as Within) ? (v.within as Within) : FIRST_FILTERS.within,
     time: time === "dates" && !okDates ? FIRST_FILTERS.time : time,
     dates: okDates,
-    sort: v.sort === "nearest" ? "nearest" : "soonest",
+    sortPick: v.sortPick === "nearest" || v.sortPick === "soonest" ? v.sortPick : null,
   };
 }

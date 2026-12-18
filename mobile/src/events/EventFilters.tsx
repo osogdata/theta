@@ -20,7 +20,7 @@ import { SortButton } from "../ui/SortButton";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 import { DateTimeSheet } from "./DateTimeSheet";
-import { DISTANCES, isAround, TIMES, type EventFilters, type EventSort, type Place, type TimeChoice, type Within } from "./filters";
+import { DISTANCES, isAround, listSort, TIMES, type EventFilters, type EventSort, type Place, type TimeChoice, type Within } from "./filters";
 
 const SORTS: readonly EventSort[] = ["soonest", "nearest"];
 /** Towns and areas from the app's own list, above the addresses (the web's AREA_HITS). */
@@ -90,9 +90,9 @@ export function EventFilterBar({
         {isAround(place) && (
           <View style={styles.sort}>
             <SortButton
-              sort={filters.sort}
+              sort={listSort({ ...filters, place })}
               options={SORTS}
-              onChange={(sort) => onChange({ ...filters, sort })}
+              onChange={(sort) => onChange({ ...filters, sortPick: sort })}
               // Under Tidligere the list runs backwards: its time order is the newest first.
               label={(key) => (key === "soonest" && filters.time === "past" ? tm.newestFirst : tm.sort(key))}
               name={tm.sortName}

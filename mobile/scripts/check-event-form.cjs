@@ -277,15 +277,20 @@ eq([ef.zoneMidnight("2027-03-28"), ef.zoneMidnight("2027-03-29"), ef.zoneMidnigh
   "2027-03-27T23:00:00.000Z", "2027-03-28T22:00:00.000Z", "2026-10-24T22:00:00.000Z", "2026-10-25T23:00:00.000Z",
 ]);
 const point = { kind: "point", lat: 56.15, lng: 10.2, label: "Aarhus C" };
-eq(ef.eventsParams({ ...ef.FIRST_FILTERS }, WED), { near: "profile", within: 10 });
-eq(ef.eventsParams({ ...ef.FIRST_FILTERS, whose: "mine", place: point, within: 25, sort: "nearest", time: "past" }, WED), { whose: "mine", past: true, lat: 56.15, lng: 10.2, within: 25, sort: "nearest" });
-// No place, or the events with none: no distance and no Nærmest.
-eq(ef.eventsParams({ ...ef.FIRST_FILTERS, place: null, sort: "nearest" }, WED), {});
-eq(ef.eventsParams({ ...ef.FIRST_FILTERS, place: { kind: "unplaced" }, sort: "nearest" }, WED), { placed: false });
+// Around a place the list starts on Nærmest (Niels, 2026-12-18); a pick by hand wins; Tidligere starts in time order.
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS }, WED), { near: "profile", within: 10, sort: "nearest" });
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS, place: point, sortPick: "soonest" }, WED), { lat: 56.15, lng: 10.2, within: 10 });
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS, place: point, time: "past" }, WED), { past: true, lat: 56.15, lng: 10.2, within: 10 });
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS, whose: "mine", place: point, within: 25, sortPick: "nearest", time: "past" }, WED), { whose: "mine", past: true, lat: 56.15, lng: 10.2, within: 25, sort: "nearest" });
+// No place, or the events with none: no distance and no Nærmest, picked or not.
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS, place: null, sortPick: "nearest" }, WED), {});
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS, place: { kind: "unplaced" }, sortPick: "nearest" }, WED), { placed: false });
 // The store: what does not read falls back, field by field.
 eq(ef.readFilters(null), null);
 eq(ef.readFilters("{"), null);
-eq(ef.readFilters(JSON.stringify({ whose: "mine", place: null, within: 7, time: "dates", dates: null, sort: "x" })), { whose: "mine", place: null, within: 10, time: "upcoming", dates: null, sort: "soonest" });
+eq(ef.readFilters(JSON.stringify({ whose: "mine", place: null, within: 7, time: "dates", dates: null, sortPick: "x" })), { whose: "mine", place: null, within: 10, time: "upcoming", dates: null, sortPick: null });
+// A pick is kept; a `sort` stored before the default by place is no pick.
+eq([ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, sortPick: "soonest" })).sortPick, ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, sort: "soonest" })).sortPick], ["soonest", null]);
 eq(ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, place: point, time: "dates", dates: { from: "2026-12-20", to: "2026-12-24" } })).dates, { from: "2026-12-20", to: "2026-12-24" });
 eq(ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, time: "dates", dates: { from: "2026-12-20", to: null } })).dates, { from: "2026-12-20", to: null });
 // A day that is no day (a damaged store) is no range: it would be an invalid instant.
