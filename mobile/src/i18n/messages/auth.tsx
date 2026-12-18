@@ -36,6 +36,10 @@ export default defineMessages({
     /** The slider's place, for a screen reader: "1 af 3". */
     pitchPoint: (n: number, of: number) => `${n} af ${of}`,
     createAccount: "Opret konto",
+    /** The welcome's second button and the login card's way to the sign-up (Figma "Login screen tweaks", 2026-12-18), as the web's. */
+    newHere: "Ny på Theta? Opret konto",
+    /** Under "Få tilsendt engangskode" in "Jeg har glemt min adgangskode"'s drawer. */
+    codeChoiceIntro: "Hvis du har en profil, kan vi sende dig en kode, du kan bruge til at logge ind med.",
     signInHeading: "Log ind på Theta",
     sendCode: "Få tilsendt engangskode",
     askCodeIntro: "Angiv din email, så sender vi en kode du kan bruge til at logge ind med.",
@@ -135,6 +139,8 @@ export default defineMessages({
     pitchFeedback: "We're still building Theta and would love you to tell us what works and what doesn't.",
     pitchPoint: (n, of) => `${n} of ${of}`,
     createAccount: "Create account",
+    newHere: "New to Theta? Create an account",
+    codeChoiceIntro: "If you have an account, we can send you a code to sign in with.",
     signInHeading: "Sign in to Theta",
     sendCode: "Email me a one-time code",
     askCodeIntro: "Enter your email and we'll send you a code you can sign in with.",
@@ -240,6 +246,9 @@ export default defineMessages({
     pitchFeedback: "Theta suli ineriartortipparput qujanassaqaarlu oqaluttuarisinnaasuugukkit suut iluatsinnersut suullu iluatsissimannginnersut.",
     pitchPoint: (n, of) => `${n} / ${of}`,
     createAccount: "Kontomik pilersitsigit",
+    newHere: "Theta-mi nutaajuvit? Kontomik pilersitsigit",
+    // Not translated yet (2026-12-18): the Danish, for the translator; shown in Danish meanwhile (klPending).
+    codeChoiceIntro: "Hvis du har en profil, kan vi sende dig en kode, du kan bruge til at logge ind med.",
     signInHeading: "Theta-mut iserit",
     sendCode: "Kodimik ataasiartakkamik nassitigit",
     askCodeIntro: "E-mailit allaguk, taava kodimik isernermut atorsinnaasannik nassitsissaagut.",
@@ -299,6 +308,6 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "error", "confirmedAdult", "signupCodeResent", "signupCodeHelp", "writeTo",
-    "askCodeIntro",
+    "askCodeIntro", "codeChoiceIntro",
   ],
 });

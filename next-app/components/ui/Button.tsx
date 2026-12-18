@@ -20,7 +20,10 @@ const VARIANTS = {
   primary: `bg-primary-solid text-primary-solid-foreground hover:bg-primary-solid-hover ${BUTTON_EDGE}`,
   secondary:
     "bg-surface-2 text-foreground border border-border hover:bg-muted",
-  outline: "border border-border text-foreground hover:bg-muted",
+  // THE SECOND CHOICE, IN THE BRAND (Figma "Login screen tweaks", 2026-12-18:
+  // "Ny på Theta? Opret konto"): a violet edge and violet words, as the app's
+  // outline. The grey edge it had was hard to see as a button at all.
+  outline: "border border-primary text-primary hover:bg-primary-muted",
   ghost: "text-foreground hover:bg-muted",
   destructive: `bg-destructive-solid text-destructive-foreground hover:bg-destructive-solid-hover ${BUTTON_EDGE}`,
 } as const;
