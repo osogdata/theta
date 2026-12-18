@@ -64,6 +64,12 @@ const PUBLIC_PATHS = [
    */
   "/organisationsinvitation",
   /**
+   * A request for somebody else's MitID Erhverv (backend drizzle/0220): sent
+   * to whoever holds the organisation's business login, who may have no
+   * Theta account. Outside the paths the shipped app claims.
+   */
+  "/organisationsbekraeftelse",
+  /**
    * Group pages (OSO-698, on OSO-695's visibility model). The privacy policy
    * says a public group's posts "kan læses af alle, også uden login", and the
    * backend already serves them to an anonymous viewer — this redirect was the
@@ -268,6 +274,21 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
    * Not on Android: some Android browsers drop that redirect silently, so
    * they get a page with a button instead (lib/mitidHandoff.ts).
    */
+  /**
+   * MITID ERHVERV ON A REQUEST'S PAGE (backend drizzle/0220). The page starts
+   * the login with /verificer, the redirect URI registered at Idura, and a
+   * state of "org." and its own token. The holder may be signed out, so the
+   * callback goes straight back to that page, which finishes the login
+   * (the SDK reads code/state wherever it lands, and its PKCE verifier is in
+   * this tab's storage). Only a token's characters are let through.
+   */
+  const orgState = pathname === "/verificer" ? request.nextUrl.searchParams.get("state") : null;
+  if (orgState?.startsWith("org.") && /^[A-Za-z0-9._-]{20,200}$/.test(orgState.slice(4))) {
+    const back = request.nextUrl.clone();
+    back.pathname = `/organisationsbekraeftelse/${orgState.slice(4)}`;
+    return NextResponse.redirect(back, 302);
+  }
+
   if (
     pathname === "/verificer" &&
     request.nextUrl.searchParams.get("state")?.startsWith("app.")

@@ -12,10 +12,14 @@ export type OwnedOrganisation = Schemas["OwnedOrganisation"];
 export type ErhvervLogin = Schemas["ErhvervLogin"];
 export type OrganisationGroupInvite = Schemas["OrganisationGroupInvite"];
 export type OrganisationFacts = Schemas["OrganisationFacts"];
+export type ErhvervRequest = Schemas["OrganisationErhvervRequest"];
+export type PublicErhvervRequest = Schemas["PublicOrganisationErhvervRequest"];
+export type ErhvervRequestLogin = Schemas["OrganisationErhvervRequestLogin"];
 type UserSummary = Schemas["UserSummary"];
 type OrgId = EntityId<"organisation">;
 type InviteId = EntityId<"organisationGroupInvite">;
 type UserId = EntityId<"user">;
+type RequestId = EntityId<"organisationErhvervRequest">;
 
 export const MY_ORGANISATIONS_KEY = ["v1", "me", "organisations"] as const;
 export const MY_ORGANISATION_INVITES_KEY = ["v1", "me", "organisation-invites"] as const;
@@ -23,7 +27,11 @@ export const groupOrganisationInvitesKey = (ref: string) => ["v1", "group", ref,
 export const ADMIN_ORGANISATIONS_KEY = ["v1", "admin", "organisations"] as const;
 
 /** The organisations this person owns or is offered, and whether they may make one. */
-export async function fetchMyOrganisations(): Promise<{ organisations: OwnedOrganisation[]; canCreate: boolean }> {
+export async function fetchMyOrganisations(): Promise<{
+  organisations: OwnedOrganisation[];
+  canCreate: boolean;
+  requests: ErhvervRequest[];
+}> {
   return dataOf(await thetaApi.http.GET("/me/organisations", {}));
 }
 
@@ -107,6 +115,56 @@ export async function withdrawOrganisationInvite(ref: string, id: InviteId): Pro
     await thetaApi.http.DELETE("/groups/{ref}/organisation-invites/{id}", { params: { path: { ref, id } } }),
   );
 }
+
+/* Somebody else's MitID Erhverv (backend drizzle/0220). */
+
+/** A link for whoever holds the organisation's MitID Erhverv. `url` is in this answer only. */
+export async function createErhvervRequest(): Promise<ErhvervRequest> {
+  return dataOf<ErhvervRequest>(await thetaApi.http.POST("/organisations/erhverv-requests", {}));
+}
+
+/** A new link for an unanswered request; the old one stops working. */
+export async function renewErhvervRequestLink(id: RequestId): Promise<ErhvervRequest> {
+  return dataOf<ErhvervRequest>(
+    await thetaApi.http.POST("/organisations/erhverv-requests/{id}/link", { params: { path: { id } } }),
+  );
+}
+
+export async function cancelErhvervRequest(id: RequestId): Promise<void> {
+  unwrapV1<null>(await thetaApi.http.DELETE("/organisations/erhverv-requests/{id}", { params: { path: { id } } }));
+}
+
+export const publicErhvervRequestKey = (token: string) => ["v1", "organisation-erhverv-request", token] as const;
+
+/** The request's page, signed out: who asks. */
+export async function fetchPublicErhvervRequest(token: string): Promise<PublicErhvervRequest> {
+  return dataOf(
+    await thetaApi.http.GET("/organisation-erhverv-requests/token/{token}", { params: { path: { token } } }),
+  );
+}
+
+/** The holder's MitID Erhverv login on the request's page, read and not yet stored. */
+export async function erhvervRequestLogin(token: string, idToken: string): Promise<ErhvervRequestLogin> {
+  return dataOf<ErhvervRequestLogin>(
+    await thetaApi.http.POST("/organisation-erhverv-requests/token/{token}/erhverv", {
+      params: { path: { token } },
+      body: { idToken },
+    }),
+  );
+}
+
+/** "Giv adgang". */
+export async function confirmErhvervRequest(token: string, confirmation: string): Promise<void> {
+  unwrapV1<null>(
+    await thetaApi.http.POST("/organisation-erhverv-requests/token/{token}/confirm", {
+      params: { path: { token } },
+      body: { confirmation },
+    }),
+  );
+}
+
+/** The `state` that brings MitID's callback on /verificer back to the request's page (middleware.ts). */
+export const erhvervRequestState = (token: string) => `org.${token}`;
 
 /* Staff (/admin). */
 

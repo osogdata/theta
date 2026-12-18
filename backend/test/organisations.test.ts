@@ -460,3 +460,159 @@ describe("a ban holds", () => {
     expect(again.statusCode).toBe(409);
   });
 });
+
+/**
+ * SOMEBODY ELSE'S MITID ERHVERV (drizzle/0220): the would-be owner makes a
+ * link, whoever holds MitID Erhverv opens it signed out, logs in and gives
+ * access, and the owner creates the account from the confirmed request.
+ */
+describe("a link for somebody else's MitID Erhverv", () => {
+  type Req = {
+    id: number;
+    url?: string;
+    confirmed: { claim: string; cvr: string; officialName: string; existing: { canTakeOver: boolean } | null } | null;
+  };
+  const tokenOf = (url: string) => url.slice(url.lastIndexOf("/") + 1);
+  const requestsOf = async (cookie: string) => dataOf<{ requests: Req[] }>(await call("GET", "/me/organisations", cookie)).requests;
+
+  async function makeLink(owner: { cookie: string }) {
+    const made = await call("POST", "/organisations/erhverv-requests", owner.cookie);
+    expect(made.statusCode, made.body).toBe(201);
+    const req = dataOf<Req>(made);
+    expect(req.url).toContain("/organisationsbekraeftelse/");
+    return { id: req.id, token: tokenOf(req.url!) };
+  }
+
+  /** Signed out, on the request's page: log in with MitID Erhverv and press "Giv adgang". */
+  async function giveAccess(token: string, idTok: string) {
+    const login = await call("POST", `/organisation-erhverv-requests/token/${token}/erhverv`, undefined, { idToken: idTok });
+    expect(login.statusCode, login.body).toBe(200);
+    const { confirmation } = dataOf<{ confirmation: string }>(login);
+    const given = await call("POST", `/organisation-erhverv-requests/token/${token}/confirm`, undefined, { confirmation });
+    expect(given.statusCode, given.body).toBe(204);
+    return dataOf<{ existing: { canTakeOver: boolean } | null }>(login);
+  }
+
+  it("shows who asks, signed out; the owner creates the account and the request is spent", async () => {
+    const owner = await person({ name: "Kirsten Formand" });
+    const link = await makeLink(owner);
+
+    const page = await call("GET", `/organisation-erhverv-requests/token/${link.token}`);
+    expect(page.statusCode, page.body).toBe(200);
+    expect(dataOf<{ requester: { id: number; name: string } }>(page).requester.id).toBe(owner.id);
+
+    const [before] = await requestsOf(owner.cookie);
+    expect(before).toMatchObject({ id: link.id, confirmed: null });
+    expect(before!.url).toBeUndefined();
+
+    const cvr = cvrNumber();
+    await giveAccess(link.token, business(cvr, "employee", "Kassererforeningen"));
+    // Answered: the link is done.
+    expect((await call("GET", `/organisation-erhverv-requests/token/${link.token}`)).statusCode).toBe(410);
+
+    const [after] = await requestsOf(owner.cookie);
+    expect(after!.confirmed).toMatchObject({ cvr, officialName: "Kassererforeningen", existing: null });
+
+    const email = `${uniq("org")}@example.test`;
+    const created = await call("POST", "/organisations", owner.cookie, { claim: after!.confirmed!.claim, name: "Kasserer", email });
+    expect(created.statusCode, created.body).toBe(201);
+    const [o] = await admin<{ owner_id: string; cvr: string; erhverv_role: string }[]>`
+      SELECT owner_id, cvr, erhverv_role FROM organisations WHERE id = ${dataOf<{ id: number }>(created).id}`;
+    expect(o).toEqual({ owner_id: String(owner.id), cvr, erhverv_role: "employee" });
+    expect(outbox.to(email)).toHaveLength(1);
+
+    // Spent: gone from the list, and its claim does not make a second account.
+    expect(await requestsOf(owner.cookie)).toEqual([]);
+    const again = await call("POST", "/organisations", owner.cookie, {
+      claim: after!.confirmed!.claim,
+      name: "Igen",
+      email: `${uniq("org")}@example.test`,
+    });
+    expect(again.statusCode).toBe(422);
+  });
+
+  it("a confirmation is for its own request, and somebody else cannot redeem the owner's claim", async () => {
+    const owner = await person();
+    const a = await makeLink(owner);
+    const b = await makeLink(owner);
+    const login = await call("POST", `/organisation-erhverv-requests/token/${a.token}/erhverv`, undefined, {
+      idToken: business(cvrNumber(), "employee"),
+    });
+    const { confirmation } = dataOf<{ confirmation: string }>(login);
+    const wrong = await call("POST", `/organisation-erhverv-requests/token/${b.token}/confirm`, undefined, { confirmation });
+    expect(wrong.statusCode).toBe(422);
+    // Nor is a holder's confirmation a claim anybody may create with.
+    const stranger = await person();
+    const asClaim = await call("POST", "/organisations", stranger.cookie, {
+      claim: confirmation,
+      name: "Fremmed",
+      email: `${uniq("org")}@example.test`,
+    });
+    expect(asClaim.statusCode).toBe(422);
+
+    await call("POST", `/organisation-erhverv-requests/token/${a.token}/confirm`, undefined, { confirmation });
+    const [confirmed] = (await requestsOf(owner.cookie)).filter((r) => r.id === a.id);
+    const stolen = await call("POST", "/organisations", stranger.cookie, {
+      claim: confirmed!.confirmed!.claim,
+      name: "Fremmed",
+      email: `${uniq("org")}@example.test`,
+    });
+    expect(stolen.statusCode).toBe(422);
+  });
+
+  it("a private login is refused on the request's page", async () => {
+    const owner = await person();
+    const link = await makeLink(owner);
+    const res = await call("POST", `/organisation-erhverv-requests/token/${link.token}/erhverv`, undefined, {
+      idToken: idToken({ sub: randomUUID() }),
+    });
+    expect(res.statusCode).toBe(422);
+  });
+
+  it("a withdrawn link, a replaced link, and a requester who lost the grant are gone", async () => {
+    const owner = await person();
+    const link = await makeLink(owner);
+    const renewed = await call("POST", `/organisations/erhverv-requests/${link.id}/link`, owner.cookie);
+    expect(renewed.statusCode, renewed.body).toBe(200);
+    const fresh = tokenOf(dataOf<Req>(renewed).url!);
+    expect((await call("GET", `/organisation-erhverv-requests/token/${link.token}`)).statusCode).toBe(410);
+    expect((await call("GET", `/organisation-erhverv-requests/token/${fresh}`)).statusCode).toBe(200);
+
+    expect((await call("DELETE", `/organisations/erhverv-requests/${link.id}`, owner.cookie)).statusCode).toBe(204);
+    expect((await call("GET", `/organisation-erhverv-requests/token/${fresh}`)).statusCode).toBe(410);
+
+    const other = await makeLink(owner);
+    await admin`DELETE FROM user_features WHERE user_id = ${owner.id} AND feature = 'organisations'`;
+    expect((await call("GET", `/organisation-erhverv-requests/token/${other.token}`)).statusCode).toBe(410);
+  });
+
+  it("only a verified person granted organisations makes a link, at most five open", async () => {
+    const ungranted = await person({ granted: false });
+    expect((await call("POST", "/organisations/erhverv-requests", ungranted.cookie)).statusCode).toBe(403);
+    const owner = await person();
+    for (let i = 0; i < 5; i++) await makeLink(owner);
+    const sixth = await call("POST", "/organisations/erhverv-requests", owner.cookie);
+    expect(sixth.statusCode).toBe(409);
+  });
+
+  it("a signatory's access lets the requester take an existing account over; an employee's is no use", async () => {
+    const first = await person();
+    const org = await createOrganisation(first);
+    const owner = await person();
+
+    const asEmployee = await makeLink(owner);
+    const employee = await giveAccess(asEmployee.token, business(org.cvr, "employee"));
+    expect(employee.existing).toEqual({ name: expect.any(String), canTakeOver: false });
+
+    const asSignatory = await makeLink(owner);
+    const signatory = await giveAccess(asSignatory.token, business(org.cvr, "signatory"));
+    expect(signatory.existing?.canTakeOver).toBe(true);
+
+    const [req] = (await requestsOf(owner.cookie)).filter((r) => r.id === asSignatory.id);
+    expect(req!.confirmed!.existing?.canTakeOver).toBe(true);
+    const taken = await call("POST", `/organisations/${org.id}/takeover`, owner.cookie, { claim: req!.confirmed!.claim });
+    expect(taken.statusCode, taken.body).toBe(200);
+    const [o] = await admin<{ owner_id: string }[]>`SELECT owner_id FROM organisations WHERE id = ${org.id}`;
+    expect(o).toEqual({ owner_id: String(owner.id) });
+  });
+});

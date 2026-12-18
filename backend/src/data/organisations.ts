@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
-import { groups, memberships, organisationGroupInvites, organisations, users } from "../db/schema/index.ts";
+import { groups, memberships, organisationErhvervRequests, organisationGroupInvites, organisations, users } from "../db/schema/index.ts";
 import { verificationMethodOf } from "../db/verified.ts";
 import { isUniqueViolation } from "../lib/pg-errors.ts";
 import type { DataContext } from "./context.ts";
@@ -460,4 +460,160 @@ export async function groupStatusOf(ctx: DataContext, groupId: number, organisat
     .where(and(eq(memberships.groupId, groupId), eq(memberships.userId, organisationUserId)));
   if (!row) return null;
   return row.status === "active" && row.role === "admin" ? "admin" : row.status;
+}
+
+/* ------------------------------------------------- somebody else's MitID Erhverv (drizzle/0220) */
+
+export interface ErhvervRequestRow {
+  id: number;
+  requesterId: number;
+  expiresAt: Date;
+  confirmedAt: Date | null;
+  cvr: string | null;
+  officialName: string | null;
+  erhvervRole: ErhvervRole | null;
+  erhvervSubjectHash: string | null;
+  usedAt: Date | null;
+  cancelledAt: Date | null;
+  createdAt: Date;
+}
+
+function toRequest(r: typeof organisationErhvervRequests.$inferSelect): ErhvervRequestRow {
+  return {
+    id: r.id,
+    requesterId: r.requesterId,
+    expiresAt: r.expiresAt,
+    confirmedAt: r.confirmedAt,
+    cvr: r.cvr,
+    officialName: r.officialName,
+    erhvervRole: r.erhvervRole as ErhvervRole | null,
+    erhvervSubjectHash: r.erhvervSubjectHash,
+    usedAt: r.usedAt,
+    cancelledAt: r.cancelledAt,
+    createdAt: r.createdAt,
+  };
+}
+
+/** Neither spent, withdrawn nor run out. */
+const requestOpen = sql`${organisationErhvervRequests.usedAt} IS NULL AND ${organisationErhvervRequests.cancelledAt} IS NULL AND ${organisationErhvervRequests.expiresAt} > now()`;
+
+export async function insertErhvervRequest(
+  ctx: DataContext,
+  input: { requesterId: number; tokenHash: string; expiresAt: Date },
+): Promise<ErhvervRequestRow> {
+  const rows = await ctx.tx.insert(organisationErhvervRequests).values(input).returning();
+  return toRequest(rows[0]!);
+}
+
+/** The person's open requests, newest first. */
+export async function listOpenErhvervRequests(ctx: DataContext, requesterId: number): Promise<ErhvervRequestRow[]> {
+  const rows = await ctx.tx
+    .select()
+    .from(organisationErhvervRequests)
+    .where(and(eq(organisationErhvervRequests.requesterId, requesterId), requestOpen))
+    .orderBy(desc(organisationErhvervRequests.createdAt));
+  return rows.map(toRequest);
+}
+
+/** An open request by its link's token hash. */
+export async function findOpenErhvervRequestByToken(ctx: DataContext, tokenHash: string): Promise<ErhvervRequestRow | null> {
+  const rows = await ctx.tx
+    .select()
+    .from(organisationErhvervRequests)
+    .where(and(eq(organisationErhvervRequests.tokenHash, tokenHash), requestOpen))
+    .limit(1);
+  return rows[0] ? toRequest(rows[0]) : null;
+}
+
+/** An open request of this person's, by id. */
+export async function findOpenErhvervRequest(ctx: DataContext, id: number, requesterId: number): Promise<ErhvervRequestRow | null> {
+  const rows = await ctx.tx
+    .select()
+    .from(organisationErhvervRequests)
+    .where(
+      and(eq(organisationErhvervRequests.id, id), eq(organisationErhvervRequests.requesterId, requesterId), requestOpen),
+    )
+    .limit(1);
+  return rows[0] ? toRequest(rows[0]) : null;
+}
+
+/**
+ * MitID Erhverv gave the access: the business facts go on the request, and it
+ * lives `ttlMs` from now for the requester to use. Only an open, unconfirmed
+ * request; false otherwise (confirmed already, withdrawn, run out).
+ */
+export async function confirmErhvervRequest(
+  ctx: DataContext,
+  id: number,
+  facts: { cvr: string; officialName: string; role: ErhvervRole; subjectHash: string },
+  ttlMs: number,
+): Promise<boolean> {
+  const rows = await ctx.tx
+    .update(organisationErhvervRequests)
+    .set({
+      confirmedAt: sql`now()`,
+      cvr: facts.cvr,
+      officialName: facts.officialName,
+      erhvervRole: facts.role,
+      erhvervSubjectHash: facts.subjectHash,
+      expiresAt: new Date(Date.now() + ttlMs),
+    })
+    .where(and(eq(organisationErhvervRequests.id, id), isNull(organisationErhvervRequests.confirmedAt), requestOpen))
+    .returning({ id: organisationErhvervRequests.id });
+  return rows.length > 0;
+}
+
+/** A new link for an unconfirmed request: the old one stops working. */
+export async function replaceErhvervRequestToken(
+  ctx: DataContext,
+  id: number,
+  requesterId: number,
+  tokenHash: string,
+  expiresAt: Date,
+): Promise<ErhvervRequestRow | null> {
+  const rows = await ctx.tx
+    .update(organisationErhvervRequests)
+    .set({ tokenHash, expiresAt })
+    .where(
+      and(
+        eq(organisationErhvervRequests.id, id),
+        eq(organisationErhvervRequests.requesterId, requesterId),
+        isNull(organisationErhvervRequests.confirmedAt),
+        requestOpen,
+      ),
+    )
+    .returning();
+  return rows[0] ? toRequest(rows[0]) : null;
+}
+
+/** Withdrawn by the requester. Idempotent. */
+export async function cancelErhvervRequest(ctx: DataContext, id: number, requesterId: number): Promise<void> {
+  await ctx.tx
+    .update(organisationErhvervRequests)
+    .set({ cancelledAt: sql`now()` })
+    .where(
+      and(
+        eq(organisationErhvervRequests.id, id),
+        eq(organisationErhvervRequests.requesterId, requesterId),
+        isNull(organisationErhvervRequests.usedAt),
+        isNull(organisationErhvervRequests.cancelledAt),
+      ),
+    );
+}
+
+/** Spends a confirmed, open request of this person's. False when it is not (used, withdrawn, run out). */
+export async function useErhvervRequest(ctx: DataContext, id: number, requesterId: number): Promise<boolean> {
+  const rows = await ctx.tx
+    .update(organisationErhvervRequests)
+    .set({ usedAt: sql`now()` })
+    .where(
+      and(
+        eq(organisationErhvervRequests.id, id),
+        eq(organisationErhvervRequests.requesterId, requesterId),
+        sql`${organisationErhvervRequests.confirmedAt} IS NOT NULL`,
+        requestOpen,
+      ),
+    )
+    .returning({ id: organisationErhvervRequests.id });
+  return rows.length > 0;
 }

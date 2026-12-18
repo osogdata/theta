@@ -197,3 +197,53 @@ export const organisationVouches = pgTable(
     check("organisation_vouches_accepted_check", sql`(${t.acceptedAt} IS NULL) = (${t.userId} IS NULL)`),
   ],
 );
+
+/**
+ * SOMEBODY ELSE'S MITID ERHVERV (drizzle/0220). The person who will run the
+ * organisation's account on Theta is often not the one with MitID Erhverv
+ * (the chair runs Theta, the bookkeeper holds the business login). So the
+ * would-be owner makes a link (`token_hash`; the token itself is shown to
+ * them once) and sends it on. Whoever opens it sees who is asking, logs in
+ * with MitID Erhverv, and gives that person access to create and run the
+ * organisation's account (`confirmed_at` and the business facts, as
+ * `organisations` keeps them: never the CPR a signatory login carries). The
+ * owner then names the account and gives its address, as after their own
+ * MitID Erhverv login; that spends the request (`used_at`).
+ *
+ * A request lives 7 days unconfirmed and 14 days after it was confirmed.
+ * Every row is kept: it is the record of who gave the access, and when.
+ *
+ * NO RLS, as `organisations`: `src/data/organisations.ts` only.
+ */
+export const organisationErhvervRequests = pgTable(
+  "organisation_erhverv_requests",
+  {
+    id: publicPk("organisation_erhverv_requests"),
+    requesterId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text().notNull(),
+    expiresAt: ts().notNull(),
+    confirmedAt: ts(),
+    cvr: text(),
+    officialName: text(),
+    erhvervRole: text(),
+    erhvervSubjectHash: text(),
+    usedAt: ts(),
+    cancelledAt: ts(),
+    ...createdAtOnly,
+  },
+  (t) => [
+    uniqueIndex("organisation_erhverv_requests_token_hash_key").on(t.tokenHash),
+    index("organisation_erhverv_requests_requester_idx").on(t.requesterId, t.createdAt.desc()),
+    check(
+      "organisation_erhverv_requests_confirmed_check",
+      sql`(${t.confirmedAt} IS NULL) = (${t.cvr} IS NULL) AND (${t.confirmedAt} IS NULL) = (${t.erhvervRole} IS NULL)`,
+    ),
+    check(
+      "organisation_erhverv_requests_role_check",
+      sql`${t.erhvervRole} IS NULL OR ${t.erhvervRole} IN ('employee', 'signatory')`,
+    ),
+    check("organisation_erhverv_requests_cvr_shape", sql`${t.cvr} IS NULL OR ${t.cvr} ~ '^[0-9]{8}$'`),
+  ],
+);
