@@ -8,6 +8,16 @@ export function normaliseLegalName(raw: string): string {
   return raw.trim().replace(/\s+/g, " ");
 }
 
+/**
+ * MitID's stand-in for the name of a person with name and address
+ * protection ("NAVNE & ADRESSEBESKYTTET"): not a name, so never offered as
+ * one. No real name has "beskyttet" in it, so any spelling of the stand-in
+ * is caught.
+ */
+export function isProtectedNamePlaceholder(legalName: string): boolean {
+  return /beskyttet/i.test(legalName);
+}
+
 /** The words a shown name is picked from. A hyphenated name is one word. */
 export function legalNameWords(legalName: string): string[] {
   const normal = normaliseLegalName(legalName);
