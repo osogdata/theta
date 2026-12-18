@@ -284,9 +284,8 @@ export const staffGroupPeeks = pgTable(
   "staff_group_peeks",
   {
     id: pk(),
-    userId: bigint({ mode: "number" })
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    /** Null once the staff member's account is gone: the log outlives them. */
+    userId: bigint({ mode: "number" }).references(() => users.id, { onDelete: "set null" }),
     groupId: bigint({ mode: "number" }).notNull(),
     groupName: text().notNull(),
     reason: text().notNull(),

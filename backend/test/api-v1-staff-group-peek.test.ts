@@ -158,8 +158,14 @@ describe("a peek", () => {
       await req("POST", `/groups/${group.id}/posts`, siteAdmin, { bodyMarkdown: "Hej fra Theta" }),
       await req("POST", `/posts/${postId}/comments`, siteAdmin, { bodyMarkdown: "Hej fra Theta" }),
       await req("PUT", `/posts/${postId}/reaction`, siteAdmin, { emoji: "👍" }),
+      await req("PUT", `/posts/${postId}/bookmark`, siteAdmin),
+      await req("PUT", `/posts/${postId}/mute`, siteAdmin),
     ];
     for (const res of writes) expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    const own = await admin`
+      SELECT 1 FROM bookmarks WHERE user_id = ${siteAdmin.id} AND post_id = ${postId}
+      UNION ALL SELECT 1 FROM post_mutes WHERE user_id = ${siteAdmin.id} AND post_id = ${postId}`;
+    expect(own).toHaveLength(0);
 
     const counted = await admin<{ n: number }[]>`
       SELECT (SELECT count(*) FROM posts WHERE group_id = ${group.id})::int

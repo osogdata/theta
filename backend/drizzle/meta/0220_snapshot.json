@@ -15391,7 +15391,7 @@
           "name": "user_id",
           "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "group_id": {
           "name": "group_id",
@@ -15480,7 +15480,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

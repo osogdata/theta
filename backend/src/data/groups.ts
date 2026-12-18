@@ -1194,6 +1194,19 @@ export async function staffOpenGroup(
   return until == null ? null : new Date(until);
 }
 
+/**
+ * True when the viewer sees the group ONLY through a staff peek (drizzle/0220):
+ * the guard of writes that are about the viewer's own rows but would still
+ * leave a trace of the peek (a post's mute).
+ */
+export async function seenOnlyByStaffPeek(ctx: DataContext, groupId: number | null): Promise<boolean> {
+  if (groupId == null || ctx.viewer.id == null || !ctx.viewer.isStaff) return false;
+  const rows = await ctx.tx.execute<{ only: boolean }>(sql`
+    SELECT (NOT ${groupVisible(sql`${groupId}::bigint`, ctx.viewer.id, { staffPeek: false })}
+            AND ${groupVisible(sql`${groupId}::bigint`, ctx.viewer.id)}) AS only`);
+  return rows[0]?.only === true;
+}
+
 export type StaffDeleteOutcome = "deleted" | "has_sub_groups" | "not_found";
 
 /**
