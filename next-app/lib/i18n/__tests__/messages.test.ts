@@ -34,12 +34,6 @@ const DANISH_IN_TRANSLATION_OK = new Set<string>([
   "getTheApp.webAppIphoneSteps",
   "getTheApp.webAppAndroidSteps",
   "getTheApp.webAppComputerSteps",
-  // The press contact's name, Tine Maria Borresø, in the FAQ's last answer (OSO-1684).
-  "aboutFaq.t7q2a",
-  // A funder's name, Østifterne, in the phase 1 funding answer.
-  "aboutFaq.t3q1a",
-  // A place name, Risø, where Computerome is, in "where does Theta live".
-  "aboutFaq.t6q3a",
   // Owners' names, Røde Kors, on the about page.
   "about.projectOwners",
   // CAISA's Danish name, Københavns Universitet, on the about page.

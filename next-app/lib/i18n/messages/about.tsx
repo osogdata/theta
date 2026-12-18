@@ -18,8 +18,8 @@ const KL_UNKNOWN = "ilisimaneqanngitsoq";
  * `/om` (the platform, the project, getting the app, the versions and where to
  * get help; OSO-1684), `/om/nyheder/changelog` (the changelog, "Alle
  * ændringer" since the blog took `/om/nyheder`, OSO-2326) and the root share
- * image's tagline. The changelog LINES are content and stay Danish; the FAQ
- * has its own module, `aboutFaq`.
+ * image's tagline. The changelog LINES are content and stay Danish. The FAQ
+ * box is `feedbackFaq`'s, as on `/om/faq`.
  */
 export default defineMessages({
   da: {
@@ -56,13 +56,6 @@ export default defineMessages({
     linkSupport: "Se hvem der bakker op",
     linkInterop: "Læs om interoperabilitet",
 
-    faqHeading: "Ofte stillede spørgsmål",
-    faqIntro:
-      "Her får du svar på det meste: hvem der står bag, hvordan det bliver finansieret, hvad vi gør med dine data, og hvordan teknikken hænger sammen.",
-    /** The topics' list, for a screen reader. */
-    faqTopics: "Emner",
-    /** On a phone, after a topic's name. */
-    questionCount: (n: number) => `${n} spørgsmål`,
 
     appHeading: "Hent appen",
     appButton: "Sådan henter du Theta-appen",
@@ -144,11 +137,6 @@ export default defineMessages({
     linkSupport: "See the list of supporters (Danish)",
     linkInterop: "Read about interoperability (Danish)",
 
-    faqHeading: "Frequently asked questions",
-    /** Empty: the English page goes straight from the heading to the topics. */
-    faqIntro: "",
-    faqTopics: "Topics",
-    questionCount: (n) => `${n} ${n === 1 ? "question" : "questions"}`,
 
     appHeading: "Get the app",
     appButton: "How to get the Theta app",
@@ -228,11 +216,6 @@ export default defineMessages({
     linkSupport: "Kikkut tapersersuinersut takukkit (qallunaatut)",
     linkInterop: "Atorsinnaassutsimut tunngasut atuakkit (qallunaatut)",
 
-    faqHeading: "Apeqqutit akulikitsumik apeqqutigineqartartut",
-    faqIntro:
-      "Maana akissutissat amerlanerpaat pissarsiarisinnaavatit: kikkut tunuliaqutaappat, qanoq aningaasalersugaava, qarasaasiatigut paasissutissat ilinnut tunngasut qanoq pisarpat aamma teknikki qanoq ataqatigiissagaava.",
-    faqTopics: "Sammisat",
-    questionCount: (n) => (n === 1 ? "apeqqut 1" : `apeqqutit ${n}`),
 
     appHeading: "App aajuk",
     appButton: "Theta-app ima aasinnaavat",
