@@ -40,6 +40,8 @@ import { personNameIn } from "@/app/beskeder/participants";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/admin";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
+import { useModeratorMode } from "@/lib/hooks/useModeratorMode";
+import staffGroupMessages from "@/lib/i18n/messages/staffGroup";
 
 /**
  * `/admin/reports`: Theta's staff queue of DM reports (OSO-1341). A report
@@ -81,6 +83,7 @@ export default function AdminReportsPage() {
   return (
     <div className="max-w-3xl space-y-4">
       <PageHeader title={t.navReports} as="h2" className={PHONE_HIDDEN_TITLE} />
+      <ModeratorModeSwitch />
       <section aria-labelledby="reports-content" className="space-y-4">
         <h3 id="reports-content" className="text-lg font-semibold text-foreground">{ti.contentHeading}</h3>
         <p className="text-sm text-muted-foreground">{ti.contentIntro}</p>
@@ -252,6 +255,30 @@ function StrangersSwitch({ report }: { report: AdminDmReport }) {
   // A deleted account has nobody to switch off.
   if (!report.reportedUser) return null;
   return <StrangersSwitchFor report={report} userId={report.reportedUser.id} />;
+}
+
+/**
+ * MODERATORTILSTAND: the group pages' moderator tools (`StaffGroupBar`) show
+ * only while this is on. Per browser (`useModeratorMode`).
+ */
+function ModeratorModeSwitch() {
+  const t = useT(staffGroupMessages);
+  const [on, setOn] = useModeratorMode();
+  return (
+    <Card className="flex items-start gap-3 p-3">
+      <Switch
+        checked={on}
+        onChange={setOn}
+        aria-labelledby="moderator-mode"
+        aria-describedby="moderator-mode-hint"
+        className="mt-0.5"
+      />
+      <div className="min-w-0">
+        <p id="moderator-mode" className="text-sm font-medium text-foreground">{t.modeSwitch}</p>
+        <p id="moderator-mode-hint" className="text-xs text-muted-foreground">{t.modeHint}</p>
+      </div>
+    </Card>
+  );
 }
 
 function StrangersSwitchFor({ report, userId }: { report: AdminDmReport; userId: number }) {
