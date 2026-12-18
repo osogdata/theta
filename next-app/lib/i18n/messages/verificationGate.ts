@@ -86,6 +86,8 @@ export default defineMessages({
     // DMs
     dmReadOnly: "Du skal være verificeret, før du kan svare.",
     dmVerify: "Bliv verificeret",
+    confirmWithMitid: "Bekræft, at du er dig, med MitID",
+    heldNext: "Så snart du er verificeret, bliver du medlem, eller din anmodning bliver sendt til gruppens administratorer.",
   },
   en: {
     // The sheet
@@ -157,6 +159,8 @@ export default defineMessages({
     // DMs
     dmReadOnly: "You need to be verified before you can reply.",
     dmVerify: "Get verified",
+    confirmWithMitid: "Confirm it's really you with MitID",
+    heldNext: "As soon as you're verified you become a member, or your request is sent to the group's admins.",
   },
   // Reviewed by the translator in round 3 (2026-12). A text about CPR numbers
   // or consent that she has not approved stays in klPending: a wrong sentence
@@ -231,9 +235,11 @@ export default defineMessages({
     // DMs
     dmReadOnly: "Akissuteqarniaruit uppernarsarneqaqqaartariaqarputit.",
     dmVerify: "Uppernarsartigit",
+    confirmWithMitid: "Illiunerit MitID atorlugu uppernarsaruk",
+    heldNext: "Uppernarsarneqarniariaruit ilaasortanngussaatit imaluunniit qinnuteqaatit eqimattami aqutsisunut nassiunneqassaaq.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "mitidPromise", "consentLabel",
+    "mitidPromise", "consentLabel", "confirmWithMitid", "heldNext",
   ],
 });

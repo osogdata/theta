@@ -3,10 +3,15 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { useT } from "../i18n";
 import m from "../i18n/messages/verification";
+import { Image } from "expo-image";
 import { Button } from "../ui/Button";
+
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 import { gateBlocks, openVerificationSheet } from "./gate";
+
+// MitID's mark, in its own blue (#0060e6): a brand colour, no theme token (src/screens/ProfileCards.tsx).
+const mitidLogo = require("../../assets/mitid-logo.png");
 
 /**
  * WHERE A READ-ONLY ACCOUNT WOULD WRITE (OSO-1577).
@@ -45,9 +50,16 @@ export function ReadOnlyReplyBar({ bottomInset }: { bottomInset: number }) {
   const t = useTheme();
   const tm = useT(m);
   return (
-    <View style={[styles.wrap, styles.bar, { backgroundColor: t.bg, borderTopColor: t.border, paddingBottom: bottomInset + 8 }]}>
-      <Text style={[styles.barText, { color: t.muted }]}>{tm.dmReadOnly}</Text>
-      <Button label={tm.dmReadOnlyCta} size="small" onPress={() => openVerificationSheet()} />
+    <View style={[styles.wrap, { backgroundColor: t.bg, borderTopColor: t.border, paddingBottom: bottomInset + 8 }]}>
+      {/* OSO-1821: MitID's mark, what answering takes, and the way to the sheet, on the light-blue ground (the web's MitidPrompt). */}
+      <View style={[styles.prompt, { backgroundColor: t.highlight }]}>
+        <Image source={mitidLogo} style={styles.logo} contentFit="contain" tintColor="#0060e6" accessible={false} />
+        <View style={styles.promptText}>
+          <Text style={[styles.promptTitle, { color: t.text }]}>{tm.dmReadOnly}</Text>
+          <Text style={[styles.promptBody, { color: t.text }]}>{tm.confirmWithMitid}</Text>
+        </View>
+        <Button label={tm.dmReadOnlyCta} onPress={() => openVerificationSheet()} />
+      </View>
     </View>
   );
 }
@@ -57,6 +69,9 @@ const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 10, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth },
   pill: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, minHeight: 38, justifyContent: "center" },
   placeholder: { fontSize: 16 },
-  bar: { flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 8 },
-  barText: { flex: 1, fontSize: 14, lineHeight: 19 },
+  prompt: { borderRadius: 12, padding: 20, gap: 12, marginTop: 2 },
+  logo: { height: 10, width: (10 * 606) / 159, marginBottom: -4 },
+  promptText: { gap: 4 },
+  promptTitle: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
+  promptBody: { fontSize: 15, lineHeight: 20 },
 });
