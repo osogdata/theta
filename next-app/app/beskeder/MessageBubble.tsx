@@ -929,9 +929,11 @@ export function MessageBubble({
             const v = playerOf(a);
             return (
               // Keyed by position: a clip still encoding has no url (OSO-490).
+              // isolate: the player's own z-10 (its description button) stays
+              // inside it, under the hover row's reaction bar (OSO-2359).
               <div
                 key={`video-${i}`}
-                className="max-w-full"
+                className="isolate max-w-full"
                 style={{ width: fitBox(a.width, a.height, MESSAGE_MEDIA_MAX, MESSAGE_MEDIA_MAX, 16 / 9).width }}
               >
                 <VideoPlayer
