@@ -36,6 +36,7 @@ function access(overrides: Partial<GroupAccessRow> = {}): GroupAccessRow {
     depth: 1,
     viewerInParent: false,
     viewerIsStaff: false,
+    staffPeekUntil: null,
     status: null,
     role: null,
     parentAdmin: false,

@@ -165,6 +165,8 @@ export interface GroupRow {
   viewerInParent: boolean;
   /** The viewer is platform staff (`users.admin OR users.moderator`): `can.move` only. */
   viewerIsStaff: boolean;
+  /** When the viewer's staff peek of the group ends (drizzle/0222), or null. */
+  viewerStaffPeekUntil: Date | null;
   viewerSuspendedUntil: Date | null;
   viewerSuspensionReason: string | null;
   createdAt: Date;
@@ -202,6 +204,13 @@ export interface GroupAccessRow {
   viewerInParent: boolean;
   /** Platform staff: may move any group they can open (D13). Grants nothing else here (OSO-517). */
   viewerIsStaff: boolean;
+  /**
+   * When the viewer's peek of this group ends (drizzle/0222): staff who
+   * opened it with "Åbn gruppen som Theta-moderator", read-only. Null for
+   * everybody else, and for staff without an unexpired peek. It admits READS
+   * only (`contentReadAllows`); no capability follows from it.
+   */
+  staffPeekUntil: Date | null;
   status: MemberStatus | null;
   role: MemberRole | null;
   /** The viewer inherits admin from an ANCESTOR, any level (D6). */
@@ -272,6 +281,23 @@ function viewerInParentExpr(viewerId: number | null): SQL<boolean> {
 function viewerIsStaffExpr(viewerId: number | null): SQL<boolean> {
   if (viewerId == null) return sql<boolean>`false`;
   return sql<boolean>`(${viewerId}::bigint = app_current_user_id() AND app_is_staff())`;
+}
+
+/**
+ * The end of the viewer's unexpired peek of the group (drizzle/0222), or null.
+ * `app_is_staff()` inside the subquery's set function, so a lapsed two-step
+ * reads null at once. Only for the viewer themselves, like `viewerIsStaffExpr`.
+ */
+function staffPeekUntilExpr(viewerId: number | null): SQL<Date | null> {
+  if (viewerId == null) return sql<Date | null>`null::timestamptz`;
+  return sql<Date | null>`(
+    SELECT max(sp.expires_at) FROM staff_group_peeks sp
+     WHERE ${viewerId}::bigint = app_current_user_id()
+       AND sp.user_id = ${viewerId}::bigint
+       AND sp.group_id = ${groups.id}
+       AND sp.expires_at > now()
+       AND sp.group_id IN (SELECT app_staff_peek_group_ids())
+  )`.mapWith((v: string | Date | null) => (v == null ? null : new Date(v)));
 }
 
 /**
@@ -539,6 +565,7 @@ function columnsFor(ctx: DataContext) {
     viewerParentAdmin: parentAdminExpr(viewerId).as("viewer_parent_admin"),
     viewerInParent: viewerInParentExpr(viewerId).as("viewer_in_parent"),
     viewerIsStaff: viewerIsStaffExpr(viewerId).as("viewer_is_staff"),
+    viewerStaffPeekUntil: staffPeekUntilExpr(viewerId).as("viewer_staff_peek_until"),
     viewerSuspendedUntil: suspendedUntilExpr().as("viewer_suspended_until"),
     viewerSuspensionReason: suspensionReasonExpr().as("viewer_suspension_reason"),
     // /api/v1's `Group.createdAt` (§2.3). The `/theta/*` serializer names its
@@ -838,6 +865,7 @@ export async function loadGroupAccessMany(
       depth: groupDepth(groups.id).as("depth"),
       viewerInParent: viewerInParentExpr(ctx.viewer.id).as("viewer_in_parent"),
       viewerIsStaff: viewerIsStaffExpr(ctx.viewer.id).as("viewer_is_staff"),
+      staffPeekUntil: staffPeekUntilExpr(ctx.viewer.id).as("viewer_staff_peek_until"),
       status: memberships.status,
       role: memberships.role,
       parentAdmin: parentAdminExpr(ctx.viewer.id).as("viewer_parent_admin"),
@@ -879,6 +907,7 @@ async function loadAccessWhere(
       depth: groupDepth(groups.id).as("depth"),
       viewerInParent: viewerInParentExpr(ctx.viewer.id).as("viewer_in_parent"),
       viewerIsStaff: viewerIsStaffExpr(ctx.viewer.id).as("viewer_is_staff"),
+      staffPeekUntil: staffPeekUntilExpr(ctx.viewer.id).as("viewer_staff_peek_until"),
       status: memberships.status,
       role: memberships.role,
       parentAdmin: parentAdminExpr(ctx.viewer.id).as("viewer_parent_admin"),
@@ -1146,6 +1175,56 @@ export async function deleteGroup(
     .returning({ id: groups.id });
   if (deleted.length > 0) forgetGroupLocationFacets();
   return deleted.length > 0;
+}
+
+/**
+ * Staff open a group read-only (drizzle/0222, `app_staff_open_group`): writes
+ * the grant, which is also the audit row, and answers when it ends. Null when
+ * the group is gone. The function refuses anybody who is not staff right now.
+ */
+export async function staffOpenGroup(
+  ctx: DataContext,
+  groupId: number,
+  reason: string,
+): Promise<Date | null> {
+  const rows = (await ctx.tx.execute(
+    sql`SELECT app_staff_open_group(${groupId}::bigint, ${reason}) AS until`,
+  )) as unknown as { until: Date | string | null }[];
+  const until = rows[0]?.until ?? null;
+  return until == null ? null : new Date(until);
+}
+
+/**
+ * True when the viewer sees the group ONLY through a staff peek (drizzle/0222):
+ * the guard of writes that are about the viewer's own rows but would still
+ * leave a trace of the peek (a post's mute).
+ */
+export async function seenOnlyByStaffPeek(ctx: DataContext, groupId: number | null): Promise<boolean> {
+  if (groupId == null || ctx.viewer.id == null || !ctx.viewer.isStaff) return false;
+  const rows = await ctx.tx.execute<{ only: boolean }>(sql`
+    SELECT (NOT ${groupVisible(sql`${groupId}::bigint`, ctx.viewer.id, { staffPeek: false })}
+            AND ${groupVisible(sql`${groupId}::bigint`, ctx.viewer.id)}) AS only`);
+  return rows[0]?.only === true;
+}
+
+export type StaffDeleteOutcome = "deleted" | "has_sub_groups" | "not_found";
+
+/**
+ * Theta deletes a group (drizzle/0222, `app_staff_delete_group`): the same
+ * hard delete as `deleteGroup`, past RLS, with the reason and the group's
+ * admins and moderators logged in `staff_group_deletions`.
+ */
+export async function staffDeleteGroup(
+  ctx: DataContext,
+  groupId: number,
+  reason: string,
+): Promise<StaffDeleteOutcome> {
+  const rows = (await ctx.tx.execute(
+    sql`SELECT app_staff_delete_group(${groupId}::bigint, ${reason}) AS outcome`,
+  )) as unknown as { outcome: StaffDeleteOutcome }[];
+  const outcome = rows[0]?.outcome ?? "not_found";
+  if (outcome === "deleted") forgetGroupLocationFacets();
+  return outcome;
 }
 
 export async function hasSubGroups(

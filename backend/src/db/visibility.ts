@@ -19,6 +19,10 @@ import { events } from "./schema/events.ts";
  * (OSO-2326, `thetaNewsReadable` below), readable by anyone once published
  * and by site admins before.
  *
+ * And one grant that is not a membership: Theta's staff may READ a group they
+ * opened as moderators, for two hours, logged (drizzle/0222, `staffPeek`
+ * below). Never a write, never listed, never anybody but that staff member.
+ *
  * A viewer may OPEN A GROUP'S PAGE — its row in `groups`, i.e. its name,
  * description, member count, application questions and "request to join"
  * affordance — if and only if:
@@ -127,6 +131,7 @@ export type ViewerId = number | null;
 export function groupVisible(
   groupIdColumn: PgColumn | SQL,
   viewerId: ViewerId,
+  opts: { staffPeek?: boolean } = {},
 ): SQL {
   const isPublic = sql`EXISTS (
     SELECT 1 FROM groups g
@@ -138,7 +143,27 @@ export function groupVisible(
 
   if (viewerId == null) return isPublic;
 
-  return sql`(${isPublic} OR ${effectiveMembership(groupIdColumn, viewerId)})`;
+  if (opts.staffPeek === false) return sql`(${isPublic} OR ${effectiveMembership(groupIdColumn, viewerId)})`;
+  return sql`(${isPublic} OR ${effectiveMembership(groupIdColumn, viewerId)} OR ${staffPeek(groupIdColumn, viewerId)})`;
+}
+
+/**
+ * THE STAFF PEEK (drizzle/0222): a group the viewer, as staff, opened with
+ * "Åbn gruppen som Theta-moderator" and whose two hours have not run out. The
+ * twin of the `*_staff_peek` SELECT policies. A set evaluated once per
+ * statement, empty for everybody who is not staff right now. Only for the
+ * viewer themselves: a read computed on someone else's behalf (a fan-out, a
+ * notification) must not inherit the staff member's peek.
+ *
+ * READS ONLY. `groupVisible` also guards some writes' lookups; those writes
+ * are still refused, by the capabilities (`groupCapabilities` reads the
+ * membership, not this) and by the tables' WITH CHECK, which no peek passes.
+ * A write that the viewer is allowed to make about themselves (the read marks
+ * in `post_reads`) passes `{ staffPeek: false }`, so a peek leaves no trace in
+ * the viewer's own rows either.
+ */
+function staffPeek(groupIdColumn: PgColumn | SQL, viewerId: number): SQL {
+  return sql`(${viewerId}::bigint = app_current_user_id() AND ${groupIdColumn} IN (SELECT app_staff_peek_group_ids()))`;
 }
 
 /**

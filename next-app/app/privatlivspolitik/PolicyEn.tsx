@@ -200,6 +200,14 @@ export function PolicyEn({ updated }: { updated: string }) {
               hidden group is otherwise like a private group.
             </li>
             <li>
+              <strong>Theta&apos;s team in private and hidden groups:</strong>{" "}
+              to handle a report, Theta&apos;s admins and moderators can open a
+              private or hidden group and read it for up to 2 hours at a time,
+              but not write in it. We record who opened the group, when and
+              why. If Theta&apos;s team deletes a group, the group&apos;s admins
+              and moderators are told, with the reason.
+            </li>
+            <li>
               <strong>Your profile and member lists:</strong> only for people
               logged in to Theta. Someone who is not a member of a group sees
               only the first 20 on its list and can search for a name. When

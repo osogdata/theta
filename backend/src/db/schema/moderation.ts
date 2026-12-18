@@ -5,11 +5,12 @@ import {
   check,
   foreignKey,
   index,
+  jsonb,
   pgTable,
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { fk, publicPk, timestamps, ts } from "./_shared.ts";
+import { createdAtOnly, fk, pk, publicPk, timestamps, ts } from "./_shared.ts";
 import { dmReportStatus, moderationFlagStatus } from "./enums.ts";
 import { groupRules, groups } from "./groups.ts";
 import { posts } from "./posts.ts";
@@ -270,4 +271,50 @@ export const contentReports = pgTable(
     check("content_reports_kind_check", sql`${t.kind} IN ('post', 'comment')`),
     check("content_reports_outcome_check", sql`${t.outcome} IN ('hidden', 'deleted')`),
   ],
+);
+
+/**
+ * A STAFF MEMBER OPENED A PRIVATE OR SKJULT GROUP (drizzle/0222). The row is
+ * both the grant and the audit log: it admits `user_id` to read `group_id`,
+ * read-only, until `expires_at` (`app_staff_peek_group_ids`), and records why.
+ * Written only by `app_staff_open_group`. No foreign key to `groups`, so the
+ * log outlives a deleted group; `group_name` says which one it was.
+ */
+export const staffGroupPeeks = pgTable(
+  "staff_group_peeks",
+  {
+    id: pk(),
+    /** Null once the staff member's account is gone: the log outlives them. */
+    userId: bigint({ mode: "number" }).references(() => users.id, { onDelete: "set null" }),
+    groupId: bigint({ mode: "number" }).notNull(),
+    groupName: text().notNull(),
+    reason: text().notNull(),
+    ...createdAtOnly,
+    expiresAt: ts().notNull(),
+  },
+  (t) => [
+    index("staff_group_peeks_user_group_expires_idx").on(t.userId, t.groupId, t.expiresAt),
+    index("staff_group_peeks_group_id_idx").on(t.groupId),
+  ],
+);
+
+/**
+ * A GROUP THETA'S STAFF DELETED (drizzle/0222): who, which group by name, why,
+ * its admins and moderators at the time, and the reports about it. Written only by
+ * `app_staff_delete_group`, in the same statement as the delete.
+ */
+export const staffGroupDeletions = pgTable(
+  "staff_group_deletions",
+  {
+    id: pk(),
+    actorId: fk().references(() => users.id, { onDelete: "set null" }),
+    groupId: bigint({ mode: "number" }).notNull(),
+    groupName: text().notNull(),
+    reason: text().notNull(),
+    adminIds: bigint({ mode: "number" }).array().notNull().default(sql`'{}'::bigint[]`),
+    /** Every report about the group, copied: `group_reports` goes with the cascade. */
+    reports: jsonb().notNull().default(sql`'[]'::jsonb`),
+    ...createdAtOnly,
+  },
+  (t) => [index("staff_group_deletions_created_at_idx").on(t.createdAt)],
 );

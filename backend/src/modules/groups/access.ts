@@ -20,7 +20,9 @@ import { MAX_GROUP_DEPTH } from "./tree.ts";
  * `Theta::GroupAccess#effective_role` implements, and it is why
  * `GroupAccessRow.parentAdmin` is loaded alongside the viewer's own membership.
  *
- * PLATFORM STAFF ARE NOT AN ARM OF ANYTHING IN THIS FILE (OSO-517). The
+ * PLATFORM STAFF ARE NOT AN ARM OF ANYTHING IN THIS FILE (OSO-517), with one
+ * exception for READING: a staff member's explicit, logged, two-hour peek of
+ * one group (`contentReadAllows`, drizzle/0222). The
  * plugin's `return true if user.admin?` made a site admin a group admin
  * everywhere; here a site admin is an ordinary user in every group they hold
  * no role in. Site-wide authority lives on `/admin/*` (`canAdministerSite`,
@@ -176,6 +178,30 @@ export function contentRuleAllows(access: GroupAccessRow): boolean {
 }
 
 /**
+ * MAY THE VIEWER READ THIS GROUP'S CONTENT, THE STAFF PEEK INCLUDED?
+ *
+ * `contentRuleAllows`, or a staff member's unexpired peek (drizzle/0222): they
+ * pressed "Åbn gruppen som Theta-moderator", gave a reason, and may read the
+ * group for two hours. This is the one exception to "platform staff is not an
+ * arm of this rule" above, and it is NOT ambient: the grant is per group, per
+ * person, logged and expiring, and the database admits the same reads through
+ * the `*_staff_peek` SELECT policies, so the status code and the rows still
+ * agree.
+ *
+ * READS ONLY. The read guard (`enforceGroupScope`) and `can.readContent` ask
+ * this; every write and every other capability keeps asking the membership,
+ * so a peeking moderator can read and cannot post, react, vote or join.
+ */
+export function contentReadAllows(access: GroupAccessRow): boolean {
+  return contentRuleAllows(access) || staffPeekActive(access);
+}
+
+/** The viewer holds an unexpired staff peek of this group (drizzle/0222). */
+export function staffPeekActive(access: GroupAccessRow): boolean {
+  return access.viewerIsStaff && access.staffPeekUntil != null && access.staffPeekUntil.getTime() > Date.now();
+}
+
+/**
  * OSO-1452 (D4): does the group's AUDIENCE let this viewer in at all? A
  * top-level group and an `open` sub-group do; a members-only sub-group only
  * for an effective member of its direct parent. "Everyone" in Offentlig,
@@ -259,7 +285,8 @@ export function groupCapabilities(
     // The CONTENT rule, from the same function the route guard applies — so a
     // client that renders the lock panel on `!can.readContent` and a server
     // that 404s the posts are one decision, not two.
-    readContent: contentRuleAllows(access),
+    // A staff peek reads too (drizzle/0222); nothing below follows from it.
+    readContent: contentReadAllows(access),
     createPost: participates,
     comment: participates,
     react: participates,
