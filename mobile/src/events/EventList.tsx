@@ -1,6 +1,6 @@
 import { useInfiniteQuery, type QueryClient, type UseInfiniteQueryResult, type InfiniteData } from "@tanstack/react-query";
 import { knownInLists } from "../knownInLists";
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { ActivityIndicator, StyleSheet, View, type FlatListProps } from "react-native";
 
 import { useApi } from "../dm/hooks";
@@ -109,6 +109,10 @@ export function EventList({
   const query = filtered?.query ?? own;
   const distances = filtered?.distances ?? null;
   const stale = filtered?.stale ?? false;
+  // A new filter's list starts at the top, where its "Indlæser begivenheder" line is ("Vis dem" is tapped at the bottom).
+  useEffect(() => {
+    if (stale) listRef?.current?.scrollToOffset?.({ offset: 0, animated: true });
+  }, [stale, listRef]);
   const tf = useT(filterMessages);
   const distanceText = (e: EventDoc, fromArea: boolean) => {
     const approximate = fromArea || e.mapPoint?.source === "group";
@@ -158,7 +162,13 @@ export function EventList({
       renderItem={({ item }) => (
         <Arrive fade={gate.fade}>
           {/* Its own view: Arrive's opacity is its own. */}
-          <View style={stale ? styles.stale : undefined}>
+          {/* The old rows, while the new ones load: seen dimmed, not pressed and not read; the line says what is happening. */}
+          <View
+            style={stale ? styles.stale : undefined}
+            pointerEvents={stale ? "none" : "auto"}
+            accessibilityElementsHidden={stale}
+            importantForAccessibility={stale ? "no-hide-descendants" : "auto"}
+          >
             {/* A group's upcoming list shows a series by its next date (OSO-1283, OSO-1490); Begivenheder wherever the server collapsed one (`laterOnList`). */}
             <EventCard
               event={item}

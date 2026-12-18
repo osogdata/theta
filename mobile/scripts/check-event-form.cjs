@@ -295,6 +295,8 @@ eq(ef.readFilters(JSON.stringify({ whose: "mine", place: null, within: 7, time: 
 eq([ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, sortPick: "soonest" })).sortPick, ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, sort: "soonest" })).sortPick], ["soonest", null]);
 eq(ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, place: point, time: "dates", dates: { from: "2026-12-20", to: "2026-12-24" } })).dates, { from: "2026-12-20", to: "2026-12-24" });
 eq(ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, time: "dates", dates: { from: "2026-12-20", to: null } })).dates, { from: "2026-12-20", to: null });
+// A place this app does not know (damaged, or from a later version) reads back as Overalt (OSO-2360).
+eq(ef.readFilters('{"place":{"kind":"nearMe"}}').place, null);
 // A day that is no day (a damaged store) is no range: it would be an invalid instant.
 eq(ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, time: "dates", dates: { from: "2026-13-45", to: "2026-12-24" } })).time, "upcoming");
 eq(ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, time: "dates", dates: { from: "2026-02-30", to: null } })).dates, null);

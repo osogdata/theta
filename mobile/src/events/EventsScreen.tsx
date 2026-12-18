@@ -70,7 +70,8 @@ export function EventsScreen() {
 
   const query = useInfiniteQuery({
     // The area in the key: a changed profile area is another list, not the old area's rows.
-    queryKey: [...eventsKey, "tab", { ...filters, place }, place?.kind === "profile" ? areaToken : null],
+    // With no place the distance and a picked order change nothing: not in the key, so tapping one refetches nothing.
+    queryKey: [...eventsKey, "tab", { ...filters, place, ...(isAround(place) ? {} : { within: null, sortPick: null }) }, place?.kind === "profile" ? areaToken : null],
     enabled: !waiting,
     // A changed filter keeps the list it had, dimmed under "Indlæser begivenheder", until the
     // new one comes (OSO-2360): never a blank list while it loads.
@@ -137,7 +138,8 @@ export function EventsScreen() {
             waiting,
             stale: query.isPlaceholderData,
             // From an area's centre (the profile's, or a town from the list) a distance is approximate.
-            distances: around ? { fromArea: place?.kind === "profile" || (place?.kind === "point" && !!place.area) } : null,
+            // Not on the old rows while the new list loads: they were measured from the place before.
+            distances: around && !query.isPlaceholderData ? { fromArea: place?.kind === "profile" || (place?.kind === "point" && !!place.area) } : null,
             empty,
             end: unplaced ? <UnplacedNote count={unplaced} onShow={() => setFilters({ ...filters, place: { kind: "unplaced" } })} /> : null,
           }}

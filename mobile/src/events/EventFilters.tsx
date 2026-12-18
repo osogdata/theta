@@ -341,15 +341,20 @@ function PlacePicker({
         />
       ))}
 
-      <Text style={[styles.label, { color: t.text }]}>{tm.distance}</Text>
-      <Segmented
-        options={DISTANCES.map((km) => ({ key: String(km), label: tm.km(km) }))}
-        value={String(filters.within)}
-        onChange={(km) => onChange({ ...filters, within: Number(km) as Within })}
-        accessibilityLabel={tm.distance}
-        fill
-        style={{ marginHorizontal: 12 }}
-      />
+      {/* A distance from somewhere: not under Overalt. */}
+      {isAround(place) && (
+        <>
+          <Text style={[styles.label, { color: t.text }]}>{tm.distance}</Text>
+          <Segmented
+            options={DISTANCES.map((km) => ({ key: String(km), label: tm.km(km) }))}
+            value={String(filters.within)}
+            onChange={(km) => onChange({ ...filters, within: Number(km) as Within })}
+            accessibilityLabel={tm.distance}
+            fill
+            style={{ marginHorizontal: 12 }}
+          />
+        </>
+      )}
     </ScrollView>
   );
 }
