@@ -15,7 +15,8 @@ const da = {
   placeAround: (label: string, km: number) => `${label}, ${km} km`,
   /** The chip's name read out, its value in it: "Sted: Aarhus C, 10 km". */
   placeName: (value: string) => `Sted: ${value}`,
-  allOfDenmark: "Hele Danmark",
+  /** No place: the chip, and the Sted drawer's first choice (OSO-2360). */
+  everywhere: "Overalt",
   profileArea: "Mit område",
   unplaced: "Uden sted",
   time: "Tid",
@@ -38,7 +39,8 @@ const da = {
   addressesDown: "Adresser kan ikke søges lige nu. Søg efter en by eller et postnummer.",
   distance: "Afstand",
   km: (n: number) => `${n} km`,
-  showAllOfDenmark: "Vis hele Danmark",
+  /** An empty list's way out of a place. */
+  searchEverywhere: "Søg overalt",
 
   // The list
   sort: (key: EventSort): string => ({ soonest: "Tidligst", nearest: "Nærmest" })[key],
@@ -73,7 +75,7 @@ export default defineMessages({
     place: "Place",
     placeAround: (label, km) => `${label}, ${km} km`,
     placeName: (value) => `Place: ${value}`,
-    allOfDenmark: "All of Denmark",
+    everywhere: "Everywhere",
     profileArea: "My area",
     unplaced: "No place",
     time: "Time",
@@ -90,7 +92,7 @@ export default defineMessages({
     addressesDown: "Addresses cannot be searched right now. Search for a town or a postcode.",
     distance: "Distance",
     km: (n) => `${n} km`,
-    showAllOfDenmark: "Show all of Denmark",
+    searchEverywhere: "Search everywhere",
     sort: (key) => ({ soonest: "Soonest", nearest: "Nearest" })[key],
     newestFirst: "Newest first",
     sortName: (current) => `Sort events: ${current}`,
@@ -114,7 +116,7 @@ export default defineMessages({
     place: "Place",
     placeAround: (label, km) => `${label}, ${km} km`,
     placeName: (value) => `Place: ${value}`,
-    allOfDenmark: "All of Denmark",
+    everywhere: "Everywhere",
     profileArea: "My area",
     unplaced: "No place",
     time: "Time",
@@ -131,7 +133,7 @@ export default defineMessages({
     addressesDown: "Addresses cannot be searched right now. Search for a town or a postcode.",
     distance: "Distance",
     km: (n) => `${n} km`,
-    showAllOfDenmark: "Show all of Denmark",
+    searchEverywhere: "Search everywhere",
     sort: (key) => ({ soonest: "Soonest", nearest: "Nearest" })[key],
     newestFirst: "Newest first",
     sortName: (current) => `Sort events: ${current}`,

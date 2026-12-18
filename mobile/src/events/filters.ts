@@ -49,8 +49,11 @@ export type EventFilters = {
   sortPick: EventSort | null;
 };
 
-/** The first opening (decision 9): Alle, 10 km around the profile area, Alle kommende. Without a usable area the server answers as if no place was asked. */
-export const FIRST_FILTERS: EventFilters = { whose: "all", place: { kind: "profile" }, within: 10, time: "upcoming", dates: null, sortPick: null };
+/**
+ * The first opening (OSO-2360, Niels 2026-12-18): Alle, Overalt, Alle kommende, in time order.
+ * Members no longer start around their profile area; a remembered choice still wins.
+ */
+export const FIRST_FILTERS: EventFilters = { whose: "all", place: null, within: 10, time: "upcoming", dates: null, sortPick: null };
 
 /**
  * A profile area the server searches around: a postnummer or a kommune. A

@@ -278,7 +278,9 @@ eq([ef.zoneMidnight("2027-03-28"), ef.zoneMidnight("2027-03-29"), ef.zoneMidnigh
 ]);
 const point = { kind: "point", lat: 56.15, lng: 10.2, label: "Aarhus C" };
 // Around a place the list starts on Nærmest (Niels, 2026-12-18); a pick by hand wins; Tidligere starts in time order.
-eq(ef.eventsParams({ ...ef.FIRST_FILTERS }, WED), { near: "profile", within: 10, sort: "nearest" });
+// The first opening is Overalt in time order (OSO-2360); around the profile area it is Nærmest.
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS }, WED), {});
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS, place: { kind: "profile" } }, WED), { near: "profile", within: 10, sort: "nearest" });
 eq(ef.eventsParams({ ...ef.FIRST_FILTERS, place: point, sortPick: "soonest" }, WED), { lat: 56.15, lng: 10.2, within: 10 });
 eq(ef.eventsParams({ ...ef.FIRST_FILTERS, place: point, time: "past" }, WED), { past: true, lat: 56.15, lng: 10.2, within: 10 });
 eq(ef.eventsParams({ ...ef.FIRST_FILTERS, whose: "mine", place: point, within: 25, sortPick: "nearest", time: "past" }, WED), { whose: "mine", past: true, lat: 56.15, lng: 10.2, within: 25, sort: "nearest" });
