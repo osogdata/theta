@@ -274,7 +274,6 @@ export const EventHostGroupSchema = GroupSummarySchema.extend({
   imageUrl: z.string().nullable(),
 }).meta({ id: "EventHostGroup" });
 
-/** OSO-2357: `Event.mapPoint`, and where it came from. */
 /**
  * OSO-2360: one dot on the events map (`GET /events/map`), so light that the
  * map draws every event in its window from one request. A series is one dot,
@@ -295,6 +294,7 @@ export const EventMapPinSchema = z
   })
   .meta({ id: "EventMapPin" });
 
+/** OSO-2357: `Event.mapPoint`, and where it came from. */
 export const EventMapPointSchema = z
   .object({
     lat: z.number(),
