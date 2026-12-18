@@ -401,6 +401,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/email-preferences/{token}/unsubscribe",
       "/event-signups/redeem",
       "/events",
+      "/events/map",
       "/events/{id}",
       "/events/{id}/attendance-request",
       "/events/{id}/attendance-requests",
