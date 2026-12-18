@@ -907,8 +907,11 @@ export function MessageBubble({
         <div className="relative max-w-full">
         {/* When it was sent, for a screen reader, where no stamp under the bubble says it. */}
         {sentAt && !showTimestamp && <span className="sr-only">{t.sentAt(sentAt)}</span>}
+        {/* z-10: its translate makes it a stacking context, so the reaction
+            picker's z-50 counts only inside it; without one, a picture after
+            it (`relative`) drew over the picker's quick bar (OSO-2359). */}
         {besideBubble && (
-          <div className={`absolute top-1/2 -translate-y-1/2 ${side ? "right-full mr-1" : "left-full ml-1"}`}>{besideBubble}</div>
+          <div className={`absolute top-1/2 z-10 -translate-y-1/2 ${side ? "right-full mr-1" : "left-full ml-1"}`}>{besideBubble}</div>
         )}
         <div
           {...pressOn}
