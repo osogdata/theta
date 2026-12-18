@@ -90,7 +90,8 @@ describe("Beskeder's details rail", () => {
   it("leaves focus where the reader put it while the page redraws", () => {
     const { rerender } = render(<MessengerLayout selectedId={1} />);
     fireEvent.click(rail());
-    const profile = screen.getByRole("link", { name: "Esther Lindholm" });
+    // The participant row's link; the face above it leads to the same profile.
+    const profile = screen.getAllByRole("link", { name: "Esther Lindholm" }).at(-1)!;
     act(() => profile.focus());
     rerender(<MessengerLayout selectedId={1} />);
     expect(document.activeElement).toBe(profile);
