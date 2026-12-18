@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_STATE,
-  FIRST_VISIT_STATE,
   __resetBegivenhederUrl,
   begivenhederUrlWasWritten,
   copenhagenMidnight,
@@ -120,7 +119,6 @@ describe("begivenhederUrl: remembered filters", () => {
 
   it("nothing remembered is a first visit", () => {
     expect(storedFilters("")).toBeNull();
-    expect(FIRST_VISIT_STATE.place).toEqual({ kind: "profile" });
   });
 
   it("the defaults, once chosen, are remembered as a choice", () => {

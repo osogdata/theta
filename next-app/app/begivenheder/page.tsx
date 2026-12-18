@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { EventsLoading, EventsView } from "./EventsView";
 import {
-  FIRST_VISIT_STATE,
+  DEFAULT_STATE,
   begivenhederUrlWasWritten,
   hasFilterParams,
   noteBegivenhederUrlWritten,
@@ -31,18 +31,16 @@ export default function EventsPage() {
 
 /**
  * Where the page starts (OSO-2357): the filters in the address, else the ones
- * this browser remembered, else a first visit's (a member's own area, which
- * the server ignores for a visitor and for a profile without one). Read as
+ * this browser remembered, else the plain page (Overalt, OSO-2360). Read as
  * the page's starting state: from then on the page writes the address, never
  * the other way round, unless the address changes to one it did not write (a
  * link to `/begivenheder` followed while on it), which starts it over, as
  * `/grupper` does.
  */
-function start(qs: string, stored: string): { initial: BegivenhederState; firstVisit: boolean } {
+function start(qs: string, stored: string): { initial: BegivenhederState } {
   const params = new URLSearchParams(qs);
-  if (hasFilterParams(params)) return { initial: readBegivenhederUrl(params), firstVisit: false };
-  const remembered = storedFilters(stored);
-  return remembered ? { initial: remembered, firstVisit: false } : { initial: FIRST_VISIT_STATE, firstVisit: true };
+  if (hasFilterParams(params)) return { initial: readBegivenhederUrl(params) };
+  return { initial: storedFilters(stored) ?? DEFAULT_STATE };
 }
 
 /**
@@ -77,5 +75,5 @@ function EventsStart({ qs, stored }: { qs: string; stored: string }) {
       setBegun({ qs, n: begun.n + 1, ...start(qs, stored) });
     }
   }
-  return <EventsView key={begun.n} initial={begun.initial} firstVisit={begun.firstVisit} />;
+  return <EventsView key={begun.n} initial={begun.initial} />;
 }

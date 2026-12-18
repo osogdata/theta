@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import type { ThetaEvent } from "@/lib/hooks/useEvents";
+import type { EventMapPin } from "@/lib/hooks/useEvents";
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => <a href={href} {...rest}>{children}</a>,
@@ -28,17 +28,16 @@ const event = {
   title: "Julemarked",
   startsAt: "2026-12-19T10:00:00Z",
   endsAt: null,
-  location: "Torvet",
-  distanceKm: null,
-  mapPoint: { lat: 56.15, lng: 10.2, source: "event", groupId: null, groupName: null },
-  groups: [],
-} as unknown as ThetaEvent;
+  point: { lat: 56.15, lng: 10.2 },
+  groupName: null,
+  laterCount: 0,
+} as unknown as EventMapPin;
 
 describe("EventsMapInner from the keyboard", () => {
   it("Enter on a leaf opens its card with the focus on its link; Escape puts the focus back", async () => {
     render(
       <div style={{ width: 600, height: 400 }}>
-        <EventsMapInner events={[event]} origin={null} withinKm={null} />
+        <EventsMapInner events={[event]} focus={null} />
       </div>,
     );
     const leaf = (await screen.findByText(/^Julemarked,/)).closest<HTMLElement>(".em-icon")!;
@@ -56,8 +55,13 @@ describe("EventsMapInner from the keyboard", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("a series' leaf says how many dates follow", async () => {
+    render(<EventsMapInner events={[{ ...event, laterCount: 3 }]} focus={null} />);
+    expect(await screen.findByText(/^Julemarked, .*, \+3 flere datoer$/)).toBeTruthy();
+  });
+
   it("Space opens it too", async () => {
-    render(<EventsMapInner events={[event]} origin={null} withinKm={null} />);
+    render(<EventsMapInner events={[event]} focus={null} />);
     const leaf = (await screen.findByText(/^Julemarked,/)).closest<HTMLElement>(".em-icon")!;
     act(() => {
       fireEvent.keyDown(leaf, { key: " " });

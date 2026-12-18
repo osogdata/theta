@@ -9,7 +9,8 @@ import { __resetBegivenhederUrl } from "@/lib/begivenhederUrl";
 
 const session = vi.hoisted(() => ({ data: null as unknown, isLoading: false }));
 const nav = vi.hoisted(() => ({ query: "" }));
-const mapState = vi.hoisted(() => ({ placeholder: false, capped: false }));
+const mapState = vi.hoisted(() => ({ placeholder: false, capped: false, empty: false }));
+const listState = vi.hoisted(() => ({ placeholder: false }));
 const calls = vi.hoisted(() => ({ list: [] as Record<string, unknown>[], map: [] as Record<string, unknown>[], cal: [] as Record<string, unknown>[] }));
 const page = vi.hoisted(() => ({
   error: null as unknown,
@@ -41,12 +42,12 @@ vi.mock("@/lib/hooks/useEvents", () => ({
     if (options.enabled !== false && !filters.unplaced) calls.list.push(filters);
     return page.error
       ? { data: undefined, isLoading: false, isError: true, error: page.error, refetch: vi.fn() }
-      : { data: { pages: [page.value] }, isLoading: false, hasNextPage: false };
+      : { data: { pages: [page.value] }, isLoading: false, hasNextPage: false, isPlaceholderData: !filters.limit && listState.placeholder };
   },
   useV1EventMap: (filters: Record<string, unknown>, options: { enabled?: boolean } = {}) => {
     if (options.enabled !== false) calls.map.push(filters);
     return {
-      data: { events: [], capped: mapState.capped, first: page.value },
+      data: { pins: mapState.empty ? [] : [{ id: 1 }], capped: mapState.capped },
       isLoading: false,
       isPending: false,
       isPlaceholderData: mapState.placeholder,
@@ -76,7 +77,8 @@ beforeEach(() => {
   nav.query = "";
   page.value = { ...page.value, origin: null, unplacedCount: null, unplacedMore: false };
   page.error = null;
-  Object.assign(mapState, { placeholder: false, capped: false });
+  Object.assign(mapState, { placeholder: false, capped: false, empty: false });
+  listState.placeholder = false;
   window.history.replaceState(null, "", "/begivenheder");
   Object.assign(session, { data: null, isLoading: false });
 });
@@ -85,31 +87,33 @@ describe("Begivenheder: where the page starts", () => {
   it("a visitor sees all of Denmark, soonest, with no Mine", () => {
     render(<EventsPage />);
     expect(screen.queryByRole("group", { name: "Vis begivenheder fra" })).toBeNull();
-    expect(screen.getByRole("button", { name: /Sted: Hele Danmark/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Sted: Overalt/ })).toBeTruthy();
     expect(lastList()).toMatchObject({ mine: false, place: null });
     expect(chip("Alle kommende").getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("a member's first visit asks for 10 km around their profile area", () => {
+  it("a member's first visit is Overalt, Alle kommende, in time order, and writes nothing", () => {
     Object.assign(session, { data: { id: 7 }, isLoading: false });
-    page.value = { ...page.value, origin: { point: { lat: 56.15, lng: 10.2 }, label: "8000 Aarhus C", approximate: true } };
     render(<EventsPage />);
-    expect(lastList()).toMatchObject({ place: { near: "profile" }, within: 10, nearest: true });
-    expect(screen.getByRole("button", { name: "Sted: 8000 Aarhus C, 10 km. Vælg sted" })).toBeTruthy();
-    // A first visit writes nothing: it stays a first visit until something is chosen.
+    expect(lastList()).toMatchObject({ mine: false, place: null, nearest: false });
+    expect(screen.getByRole("button", { name: /Sted: Overalt/ })).toBeTruthy();
+    expect(chip("Alle kommende").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByLabelText("Sortér")).toBeNull();
     expect(window.location.search).toBe("");
     expect(localStorage.getItem("theta.events.filters")).toBeNull();
   });
 
-  it("a member without a usable area gets all of Denmark, said quietly on a first visit", () => {
+  it("the Sted panel offers Overalt as a choice like Nær mig and Mit område", () => {
     Object.assign(session, { data: { id: 7 }, isLoading: false });
+    nav.query = "sted=postnummer:8000";
     render(<EventsPage />);
-    expect(screen.getByRole("button", { name: /Sted: Hele Danmark/ })).toBeTruthy();
-    expect(screen.queryByText(/Din profil har ikke/)).toBeNull();
-    // The guess is dropped, so choosing something else later remembers no area.
+    fireEvent.click(screen.getByRole("button", { name: /^Sted:/ }));
+    const overalt = screen.getByRole("button", { name: "Overalt" });
+    expect(overalt.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Mit område" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(overalt);
     expect(lastList()).toMatchObject({ place: null });
-    // No place to be near: no order to choose.
-    expect(screen.queryByLabelText("Sortér")).toBeNull();
+    expect(screen.getByRole("button", { name: /Sted: Overalt/ })).toBeTruthy();
   });
 
   it("a member who chooses Mit område without one is told how to get one", () => {
@@ -160,7 +164,7 @@ describe("Begivenheder: the filters", () => {
 
   it("a place chosen in the panel narrows the list and offers Nærmest", () => {
     render(<EventsPage />);
-    fireEvent.click(screen.getByRole("button", { name: /Sted: Hele Danmark/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Sted: Overalt/ }));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "8000" } });
     fireEvent.click(screen.getByRole("option", { name: "8000 Aarhus C" }));
     // A place starts on Nærmest (Niels, 2026-12-18), and the address leaves the default out.
@@ -190,7 +194,7 @@ describe("Begivenheder: the filters", () => {
     const getCurrentPosition = vi.fn((_ok: PositionCallback, fail: PositionErrorCallback) => fail({ code: 1 } as GeolocationPositionError));
     Object.defineProperty(navigator, "geolocation", { value: { getCurrentPosition }, configurable: true });
     render(<EventsPage />);
-    fireEvent.click(screen.getByRole("button", { name: /Sted: Hele Danmark/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Sted: Overalt/ }));
     act(() => {
       fireEvent.click(screen.getByRole("button", { name: "Nær mig" }));
     });
@@ -204,7 +208,7 @@ describe("Begivenheder: the filters", () => {
     );
     Object.defineProperty(navigator, "geolocation", { value: { getCurrentPosition }, configurable: true });
     render(<EventsPage />);
-    fireEvent.click(screen.getByRole("button", { name: /Sted: Hele Danmark/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Sted: Overalt/ }));
     act(() => {
       fireEvent.click(screen.getByRole("button", { name: "Nær mig" }));
     });
@@ -219,7 +223,7 @@ describe("Begivenheder: the filters", () => {
     render(<EventsPage />);
     expect(screen.getByRole("alert").textContent).toMatch(/uden for Danmark/);
     page.error = null;
-    fireEvent.click(screen.getByRole("button", { name: "Vis hele Danmark" }));
+    fireEvent.click(screen.getByRole("button", { name: "Vis begivenheder overalt" }));
     expect(lastList()).toMatchObject({ place: null });
   });
 
@@ -237,7 +241,7 @@ describe("Begivenheder: the filters", () => {
     render(<EventsPage />);
     expect(calls.list.at(-1)).toMatchObject({ place: { near: "profile" }, limit: 1 });
     expect(screen.getByText(/Din profil har ikke et postnummer eller en kommune/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Sted: Hele Danmark/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Sted: Overalt/ })).toBeTruthy();
   });
 
   it("on a phone, Tid is one button whose panel holds the chips", () => {
@@ -262,14 +266,14 @@ describe("Begivenheder: the filters", () => {
     page.value = { ...page.value, items: [] };
   });
 
-  it("a remembered Nær mig that cannot be found falls back to all of Denmark, and says so", async () => {
+  it("a remembered Nær mig that cannot be found falls back to Overalt, and says so", async () => {
     localStorage.setItem("theta.events.filters", "sted=mig&v=1");
     Object.defineProperty(navigator, "permissions", { value: { query: async () => ({ state: "granted" }) }, configurable: true });
     const getCurrentPosition = vi.fn((_ok: PositionCallback, fail: PositionErrorCallback) => fail({ code: 2 } as GeolocationPositionError));
     Object.defineProperty(navigator, "geolocation", { value: { getCurrentPosition }, configurable: true });
     render(<EventsPage />);
-    expect(await screen.findByText("Vi kunne ikke finde din placering, så du ser hele Danmark.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Sted: Hele Danmark/ })).toBeTruthy();
+    expect(await screen.findByText("Vi kunne ikke finde din placering, så du ser begivenheder overalt.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Sted: Overalt/ })).toBeTruthy();
     expect(lastList()).toMatchObject({ place: null });
   });
 
@@ -307,18 +311,57 @@ describe("Begivenheder: the filters", () => {
     Object.assign(mapState, { placeholder: true, capped: true });
     nav.query = "view=map";
     render(<EventsPage />);
-    expect(screen.queryByText(/Kortet viser de første/)).toBeNull();
-    expect(screen.queryByText("Ingen kommende begivenheder")).toBeNull();
+    expect(screen.queryByText(/Kortet viser \d+ af/)).toBeNull();
     Object.assign(mapState, { placeholder: false });
     cleanup();
     render(<EventsPage />);
-    expect(screen.getByText(/Kortet viser de første/)).toBeTruthy();
+    expect(screen.getByText(/Kortet viser \d+ af begivenhederne/)).toBeTruthy();
   });
 
-  it("Kort reads the same filters", () => {
-    nav.query = "view=map&tid=weekend";
+  it("Kort takes the time only: no Mine, Sted or order, and asks for the window alone", () => {
+    Object.assign(session, { data: { id: 7 }, isLoading: false });
+    nav.query = "view=map&tid=weekend&mine=1&sted=postnummer:8000&sort=naermest";
     render(<EventsPage />);
     expect(screen.getByText("map")).toBeTruthy();
-    expect(calls.map.at(-1)?.from).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Vis begivenheder fra" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Sted:/ })).toBeNull();
+    expect(screen.queryByLabelText("Sortér")).toBeNull();
+    expect(Object.keys(calls.map.at(-1)!).sort()).toEqual(["from", "to"]);
+  });
+
+  it("an old empty answer kept while a new filter loads is not said as the new one's", () => {
+    listState.placeholder = true;
+    render(<EventsPage />);
+    const said = screen.getAllByRole("status").map((el) => el.textContent).join("|");
+    expect(said).not.toMatch(/Ingen kommende begivenheder/);
+    expect(screen.queryByText("Ingen kommende begivenheder")).toBeNull();
+  });
+
+  it("an empty Kort says the map is empty, and where events without a place are", () => {
+    mapState.empty = true;
+    nav.query = "view=map";
+    render(<EventsPage />);
+    expect(screen.getByRole("heading", { name: "Ingen begivenheder på kortet i det tidsrum" })).toBeTruthy();
+    expect(screen.getByText("Begivenheder uden et sted ses kun i Liste.")).toBeTruthy();
+    const said = screen.getAllByRole("status").map((el) => el.textContent).join("|");
+    expect(said).toMatch(/Ingen begivenheder på kortet i det tidsrum/);
+  });
+
+  it("Overalt has no distance to choose", () => {
+    render(<EventsPage />);
+    fireEvent.click(screen.getByRole("button", { name: /^Sted:/ }));
+    expect(screen.queryByRole("radiogroup", { name: "Afstand" })).toBeNull();
+    expect(screen.queryByText("Afstand")).toBeNull();
+  });
+
+  it("a new filter keeps the last list on screen, dimmed, and says it is loading", () => {
+    listState.placeholder = true;
+    page.value = { ...page.value, items: [{ id: 1 }] };
+    render(<EventsPage />);
+    expect(screen.getByText("Indlæser...")).toBeTruthy();
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+    // Not the old filter's emptiness or count.
+    expect(screen.queryByText("Ingen kommende begivenheder")).toBeNull();
+    page.value = { ...page.value, items: [] };
   });
 });
