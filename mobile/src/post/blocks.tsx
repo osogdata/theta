@@ -384,7 +384,10 @@ const styles = StyleSheet.create({
   list: { gap: 4 },
   item: { flexDirection: "row", gap: 6 },
   marker: { minWidth: 16, textAlign: "right" },
-  itemBody: { flex: 1, gap: 4 },
+  // Grows and shrinks from its text's own width, not `flex: 1`'s width of 0: a comment's
+  // bubble is as wide as its content, and with 0 a comment that was only a list was as
+  // narrow as its author's name, its text spilling out under the bubble (OSO-2359).
+  itemBody: { flexGrow: 1, flexShrink: 1, gap: 4 },
   quote: { borderLeftWidth: 3, paddingLeft: 10, gap: 8 },
   codeBlock: { borderRadius: 8, padding: 10 },
   codeText: { fontFamily: MONO, fontSize: 13, lineHeight: 18 },
