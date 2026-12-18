@@ -48358,6 +48358,153 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Begivenhedskortet: alle begivenheder med et sted, som prikker.
+         * @description OSO-2360. Every event in the window the caller may find (the rows `GET /events` lists for them) that has a `mapPoint`, as a light dot: id, title, time, point, the host group whose pin it is, and a series' other dates on the map. `?from=`/`?to=`/`?past=` as on `GET /events`; nothing else filters the map. A series is one dot, at its first date in the window (newest under `past`). Ordered by `startsAt` (newest first under `past`), at most 2,000. `meta.capped` says there may be more: more than 2,000, or the first 4,000 events with a point in that order were read and not all were the caller's.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description ISO-8601 instant */
+                    from?: string;
+                    /** @description ISO-8601 instant */
+                    to?: string;
+                    past?: "true" | "false";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["EventMapPin"][];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events/{id}": {
         parameters: {
             query?: never;
@@ -60840,6 +60987,7 @@ export interface components {
             } | null;
             unplacedCount?: number;
             unplacedMore?: boolean;
+            capped?: boolean;
             deprecations?: {
                 operation: string;
                 sunsetAt: string;
@@ -62381,6 +62529,16 @@ export interface components {
             slug: string;
             name: string;
             imageUrl: string | null;
+        };
+        EventMapPin: {
+            id: EntityId<"event">;
+            title: string;
+            /** Format: date-time */
+            startsAt: string;
+            endsAt: string | null;
+            point: components["schemas"]["Point"];
+            groupName: string | null;
+            laterCount: number;
         };
         EventMapPoint: {
             lat: number;
