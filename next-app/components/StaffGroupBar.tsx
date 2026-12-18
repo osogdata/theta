@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Group } from "@theta/api-client";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Field } from "@/components/ui/Field";
 import { Textarea } from "@/components/ui/Textarea";
@@ -14,6 +13,7 @@ import { formatTime, THETA_TIME_ZONE } from "@/lib/dates";
 import { errorText } from "@/lib/errors";
 import { invalidateGroupDocuments } from "@/lib/hooks/useGroupPage";
 import { flatMembers, useV1Members } from "@/lib/hooks/useMembers";
+import { useModeratorMode } from "@/lib/hooks/useModeratorMode";
 import { useStaffDeleteGroup, useStaffOpenGroup } from "@/lib/hooks/useStaffGroup";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/staffGroup";
@@ -23,7 +23,8 @@ import { profileHref } from "@/lib/profileHref";
 /**
  * THETAS TEAM ON A GROUP'S PAGE (backend drizzle/0222), above the group's
  * card. Only Theta's staff (site admins and moderators) are sent `group.staff`,
- * so for everybody else this draws nothing.
+ * so for everybody else this draws nothing; and staff see it only with
+ * Moderatortilstand switched on under Anmeldelser (`useModeratorMode`).
  *
  *  - A group they cannot read as members: "Åbn gruppen som Theta-moderator",
  *    with a reason, opens it read-only for two hours. The tabs then read as
@@ -39,6 +40,7 @@ export function StaffGroupBar({ group }: { group: Group }) {
   const peekingUntil = staff?.peekingUntil ?? null;
   const [dialog, setDialog] = useState<"open" | "delete" | null>(null);
   const queryClient = useQueryClient();
+  const [modeOn] = useModeratorMode();
 
   // When the two hours run out the group closes again: read it anew then, so
   // the page shows the lock instead of failing on its next read.
@@ -49,33 +51,31 @@ export function StaffGroupBar({ group }: { group: Group }) {
     return () => clearTimeout(timer);
   }, [peekingUntil, queryClient]);
 
-  if (!staff) return null;
+  if (!staff || !modeOn) return null;
   const readable = group.can.readContent;
 
+  // One quiet line, not a card: it is a tool for the few, on a page that is
+  // the group's (2026-12-18, "too prominent").
   return (
-    <section aria-label={t.region} className="mb-3">
-      <Card className="space-y-2 p-3 text-sm">
-        <p className="text-foreground">
-          {peekingUntil
-            ? t.peeking(formatTime(peekingUntil, locale, THETA_TIME_ZONE))
-            : staff.canPeek && !readable
-              ? t.closed
-              : t.intro}
-        </p>
-        {readable && <GroupAdmins group={group} />}
-        <div className="flex flex-wrap gap-2">
-          {staff.canPeek && !peekingUntil && !readable && (
-            <Button size="sm" variant="outline" onClick={() => setDialog("open")}>
-              {t.open}
-            </Button>
-          )}
-          {staff.canDelete && (
-            <Button size="sm" variant="destructive" onClick={() => setDialog("delete")}>
-              {t.delete}
-            </Button>
-          )}
-        </div>
-      </Card>
+    <section
+      aria-label={t.region}
+      className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground"
+    >
+      <span className="font-medium text-foreground">{t.mode}</span>
+      {peekingUntil && <span>{t.peekingShort(formatTime(peekingUntil, locale, THETA_TIME_ZONE))}</span>}
+      {readable && <GroupAdmins group={group} />}
+      <span className="ms-auto flex flex-wrap gap-2">
+        {staff.canPeek && !peekingUntil && !readable && (
+          <Button size="sm" variant="outline" onClick={() => setDialog("open")}>
+            {t.open}
+          </Button>
+        )}
+        {staff.canDelete && (
+          <Button size="sm" variant="outline" onClick={() => setDialog("delete")}>
+            {t.delete}
+          </Button>
+        )}
+      </span>
       {dialog === "open" && <OpenDialog group={group} onClose={() => setDialog(null)} />}
       {dialog === "delete" && <DeleteDialog group={group} onClose={() => setDialog(null)} />}
     </section>
@@ -88,9 +88,9 @@ function GroupAdmins({ group }: { group: Group }) {
   const { data, isSuccess } = useV1Members(group.slug, { role: "admin", limit: 50 });
   const admins = flatMembers(data);
   if (!isSuccess) return null;
-  if (admins.length === 0) return <p className="text-muted-foreground">{t.noAdmins}</p>;
+  if (admins.length === 0) return <span>{t.noAdmins}</span>;
   return (
-    <p className="text-muted-foreground">
+    <span>
       {t.admins}{" "}
       {admins.map((a, i) => {
         const href = profileHref(a.user.id);
@@ -108,7 +108,7 @@ function GroupAdmins({ group }: { group: Group }) {
           </span>
         );
       })}
-    </p>
+    </span>
   );
 }
 

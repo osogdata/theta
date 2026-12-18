@@ -8,9 +8,10 @@ import { defineMessages } from "../core";
 export default defineMessages({
   da: {
     region: "Thetas team",
-    intro: "Du er en del af Thetas team.",
-    closed: "Gruppen er lukket for andre end medlemmerne. Du kan åbne den kun til læsning, fx for at behandle en anmeldelse. Det bliver gemt, at du har åbnet den, og hvorfor.",
-    peeking: (time: string) => `Du ser gruppen som Theta-moderator, kun til læsning, indtil kl. ${time}.`,
+    mode: "Moderatortilstand",
+    peekingShort: (time: string) => `Kun læsning til kl. ${time}`,
+    modeSwitch: "Moderatortilstand",
+    modeHint: "Viser Thetas værktøjer på gruppesider: åbn en lukket gruppe kun til læsning, se dens administratorer, slet gruppen. Gælder kun i denne browser.",
     admins: "Administratorer:",
     noAdmins: "Gruppen har ingen administratorer.",
     open: "Åbn gruppen som Theta-moderator",
@@ -31,9 +32,10 @@ export default defineMessages({
   },
   en: {
     region: "Theta's team",
-    intro: "You are part of Theta's team.",
-    closed: "The group is closed to everyone but its members. You can open it read-only, for example to handle a report. That you opened it, and why, is recorded.",
-    peeking: (time) => `You are viewing the group as a Theta moderator, read-only, until ${time}.`,
+    mode: "Moderator mode",
+    peekingShort: (time) => `Read-only until ${time}`,
+    modeSwitch: "Moderator mode",
+    modeHint: "Shows Theta's tools on group pages: open a closed group read-only, see its admins, delete the group. Only in this browser.",
     admins: "Admins:",
     noAdmins: "The group has no admins.",
     open: "Open the group as a Theta moderator",
@@ -54,9 +56,10 @@ export default defineMessages({
   },
   kl: {
     region: "Thetas team",
-    intro: "Du er en del af Thetas team.",
-    closed: "Gruppen er lukket for andre end medlemmerne. Du kan åbne den kun til læsning, fx for at behandle en anmeldelse. Det bliver gemt, at du har åbnet den, og hvorfor.",
-    peeking: (time) => `Du ser gruppen som Theta-moderator, kun til læsning, indtil kl. ${time}.`,
+    mode: "Moderatortilstand",
+    peekingShort: (time) => `Kun læsning til kl. ${time}`,
+    modeSwitch: "Moderatortilstand",
+    modeHint: "Viser Thetas værktøjer på gruppesider: åbn en lukket gruppe kun til læsning, se dens administratorer, slet gruppen. Gælder kun i denne browser.",
     admins: "Administratorer:",
     noAdmins: "Gruppen har ingen administratorer.",
     open: "Åbn gruppen som Theta-moderator",
@@ -77,7 +80,7 @@ export default defineMessages({
   },
   // Greenlandic not yet written: shown in Danish (OSO-1646).
   klPending: [
-    "region", "intro", "closed", "peeking", "admins", "noAdmins", "open", "openTitle", "openBody",
+    "region", "mode", "peekingShort", "modeSwitch", "modeHint", "admins", "noAdmins", "open", "openTitle", "openBody",
     "reason", "reasonHelp", "openConfirm", "openFailed", "delete", "deleteTitle", "deleteBody",
     "deleteReason", "deleteReasonHelp", "deleteConfirm", "deleteFailed", "cancel",
   ],

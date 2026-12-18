@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Group } from "@theta/api-client";
@@ -6,7 +6,8 @@ import { StaffGroupBar } from "../StaffGroupBar";
 
 /**
  * Thetas team on a group's page (backend drizzle/0222). Drawn from
- * `group.staff` alone, which only staff are sent: nothing for anybody else,
+ * `group.staff`, which only staff are sent, and only with Moderatortilstand
+ * switched on in this browser: nothing for anybody else,
  * the read-only peek on a group they cannot read, its end time and the
  * group's admins while they can, and "Slet gruppen" always.
  */
@@ -46,8 +47,17 @@ function draw(g: Group) {
 }
 
 describe("StaffGroupBar", () => {
+  beforeEach(() => window.localStorage.setItem("theta.moderatorMode", "1"));
+  afterEach(() => window.localStorage.removeItem("theta.moderatorMode"));
+
   it("draws nothing for somebody who is not staff", () => {
     const { container } = draw(group({ staff: null, readContent: false }));
+    expect(container.textContent).toBe("");
+  });
+
+  it("draws nothing for staff until Moderatortilstand is on", () => {
+    window.localStorage.removeItem("theta.moderatorMode");
+    const { container } = draw(group({ staff: { canPeek: true, peekingUntil: null, canDelete: true }, readContent: false }));
     expect(container.textContent).toBe("");
   });
 
@@ -61,7 +71,7 @@ describe("StaffGroupBar", () => {
   it("while peeking: says until when, names the admins, and offers no second peek", () => {
     const until = new Date(Date.now() + 60 * 60_000).toISOString();
     draw(group({ staff: { canPeek: true, peekingUntil: until, canDelete: true }, readContent: true }));
-    expect(screen.getByText(/kun til læsning, indtil kl\./)).toBeTruthy();
+    expect(screen.getByText(/Kun læsning til kl\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Anna Admin" }).getAttribute("href")).toBe("/profil/42");
     expect(screen.queryByRole("button", { name: "Åbn gruppen som Theta-moderator" })).toBeNull();
   });
