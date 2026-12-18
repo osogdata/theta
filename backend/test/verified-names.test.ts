@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resetConfig } from "../src/config.ts";
 import { resetAuthEnv } from "../src/modules/auth/env.ts";
 import { clearJwksCache } from "../src/modules/auth/jwt.ts";
-import { defaultPick, isValidPick, legalNameWords, namesOfPick } from "../src/modules/users/legal-name.ts";
+import { defaultPick, isProtectedNamePlaceholder, isValidPick, legalNameWords, namesOfPick } from "../src/modules/users/legal-name.ts";
 import { openVerifiedName, sealVerifiedName } from "../src/modules/auth/verified-name-token.ts";
 import { buildServer } from "../src/server.ts";
 import { admin, closeFactories, createUser, type SeededUser } from "./factories.ts";
@@ -148,6 +148,12 @@ async function liveSessions(userId: number): Promise<number> {
 }
 
 describe("words and picks", () => {
+  it("knows MitID's stand-in for a protected name from a real one", () => {
+    expect(isProtectedNamePlaceholder("NAVNE & ADRESSEBESKYTTET")).toBe(true);
+    expect(isProtectedNamePlaceholder("Navne- og adressebeskyttet")).toBe(true);
+    expect(isProtectedNamePlaceholder("Ditlev Von Testesen")).toBe(false);
+  });
+
   it("splits on whitespace, keeps hyphens, and picks a word and a later word", () => {
     expect(legalNameWords("  Anne-Marie   Ib  Hansen ")).toEqual(["Anne-Marie", "Ib", "Hansen"]);
     const words = ["Anne-Marie", "Ib", "Hansen"];
@@ -202,6 +208,9 @@ describe("turning a confirmed name on with MitID", () => {
     expect((await offer(user.id, sub, { birthdate: "1980-01-01", name: "Madonna" })).statusCode).toBe(422);
     const missing = await offer(user.id, sub, { birthdate: "1980-01-01" });
     expect(missing.statusCode).toBe(422);
+    const shielded = await offer(user.id, sub, { birthdate: "1980-01-01", name: "NAVNE & ADRESSEBESKYTTET" });
+    expect(shielded.statusCode).toBe(422);
+    expect(shielded.body).toContain("navne- og adressebeskyttelse");
 
     const { token } = JSON.parse((await offer(user.id, sub)).body).data as { token: string };
     const other = await createUser();
@@ -238,6 +247,11 @@ describe("\"Verificér med navn\": one MitID for both", () => {
     const got = await verifyWithName(oneWord.id, `vn-${randomUUID()}`, { birthdate: "1980-01-01", name: "Madonna" });
     expect(got.statusCode, got.body).toBe(201);
     expect(JSON.parse(got.body).data.nameOffer).toBeNull();
+
+    const shielded = await createUser();
+    const placeholder = await verifyWithName(shielded.id, `vn-${randomUUID()}`, { birthdate: "1980-01-01", name: "NAVNE & ADRESSEBESKYTTET" });
+    expect(placeholder.statusCode, placeholder.body).toBe(201);
+    expect(JSON.parse(placeholder.body).data.nameOffer).toBeNull();
 
     const nameless = await createUser();
     const missing = await verifyWithName(nameless.id, `vn-${randomUUID()}`, { birthdate: "1980-01-01" });

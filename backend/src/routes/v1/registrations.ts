@@ -59,7 +59,7 @@ import { announceAfterSignup, joinParentChain } from "../../modules/groups/paren
 import { currentLocale, t } from "../../lib/i18n.ts";
 import userMessages from "../../messages/users.ts";
 import authMessages from "../../messages/auth.ts";
-import { isValidPick, legalNameChanged, legalNameWords, normaliseLegalName } from "../../modules/users/legal-name.ts";
+import { isProtectedNamePlaceholder, isValidPick, legalNameChanged, legalNameWords, normaliseLegalName } from "../../modules/users/legal-name.ts";
 import organisationMessages from "../../messages/organisations.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
@@ -1050,7 +1050,10 @@ async function verifyAndBind(
   return { verifiedAt, nameOffer: legalName === null ? null : await nameOfferFor(request, cfg, viewerId, legalName) };
 }
 
-/** MitID's `name`, normalised, when it has at least two words; otherwise `null` (a missing one reported). */
+/**
+ * MitID's `name`, normalised, when it has at least two words and is not the
+ * stand-in for a protected name; otherwise `null` (a missing one reported).
+ */
 function usableLegalName(request: FastifyRequest, claims: Record<string, unknown>): string | null {
   const legalName = typeof claims.name === "string" ? normaliseLegalName(claims.name) : "";
   if (legalName === "") {
@@ -1061,6 +1064,7 @@ function usableLegalName(request: FastifyRequest, claims: Record<string, unknown
     });
     return null;
   }
+  if (isProtectedNamePlaceholder(legalName)) return null;
   return legalNameWords(legalName).length >= 2 ? legalName : null;
 }
 
@@ -1113,6 +1117,9 @@ async function verifiedNameOffer(
       where: "mitid-name",
     });
     throw new Problem("validationFailed", { message: t(userMessages).verifiedNameNoName });
+  }
+  if (isProtectedNamePlaceholder(legalName)) {
+    throw new Problem("validationFailed", { message: t(userMessages).verifiedNameProtected, expected: true });
   }
   if (legalNameWords(legalName).length < 2) {
     throw new Problem("validationFailed", { message: t(userMessages).verifiedNameOneWord, expected: true });

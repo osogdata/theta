@@ -37,6 +37,8 @@ export default defineMessages({
     verifiedNameNotOn: "Bekræftet navn er ikke slået til.",
     verifiedNameBadPick: "Behold mindst to ord af dit navn, i den rækkefølge de står.",
     verifiedNameOneWord: "Dit navn har kun ét ord. Der skal være mindst to at vælge imellem.",
+    verifiedNameProtected:
+      "Du har navne- og adressebeskyttelse, så MitID sender ikke dit navn. Derfor kan du ikke få bekræftet navn. Din konto er stadig verificeret.",
     verifiedNameExpired: "Det tog for lang tid. Bekræft med MitID igen.",
     verifiedNameOtherMitid: "Brug den MitID, din konto er verificeret med.",
     verifiedNameNotMitidVerified: "Din konto skal være verificeret med MitID først.",
@@ -82,6 +84,8 @@ export default defineMessages({
     verifiedNameNotOn: "Confirmed name is not turned on.",
     verifiedNameBadPick: "Keep at least two words of your name, in their order.",
     verifiedNameOneWord: "Your name has only one word. There must be at least two to pick from.",
+    verifiedNameProtected:
+      "You have name and address protection, so MitID does not send your name. You cannot have a confirmed name. Your account is still verified.",
     verifiedNameExpired: "That took too long. Confirm with MitID again.",
     verifiedNameOtherMitid: "Use the MitID your account is verified with.",
     verifiedNameNotMitidVerified: "Your account must be verified with MitID first.",
@@ -127,6 +131,8 @@ export default defineMessages({
     verifiedNameNotOn: "Bekræftet navn er ikke slået til.",
     verifiedNameBadPick: "Behold mindst to ord af dit navn, i den rækkefølge de står.",
     verifiedNameOneWord: "Dit navn har kun ét ord. Der skal være mindst to at vælge imellem.",
+    verifiedNameProtected:
+      "Du har navne- og adressebeskyttelse, så MitID sender ikke dit navn. Derfor kan du ikke få bekræftet navn. Din konto er stadig verificeret.",
     verifiedNameExpired: "Det tog for lang tid. Bekræft med MitID igen.",
     verifiedNameOtherMitid: "Brug den MitID, din konto er verificeret med.",
     verifiedNameNotMitidVerified: "Din konto skal være verificeret med MitID først.",
@@ -139,6 +145,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
-    "nameIsVerified", "verifiedNameNotOn", "verifiedNameBadPick", "verifiedNameOneWord", "verifiedNameExpired", "verifiedNameOtherMitid", "verifiedNameNotMitidVerified", "verifiedNameNoName", "verifiedNameNotThetaVerified", "verifiedNameLegalNameInvalid",
+    "nameIsVerified", "verifiedNameNotOn", "verifiedNameBadPick", "verifiedNameOneWord", "verifiedNameProtected", "verifiedNameExpired", "verifiedNameOtherMitid", "verifiedNameNotMitidVerified", "verifiedNameNoName", "verifiedNameNotThetaVerified", "verifiedNameLegalNameInvalid",
     "nameChangeUsed", "soleGroupAdmin", "soleAdminGroupHasSubGroups", "nameUndoGone", "nameUndoNotConfirmedWords"],
 });
