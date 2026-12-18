@@ -2,6 +2,7 @@ import { isThetaError, type components, type EntityId, type Me, type Page } from
 import { thetaApi, dataOf, pageOf, unwrapV1 } from "./theta";
 import type { QueryClient } from "@tanstack/react-query";
 import { clearDrafts } from "@/lib/hooks/useDraft";
+import { forgetFilters } from "@/lib/begivenhederUrl";
 import { setVerificationRule } from "@/lib/verificationSheet";
 import { forgetResume, noteOfferDue, pendingTwoStep, type TwoStepResume } from "@/lib/twoStep";
 import { twoStepOffered } from "@/lib/api/twoStep";
@@ -147,12 +148,13 @@ export async function logout(queryClient: QueryClient): Promise<void> {
 
 /**
  * Everything this browser keeps that was the signed-in person's: the saved
- * drafts, the rule about mandatory verification (OSO-1577), the query cache
+ * drafts, Begivenheder's remembered filters, the rule about mandatory verification (OSO-1577), the query cache
  * and the service worker's cached pages. One list, for signing out and for a
  * deleted account, so neither can forget a part of it.
  */
 async function clearLocalState(queryClient: QueryClient): Promise<void> {
   clearDrafts();
+  forgetFilters();
   forgetResume();
   noteOfferDue(false);
   setVerificationRule(undefined);

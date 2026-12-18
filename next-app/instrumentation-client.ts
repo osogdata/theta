@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 
 import { dropBrowserNoise } from "./lib/sentry-noise";
-import { redactBreadcrumb, redactReplayEvent } from "./lib/sentry-redact";
+import { redactBreadcrumb, redactEvent, redactReplayEvent } from "./lib/sentry-redact";
 import { SENTRY_TUNNEL, sharedOptions } from "./lib/sentry-shared";
 
 /**
@@ -47,5 +47,9 @@ Sentry.init({
     Sentry.replayIntegration({ maskAllText: true, blockAllMedia: true, beforeAddRecordingEvent: redactReplayEvent }),
   ],
 });
+
+// An error's page and a replay's pages name the address too (Begivenheder's place, OSO-2357).
+// Every event passes the global scope's processors, replays included; `beforeSend` sees errors only.
+Sentry.getGlobalScope().addEventProcessor(redactEvent);
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

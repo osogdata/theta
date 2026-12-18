@@ -27,6 +27,8 @@ export default defineMessages({
       `Gentages ${repeat === "monthly" ? "hver måned" : repeat === "biweekly" ? "hver 2. uge" : repeat === "triweekly" ? "hver 3. uge" : "hver uge"} til ${until}`,
     /** The group's list: the other dates of a series. */
     moreDates: (n: number) => `+${n} flere ${n === 1 ? "dato" : "datoer"}`,
+    /** A distance measured to the host group's pin, not the event's own (OSO-2357): "ca. 1,8 km". */
+    aboutDistance: (km: string) => `ca. ${km}`,
     repeatLabel: "Gentag",
     repeatNone: "Gentages ikke",
     repeatWeekly: "Hver uge",
@@ -146,6 +148,7 @@ export default defineMessages({
     seriesRepeats: (repeat, until) =>
       `Repeats ${repeat === "monthly" ? "every month" : repeat === "biweekly" ? "every 2 weeks" : repeat === "triweekly" ? "every 3 weeks" : "every week"} until ${until}`,
     moreDates: (n) => `+${n} more ${n === 1 ? "date" : "dates"}`,
+    aboutDistance: (km) => `about ${km}`,
     repeatLabel: "Repeat",
     repeatNone: "Does not repeat",
     repeatWeekly: "Every week",
@@ -265,6 +268,7 @@ export default defineMessages({
     seriesRepeats: (repeat, until) =>
       `${repeat === "monthly" ? "Qaammammut ataasiarluni" : repeat === "biweekly" ? "Sapaatip akunnerini 2-ni ataasiarluni" : repeat === "triweekly" ? "Sapaatip akunnerini 3-ni ataasiarluni" : "Sapaatip akunnerani ataasiarluni"} uteqqittarpoq, ${until} tikillugu`,
     moreDates: (n) => `+${n} allat`,
+    aboutDistance: (km) => `ca. ${km}`,
     repeatLabel: "Uteruk",
     repeatNone: "Uteqqinneqartussaanngitsoq",
     repeatWeekly: "Sapaatip akunneri tamaasa",
@@ -369,4 +373,6 @@ export default defineMessages({
     invitationHeading: "Qaaqqusissut",
     organizerMissing: "Eqimattamik aaqqissuussisussamik toqqaagit.",
   },
+  // Greenlandic not yet reviewed: shown in Danish.
+  klPending: ["aboutDistance"],
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { redactQuery } from "../redactQuery";
-import { redactBreadcrumb, redactReplayEvent } from "../sentry-redact";
+import { redactBreadcrumb, redactEvent, redactReplayEvent } from "../sentry-redact";
 
 describe("redactQuery", () => {
   it("drops lat/lng on any path, keeps the rest", () => {
@@ -13,6 +13,10 @@ describe("redactQuery", () => {
   it("drops q only on /places/search", () => {
     expect(redactQuery("/api/v1/places/search?q=Vej+1&limit=3")).toBe("/api/v1/places/search?limit=3");
     expect(redactQuery("/api/v1/groups?q=strik")).toBe("/api/v1/groups?q=strik");
+  });
+  it("drops sted only on /begivenheder: it can be an address", () => {
+    expect(redactQuery("https://x.dk/begivenheder?sted=Vej+1&lat=56.1&lng=10.2&km=25")).toBe("https://x.dk/begivenheder?km=25");
+    expect(redactQuery("/grupper?sted=x")).toBe("/grupper?sted=x");
   });
   it("leaves a url without a query alone", () => {
     expect(redactQuery("/grupper")).toBe("/grupper");
@@ -51,5 +55,28 @@ describe("redactReplayEvent", () => {
   it("leaves other events alone", () => {
     const ev = { type: 3, data: {} };
     expect(redactReplayEvent(ev)).toBe(ev);
+  });
+});
+
+describe("redactEvent", () => {
+  it("drops the place from an error's page, its Referer and a replay's pages", () => {
+    const e = redactEvent({
+      request: { url: "https://x.dk/begivenheder?lat=56.1&lng=10.2&sted=Vej+1&km=25", headers: { Referer: "https://x.dk/begivenheder?sted=Vej+1" } },
+    });
+    expect(e.request).toEqual({ url: "https://x.dk/begivenheder?km=25", headers: { Referer: "https://x.dk/begivenheder" } });
+    const r = redactEvent({ type: "replay_event", urls: ["https://x.dk/begivenheder?lat=1&lng=2"] } as never) as { urls: string[] };
+    expect(r.urls).toEqual(["https://x.dk/begivenheder"]);
+  });
+  it("drops it from the server's own query string too", () => {
+    const e = redactEvent({ request: { url: "https://x.dk/begivenheder?sted=Vej+1&km=25", query_string: "sted=Vej+1&km=25" } });
+    expect(e.request?.query_string).toBe("km=25");
+  });
+  it("drops it from the server's Next context", () => {
+    const e = redactEvent({ contexts: { nextjs: { request_path: "/begivenheder?sted=Vej+1&lat=56.1&lng=10.2&tid=weekend", router_kind: "App Router" } } });
+    expect(e.contexts?.nextjs).toEqual({ request_path: "/begivenheder?tid=weekend", router_kind: "App Router" });
+  });
+  it("leaves an event without either alone", () => {
+    const e = { message: "x" };
+    expect(redactEvent(e)).toBe(e);
   });
 });
