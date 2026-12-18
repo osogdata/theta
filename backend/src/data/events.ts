@@ -2811,6 +2811,8 @@ export async function countUnplacedEvents(
 
 /** OSO-2360: the most `GET /events/map` draws; `meta.capped` says there were more. */
 export const EVENT_MAP_CAP = 2000;
+/** OSO-2360: how many events with a map point the map reads, in its order, to find its dots. */
+const EVENT_MAP_SCAN = 2 * EVENT_MAP_CAP;
 
 /** OSO-2360: one dot on the events map. */
 export interface EventMapPinRow {
@@ -2828,7 +2830,8 @@ export interface EventMapPinRow {
 
 /**
  * OSO-2360 (decision 2): every event in the window the viewer may find that
- * has a map point, as a dot, in ONE query: no author, no answers, no `can`.
+ * has a map point, as a dot: no author, no answers, no `can`. Two queries, the
+ * candidate ids and then the dots, never one per row.
  *
  * The rows are the list's (`listPlan` with only the time window: the same
  * `eventFindable`, the same window rule) less the ones with no map point, and
@@ -2836,8 +2839,8 @@ export interface EventMapPinRow {
  * event for its members alone). A series is one dot, at its first date on the
  * map in the window (its newest under `past`, the end the map is read from),
  * and `laterCount` counts its other dates on the map in the window. Ordered by
- * `startsAt` (newest first under `past`) and cut at `EVENT_MAP_CAP`, so a cut
- * drops the dates furthest from now.
+ * `startsAt` (newest first under `past`), at most `EVENT_MAP_CAP`; `capped`
+ * when there were more, or when the candidates ran out first.
  */
 export async function listEventMapPins(
   ctx: DataContext,
@@ -2846,8 +2849,24 @@ export async function listEventMapPins(
   const plan = listPlan(ctx, { ...opts, limit: 0, after: null });
   if (!plan) return { rows: [], capped: false };
   const past = opts.past === true;
-  const onMap: SeriesList = { placed: true, window: listWindow(opts, false).exact };
+  const window = listWindow(opts, false);
+  const onMap: SeriesList = { placed: true, window: window.exact };
   const first = past ? sql`>` : sql`<`;
+
+  /**
+   * THE SCAN STARTS FROM THE EVENTS THAT CAN STAND ON THE MAP (drizzle/0223):
+   * the first `EVENT_MAP_SCAN` of them in the map's order, read past RLS.
+   * Read from `events` by time, every row paid for `events`' policy and
+   * `eventFindable` before the map-point join dropped it, and most events
+   * have no point (2.6 s at 10 % pinned in review). The set is a prefix of
+   * time, so the visible ones in it are a prefix too; a full set means the
+   * map may have stopped early, which `capped` says.
+   */
+  const candidates = await ctx.tx.execute<{ id: number }>(sql`
+    SELECT app_event_ids_placed(${window.lower}, ${window.upper}, ${past}, ${EVENT_MAP_SCAN}) AS id`);
+  const ids = [...candidates].map((r) => Number(r.id));
+  if (ids.length === 0) return { rows: [], capped: false };
+
   const rows = await ctx.tx
     .select({
       id: events.id,
@@ -2868,7 +2887,13 @@ export async function listEventMapPins(
     .where(
       and(
         ...plan.conditions,
-        sql`(${events.seriesId} IS NULL OR NOT EXISTS (
+        sql`${events.id} = ANY (${`{${ids.join(",")}}`}::bigint[])`,
+        // `mp.lat IS NULL` is never true on an inner-joined row: it is there
+        // so the test names `mp`, and Postgres runs it after the join has
+        // dropped the rows with no map point rather than in the scan of
+        // `events`, where every unplaced k-th date of a series walked its
+        // k-1 earlier dates (11 s at 10 % pinned in review).
+        sql`(${events.seriesId} IS NULL OR mp.lat IS NULL OR NOT EXISTS (
           SELECT 1 FROM events s
            WHERE s.series_id = ${events.seriesId} AND s.deleted_at IS NULL
              AND (s.starts_at, s.id) ${first} (${events.startsAt}, ${events.id})
@@ -2877,7 +2902,10 @@ export async function listEventMapPins(
     )
     .orderBy(...(past ? [desc(events.startsAt), desc(events.id)] : [asc(events.startsAt), asc(events.id)]))
     .limit(EVENT_MAP_CAP + 1);
-  return { rows: rows.slice(0, EVENT_MAP_CAP), capped: rows.length > EVENT_MAP_CAP };
+  return {
+    rows: rows.slice(0, EVENT_MAP_CAP),
+    capped: rows.length > EVENT_MAP_CAP || ids.length === EVENT_MAP_SCAN,
+  };
 }
 
 /** `mapPointRows` of the listed row, joined as `mp`, for a list that filters on the map point. */

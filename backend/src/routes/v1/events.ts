@@ -400,7 +400,8 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       "that has a `mapPoint`, as a light dot: id, title, time, point, the host group whose pin it is, and " +
       "a series' other dates on the map. `?from=`/`?to=`/`?past=` as on `GET /events`; nothing else " +
       "filters the map. A series is one dot, at its first date in the window (newest under `past`). " +
-      "Ordered by `startsAt` (newest first under `past`), at most 2,000; `meta.capped` says there were more.",
+      "Ordered by `startsAt` (newest first under `past`), at most 2,000. `meta.capped` says there may be more: " +
+      "more than 2,000, or the first 4,000 events with a point in that order were read and not all were the caller's.",
     schema: { querystring: MapQuery },
     response: { data: z.array(EventMapPinSchema) },
     handler: async (request) => {

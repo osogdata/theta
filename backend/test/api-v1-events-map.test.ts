@@ -1,6 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 import { buildServer } from "../src/server.ts";
+import { withData } from "../src/data/context.ts";
 import {
   admin,
   closeFactories,
@@ -203,8 +205,35 @@ describe("GET /events/map", () => {
     const body = await map(w.q);
     expect(body.data).toHaveLength(2000);
     expect(body.meta.capped).toBe(true);
-    // The cut drops the dates furthest from now.
+    // The first 2,000 in the map's order.
     expect(body.data[1999]!.title).toBe("prik 2000");
+  });
+
+  it("reads the first 4,000 events with a point in its order, and says when it stopped there", async () => {
+    const w = window();
+    const insider = await user("Inde");
+    const closed = await group("private_group", null);
+    const open = await group("public_group", null);
+    await createMembership(insider.id, closed.id);
+    await admin`
+      WITH made AS (
+        INSERT INTO events (author_id, title, starts_at, location_lat, location_lng)
+        SELECT ${insider.id}, 'lukket ' || n, ${w.at(1)}::timestamptz + n * interval '1 minute', ${HERE.lat}, ${HERE.lng}
+          FROM generate_series(1, 4000) n
+        RETURNING id)
+      INSERT INTO event_groups (event_id, group_id) SELECT id, ${closed.id} FROM made`;
+    const later = await seedEvent({ authorId: insider.id, groupIds: [open.id], startsAt: w.at(20) });
+    await pinEvent(later.id, HERE);
+
+    // A stranger's first 4,000 candidates are all the closed group's.
+    const stranger = await map(w.q);
+    expect(stranger.data).toEqual([]);
+    expect(stranger.meta.capped).toBe(true);
+    // From the later event on, it is there.
+    expect(ids(await map(`from=${w.at(19).toISOString()}&to=${w.at(30).toISOString()}`))).toEqual([later.id]);
+    const member = await map(w.q, insider);
+    expect(member.data).toHaveLength(2000);
+    expect(member.meta.capped).toBe(true);
   });
 
   it("takes the time window and nothing else", async () => {
@@ -217,5 +246,33 @@ describe("GET /events/map", () => {
     expect(backwards.statusCode).toBe(422);
     const fields = (backwards.json() as { error: { fields: { path: string }[] } }).error.fields;
     expect(fields.map((f) => f.path)).toContain("to");
+  });
+});
+
+describe("app_event_ids_placed (drizzle/0223)", () => {
+  it("is SECURITY DEFINER with a pinned search_path", async () => {
+    const [f] = await admin<{ prosecdef: boolean; proconfig: string[] | null }[]>`
+      SELECT prosecdef, proconfig FROM pg_proc WHERE proname = 'app_event_ids_placed'`;
+    expect(f?.prosecdef).toBe(true);
+    expect(f?.proconfig ?? []).toContain("search_path=public, pg_temp");
+  });
+
+  it("starts from a Skjult group's pin for its members alone", async () => {
+    const w = window();
+    const member = await user("SkjultMedlem");
+    const outsider = await user("SkjultUde");
+    const secret = await group("secret_group", HERE);
+    await createMembership(member.id, secret.id);
+    const e = await seedEvent({ authorId: member.id, groupIds: [secret.id], startsAt: w.at(1) });
+    const placed = (who: SeededUser) =>
+      withData({ id: who.id, isStaff: false }, (ctx) =>
+        ctx.tx.execute<{ n: number }>(sql`
+          SELECT count(*)::int AS n
+            FROM app_event_ids_placed(${w.at(0).toISOString()}::timestamptz, ${w.at(2).toISOString()}::timestamptz,
+                                      false, 10) id
+           WHERE id = ${e.id}`),
+      );
+    expect([...(await placed(member))][0]).toEqual({ n: 1 });
+    expect([...(await placed(outsider))][0]).toEqual({ n: 0 });
   });
 });
