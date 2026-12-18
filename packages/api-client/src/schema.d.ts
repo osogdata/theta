@@ -48079,7 +48079,7 @@ export interface paths {
         };
         /**
          * Begivenheder: listen, kalenderen, gruppens og den anonyme.
-         * @description FOUR legacy listings in one collection (§2.8 #66-68). `?group=` takes a group id or slug; `?from=`/`?to=` are ISO instants and replace `?year=&month=`, so a week view is free; `?past=true` walks backwards in time; `?attending=me` keeps only the events the caller answered going or interested to, or created and has not declined. Cursor-paginated (§1.3), never a `total`. A PRIVATE event inside a public group is not listed to a non-member (E3).
+         * @description FOUR legacy listings in one collection (§2.8 #66-68). `?group=` takes a group id or slug; `?from=`/`?to=` are ISO instants and replace `?year=&month=`, so a week view is free; `?past=true` walks backwards in time; `?attending=me` keeps only the events the caller answered going or interested to, or created and has not declined. Cursor-paginated (§1.3), never a `total`. A PRIVATE event inside a public group is not listed to a non-member (E3). OSO-2357: `?whose=mine` keeps the events of the caller's groups and the ones they answered, created, organize or are invited to. `?lat=&lng=` (never stored) or `?near=profile` (the centre of the caller's postnummer or kommune; none, and the list is not narrowed) with `?within=5|10|25|50` km (default 10) keeps the events whose `mapPoint` is that close; then `meta.origin` says where from, every event carries `distanceKm`, `?sort=nearest` orders by distance, then time, and the first page's `meta.unplacedCount` counts, to 100, the events left out for having no `mapPoint`, which `?placed=false` lists.
          */
         get: {
             parameters: {
@@ -48091,6 +48091,13 @@ export interface paths {
                     to?: string;
                     past?: "true" | "false";
                     attending?: "me";
+                    whose?: "mine";
+                    lat?: number;
+                    lng?: number;
+                    near?: "profile";
+                    within?: "5" | "10" | "25" | "50";
+                    sort?: "soonest" | "nearest";
+                    placed?: "false";
                     cursor?: string;
                     limit?: number;
                 };
@@ -60782,6 +60789,33 @@ export interface components {
             alt: string;
             href?: string;
         };
+        /** @description A point in Denmark, WGS84 degrees. */
+        Point: {
+            lat: number;
+            lng: number;
+        };
+        /** @description An address from the address search, with its point. */
+        PlaceHit: {
+            label: string;
+            point: components["schemas"]["Point"];
+        };
+        /** @description The simplified outline of a region, kommune or postnummer. */
+        AreaShape: {
+            bbox: [
+                [
+                    number,
+                    number
+                ],
+                [
+                    number,
+                    number
+                ]
+            ];
+            polygons: [
+                number,
+                number
+            ][][][];
+        };
         ResponseMeta: {
             requestId: string;
             state?: string;
@@ -60799,6 +60833,13 @@ export interface components {
                 linearIssuesChecked?: number;
                 linearIssuesSkipped?: number;
             };
+            origin?: {
+                point: components["schemas"]["Point"];
+                label: string | null;
+                approximate: boolean;
+            } | null;
+            unplacedCount?: number;
+            unplacedMore?: boolean;
             deprecations?: {
                 operation: string;
                 sunsetAt: string;
@@ -60901,6 +60942,7 @@ export interface components {
             /** Format: date-time */
             lastStartsAt: string;
             laterCount: number;
+            laterOnList: number | null;
         };
         FeedEvent: {
             id: EntityId<"event">;
@@ -60918,33 +60960,6 @@ export interface components {
                 rsvp: boolean;
                 rsvpGoing: boolean;
             };
-        };
-        /** @description A point in Denmark, WGS84 degrees. */
-        Point: {
-            lat: number;
-            lng: number;
-        };
-        /** @description An address from the address search, with its point. */
-        PlaceHit: {
-            label: string;
-            point: components["schemas"]["Point"];
-        };
-        /** @description The simplified outline of a region, kommune or postnummer. */
-        AreaShape: {
-            bbox: [
-                [
-                    number,
-                    number
-                ],
-                [
-                    number,
-                    number
-                ]
-            ];
-            polygons: [
-                number,
-                number
-            ][][][];
         };
         GroupRuleCapabilities: {
             edit: boolean;
@@ -62367,6 +62382,14 @@ export interface components {
             name: string;
             imageUrl: string | null;
         };
+        EventMapPoint: {
+            lat: number;
+            lng: number;
+            /** @enum {string} */
+            source: "event" | "group";
+            groupId: EntityId<"group"> | null;
+            groupName: string | null;
+        };
         Event: {
             id: EntityId<"event">;
             title: string;
@@ -62378,6 +62401,8 @@ export interface components {
             locationUrl: string | null;
             point: components["schemas"]["Point"] | null;
             address: string | null;
+            mapPoint: components["schemas"]["EventMapPoint"] | null;
+            distanceKm: number | null;
             /** Format: date-time */
             startsAt: string;
             endsAt: string | null;

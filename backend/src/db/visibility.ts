@@ -20,7 +20,7 @@ import { events } from "./schema/events.ts";
  * and by site admins before.
  *
  * And one grant that is not a membership: Theta's staff may READ a group they
- * opened as moderators, for two hours, logged (drizzle/0220, `staffPeek`
+ * opened as moderators, for two hours, logged (drizzle/0222, `staffPeek`
  * below). Never a write, never listed, never anybody but that staff member.
  *
  * A viewer may OPEN A GROUP'S PAGE — its row in `groups`, i.e. its name,
@@ -148,7 +148,7 @@ export function groupVisible(
 }
 
 /**
- * THE STAFF PEEK (drizzle/0220): a group the viewer, as staff, opened with
+ * THE STAFF PEEK (drizzle/0222): a group the viewer, as staff, opened with
  * "Åbn gruppen som Theta-moderator" and whose two hours have not run out. The
  * twin of the `*_staff_peek` SELECT policies. A set evaluated once per
  * statement, empty for everybody who is not staff right now. Only for the

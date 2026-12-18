@@ -21,7 +21,7 @@ import people from "@/lib/i18n/messages/dms";
 import { profileHref } from "@/lib/profileHref";
 
 /**
- * THETAS TEAM ON A GROUP'S PAGE (backend drizzle/0220), above the group's
+ * THETAS TEAM ON A GROUP'S PAGE (backend drizzle/0222), above the group's
  * card. Only Theta's staff (site admins and moderators) are sent `group.staff`,
  * so for everybody else this draws nothing.
  *

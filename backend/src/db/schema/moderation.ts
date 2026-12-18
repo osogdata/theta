@@ -274,7 +274,7 @@ export const contentReports = pgTable(
 );
 
 /**
- * A STAFF MEMBER OPENED A PRIVATE OR SKJULT GROUP (drizzle/0220). The row is
+ * A STAFF MEMBER OPENED A PRIVATE OR SKJULT GROUP (drizzle/0222). The row is
  * both the grant and the audit log: it admits `user_id` to read `group_id`,
  * read-only, until `expires_at` (`app_staff_peek_group_ids`), and records why.
  * Written only by `app_staff_open_group`. No foreign key to `groups`, so the
@@ -299,7 +299,7 @@ export const staffGroupPeeks = pgTable(
 );
 
 /**
- * A GROUP THETA'S STAFF DELETED (drizzle/0220): who, which group by name, why,
+ * A GROUP THETA'S STAFF DELETED (drizzle/0222): who, which group by name, why,
  * its admins and moderators at the time, and the reports about it. Written only by
  * `app_staff_delete_group`, in the same statement as the delete.
  */

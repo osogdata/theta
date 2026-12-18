@@ -3,16 +3,18 @@
 import { patchThreadPosts } from "./useConversation";
 import {
   useInfiniteQuery,
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
 import { isThetaError, paginate, type components, type Page } from "@theta/api-client";
-import { thetaApi, dataOf, pageOf, MAX_PAGE_LIMIT } from "@/lib/api/theta";
+import { thetaApi, dataOf, pageOf, unwrapV1, MAX_PAGE_LIMIT } from "@/lib/api/theta";
 import { retryUnlessRefused } from "./queryRetry";
 import { knownInLists } from "./knownInLists";
 import { MY_GROUPS_KEY } from "./useMyGroups";
+import type { Distance } from "../begivenhederUrl";
 
 /**
  * EVENTS, ON /api/v1 — spec §2.8
@@ -53,6 +55,12 @@ export type EventPostCard = Schemas["EventPostCard"];
 export type CreateEventInput = Schemas["CreateEventBodyInput"];
 export type UpdateEventInput = Schemas["UpdateEventBodyInput"];
 
+/** Where to look (OSO-2357): a point, or the viewer's profile area, which the server resolves. */
+export type EventPlaceQuery = { lat: number; lng: number } | { near: "profile" };
+
+/** Where the server measured from, and how many events it left out for having no place. */
+export type EventOrigin = NonNullable<Schemas["ResponseMeta"]["origin"]>;
+
 interface EventFilters {
   /** A group id or slug (D8) — a group the viewer may not read is a 404. */
   group?: string | number | undefined;
@@ -64,10 +72,25 @@ interface EventFilters {
   past?: boolean | undefined;
   /** Only events the viewer answered "going" or "interested" to — the side menu's list. */
   attending?: boolean | undefined;
+  /** Mine (OSO-2357): my groups' events and the ones I answered, organise, made or am invited to. */
+  mine?: boolean | undefined;
+  /** Only events within `within` km of here (their own pin, else their host group's). */
+  place?: EventPlaceQuery | null | undefined;
+  within?: Distance | undefined;
+  /** Nearest first; needs `place`. */
+  nearest?: boolean | undefined;
+  /** Only the events with no place at all (the list's "Vis dem"). Never with `place`. */
+  unplaced?: boolean | undefined;
   limit?: number | undefined;
 }
 
+function placeKey(place: EventPlaceQuery | null | undefined): string {
+  if (!place) return "";
+  return "near" in place ? "profile" : `${place.lat},${place.lng}`;
+}
+
 function eventsKey(filters: EventFilters): string[] {
+  const finding = filters.mine || filters.place || filters.nearest || filters.unplaced;
   return [
     "v1",
     "events",
@@ -77,7 +100,63 @@ function eventsKey(filters: EventFilters): string[] {
     String(filters.past ?? false),
     // Appended only when set, so every existing key stays what it was.
     ...(filters.attending ? ["attending"] : []),
+    ...(finding
+      ? [
+          "find",
+          filters.mine ? "mine" : "",
+          placeKey(filters.place),
+          filters.place ? String(filters.within ?? "") : "",
+          filters.nearest ? "nearest" : "",
+          filters.unplaced ? "unplaced" : "",
+        ]
+      : []),
   ];
+}
+
+/** `GET /events`' query for these filters. */
+function eventsQuery(filters: EventFilters, cursor: string | null) {
+  const place = filters.place;
+  return {
+    ...(filters.group !== undefined ? { group: String(filters.group) } : {}),
+    ...(filters.from ? { from: filters.from } : {}),
+    ...(filters.to ? { to: filters.to } : {}),
+    ...(filters.past ? { past: "true" as const } : {}),
+    ...(filters.attending ? { attending: "me" as const } : {}),
+    ...(filters.mine ? { whose: "mine" as const } : {}),
+    ...(place ? ("near" in place ? { near: "profile" as const } : { lat: place.lat, lng: place.lng }) : {}),
+    ...(place && filters.within ? { within: String(filters.within) as `${Distance}` } : {}),
+    ...(place && filters.nearest ? { sort: "nearest" as const } : {}),
+    ...(!place && filters.unplaced ? { placed: "false" as const } : {}),
+    ...(filters.limit ? { limit: filters.limit } : {}),
+    ...(cursor ? { cursor } : {}),
+  };
+}
+
+/**
+ * A page of events, with what a place search adds in `meta`: where it was
+ * measured from (`null` when `near=profile` found no usable area, and the
+ * page is then the unplaced search it fell back to), and how many events it
+ * left out for having no place — a count the server stops at 100, with
+ * `unplacedMore` when there were more.
+ */
+export type EventsPage = Page<ThetaEvent> & {
+  origin: EventOrigin | null;
+  unplacedCount: number | null;
+  unplacedMore: boolean;
+};
+
+function eventsPageOf(result: Parameters<typeof unwrapV1>[0]): EventsPage {
+  const envelope = unwrapV1<ThetaEvent[] | null>(result);
+  const meta = envelope.meta as Schemas["ResponseMeta"];
+  return {
+    items: envelope.data ?? [],
+    nextCursor: envelope.page?.nextCursor ?? null,
+    prevCursor: envelope.page?.prevCursor ?? null,
+    hasMore: envelope.page?.hasMore ?? false,
+    origin: meta.origin ?? null,
+    unplacedCount: meta.unplacedCount ?? null,
+    unplacedMore: meta.unplacedMore ?? false,
+  };
 }
 
 export function useV1Events(filters: EventFilters = {}, options: { enabled?: boolean } = {}) {
@@ -85,22 +164,8 @@ export function useV1Events(filters: EventFilters = {}, options: { enabled?: boo
     queryKey: eventsKey(filters),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
-      thetaApi.http
-        .GET("/events", {
-          params: {
-            query: {
-              ...(filters.group !== undefined ? { group: String(filters.group) } : {}),
-              ...(filters.from ? { from: filters.from } : {}),
-              ...(filters.to ? { to: filters.to } : {}),
-              ...(filters.past ? { past: "true" as const } : {}),
-              ...(filters.attending ? { attending: "me" as const } : {}),
-              ...(filters.limit ? { limit: filters.limit } : {}),
-              ...(pageParam ? { cursor: pageParam } : {}),
-            },
-          },
-        })
-        .then(pageOf<ThetaEvent>),
-    getNextPageParam: (last: Page<ThetaEvent>) => (last.hasMore ? last.nextCursor : undefined),
+      thetaApi.http.GET("/events", { params: { query: eventsQuery(filters, pageParam) } }).then(eventsPageOf),
+    getNextPageParam: (last: EventsPage) => (last.hasMore ? last.nextCursor : undefined),
     enabled: options.enabled ?? true,
     retry: retryUnlessRefused,
   });
@@ -123,10 +188,10 @@ export function flatEvents(data: { pages: Page<ThetaEvent>[] } | undefined): The
  *
  * `paginate` keeps the cursor inside itself, so a filter change cannot feed a
  * cursor minted under another window back to the server (`400 cursorMismatch`,
- * §1.3).
+ * §1.3). Mine and a place (OSO-2357) narrow the month as they narrow the list.
  */
 export function useV1EventWindow(
-  window: { from: string; to: string },
+  window: EventFilters & { from: string; to: string },
   options: { enabled?: boolean } = {},
 ) {
   return useQuery({
@@ -135,22 +200,46 @@ export function useV1EventWindow(
       const events: ThetaEvent[] = [];
       for await (const event of paginate<ThetaEvent>((cursor) =>
         thetaApi.http
-          .GET("/events", {
-            params: {
-              query: {
-                from: window.from,
-                to: window.to,
-                limit: MAX_PAGE_LIMIT,
-                ...(cursor ? { cursor } : {}),
-              },
-            },
-          })
+          .GET("/events", { params: { query: eventsQuery({ ...window, limit: MAX_PAGE_LIMIT }, cursor) } })
           .then(pageOf<ThetaEvent>),
       )) {
         events.push(event);
       }
       return events;
     },
+    enabled: options.enabled ?? true,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** The most events the map draws; past it, it says so (OSO-2357). */
+export const EVENT_MAP_CAP = 300;
+
+/**
+ * THE MAP'S EVENTS: the list's collection, walked to `EVENT_MAP_CAP`. A map
+ * cannot "load more", so it reads up to the cap at once and says when there
+ * were more (`capped`), and the first page's `meta` comes with it.
+ */
+export function useV1EventMap(filters: EventFilters, options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: [...eventsKey(filters), "map"],
+    queryFn: async () => {
+      const events: ThetaEvent[] = [];
+      let first: EventsPage | null = null;
+      let cursor: string | null = null;
+      for (;;) {
+        const page: EventsPage = await thetaApi.http
+          .GET("/events", { params: { query: eventsQuery({ ...filters, limit: MAX_PAGE_LIMIT }, cursor) } })
+          .then(eventsPageOf);
+        first ??= page;
+        events.push(...page.items);
+        if (!page.hasMore || !page.nextCursor) return { events, capped: false, first };
+        if (events.length >= EVENT_MAP_CAP) return { events: events.slice(0, EVENT_MAP_CAP), capped: true, first };
+        cursor = page.nextCursor;
+      }
+    },
+    // A new filter keeps the map drawn, and the reader's pan and zoom, while it loads.
+    placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
     retry: retryUnlessRefused,
   });

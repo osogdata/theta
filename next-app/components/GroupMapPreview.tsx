@@ -328,16 +328,24 @@ export function MapPopover({
   latlng,
   label,
   onClose,
+  focusFirst = false,
   children,
 }: {
   map: L.Map;
   latlng: L.LatLng;
   label: string;
   onClose: () => void;
+  /** Opened from the keyboard: its first link or button takes the focus once it is drawn. */
+  focusFirst?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<PopoverPlace | null>(null);
+  // Not before it is placed: until then it is `visibility: hidden`, and a hidden element takes no focus.
+  const placed = place !== null;
+  useEffect(() => {
+    if (focusFirst && placed) ref.current?.querySelector<HTMLElement>("a[href], button")?.focus({ preventScroll: true });
+  }, [focusFirst, placed]);
 
   useLayoutEffect(() => {
     const el = ref.current;

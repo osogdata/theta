@@ -8,7 +8,7 @@ import { invalidateGroupDocuments } from "@/lib/hooks/useGroupPage";
 type Schemas = components["schemas"];
 
 /**
- * THETA'S STAFF AND A GROUP THEY ARE NOT IN (backend drizzle/0220).
+ * THETA'S STAFF AND A GROUP THEY ARE NOT IN (backend drizzle/0222).
  *
  * Opening it read-only changes what every one of the group's reads answers,
  * so on success the whole `v1` cache for the group is read again: the

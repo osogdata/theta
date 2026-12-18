@@ -580,6 +580,8 @@ const EVENT: ThetaEvent = {
   locationUrl: null,
   point: null,
   address: null,
+  mapPoint: null,
+  distanceKm: null,
   startsAt: new Date(now + 3 * 24 * 60 * 60_000).toISOString(),
   endsAt: null,
   isPrivate: false,

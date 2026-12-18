@@ -849,7 +849,7 @@ export function bookmarkableSql(ctx: DataContext): SQL<boolean> {
     publishedRow(posts.publishedAt, posts.authorId, viewer),
     // `postReadable` reduces to this once `container_type = 'group'` holds, and
     // skipping its event subplans saves 2-4 ms of planning on every card hydrate.
-    // Not for a staff peek (drizzle/0220): read-only, so nothing to save.
+    // Not for a staff peek (drizzle/0222): read-only, so nothing to save.
     groupVisible(posts.groupId, viewer.id, { staffPeek: false }),
   )})`;
 }

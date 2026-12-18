@@ -20,7 +20,7 @@ import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-he
 
 /**
  * THETA'S STAFF OPEN A PRIVATE OR SKJULT GROUP, READ-ONLY, AND DELETE A GROUP
- * (drizzle/0220).
+ * (drizzle/0222).
  *
  * Without a peek a staff member is a stranger in a private group (OSO-517:
  * test/acl-rls-backstop.test.ts keeps asserting that). With one, they read

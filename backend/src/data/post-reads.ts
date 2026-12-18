@@ -89,7 +89,7 @@ export async function markPostsSeen(
         isNull(posts.parentId),
         isNull(posts.deletedAt),
         eq(posts.containerType, "group"),
-        // Not for a staff peek (drizzle/0220): read-only, so no read marks.
+        // Not for a staff peek (drizzle/0222): read-only, so no read marks.
         groupVisible(posts.groupId, viewerId, { staffPeek: false }),
         publishedRow(posts.publishedAt, posts.authorId, ctx.viewer),
         heldPostVisible(posts.hiddenAt, posts.staffHiddenAt, posts.authorId, posts.groupId, ctx.viewer),

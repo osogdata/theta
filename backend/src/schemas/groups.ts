@@ -488,7 +488,7 @@ export const GroupSchema = z
     runBy: z.array(z.object({ id: entityId("user"), name: z.string() })).optional(),
 
     /**
-     * THETA'S STAFF ON THIS GROUP (drizzle/0220): `null` for everybody who is
+     * THETA'S STAFF ON THIS GROUP (drizzle/0222): `null` for everybody who is
      * not staff right now (admin or moderator with a recent two-step).
      * `peekingUntil` is when the viewer's read-only peek ends, `null` when
      * they hold none; `canPeek` is whether "Åbn gruppen som Theta-moderator"

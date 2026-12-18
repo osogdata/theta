@@ -84,6 +84,25 @@ describe("Om samtalen", () => {
     expect(screen.queryByRole("link", { name: "Niels Melballe" })).toBeNull();
   });
 
+  it("leads from the big picture and name to the group, or the one other person (OSO-2359)", () => {
+    const face = () => screen.getByText("Familien", { selector: "p" }).closest("a");
+    stub.conversation = conversation({ group: { id: 5, name: "Familien", slug: "5" } as Conversation["group"] });
+    const { unmount } = render(<ConversationDetailsContent conversationId={1} />);
+    expect(face()).toHaveAttribute("href", "/grupper/5");
+    unmount();
+
+    // A group of people has no one page to lead to.
+    stub.conversation = conversation({});
+    const again = render(<ConversationDetailsContent conversationId={1} />);
+    expect(face()).toBeNull();
+    again.unmount();
+
+    stub.conversation = conversation({ name: null, isGroup: false });
+    render(<ConversationDetailsContent conversationId={1} />);
+    const links = screen.getAllByRole("link", { name: "Esther Lindholm" });
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/profil/7", "/profil/7"]); // the face, and the list
+  });
+
   it("lists the other half of a 1:1 who left, and a deleted account without a link", () => {
     const self = { user: user(9, "Niels Melballe"), isSelf: true };
     stub.conversation = conversation({
@@ -174,7 +193,8 @@ describe("Om samtalen as a dialog", () => {
     const onClose = vi.fn();
     render(<ConversationInfoDialog conversationId={1} open onClose={onClose} closeOnLink />);
 
-    fireEvent.click(screen.getByRole("link", { name: "Familien" }));
+    // The face's link and the line's both lead to the group; the face is first.
+    fireEvent.click(screen.getAllByRole("link", { name: "Familien" })[0]);
     expect(onClose).toHaveBeenCalled();
   });
 });

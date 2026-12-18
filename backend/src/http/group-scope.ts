@@ -116,7 +116,7 @@ export async function enforceGroupScope(
 
   /**
    * THE CONTENT RULE HAS NO AMBIENT STAFF ARM, and this is one of the places
-   * that matters. The one staff arm is the explicit peek (drizzle/0220,
+   * that matters. The one staff arm is the explicit peek (drizzle/0222,
    * `contentReadAllows`), which the database admits through its own SELECT
    * policies, so the 200 and the rows still agree.
    *

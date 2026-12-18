@@ -12,7 +12,6 @@ import {
 import { INTL_TAG, type Locale } from "@/lib/i18n/core";
 import { getLocale } from "@/lib/i18n/server";
 import m from "@/lib/i18n/messages/about";
-import faq, { FAQ_TOPICS } from "@/lib/i18n/messages/aboutFaq";
 import getTheApp from "@/lib/i18n/messages/getTheApp";
 import { GET_THE_APP_PATH } from "@/lib/getTheApp";
 import { CHANGELOG_PATH, THETA_NEWS_PATH } from "@/lib/changelogCategories";
@@ -26,9 +25,9 @@ import { HelpList } from "./HelpList";
 import { formatVersion, VersionRow } from "./VersionRow";
 import { AboutTitle } from "./AboutTitle";
 import { ABOUT_COLUMN_CLASS } from "./aboutColumn";
-import { Faq, type FaqTopic } from "./Faq";
-import { FaqText } from "./FaqText";
 import { SectionIcon } from "./SectionIcon";
+import { FaqCard } from "./faq/FeedbackFaqPage";
+import { loadFaq } from "./loadFaq";
 
 type T = (typeof m)["da"];
 
@@ -120,13 +119,16 @@ async function loadMeta(): Promise<Pick<
  * versions and where to get help. The changelog that used to fill the middle
  * of the page has its own, `/om/nyheder/changelog`, linked from the version box.
  *
+ * The questions are the FAQ's own box (`FaqCard`, the whole of `/om/faq`),
+ * the one list the site's admins keep in Redigér.
+ *
  * A computer has the platform, the project and the questions in the main
  * column and the side boxes beside them. A phone has one column, with the
  * side boxes (app, versions, help) last, after the questions. They are
  * therefore drawn twice, one copy per layout, each hidden in the other.
  */
 export default async function OmPage() {
-  const meta = await loadMeta();
+  const [meta, faq] = await Promise.all([loadMeta(), loadFaq()]);
   const locale = await getLocale();
   const t = m[locale];
 
@@ -150,7 +152,8 @@ export default async function OmPage() {
             <Help t={t} />
           </div>
           <Project t={t} />
-          <Questions t={t} locale={locale} />
+          {/* The same box as /om/faq. `id="faq"` keeps old `/om#faq` links landing on it. */}
+          <FaqCard initial={faq} id="faq" className="lg:col-start-1 scroll-mt-20" />
           {/* On a phone the side boxes come last, after the questions (Thea, 2026-12-04/05);
               beside the page on a computer, in the column above. */}
           <div className="space-y-4 lg:hidden">
@@ -253,31 +256,6 @@ function LinkList({ links }: { links: [string, string][] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function Questions({ t, locale }: { t: T; locale: Locale }) {
-  const text = faq[locale] as unknown as Record<string, string>;
-  const topics: FaqTopic[] = FAQ_TOPICS.map(({ topic, questions }) => ({
-    name: text[topic],
-    count: t.questionCount(questions.length),
-    questions: questions.map((q) => ({
-      question: text[q],
-      answer: <FaqText text={text[`${q}a`]} />,
-    })),
-  }));
-  return (
-    // `id="faq"` is FAQ_PATH's anchor (lib/support.ts): the feedback dialog links here.
-    <Box id="faq" className="lg:col-start-1 scroll-mt-20">
-      <div className="flex items-start gap-3">
-        <SectionIcon mark="book" />
-        <h2 className={H2}>{t.faqHeading}</h2>
-      </div>
-      {t.faqIntro && <p className={`mt-3 ${BODY}`}>{t.faqIntro}</p>}
-      <div className="mt-4">
-        <Faq topics={topics} topicsLabel={t.faqTopics} />
-      </div>
-    </Box>
   );
 }
 

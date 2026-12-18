@@ -109,7 +109,7 @@ export async function pendingCount(ctx: DataContext): Promise<number> {
 
 /**
  * Who has a PENDING report about the group: told when Theta deletes it
- * (drizzle/0220), since the cascade takes their report with the group.
+ * (drizzle/0222), since the cascade takes their report with the group.
  */
 export async function pendingReporterIds(ctx: DataContext, groupId: number): Promise<number[]> {
   const rows = await ctx.tx

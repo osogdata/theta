@@ -342,7 +342,7 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
         await request.data(async (ctx) => {
           const post = await reactionsRepo.findVisiblePost(ctx, postId);
           if (!post || post.parentId != null) throw new Problem("notFound");
-          // A staff peek is read-only (drizzle/0220): no mute row either.
+          // A staff peek is read-only (drizzle/0222): no mute row either.
           if (await groupsRepo.seenOnlyByStaffPeek(ctx, post.groupId)) throw new Problem("notFound");
           await notificationsRepo.setPostMuted(ctx, postId, muted);
         });

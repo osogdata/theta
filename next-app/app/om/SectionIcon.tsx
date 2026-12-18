@@ -3,7 +3,7 @@ import { FAQ_GLYPH } from "@/components/HeaderIcons";
 /**
  * THE MARK BEFORE A BOX'S HEADING on /om (OSO-1684), each in the same green
  * square: Theta's mark for the platform, Os & Data's dandelion for the
- * project, an open book for the questions, a question mark for Ofte stillede spørgsmål.
+ * project, a question mark for Ofte stillede spørgsmål.
  * In Windows high contrast the square is an outline and the mark the text
  * colour.
  *
@@ -11,7 +11,7 @@ import { FAQ_GLYPH } from "@/components/HeaderIcons";
  * two are lines in `currentColor`. So all three take the square's colour in
  * every theme. Decoration: the heading beside it says what the box is.
  */
-export function SectionIcon({ mark }: { mark: "theta" | "osogdata" | "book" | "faq" }) {
+export function SectionIcon({ mark }: { mark: "theta" | "osogdata" | "faq" }) {
   return (
     <span
       aria-hidden
@@ -30,19 +30,6 @@ export function SectionIcon({ mark }: { mark: "theta" | "osogdata" | "book" | "f
         >
           {FAQ_GLYPH}
         </svg>
-      ) : mark === "book" ? (
-        <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M2 5.5C4.5 4 8 4 12 6c4-2 7.5-2 10-.5V19c-2.5-1.5-6-1.5-10 .5-4-2-7.5-2-10-.5zM12 6v13.5" />
-        </svg>
       ) : mark === "osogdata" ? (
         <OsOgDataMark />
       ) : (
@@ -54,7 +41,7 @@ export function SectionIcon({ mark }: { mark: "theta" | "osogdata" | "book" | "f
 
 /**
  * Os & Data's dandelion as an icon: six of the 46 stems in their logo file,
- * spread around, each with its cross, in the book's stroke (2), so the three
+ * spread around, each with its cross, in the question mark's stroke (2), so the three
  * marks weigh the same.
  */
 const OS_OG_DATA_STEMS =

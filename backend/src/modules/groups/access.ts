@@ -22,7 +22,7 @@ import { MAX_GROUP_DEPTH } from "./tree.ts";
  *
  * PLATFORM STAFF ARE NOT AN ARM OF ANYTHING IN THIS FILE (OSO-517), with one
  * exception for READING: a staff member's explicit, logged, two-hour peek of
- * one group (`contentReadAllows`, drizzle/0220). The
+ * one group (`contentReadAllows`, drizzle/0222). The
  * plugin's `return true if user.admin?` made a site admin a group admin
  * everywhere; here a site admin is an ordinary user in every group they hold
  * no role in. Site-wide authority lives on `/admin/*` (`canAdministerSite`,
@@ -180,7 +180,7 @@ export function contentRuleAllows(access: GroupAccessRow): boolean {
 /**
  * MAY THE VIEWER READ THIS GROUP'S CONTENT, THE STAFF PEEK INCLUDED?
  *
- * `contentRuleAllows`, or a staff member's unexpired peek (drizzle/0220): they
+ * `contentRuleAllows`, or a staff member's unexpired peek (drizzle/0222): they
  * pressed "Åbn gruppen som Theta-moderator", gave a reason, and may read the
  * group for two hours. This is the one exception to "platform staff is not an
  * arm of this rule" above, and it is NOT ambient: the grant is per group, per
@@ -196,7 +196,7 @@ export function contentReadAllows(access: GroupAccessRow): boolean {
   return contentRuleAllows(access) || staffPeekActive(access);
 }
 
-/** The viewer holds an unexpired staff peek of this group (drizzle/0220). */
+/** The viewer holds an unexpired staff peek of this group (drizzle/0222). */
 export function staffPeekActive(access: GroupAccessRow): boolean {
   return access.viewerIsStaff && access.staffPeekUntil != null && access.staffPeekUntil.getTime() > Date.now();
 }
@@ -285,7 +285,7 @@ export function groupCapabilities(
     // The CONTENT rule, from the same function the route guard applies — so a
     // client that renders the lock panel on `!can.readContent` and a server
     // that 404s the posts are one decision, not two.
-    // A staff peek reads too (drizzle/0220); nothing below follows from it.
+    // A staff peek reads too (drizzle/0222); nothing below follows from it.
     readContent: contentReadAllows(access),
     createPost: participates,
     comment: participates,

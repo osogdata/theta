@@ -14,7 +14,7 @@ import { requireFreshTwoStep } from "../../modules/two-step/service.ts";
 import { timestamp } from "../../schemas/common.ts";
 
 /**
- * THETA'S STAFF AND A GROUP THEY ARE NOT IN (drizzle/0220). Two acts, both
+ * THETA'S STAFF AND A GROUP THEY ARE NOT IN (drizzle/0222). Two acts, both
  * `STAFF` (admin or moderator with a recent two-step, the report queues'
  * gate since 0218), both with a reason that is logged:
  *

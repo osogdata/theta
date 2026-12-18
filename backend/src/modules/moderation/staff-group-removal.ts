@@ -9,7 +9,7 @@ import { THETA_MESSAGE_TEXT_MAX } from "../notifications/theta-message.ts";
 import { NOTIFICATION_TYPES } from "../notifications/types.ts";
 
 /**
- * THETA'S STAFF DELETE A GROUP (drizzle/0220). Decided with Niels on
+ * THETA'S STAFF DELETE A GROUP (drizzle/0222). Decided with Niels on
  * 2026-12-17: the same hard delete a group's own admin makes, refused while
  * the group has sub-groups, with a reason that is logged
  * (`staff_group_deletions`) and told to the group's admins and moderators.

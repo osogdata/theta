@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import m from "@/lib/i18n/messages/feedbackFaq";
+import { loadFaq } from "../loadFaq";
 import { FeedbackFaqPage } from "./FeedbackFaqPage";
 
 /**
- * OFTE STILLEDE SPØRGSMÅL: the feedback members write most often, answered, in the
- * shape of Om Theta's questions. The header's bulb offers it beside Giv
- * feedback. Danish metadata for crawlers, as /om; the tab title follows the
- * reader's language (`FeedbackFaqPage`).
+ * OFTE STILLEDE SPØRGSMÅL: the same box as on Om Theta, on a page of its own,
+ * which the header's bulb offers beside Giv feedback. Danish metadata for
+ * crawlers, as /om; the tab title follows the reader's language
+ * (`FeedbackFaqPage`).
  */
 export const metadata: Metadata = (() => {
   const t = m.da;
@@ -23,6 +24,6 @@ export const metadata: Metadata = (() => {
   };
 })();
 
-export default function Page() {
-  return <FeedbackFaqPage />;
+export default async function Page() {
+  return <FeedbackFaqPage initial={await loadFaq()} />;
 }

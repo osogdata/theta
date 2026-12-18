@@ -35,6 +35,21 @@ export const EventSeriesSchema = z
     repeat: z.enum(SERIES_REPEATS),
     lastStartsAt: timestamp(),
     laterCount: z.number().int().nonnegative(),
+    /**
+     * OSO-2357: set ONLY when the list this came from shows a series by its
+     * next date ("next date only"), and then the number of later dates that
+     * list holds back behind this one: "+N flere datoer" whenever it is not
+     * null, with no rule to re-derive. `GET /events` collapses a series on
+     * an upcoming list with no window of `?group=`, `?attending=me` or
+     * `?whose=mine`, and on any upcoming list with `?sort=nearest` (window or
+     * not); a date outside the list's place neither hides this one nor is
+     * counted. `null` everywhere else: the event page, a feed card, a window
+     * (the calendar), `?past=true`, plain Alle sorted by time.
+     *
+     * A field of its own rather than a nullable `laterCount`, which shipped
+     * clients read as a number and the contract gate would refuse to widen.
+     */
+    laterOnList: z.number().int().nonnegative().nullable(),
   })
   .meta({ id: "EventSeries" });
 

@@ -1494,7 +1494,7 @@ export function buildContentRemovedEmail(args: {
 }
 
 /**
- * THETA DELETED A GROUP YOU RAN (drizzle/0220), to each of its admins and
+ * THETA DELETED A GROUP YOU RAN (drizzle/0222), to each of its admins and
  * moderators: which group and the staff's reason. A service mail, sent at
  * once whatever their settings say, like `buildContentRemovedEmail`, and of
  * the same kind: the group is gone, so there is no page to link to.

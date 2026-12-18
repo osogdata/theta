@@ -1,7 +1,7 @@
 import { defineMessages } from "../lib/i18n.ts";
 
 /**
- * THETA'S STAFF DELETE A GROUP (drizzle/0220): what the group's admins and
+ * THETA'S STAFF DELETE A GROUP (drizzle/0222): what the group's admins and
  * moderators are told, in the bell (`thetaMessage`, at most 200 characters)
  * and by email, with the reason the staff gave.
  */

@@ -5,7 +5,7 @@ import type { Group } from "@theta/api-client";
 import { StaffGroupBar } from "../StaffGroupBar";
 
 /**
- * Thetas team on a group's page (backend drizzle/0220). Drawn from
+ * Thetas team on a group's page (backend drizzle/0222). Drawn from
  * `group.staff` alone, which only staff are sent: nothing for anybody else,
  * the read-only peek on a group they cannot read, its end time and the
  * group's admins while they can, and "Slet gruppen" always.

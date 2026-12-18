@@ -3,7 +3,7 @@ import { useNavigation, useRouter } from "expo-router";
 import { useContext, useLayoutEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { FEEDBACK_FAQ_PATH } from "../../../next-app/lib/feedbackFaq";
+import { FAQ_PATH } from "../../../next-app/lib/support";
 import m from "../../../next-app/lib/i18n/messages/feedbackFaq";
 import { FormScroll } from "../dm/keyboard";
 import { useApi } from "../dm/hooks";
@@ -29,7 +29,7 @@ import { FaqText } from "./FaqText";
 const KEY = ["feedbackFaq"];
 
 /**
- * SPØRGSMÅL OG SVAR, NATIVE (next-app/app/om/greatest-feedback/FeedbackFaqPage.tsx): the
+ * SPØRGSMÅL OG SVAR, NATIVE (next-app/app/om/faq/FeedbackFaqPage.tsx): the
  * web's page at phone width. Each topic is a shaded band that folds its
  * questions out under itself, one topic at a time; each question folds its
  * answer out, one at a time. A site admin gets Redigér, which opens the
@@ -60,7 +60,7 @@ export function FeedbackFaqScreen() {
       <ListScreen dockSpace={dockSpace}>
         <View style={styles.head}>
           <Text style={[styles.intro, { color: t.text }]}>{tm.intro}</Text>
-          {data.can.edit ? <Button label={tm.edit} variant="secondary" size="small" icon="create-outline" onPress={() => router.push(stackHref(tab, `${FEEDBACK_FAQ_PATH}/rediger`) as never)} style={styles.edit} /> : null}
+          {data.can.edit ? <Button label={tm.edit} variant="secondary" size="small" icon="create-outline" onPress={() => router.push(stackHref(tab, `${FAQ_PATH}/rediger`) as never)} style={styles.edit} /> : null}
         </View>
         {data.topics.length === 0 ? <Text style={[styles.empty, { color: t.muted }]}>{tm.empty}</Text> : <Answers topics={data.topics} />}
       </ListScreen>

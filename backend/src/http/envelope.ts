@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ProblemBodySchema } from "./problems.ts";
+import { PointSchema } from "../schemas/places.ts";
 
 /**
  * The envelope — spec §1.1 / D3.
@@ -99,6 +100,25 @@ export const ResponseMetaSchema = z
         linearIssuesSkipped: z.number().int().nonnegative().optional(),
       })
       .optional(),
+    /**
+     * OSO-2357, `GET /events` with a place (`lat`/`lng` or `near=profile`):
+     * where `distanceKm` is measured from. `label` names the area it lies in
+     * ("8000 Aarhus C"); `approximate` when it is the centre of the caller's
+     * profile area. `null`: `near=profile` and no usable profile area, so the
+     * list was not narrowed by place. Absent when no place was asked for.
+     */
+    origin: z
+      .object({ point: PointSchema, label: z.string().nullable(), approximate: z.boolean() })
+      .nullable()
+      .optional(),
+    /**
+     * OSO-2357, the first page of `GET /events` with a place: how many events
+     * matching the other filters have no map point and so are not in it
+     * (`placed=false` lists them). Counted to 100 and no further, so never a
+     * total (D4): `unplacedMore` says there are more than 100.
+     */
+    unplacedCount: z.number().int().min(0).max(100).optional(),
+    unplacedMore: z.boolean().optional(),
     /** §1.13. Populated when a route carries a `Sunset`. */
     deprecations: z
       .array(z.object({ operation: z.string(), sunsetAt: z.string() }))

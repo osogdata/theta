@@ -165,7 +165,7 @@ export interface GroupRow {
   viewerInParent: boolean;
   /** The viewer is platform staff (`users.admin OR users.moderator`): `can.move` only. */
   viewerIsStaff: boolean;
-  /** When the viewer's staff peek of the group ends (drizzle/0220), or null. */
+  /** When the viewer's staff peek of the group ends (drizzle/0222), or null. */
   viewerStaffPeekUntil: Date | null;
   viewerSuspendedUntil: Date | null;
   viewerSuspensionReason: string | null;
@@ -205,7 +205,7 @@ export interface GroupAccessRow {
   /** Platform staff: may move any group they can open (D13). Grants nothing else here (OSO-517). */
   viewerIsStaff: boolean;
   /**
-   * When the viewer's peek of this group ends (drizzle/0220): staff who
+   * When the viewer's peek of this group ends (drizzle/0222): staff who
    * opened it with "Åbn gruppen som Theta-moderator", read-only. Null for
    * everybody else, and for staff without an unexpired peek. It admits READS
    * only (`contentReadAllows`); no capability follows from it.
@@ -284,7 +284,7 @@ function viewerIsStaffExpr(viewerId: number | null): SQL<boolean> {
 }
 
 /**
- * The end of the viewer's unexpired peek of the group (drizzle/0220), or null.
+ * The end of the viewer's unexpired peek of the group (drizzle/0222), or null.
  * `app_is_staff()` inside the subquery's set function, so a lapsed two-step
  * reads null at once. Only for the viewer themselves, like `viewerIsStaffExpr`.
  */
@@ -1178,7 +1178,7 @@ export async function deleteGroup(
 }
 
 /**
- * Staff open a group read-only (drizzle/0220, `app_staff_open_group`): writes
+ * Staff open a group read-only (drizzle/0222, `app_staff_open_group`): writes
  * the grant, which is also the audit row, and answers when it ends. Null when
  * the group is gone. The function refuses anybody who is not staff right now.
  */
@@ -1195,7 +1195,7 @@ export async function staffOpenGroup(
 }
 
 /**
- * True when the viewer sees the group ONLY through a staff peek (drizzle/0220):
+ * True when the viewer sees the group ONLY through a staff peek (drizzle/0222):
  * the guard of writes that are about the viewer's own rows but would still
  * leave a trace of the peek (a post's mute).
  */
@@ -1210,7 +1210,7 @@ export async function seenOnlyByStaffPeek(ctx: DataContext, groupId: number | nu
 export type StaffDeleteOutcome = "deleted" | "has_sub_groups" | "not_found";
 
 /**
- * Theta deletes a group (drizzle/0220, `app_staff_delete_group`): the same
+ * Theta deletes a group (drizzle/0222, `app_staff_delete_group`): the same
  * hard delete as `deleteGroup`, past RLS, with the reason and the group's
  * admins and moderators logged in `staff_group_deletions`.
  */

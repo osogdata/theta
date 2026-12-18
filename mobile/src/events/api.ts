@@ -1,6 +1,8 @@
 import type { components } from "@theta/api-client";
 
 import type { Call } from "../post/api";
+import type { Envelope } from "../dm/types";
+import type { EventsParams } from "./filters";
 import type { ThetaEvent } from "../group/api";
 
 type S = components["schemas"];
@@ -13,6 +15,14 @@ export type AttendanceRequestStatus = AttendanceRequest["status"];
 /** OSO-1283: a change to a date of a series, for it alone or for it and every later date. */
 export type SeriesScope = "one" | "following";
 
+/**
+ * A page of the Begivenheder list's `meta` with a place given (OSO-2357): the
+ * point the distances are measured from (`null`: no usable profile area, so
+ * no place), and on the first page the events matching the rest with no
+ * place, counted to 100 (`unplacedMore`: more than that).
+ */
+export type EventsMeta = Pick<S["ResponseMeta"], "origin" | "unplacedCount" | "unplacedMore">;
+
 /** An event as the event page draws it; `descriptionBlocks` (OSO-838) is rendered like a post body. */
 export type EventDoc = ThetaEvent;
 
@@ -20,19 +30,34 @@ export type EventDoc = ThetaEvent;
 export function eventCalls(call: Call) {
   return {
     /** One collection (§2.14): `?group=` for a group's, nothing for everything the reader may see. */
-    events: (q: { group?: string; past?: boolean; attending?: boolean; limit?: number; cursor?: string }) =>
+    events: (q: { group?: string; past?: boolean; limit?: number; cursor?: string }) =>
       call<EventDoc[]>({
         method: "GET",
         path: "/events",
         query: {
           ...(q.group ? { group: q.group } : {}),
           ...(q.past ? { past: "true" } : {}),
-          // Only what the reader answered going or interested to, or created and has not declined.
-          ...(q.attending ? { attending: "me" } : {}),
           ...(q.limit ? { limit: String(q.limit) } : {}),
           ...(q.cursor ? { cursor: q.cursor } : {}),
         },
       }),
+    /**
+     * The Begivenheder tab's list (OSO-2357): Mine, a place and a distance, a
+     * time window, the order (filters.ts `eventsParams`). With a place, `meta`
+     * says where the distances are from and how many events have no place.
+     */
+    filteredEvents: (q: EventsParams & { limit?: number; cursor?: string }) =>
+      call<EventDoc[]>({
+        method: "GET",
+        path: "/events",
+        query: {
+          ...q,
+          past: q.past ? "true" : undefined,
+          placed: q.placed === false ? "false" : undefined,
+        },
+      }) as Promise<Omit<Envelope<EventDoc[]>, "meta"> & { meta: EventsMeta }>,
+    /** Address and town search (Bifrost, at most 8 hits): Begivenheder's Sted. `q` is personal data, so it is never stored. */
+    searchPlaces: (q: string) => call<S["PlaceHit"][]>({ method: "GET", path: "/places/search", query: { q } }),
     /** Signed-in only (OSO-695). */
     eventRsvps: (id: number, status: "going" | "interested", cursor?: string) =>
       call<Rsvp[]>({ method: "GET", path: `/events/${id}/rsvps`, query: { status, ...(cursor ? { cursor } : {}) } }),
