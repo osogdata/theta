@@ -32,7 +32,7 @@ import {
 } from "../../modules/content/write.ts";
 import { splitAttachments } from "../../modules/content/legacy.ts";
 import { parseGroupRef } from "../../modules/groups/ref.ts";
-import { contentRuleAllows } from "../../modules/groups/access.ts";
+import { contentReadAllows } from "../../modules/groups/access.ts";
 import { scopeAdmits } from "../../modules/uploads/scope.ts";
 import { canSeeAttendees, eventCapabilities } from "../../modules/events/capabilities.ts";
 import { settleRequestsWhenOpened } from "../../modules/events/attendance.ts";
@@ -250,7 +250,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
           groupsRepo.loadGroupAccessByRef(ctx, ref),
         );
         // Absent, secret, and private-to-a-stranger are ONE answer (D7).
-        if (!access || !contentRuleAllows(access)) throw new Problem("notFound");
+        if (!access || !contentReadAllows(access)) throw new Problem("notFound");
         groupId = access.groupId;
       }
 

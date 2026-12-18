@@ -487,6 +487,26 @@ export const GroupSchema = z
      */
     runBy: z.array(z.object({ id: entityId("user"), name: z.string() })).optional(),
 
+    /**
+     * THETA'S STAFF ON THIS GROUP (drizzle/0220): `null` for everybody who is
+     * not staff right now (admin or moderator with a recent two-step).
+     * `peekingUntil` is when the viewer's read-only peek ends, `null` when
+     * they hold none; `canPeek` is whether "Åbn gruppen som Theta-moderator"
+     * applies (they cannot already read it as a member); `canDelete` is
+     * whether "Slet gruppen" may be offered (`DELETE /admin/groups/{ref}`;
+     * a group with sub-groups is still `422`). OPTIONAL on the wire, so
+     * fixtures and app builds that predate it still match.
+     */
+    staff: z
+      .object({
+        canPeek: z.boolean(),
+        peekingUntil: timestamp().nullable(),
+        canDelete: z.boolean(),
+      })
+      .meta({ id: "GroupStaffAccess" })
+      .nullable()
+      .optional(),
+
     createdAt: timestamp(),
   })
   .meta({ id: "Group" });

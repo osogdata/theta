@@ -2,6 +2,7 @@ import { config } from "../../config.ts";
 import type { IllegalContentCategory } from "../../data/content-reports.ts";
 import { INTL_TAG, currentLocale, t } from "../../lib/i18n.ts";
 import mailMessages from "../../messages/mail.ts";
+import staffGroupMessages from "../../messages/staff-groups.ts";
 import type { ComposedEmail } from "./transport.ts";
 
 /**
@@ -1489,6 +1490,28 @@ export function buildContentRemovedEmail(args: {
         fineprint(m.contentRemovedReply),
       { settingsFooter: false },
     ),
+  };
+}
+
+/**
+ * THETA DELETED A GROUP YOU RAN (drizzle/0220), to each of its admins and
+ * moderators: which group and the staff's reason. A service mail, sent at
+ * once whatever their settings say, like `buildContentRemovedEmail`, and of
+ * the same kind: the group is gone, so there is no page to link to.
+ */
+export function buildGroupDeletedEmail(args: { to: string; group: string; reason: string }): ComposedEmail {
+  const m = t(staffGroupMessages);
+  const heading_ = m.mailHeading;
+  const body = m.mailBody(args.group);
+  const reason = m.mailReason(args.reason);
+  return {
+    kind: "content_removed",
+    to: args.to,
+    subject: m.mailSubject(args.group),
+    text: [heading_, body, reason, m.mailReply].join("\n\n"),
+    html: layout(heading(heading_) + paragraph(body) + paragraph(reason) + fineprint(m.mailReply), {
+      settingsFooter: false,
+    }),
   };
 }
 

@@ -1,7 +1,7 @@
 import type { FastifyRequest } from "fastify";
 import { groupsRepo } from "../data/index.ts";
 import type { GroupAccessRow } from "../data/groups.ts";
-import { contentRuleAllows } from "../modules/groups/access.ts";
+import { contentReadAllows } from "../modules/groups/access.ts";
 import { parseGroupRef } from "../modules/groups/ref.ts";
 import { Problem } from "./problems.ts";
 
@@ -115,14 +115,18 @@ export async function enforceGroupScope(
   if (!access) throw new Problem("notFound");
 
   /**
-   * THE CONTENT RULE HAS NO STAFF ARM, and this is one of the places that
-   * matters. The DATABASE does not grant platform staff a private group's
+   * THE CONTENT RULE HAS NO AMBIENT STAFF ARM, and this is one of the places
+   * that matters. The one staff arm is the explicit peek (drizzle/0220,
+   * `contentReadAllows`), which the database admits through its own SELECT
+   * policies, so the 200 and the rows still agree.
+   *
+   * Otherwise the DATABASE does not grant platform staff a private group's
    * content (ruling 3, no ambient superuser), so a guard that did would answer
    * 200 here and then hand a site admin an empty list — a status code that
    * disagrees with its own rows, and an oracle for "is there a private group
    * at this slug". See the note on `contentRuleAllows`.
    */
-  if (rule === "content" && !contentRuleAllows(access)) {
+  if (rule === "content" && !contentReadAllows(access)) {
     throw new Problem("notFound");
   }
 
