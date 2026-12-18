@@ -87,7 +87,7 @@ function unplacedLabel(page: EventsPage): string {
  * and writes them to the address and the browser's memory once the reader has
  * changed one (a first visit leaves both alone, so it stays a first visit).
  */
-export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { initial?: BegivenhederState; firstVisit?: boolean }) {
+export function EventsView({ initial = DEFAULT_STATE }: { initial?: BegivenhederState }) {
   const t = useT(m);
   const locale = useLocale();
   useTitle(t.heading);
@@ -114,13 +114,10 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   // the browser was told never to; `lost`: it could not be found.
   const [notice, setNotice] = useState<"ask" | "asked" | "denied" | "lost" | null>(null);
 
-  // A first visit's "Mit område" is the page's guess, not the reader's choice.
-  const [guessedArea, setGuessedArea] = useState(firstVisit);
   const update = (patch: Partial<BegivenhederState>) => {
     setState((s) => ({ ...s, ...patch }));
     setTouched(true);
     setNotice(null);
-    if ("place" in patch) setGuessedArea(false);
     if ("time" in patch || "from" in patch || "to" in patch) setNow(() => Date.now());
   };
 
@@ -180,17 +177,19 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   const ready = !userLoading && !wantsPosition && !(place?.kind === "me" && !fix);
 
   const view = state.view;
-  const listQuery = useV1Events(finding, { enabled: ready && view === "list" });
-  const mapQuery = useV1EventMap(finding, { enabled: ready && view === "map" });
-  // The map keeps the last answer's markers under its loader while a new
-  // filter loads (`keepPreviousData`); nothing else may read that answer as
-  // this filter's: not its place, its count, its emptiness.
+  // NEVER A BLANK LIST (OSO-2360): a new filter keeps the last answer on
+  // screen, dimmed, while it loads; nothing but the cards reads that answer
+  // as this filter's (not its place, its count, its emptiness).
+  const listQuery = useV1Events(finding, { enabled: ready && view === "list", keepPrevious: true });
+  const listAnswer = listQuery.isPlaceholderData ? undefined : listQuery.data;
+  // THE MAP (OSO-2360) takes the time only: every event in the window, in one light request.
+  const mapQuery = useV1EventMap(timeWindow(state, now), { enabled: view === "map" });
   const mapAnswer = mapQuery.isPlaceholderData ? undefined : mapQuery.data;
-  // The calendar reads whole months and no `meta`: one event's page says
-  // whether the profile's area was usable.
+  // The calendar reads whole months and the map no list at all, and neither
+  // any `meta`: one event's page says where the profile's area is.
   const probeQuery = useV1Events(
     { ...base, limit: 1 },
-    { enabled: ready && view === "calendar" && place?.kind === "profile" && signedIn },
+    { enabled: ready && (view === "calendar" || view === "map") && place?.kind === "profile" && signedIn },
   );
   const [cal, setCal] = useState(() => {
     const d = new Date();
@@ -202,18 +201,10 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   // profile has no usable area it answers `origin: null` and the page is all
   // of Denmark, which is what the button then says.
   const firstPage: EventsPage | undefined =
-    view === "map" ? mapAnswer?.first : view === "calendar" ? probeQuery.data?.pages[0] : listQuery.data?.pages[0];
+    view === "list" ? listAnswer?.pages[0] : probeQuery.data?.pages[0];
   const answered = firstPage !== undefined;
   const origin = firstPage?.origin ?? null;
   const noArea = place?.kind === "profile" && signedIn && answered && !origin;
-  // GUESSED AND WRONG: a member whose profile has no usable area gets all of
-  // Denmark, quietly, and that is what is remembered once they choose
-  // something else, so the next visit does not tell them about an area they
-  // never asked for.
-  if (guessedArea && noArea) {
-    setGuessedArea(false);
-    setState((s) => ({ ...s, place: null }));
-  }
   const placed = !!placeQuery && !noArea;
   const placeName =
     place?.kind === "point"
@@ -245,6 +236,8 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
 
   const events = flatEvents(listQuery.data);
   const listLoading = !ready || listQuery.isLoading;
+  // The last answer, kept while a new filter or Nær mig's position comes in.
+  const stale = listQuery.isPlaceholderData || position.status === "locating";
   // The first list comes with its filters: until then, under the page's
   // title, nothing for a second, then the loader (2026-10-23). A new filter
   // after that is a new wait, with its own second.
@@ -255,9 +248,12 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   // Tidligere by Nærmest: the server reaches back a year, and the page says so.
   // So is Vælg datoer with only a Til that is over: newest first back from it.
   const pastYear = placed && effectiveSort(state) === "nearest" && !!timeWindow(state, now).past;
-  const emptyHeading = placed
+  // The map takes the time only: its emptiness is the time's, not a place's or Mine's.
+  const placedHere = placed && view !== "map";
+  const mineHere = mine && view !== "map";
+  const emptyHeading = placedHere
     ? t.noneNearHeading(state.within)
-    : mine && state.time === "upcoming"
+    : mineHere && state.time === "upcoming"
       ? t.noneMineHeading
       : state.time === "past"
         ? t.noPastHeading
@@ -271,9 +267,9 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
     view === "list"
       ? ready && !listQuery.isPending && !listQuery.isError
       : view === "map"
-        ? ready && mapAnswer !== undefined && !mapQuery.isError
+        ? mapAnswer !== undefined && !mapQuery.isError
         : false;
-  const found = view === "map" ? (mapAnswer?.events.length ?? 0) : events.length;
+  const found = view === "map" ? (mapAnswer?.pins.length ?? 0) : events.length;
   const more = view === "map" ? !!mapAnswer?.capped : !!listQuery.hasNextPage;
   const noticeText =
     notice === "lost"
@@ -295,9 +291,9 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
     <EmptyEvents
       heading={emptyHeading}
       text={
-        placed
+        placedHere
           ? t.noneNear
-          : mine && state.time === "upcoming"
+          : mineHere && state.time === "upcoming"
             ? t.noneMine
             : state.time === "past"
               ? t.noPast
@@ -306,7 +302,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
                 : t.noneInTime
       }
     >
-      {placed && nextDistance && (
+      {placedHere && nextDistance && (
         <Button variant="outline" size="sm" onClick={() => update({ within: nextDistance })}>
           {t.widenTo(nextDistance)}
         </Button>
@@ -316,7 +312,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
           {t.showAllUpcoming}
         </Button>
       )}
-      {!placed && mine && state.time === "upcoming" && (
+      {!placedHere && mineHere && state.time === "upcoming" && (
         <Button variant="outline" size="sm" onClick={() => update({ whose: "all" })}>
           {t.showAllEvents}
         </Button>
@@ -354,7 +350,10 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
         {announcement}
       </p>
       {/* Seen; the region above says them. */}
-      {position.status === "locating" && <p className="mb-4 text-sm text-muted-foreground">{t.locating}</p>}
+      {/* Working, at once: the list under it stays, dimmed, until the answer is in. */}
+      {view === "list" && stale && (
+        <p className="mb-4 text-sm text-muted-foreground">{position.status === "locating" ? t.locating : t.loading}</p>
+      )}
       {noticeText && (
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
           <p>{noticeText}</p>
@@ -405,17 +404,13 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
           ) : (
             <div className="h-[min(600px,70vh)] overflow-hidden rounded-card border border-border">
               <EventsMap
-                approximate={approximate}
-                events={mapQuery.data?.events ?? []}
-                origin={placed ? originPoint : null}
-                withinKm={placed ? state.within : null}
-                busy={!ready || mapQuery.isPending || mapQuery.isPlaceholderData}
+                events={mapQuery.data?.pins ?? []}
+                focus={placed ? originPoint : null}
+                busy={mapQuery.isPending || mapQuery.isPlaceholderData}
               />
             </div>
           )}
-          {mapAnswer && mapAnswer.events.length === 0 && <div className="mt-2">{empty}</div>}
-          {pastYear && <p className="mt-3 text-sm text-muted-foreground">{t.pastYear}</p>}
-          {unplacedNote}
+          {mapAnswer && mapAnswer.pins.length === 0 && <div className="mt-2">{empty}</div>}
         </>
       )}
 
@@ -427,7 +422,10 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
 
           {gate.show && events.length > 0 && (
             <>
-              <div className={`grid gap-4 sm:grid-cols-2${gate.fade ? " animate-arrive" : ""}`}>
+              <div
+                aria-busy={stale || undefined}
+                className={`grid gap-4 sm:grid-cols-2 transition-opacity motion-reduce:transition-none${stale ? " opacity-60" : ""}${gate.fade ? " animate-arrive" : ""}`}
+              >
                 {events.map((event) => (
                   <EventCard key={event.id} event={event} approximate={approximate} />
                 ))}
@@ -452,7 +450,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
           {gate.show && listQuery.isError && events.length === 0 && (
             <LoadFailed error={listQuery.error} onRetry={() => void listQuery.refetch()} onWholeDenmark={() => update({ place: null })} />
           )}
-          {gate.show && !listQuery.isError && events.length === 0 && empty}
+          {gate.show && !listQuery.isError && !listQuery.isPlaceholderData && events.length === 0 && empty}
           {gate.show && pastYear && <p className="mt-4 text-sm text-muted-foreground">{t.pastYear}</p>}
           {gate.show && unplacedNote}
         </div>

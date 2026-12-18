@@ -31,6 +31,7 @@ const TICK = (
  *     [Alle | Mine]  [Alle kommende ▾]
  *     [⌖ Aarhus C, 10 km ▾]  Sortér [Nærmest]
  *
+ * Kort takes the time only: no Alle / Mine, Sted or order there (OSO-2360).
  * Alle / Mine for a member only; the order only once there is a place to be
  * near, starting on Nærmest (`effectiveSort`); the time not in Kalender, whose month is its time. A chosen chip
  * carries a tick and an edge as well as its fill, and Windows high contrast's
@@ -58,13 +59,15 @@ export function EventFilters({
   const t = useT(m);
   const ids = useId();
   const calendar = state.view === "calendar";
+  // Kort is every event in the time (OSO-2360): no Mine, no place, no order there.
+  const map = state.view === "map";
   const chooseTime = (time: TimeChip) => onChange({ time, ...(time === "dates" ? {} : { from: null, to: null }) });
   const timeText = t.timeChip(state.time);
   return (
     // `relative`: on a phone the Sted and Tid panels hang under this, at its width (`FilterMenu`).
     <div className="relative mb-5 flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {signedIn && (
+        {signedIn && !map && (
           <Segmented<Whose>
             label={t.whoseLabel}
             value={state.whose}
@@ -98,32 +101,34 @@ export function EventFilters({
           </FilterMenu>
         )}
         {/* A row of its own on a phone: Sted gives way to Sortér, its text cut short. */}
-        <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
-          <PlacePicker
-            place={state.place}
-            label={placeName}
-            within={state.within}
-            signedIn={signedIn}
-            position={position}
-            onPlace={(place) => onChange({ place, ...(place ? {} : { sort: null }) })}
-            onWithin={(within) => onChange({ within })}
-            onNearMe={onNearMe}
-          />
-          {placed && !calendar && (
-            <div className="flex shrink-0 items-center gap-2">
-              {/* On a phone the select says the order itself ("Nærmest"), and Sted keeps the room. */}
-              <label htmlFor={`${ids}-sort`} className="sr-only text-sm text-muted-foreground sm:not-sr-only">
-                {t.sortLabel}
-              </label>
-              <div className="w-32">
-                <Select id={`${ids}-sort`} value={effectiveSort(state)} onChange={(e) => onChange({ sort: e.target.value as EventSort })}>
-                  <option value="soonest">{t.sortSoonest}</option>
-                  <option value="nearest">{t.sortNearest}</option>
-                </Select>
+        {!map && (
+          <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
+            <PlacePicker
+              place={state.place}
+              label={placeName}
+              within={state.within}
+              signedIn={signedIn}
+              position={position}
+              onPlace={(place) => onChange({ place, ...(place ? {} : { sort: null }) })}
+              onWithin={(within) => onChange({ within })}
+              onNearMe={onNearMe}
+            />
+            {placed && !calendar && (
+              <div className="flex shrink-0 items-center gap-2">
+                {/* On a phone the select says the order itself ("Nærmest"), and Sted keeps the room. */}
+                <label htmlFor={`${ids}-sort`} className="sr-only text-sm text-muted-foreground sm:not-sr-only">
+                  {t.sortLabel}
+                </label>
+                <div className="w-32">
+                  <Select id={`${ids}-sort`} value={effectiveSort(state)} onChange={(e) => onChange({ sort: e.target.value as EventSort })}>
+                    <option value="soonest">{t.sortSoonest}</option>
+                    <option value="nearest">{t.sortNearest}</option>
+                  </Select>
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
       {!calendar && (
         <div className="hidden flex-col gap-3 sm:flex">

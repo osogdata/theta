@@ -4,25 +4,26 @@ import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Circle, CircleMarker, MapContainer, TileLayer, useMap } from "react-leaflet";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet.markercluster";
 import type { components } from "@theta/api-client";
-import type { ThetaEvent } from "@/lib/hooks/useEvents";
+import type { EventMapPin } from "@/lib/hooks/useEvents";
 import { TILES } from "@/lib/mapTiles";
 import { BUBBLE_CLASS } from "@/lib/groupMap";
 import { eventWhen, THETA_TIME_ZONE, zonedDate } from "@/lib/dates";
 import { INTL_TAG, type Locale } from "@/lib/i18n/core";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/events";
+import cm from "@/lib/i18n/messages/cEvents";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { MapPopover } from "./GroupMapPreview";
-import { EventDistance } from "./EventCard";
 
 type Point = components["schemas"]["Point"];
 
 const DENMARK_CENTER: [number, number] = [56.1, 10.2];
+const DENMARK_BOUNDS = L.latLngBounds([54.55, 8.05], [57.75, 12.7]);
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -34,7 +35,7 @@ const escapeHtml = (s: string) =>
  * title and time; Leaflet makes it a focusable button, and Enter or Space
  * opens it (`Markers`).
  */
-function leafIcon(event: ThetaEvent, locale: Locale): L.DivIcon {
+function leafIcon(event: EventMapPin, locale: Locale): L.DivIcon {
   const { day } = zonedDate(event.startsAt, THETA_TIME_ZONE);
   const month = new Intl.DateTimeFormat(INTL_TAG[locale], { month: "short", timeZone: THETA_TIME_ZONE }).format(new Date(event.startsAt));
   const spoken = `${event.title}, ${eventWhen(event.startsAt, event.endsAt, locale)}`;
@@ -54,10 +55,10 @@ function clusterIcon(count: number, spoken: string): L.DivIcon {
 }
 
 /** `leaf`: opened from the keyboard, the leaf the focus goes back to on Escape. */
-type Selected = { event: ThetaEvent; latlng: L.LatLng; click: number; leaf?: HTMLElement };
+type Selected = { event: EventMapPin; latlng: L.LatLng; click: number; leaf?: HTMLElement };
 let clicks = 0;
 
-function Markers({ events, onSelect }: { events: ThetaEvent[]; onSelect: (s: Selected | null) => void }) {
+function Markers({ events, onSelect }: { events: EventMapPin[]; onSelect: (s: Selected | null) => void }) {
   const map = useMap();
   const locale = useLocale();
   const t = useT(m);
@@ -72,8 +73,7 @@ function Markers({ events, onSelect }: { events: ThetaEvent[]; onSelect: (s: Sel
     });
     cluster.on("clusterclick", () => onSelect(null));
     for (const event of events) {
-      if (!event.mapPoint) continue;
-      const latlng = L.latLng(event.mapPoint.lat, event.mapPoint.lng);
+      const latlng = L.latLng(event.point.lat, event.point.lng);
       const marker = L.marker(latlng, { icon: leafIcon(event, locale), title: "" });
       marker.on("click", () => onSelect({ event, latlng, click: ++clicks }));
       // A focused leaf is a div Leaflet calls a button: no browser turns a key into its click.
@@ -94,64 +94,26 @@ function Markers({ events, onSelect }: { events: ThetaEvent[]; onSelect: (s: Sel
 }
 
 /**
- * WHAT THE MAP FRAMES, once an answer is in: the chosen place's circle when
- * there is one, else every event on it, else Denmark. Again when the place or
- * the distance changes; with no place, again for a new answer, unless the
- * reader has moved the map since, which a new time or Mine then leaves be.
- * Slides there, unless the reader asked for less motion.
+ * WHERE THE MAP OPENS (OSO-2360): about 10 km around the chosen place when
+ * the list has one, else all of Denmark; again only when that place changes.
+ * The dots never move it: the reader pans and zooms. Slides there, unless the
+ * reader asked for less motion.
  */
-function Framer({
-  points,
-  origin,
-  withinKm,
-  settled,
-}: {
-  points: L.LatLng[];
-  origin: Point | null;
-  withinKm: number | null;
-  settled: boolean;
-}) {
+function Framer({ focus }: { focus: Point | null }) {
   const map = useMap();
-  const framed = useRef<{ place: string; points: L.LatLng[] } | null>(null);
-  // The reader's own pan or zoom: a move this component did not start.
-  const framing = useRef(false);
-  const moved = useRef(false);
+  const lat = focus?.lat ?? null;
+  const lng = focus?.lng ?? null;
   useEffect(() => {
-    const onMove = () => {
-      if (!framing.current) moved.current = true;
-    };
-    map.on("movestart", onMove);
-    return () => {
-      map.off("movestart", onMove);
-    };
-  }, [map]);
-  const place = origin && withinKm ? `${origin.lat},${origin.lng},${withinKm}` : "";
-  useEffect(() => {
-    if (!settled) return;
-    const last = framed.current;
-    const newPlace = !last || last.place !== place;
-    const newAnswer = !place && last?.points !== points && !moved.current;
-    if (!newPlace && !newAnswer) return;
-    framed.current = { place, points };
-    if (newPlace) moved.current = false;
     const animate = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const bounds =
-      origin && withinKm
-        ? L.latLng(origin.lat, origin.lng).toBounds(withinKm * 2000)
-        : points.length > 0
-          ? L.latLngBounds(points)
-          : null;
-    // This move is not the reader's, until it ends: an animated zoom starts it
-    // a frame later, not within the call.
-    framing.current = true;
-    map.once("moveend", () => {
-      framing.current = false;
-    });
-    if (bounds) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 14, animate });
-    else map.setView(DENMARK_CENTER, 7, { animate });
-  }, [map, points, origin, withinKm, settled, place]);
+    if (lat !== null && lng !== null) map.fitBounds(L.latLng(lat, lng).toBounds(FOCUS_KM * 2000), { animate });
+    // All of Denmark, whatever the frame's shape: a phone's narrow map too.
+    else map.fitBounds(DENMARK_BOUNDS, { animate });
+  }, [map, lat, lng]);
   return null;
 }
+
+/** How much around a chosen place the map first shows. */
+const FOCUS_KM = 10;
 
 /** Leaflet measures its box once; the frame can change size after. */
 function SizeFollower() {
@@ -166,18 +128,11 @@ function SizeFollower() {
 
 export default function EventsMapInner({
   events,
-  origin,
-  withinKm,
-  settled = true,
-  approximate = false,
+  focus,
 }: {
-  events: ThetaEvent[];
-  origin: Point | null;
-  withinKm: number | null;
-  /** Distances measured from a town or an area's centre, not a point: "ca." */
-  approximate?: boolean;
-  /** The answer is in: `Framer` frames only then. */
-  settled?: boolean;
+  events: EventMapPin[];
+  /** The list's place, where the map opens; `null`: all of Denmark. */
+  focus: Point | null;
 }) {
   const t = useT(m);
   const [map, setMap] = useState<L.Map | null>(null);
@@ -200,10 +155,6 @@ export default function EventsMapInner({
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
   }, [leaf, map]);
-  const points = useMemo(
-    () => events.flatMap((e) => (e.mapPoint ? [L.latLng(e.mapPoint.lat, e.mapPoint.lng)] : [])),
-    [events],
-  );
   // New results: a card whose event is gone closes.
   const [shown, setShown] = useState(events);
   if (shown !== events) {
@@ -218,9 +169,6 @@ export default function EventsMapInner({
         .marker-cluster { cursor: pointer; }
         .gm-cluster { background-color: color-mix(in srgb, var(--primary) 35%, transparent); }
         .gm-cluster div { background-color: var(--primary); font-weight: 600; color: var(--primary-foreground); }
-        /* An SVG attribute cannot read a token; the stylesheet can. */
-        .em-radius { stroke: var(--primary); fill: var(--primary); fill-opacity: .06; }
-        .em-origin { stroke: var(--surface); fill: var(--primary); fill-opacity: 1; }
         .em-icon { display: flex; align-items: flex-start; justify-content: center; background: none; border: 0; }
         .em-icon:focus:not(:focus-visible), .marker-cluster:focus:not(:focus-visible) { outline: none; }
         .em-leaf {
@@ -239,8 +187,6 @@ export default function EventsMapInner({
           .marker-cluster div { border: 2px solid CanvasText; }
           .em-leaf { forced-color-adjust: none; background: Canvas; color: CanvasText; border-color: CanvasText; }
           .em-month { color: CanvasText; }
-          .em-radius { stroke: CanvasText; fill: none; }
-          .em-origin { stroke: Canvas; fill: CanvasText; }
         }
       `}</style>
       <MapContainer
@@ -252,25 +198,8 @@ export default function EventsMapInner({
         style={{ background: "var(--muted)" }}
       >
         <TileLayer attribution={TILES.attribution} url={TILES.url} />
-        {origin && withinKm && (
-          <>
-            {/* The chosen place: a quiet ring for the distance, a dot at its centre. */}
-            <Circle
-              center={[origin.lat, origin.lng]}
-              radius={withinKm * 1000}
-              interactive={false}
-              pathOptions={{ className: "em-radius", weight: 2, dashArray: "6 6" }}
-            />
-            <CircleMarker
-              center={[origin.lat, origin.lng]}
-              radius={6}
-              interactive={false}
-              pathOptions={{ className: "em-origin", weight: 2 }}
-            />
-          </>
-        )}
         <Markers events={events} onSelect={setSelected} />
-        <Framer points={points} origin={origin} withinKm={withinKm} settled={settled} />
+        <Framer focus={focus} />
         <SizeFollower />
       </MapContainer>
       {map && selected && (
@@ -282,32 +211,24 @@ export default function EventsMapInner({
           onClose={close}
           focusFirst={!!selected.leaf}
         >
-          <EventMapCard event={selected.event} approximate={approximate} />
+          <EventMapCard event={selected.event} />
         </MapPopover>
-      )}
-      {/* Not under the loader's pill, which sits in the same place. */}
-      {settled && points.length === 0 && events.length > 0 && (
-        <div role="status" className="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center px-4">
-          <span className="rounded-md border border-border bg-surface px-3 py-1.5 text-center text-sm text-foreground shadow">{t.mapNothing}</span>
-        </div>
       )}
     </div>
   );
 }
 
-/** What a date leaf opens: when, what, where, and the way to the event. */
-function EventMapCard({ event, approximate }: { event: ThetaEvent; approximate: boolean }) {
+/** What a date leaf opens: when, what, its other dates, whose pin, and the way to the event. */
+function EventMapCard({ event }: { event: EventMapPin }) {
   const t = useT(m);
+  const tc = useT(cm);
   const locale = useLocale();
   return (
     <div className="w-[260px] max-w-[calc(100vw-4rem)] p-3">
       <p className="text-xs font-medium text-primary">{eventWhen(event.startsAt, event.endsAt, locale)}</p>
+      {event.laterCount > 0 && <p className="mt-0.5 text-xs text-muted-foreground">{tc.moreDates(event.laterCount)}</p>}
       <p className="mt-1 text-sm font-semibold leading-snug text-foreground">{event.title}</p>
-      {(event.location || event.distanceKm != null) && (
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          <EventDistance event={event} approximate={approximate} />
-        </p>
-      )}
+      {event.groupName && <p className="mt-0.5 text-xs text-muted-foreground">{event.groupName}</p>}
       <Link
         href={`/begivenheder/${event.id}`}
         className={`mt-2.5 inline-flex min-h-9 items-center rounded-control border border-border bg-surface px-3 text-sm font-medium text-foreground no-underline transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${BUTTON_EDGE}`}

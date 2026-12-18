@@ -12,8 +12,8 @@ import { THETA_TIME_ZONE, zonedDate } from "@/lib/dates";
  * the same page, as `/grupper`'s does (`lib/grupperUrl.ts`); a value at its
  * default is left out, so the plain page stays plain. They are also remembered
  * in this browser (`rememberFilters`): an address with filters in it wins over
- * what was remembered, and with neither a member starts 10 km around their
- * profile's area (`firstVisitState`).
+ * what was remembered, and with neither the page starts plain: Overalt, Alle
+ * kommende, in time order (OSO-2360; it used to start on the member's area).
  *
  * A PLACE IS ONE OF FOUR THINGS:
  *  - an area from the local list (`sted=postnummer:8000`), sent as its centre;
@@ -76,9 +76,6 @@ export const DEFAULT_STATE: BegivenhederState = {
   to: null,
   sort: null,
 };
-
-/** A member's first visit: 10 km around their profile's area, which the server resolves or ignores. */
-export const FIRST_VISIT_STATE: BegivenhederState = { ...DEFAULT_STATE, place: { kind: "profile" } };
 
 /**
  * THE ORDER THE LIST IS IN (Niels, 2026-12-18): what the reader chose, else

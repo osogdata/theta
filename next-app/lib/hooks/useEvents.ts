@@ -159,13 +159,18 @@ function eventsPageOf(result: Parameters<typeof unwrapV1>[0]): EventsPage {
   };
 }
 
-export function useV1Events(filters: EventFilters = {}, options: { enabled?: boolean } = {}) {
+export function useV1Events(
+  filters: EventFilters = {},
+  /** `keepPrevious`: a new filter keeps the last answer on screen while it loads (Begivenheder, OSO-2360). */
+  options: { enabled?: boolean; keepPrevious?: boolean } = {},
+) {
   return useInfiniteQuery({
     queryKey: eventsKey(filters),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
       thetaApi.http.GET("/events", { params: { query: eventsQuery(filters, pageParam) } }).then(eventsPageOf),
     getNextPageParam: (last: EventsPage) => (last.hasMore ? last.nextCursor : undefined),
+    ...(options.keepPrevious ? { placeholderData: keepPreviousData } : {}),
     enabled: options.enabled ?? true,
     retry: retryUnlessRefused,
   });
@@ -212,33 +217,36 @@ export function useV1EventWindow(
   });
 }
 
-/** The most events the map draws; past it, it says so (OSO-2357). */
-export const EVENT_MAP_CAP = 300;
+/** The most dots `GET /events/map` sends; past it, `meta.capped` (OSO-2360). */
+export const EVENT_MAP_CAP = 2000;
+
+export type EventMapPin = components["schemas"]["EventMapPin"];
 
 /**
- * THE MAP'S EVENTS: the list's collection, walked to `EVENT_MAP_CAP`. A map
- * cannot "load more", so it reads up to the cap at once and says when there
- * were more (`capped`), and the first page's `meta` comes with it.
+ * THE MAP (OSO-2360): every event in the time window that has a place, as a
+ * light dot, in one request (`GET /events/map`). Only the time applies: the
+ * map is all of them, and the reader pans to a place. A series is one dot
+ * (`laterCount` its other dates). A new window keeps the old dots drawn while
+ * it loads.
  */
-export function useV1EventMap(filters: EventFilters, options: { enabled?: boolean } = {}) {
+export function useV1EventMap(window: { from?: string; to?: string; past?: boolean }, options: { enabled?: boolean } = {}) {
   return useQuery({
-    queryKey: [...eventsKey(filters), "map"],
+    queryKey: ["v1", "events", "map", window.from ?? null, window.to ?? null, !!window.past],
     queryFn: async () => {
-      const events: ThetaEvent[] = [];
-      let first: EventsPage | null = null;
-      let cursor: string | null = null;
-      for (;;) {
-        const page: EventsPage = await thetaApi.http
-          .GET("/events", { params: { query: eventsQuery({ ...filters, limit: MAX_PAGE_LIMIT }, cursor) } })
-          .then(eventsPageOf);
-        first ??= page;
-        events.push(...page.items);
-        if (!page.hasMore || !page.nextCursor) return { events, capped: false, first };
-        if (events.length >= EVENT_MAP_CAP) return { events: events.slice(0, EVENT_MAP_CAP), capped: true, first };
-        cursor = page.nextCursor;
-      }
+      const envelope = unwrapV1<EventMapPin[]>(
+        await thetaApi.http.GET("/events/map", {
+          params: {
+            query: {
+              ...(window.from ? { from: window.from } : {}),
+              ...(window.to ? { to: window.to } : {}),
+              ...(window.past ? { past: "true" as const } : {}),
+            },
+          },
+        }),
+      );
+      const meta = envelope.meta as { capped?: boolean };
+      return { pins: envelope.data ?? [], capped: !!meta.capped };
     },
-    // A new filter keeps the map drawn, and the reader's pan and zoom, while it loads.
     placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
     retry: retryUnlessRefused,

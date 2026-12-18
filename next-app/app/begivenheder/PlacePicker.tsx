@@ -30,9 +30,9 @@ export const PIN_ICON = (
 
 /**
  * STED (OSO-2357): a button that names the place and the distance ("Aarhus C,
- * 10 km", or "Hele Danmark"), and under it a panel to change them: a search
- * for a town, postnummer or address, Nær mig, the member's own area, the
- * distance, and the way back to all of Denmark. Not modal: a click outside or
+ * 10 km", or "Overalt"), and under it a panel to change them: a search
+ * for a town, postnummer or address, Overalt (no place), Nær mig, the
+ * member's own area, and the distance. Not modal: a click outside or
  * Escape closes it and gives the focus back to the button.
  *
  * Towns and postnumre come from the list the app carries (`searchLocations`),
@@ -106,6 +106,10 @@ function PlacePanel({
     <>
       <PlaceSearch onPick={choose} />
       <div className="mt-3 flex flex-wrap gap-2">
+        {/* No place: the list from everywhere (OSO-2360), a choice like the others. */}
+        <button type="button" onClick={() => choose(null)} aria-pressed={!place} className={chipButton(!place)}>
+          {t.wholeDenmark}
+        </button>
         <button
           type="button"
           onClick={onNearMe}
@@ -141,20 +145,11 @@ function PlacePanel({
           fill
         />
       </div>
-      {place && (
-        <button
-          type="button"
-          onClick={() => choose(null)}
-          className="mt-3 text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-        >
-          {t.showWholeDenmark}
-        </button>
-      )}
     </>
   );
 }
 
-/** Nær mig and Mit område: a small outlined button, its chosen state told by edge and weight as well as fill. */
+/** Overalt, Nær mig and Mit område: a small outlined button, its chosen state told by edge and weight as well as fill. */
 function chipButton(chosen: boolean): string {
   return cn(
     "inline-flex min-h-9 items-center gap-1.5 rounded-control border px-3 py-1.5 text-sm transition-colors disabled:opacity-60",
