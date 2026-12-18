@@ -9,7 +9,7 @@ import { __resetBegivenhederUrl } from "@/lib/begivenhederUrl";
 
 const session = vi.hoisted(() => ({ data: null as unknown, isLoading: false }));
 const nav = vi.hoisted(() => ({ query: "" }));
-const mapState = vi.hoisted(() => ({ placeholder: false, capped: false }));
+const mapState = vi.hoisted(() => ({ placeholder: false, capped: false, empty: false }));
 const listState = vi.hoisted(() => ({ placeholder: false }));
 const calls = vi.hoisted(() => ({ list: [] as Record<string, unknown>[], map: [] as Record<string, unknown>[], cal: [] as Record<string, unknown>[] }));
 const page = vi.hoisted(() => ({
@@ -47,7 +47,7 @@ vi.mock("@/lib/hooks/useEvents", () => ({
   useV1EventMap: (filters: Record<string, unknown>, options: { enabled?: boolean } = {}) => {
     if (options.enabled !== false) calls.map.push(filters);
     return {
-      data: { pins: [{ id: 1 }], capped: mapState.capped },
+      data: { pins: mapState.empty ? [] : [{ id: 1 }], capped: mapState.capped },
       isLoading: false,
       isPending: false,
       isPlaceholderData: mapState.placeholder,
@@ -77,7 +77,7 @@ beforeEach(() => {
   nav.query = "";
   page.value = { ...page.value, origin: null, unplacedCount: null, unplacedMore: false };
   page.error = null;
-  Object.assign(mapState, { placeholder: false, capped: false });
+  Object.assign(mapState, { placeholder: false, capped: false, empty: false });
   listState.placeholder = false;
   window.history.replaceState(null, "", "/begivenheder");
   Object.assign(session, { data: null, isLoading: false });
@@ -223,7 +223,7 @@ describe("Begivenheder: the filters", () => {
     render(<EventsPage />);
     expect(screen.getByRole("alert").textContent).toMatch(/uden for Danmark/);
     page.error = null;
-    fireEvent.click(screen.getByRole("button", { name: "Vis overalt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Vis begivenheder overalt" }));
     expect(lastList()).toMatchObject({ place: null });
   });
 
@@ -327,6 +327,31 @@ describe("Begivenheder: the filters", () => {
     expect(screen.queryByRole("button", { name: /^Sted:/ })).toBeNull();
     expect(screen.queryByLabelText("Sortér")).toBeNull();
     expect(Object.keys(calls.map.at(-1)!).sort()).toEqual(["from", "to"]);
+  });
+
+  it("an old empty answer kept while a new filter loads is not said as the new one's", () => {
+    listState.placeholder = true;
+    render(<EventsPage />);
+    const said = screen.getAllByRole("status").map((el) => el.textContent).join("|");
+    expect(said).not.toMatch(/Ingen kommende begivenheder/);
+    expect(screen.queryByText("Ingen kommende begivenheder")).toBeNull();
+  });
+
+  it("an empty Kort says the map is empty, and where events without a place are", () => {
+    mapState.empty = true;
+    nav.query = "view=map";
+    render(<EventsPage />);
+    expect(screen.getByRole("heading", { name: "Ingen begivenheder på kortet i det tidsrum" })).toBeTruthy();
+    expect(screen.getByText("Begivenheder uden et sted ses kun i Liste.")).toBeTruthy();
+    const said = screen.getAllByRole("status").map((el) => el.textContent).join("|");
+    expect(said).toMatch(/Ingen begivenheder på kortet i det tidsrum/);
+  });
+
+  it("Overalt has no distance to choose", () => {
+    render(<EventsPage />);
+    fireEvent.click(screen.getByRole("button", { name: /^Sted:/ }));
+    expect(screen.queryByRole("radiogroup", { name: "Afstand" })).toBeNull();
+    expect(screen.queryByText("Afstand")).toBeNull();
   });
 
   it("a new filter keeps the last list on screen, dimmed, and says it is loading", () => {

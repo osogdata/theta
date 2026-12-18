@@ -53,9 +53,9 @@ import { EventFilters } from "./EventFilters";
  * WINDOW, so a week view would cost nothing — instead of a bespoke mode.
  *
  * FINDING EVENTS (OSO-2357): Alle / Mine, a place and a distance, a time and
- * an order, over Liste, Kort and Kalender alike (`lib/begivenhederUrl.ts`
- * keeps them). The calendar takes Mine and the place, and its month stands
- * for the time.
+ * an order (`lib/begivenhederUrl.ts` keeps them). Liste takes them all; the
+ * calendar takes Mine and the place, and its month stands for the time; Kort
+ * takes the time only, and opens on the place (OSO-2360).
  *
  * The month window is built in LOCAL time and sent as instants, which is what
  * `?year=&month=` meant all along.
@@ -83,7 +83,7 @@ function unplacedLabel(page: EventsPage): string {
  * then the loader where the list lands.
  *
  * `initial` is where it starts (the address, else what this browser
- * remembered, else a first visit's); from then on the page owns the filters,
+ * remembered, else the plain page: Overalt); from then on the page owns the filters,
  * and writes them to the address and the browser's memory once the reader has
  * changed one (a first visit leaves both alone, so it stays a first visit).
  */
@@ -251,21 +251,24 @@ export function EventsView({ initial = DEFAULT_STATE }: { initial?: Begivenheder
   // The map takes the time only: its emptiness is the time's, not a place's or Mine's.
   const placedHere = placed && view !== "map";
   const mineHere = mine && view !== "map";
-  const emptyHeading = placedHere
-    ? t.noneNearHeading(state.within)
-    : mineHere && state.time === "upcoming"
-      ? t.noneMineHeading
-      : state.time === "past"
-        ? t.noPastHeading
-        : state.time === "upcoming"
-          ? t.noUpcomingHeading
-          : t.noneInTimeHeading;
+  const emptyHeading =
+    view === "map"
+      ? t.noneOnMapHeading
+      : placedHere
+        ? t.noneNearHeading(state.within)
+        : mineHere && state.time === "upcoming"
+          ? t.noneMineHeading
+          : state.time === "past"
+            ? t.noPastHeading
+            : state.time === "upcoming"
+              ? t.noUpcomingHeading
+              : t.noneInTimeHeading;
   // WHAT A NEW FILTER FOUND, said to a screen reader once it is in (WCAG
   // 4.1.3): one region, always there, whose words change. A filter's first
   // answer changes them; a refetch behind it (focus, reconnect) does not.
   const settled =
     view === "list"
-      ? ready && !listQuery.isPending && !listQuery.isError
+      ? ready && !listQuery.isPending && !listQuery.isPlaceholderData && !listQuery.isError
       : view === "map"
         ? mapAnswer !== undefined && !mapQuery.isError
         : false;
@@ -291,15 +294,17 @@ export function EventsView({ initial = DEFAULT_STATE }: { initial?: Begivenheder
     <EmptyEvents
       heading={emptyHeading}
       text={
-        placedHere
-          ? t.noneNear
-          : mineHere && state.time === "upcoming"
-            ? t.noneMine
-            : state.time === "past"
-              ? t.noPast
-              : state.time === "upcoming"
-                ? t.noUpcoming
-                : t.noneInTime
+        view === "map"
+          ? t.noneOnMap
+          : placedHere
+            ? t.noneNear
+            : mineHere && state.time === "upcoming"
+              ? t.noneMine
+              : state.time === "past"
+                ? t.noPast
+                : state.time === "upcoming"
+                  ? t.noUpcoming
+                  : t.noneInTime
       }
     >
       {placedHere && nextDistance && (
@@ -405,7 +410,9 @@ export function EventsView({ initial = DEFAULT_STATE }: { initial?: Begivenheder
             <div className="h-[min(600px,70vh)] overflow-hidden rounded-card border border-border">
               <EventsMap
                 events={mapQuery.data?.pins ?? []}
+                // Mit område's place is the server's: not Denmark first, then a slide there.
                 focus={placed ? originPoint : null}
+                waiting={place?.kind === "profile" && signedIn && probeQuery.isPending}
                 busy={mapQuery.isPending || mapQuery.isPlaceholderData}
               />
             </div>
@@ -424,7 +431,7 @@ export function EventsView({ initial = DEFAULT_STATE }: { initial?: Begivenheder
             <>
               <div
                 aria-busy={stale || undefined}
-                className={`grid gap-4 sm:grid-cols-2 transition-opacity motion-reduce:transition-none${stale ? " opacity-60" : ""}${gate.fade ? " animate-arrive" : ""}`}
+                className={`grid gap-4 sm:grid-cols-2 transition-opacity motion-reduce:transition-none${stale ? " opacity-75" : ""}${gate.fade ? " animate-arrive" : ""}`}
               >
                 {events.map((event) => (
                   <EventCard key={event.id} event={event} approximate={approximate} />
@@ -432,7 +439,7 @@ export function EventsView({ initial = DEFAULT_STATE }: { initial?: Begivenheder
               </div>
               {/* Cursor paging (§1.3) — the old list asked for `?page=1` and
                   had no way to ask for the second one. */}
-              {listQuery.hasNextPage && (
+              {listQuery.hasNextPage && !listQuery.isPlaceholderData && (
                 <div className="text-center mt-4">
                   <button
                     type="button"
@@ -451,7 +458,7 @@ export function EventsView({ initial = DEFAULT_STATE }: { initial?: Begivenheder
             <LoadFailed error={listQuery.error} onRetry={() => void listQuery.refetch()} onWholeDenmark={() => update({ place: null })} />
           )}
           {gate.show && !listQuery.isError && !listQuery.isPlaceholderData && events.length === 0 && empty}
-          {gate.show && pastYear && <p className="mt-4 text-sm text-muted-foreground">{t.pastYear}</p>}
+          {gate.show && pastYear && !listQuery.isPlaceholderData && <p className="mt-4 text-sm text-muted-foreground">{t.pastYear}</p>}
           {gate.show && unplacedNote}
         </div>
       )}

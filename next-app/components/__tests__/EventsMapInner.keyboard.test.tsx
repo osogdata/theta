@@ -55,6 +55,11 @@ describe("EventsMapInner from the keyboard", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("a series' leaf says how many dates follow", async () => {
+    render(<EventsMapInner events={[{ ...event, laterCount: 3 }]} focus={null} />);
+    expect(await screen.findByText(/^Julemarked, .*, \+3 flere datoer$/)).toBeTruthy();
+  });
+
   it("Space opens it too", async () => {
     render(<EventsMapInner events={[event]} focus={null} />);
     const leaf = (await screen.findByText(/^Julemarked,/)).closest<HTMLElement>(".em-icon")!;

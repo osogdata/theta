@@ -29,11 +29,22 @@ function MapLoading() {
  * `busy`: a new window is on its way. The map stays, with the last dots and a
  * loader over them.
  */
-export function EventsMap({ events, focus, busy }: { events: EventMapPin[]; focus: Point | null; busy: boolean }) {
+export function EventsMap({
+  events,
+  focus,
+  waiting = false,
+  busy,
+}: {
+  events: EventMapPin[];
+  focus: Point | null;
+  /** The place is not known yet: the map opens once it is. */
+  waiting?: boolean;
+  busy: boolean;
+}) {
   const t = useT(m);
   return (
     <div className="relative h-full w-full">
-      <MapInner events={events} focus={focus} />
+      <MapInner events={events} focus={focus} waiting={waiting} />
       {busy && (
         <div className="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center px-4">
           <span className="rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-foreground shadow">{t.loadingMap}</span>

@@ -132,19 +132,22 @@ function PlacePanel({
         )}
       </div>
       <PositionMessage position={position} />
-      <div className="mt-3">
-        {/* Seen; the switch says it to a screen reader itself. */}
-        <div aria-hidden="true" className="mb-1 text-xs font-medium text-muted-foreground">
-          {t.distance}
+      {/* A distance only around a place: Overalt has none. */}
+      {place && (
+        <div className="mt-3">
+          {/* Seen; the switch says it to a screen reader itself. */}
+          <div aria-hidden="true" className="mb-1 text-xs font-medium text-muted-foreground">
+            {t.distance}
+          </div>
+          <Segmented
+            label={t.distance}
+            value={String(within)}
+            onChange={(v) => onWithin(Number(v) as Distance)}
+            options={DISTANCES.map((km) => ({ value: String(km), label: t.km(km) }))}
+            fill
+          />
         </div>
-        <Segmented
-          label={t.distance}
-          value={String(within)}
-          onChange={(v) => onWithin(Number(v) as Distance)}
-          options={DISTANCES.map((km) => ({ value: String(km), label: t.km(km) }))}
-          fill
-        />
-      </div>
+      )}
     </>
   );
 }

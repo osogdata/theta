@@ -35,10 +35,10 @@ const escapeHtml = (s: string) =>
  * title and time; Leaflet makes it a focusable button, and Enter or Space
  * opens it (`Markers`).
  */
-function leafIcon(event: EventMapPin, locale: Locale): L.DivIcon {
+function leafIcon(event: EventMapPin, locale: Locale, more: string | null): L.DivIcon {
   const { day } = zonedDate(event.startsAt, THETA_TIME_ZONE);
   const month = new Intl.DateTimeFormat(INTL_TAG[locale], { month: "short", timeZone: THETA_TIME_ZONE }).format(new Date(event.startsAt));
-  const spoken = `${event.title}, ${eventWhen(event.startsAt, event.endsAt, locale)}`;
+  const spoken = [event.title, eventWhen(event.startsAt, event.endsAt, locale), more].filter(Boolean).join(", ");
   return L.divIcon({
     html: `<span class="em-leaf shadow-md" aria-hidden="true"><span class="em-day">${day}</span><span class="em-month">${escapeHtml(month)}</span></span><span class="sr-only">${escapeHtml(spoken)}</span>`,
     className: "em-icon",
@@ -62,6 +62,7 @@ function Markers({ events, onSelect }: { events: EventMapPin[]; onSelect: (s: Se
   const map = useMap();
   const locale = useLocale();
   const t = useT(m);
+  const tc = useT(cm);
   useEffect(() => {
     const cluster = L.markerClusterGroup({
       chunkedLoading: true,
@@ -74,7 +75,7 @@ function Markers({ events, onSelect }: { events: EventMapPin[]; onSelect: (s: Se
     cluster.on("clusterclick", () => onSelect(null));
     for (const event of events) {
       const latlng = L.latLng(event.point.lat, event.point.lng);
-      const marker = L.marker(latlng, { icon: leafIcon(event, locale), title: "" });
+      const marker = L.marker(latlng, { icon: leafIcon(event, locale, event.laterCount > 0 ? tc.moreDates(event.laterCount) : null), title: "" });
       marker.on("click", () => onSelect({ event, latlng, click: ++clicks }));
       // A focused leaf is a div Leaflet calls a button: no browser turns a key into its click.
       marker.on("keydown", (e: L.LeafletKeyboardEvent) => {
@@ -89,7 +90,7 @@ function Markers({ events, onSelect }: { events: EventMapPin[]; onSelect: (s: Se
     return () => {
       map.removeLayer(cluster);
     };
-  }, [map, events, locale, t, onSelect]);
+  }, [map, events, locale, t, tc, onSelect]);
   return null;
 }
 
@@ -99,16 +100,20 @@ function Markers({ events, onSelect }: { events: EventMapPin[]; onSelect: (s: Se
  * The dots never move it: the reader pans and zooms. Slides there, unless the
  * reader asked for less motion.
  */
-function Framer({ focus }: { focus: Point | null }) {
+function Framer({ focus, waiting }: { focus: Point | null; waiting: boolean }) {
   const map = useMap();
   const lat = focus?.lat ?? null;
   const lng = focus?.lng ?? null;
+  // The first frame is where the map opens, at once; only a later change slides.
+  const opened = useRef(false);
   useEffect(() => {
-    const animate = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (waiting) return;
+    const animate = opened.current && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    opened.current = true;
     if (lat !== null && lng !== null) map.fitBounds(L.latLng(lat, lng).toBounds(FOCUS_KM * 2000), { animate });
     // All of Denmark, whatever the frame's shape: a phone's narrow map too.
     else map.fitBounds(DENMARK_BOUNDS, { animate });
-  }, [map, lat, lng]);
+  }, [map, lat, lng, waiting]);
   return null;
 }
 
@@ -129,10 +134,13 @@ function SizeFollower() {
 export default function EventsMapInner({
   events,
   focus,
+  waiting = false,
 }: {
   events: EventMapPin[];
   /** The list's place, where the map opens; `null`: all of Denmark. */
   focus: Point | null;
+  /** The place is not known yet (Mit område, the server's): open nowhere until it is. */
+  waiting?: boolean;
 }) {
   const t = useT(m);
   const [map, setMap] = useState<L.Map | null>(null);
@@ -199,7 +207,7 @@ export default function EventsMapInner({
       >
         <TileLayer attribution={TILES.attribution} url={TILES.url} />
         <Markers events={events} onSelect={setSelected} />
-        <Framer focus={focus} />
+        <Framer focus={focus} waiting={waiting} />
         <SizeFollower />
       </MapContainer>
       {map && selected && (
