@@ -8,7 +8,6 @@ import { useDebounced } from "../group/ui";
 import { INTL_TAG } from "../i18n/core";
 import { useLocale, useT } from "../i18n";
 import m from "../i18n/messages/eventFilters";
-import { Button } from "../ui/Button";
 import { Ionicons } from "../ui/icons";
 import { CARD_INSET } from "../ui/layout";
 import { LiveText } from "../ui/LiveText";
@@ -70,9 +69,9 @@ export function EventFilterBar({
       <View style={styles.row}>
         <FilterChip
           icon="location-outline"
-          label={placeName ?? tm.allOfDenmark}
+          label={placeName ?? tm.everywhere}
           suffix={km ? `, ${km}` : undefined}
-          name={tm.placeName(placeText ?? tm.allOfDenmark)}
+          name={tm.placeName(placeText ?? tm.everywhere)}
           chosen={placeText !== null}
           expanded={sheet === "place"}
           onPress={() => setSheet("place")}
@@ -262,9 +261,10 @@ function ChoiceRow({ label, detail, chosen, leadsOn, onPress }: { label: string;
 
 /**
  * THE STED DRAWER: search a town, a postnummer or a kommune (the app's own
- * list, at once) or an address (the server's `/places/search`, under them), around the profile area when the member has one the
- * server can search around, the distance, and "Vis hele Danmark". Picking a
- * place closes it; the distance changes the list as it is tapped.
+ * list, at once) or an address (the server's `/places/search`, under them);
+ * above the search Overalt (OSO-2360) and the profile area when the member has
+ * one the server can search around; then the distance. Picking a place closes
+ * it; the distance changes the list as it is tapped.
  */
 function PlacePicker({
   filters,
@@ -309,6 +309,11 @@ function PlacePicker({
   return (
     <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={styles.rows} bounces={false}>
       <DrawerTitle>{tm.place}</DrawerTitle>
+      {/* The two choices that need no search, as rows with a ✓ like every other place. */}
+      <PlaceChoice icon="earth-outline" label={tm.everywhere} chosen={place === null} onPress={() => onDone({ ...filters, place: null })} />
+      {area ? (
+        <PlaceChoice icon="home-outline" label={tm.profileArea} detail={area} chosen={place?.kind === "profile"} onPress={() => onDone({ ...filters, place: { kind: "profile" } })} />
+      ) : null}
       <SearchField value={q} onChangeText={setQ} placeholder={tm.searchPlace} style={{ marginHorizontal: 12 }} maxLength={100} />
       {status ? (
         <LiveText accessibilityLiveRegion="polite" style={[styles.status, { color: t.muted }]}>
@@ -335,27 +340,26 @@ function PlacePicker({
           onPress={() => onDone({ ...filters, place: { kind: "point", lat: hit.point.lat, lng: hit.point.lng, label: hit.label } })}
         />
       ))}
-      {area ? (
-        <PlaceChoice icon="home-outline" label={tm.profileArea} detail={area} chosen={place?.kind === "profile"} onPress={() => onDone({ ...filters, place: { kind: "profile" } })} />
-      ) : null}
 
-      <Text style={[styles.label, { color: t.text }]}>{tm.distance}</Text>
-      <Segmented
-        options={DISTANCES.map((km) => ({ key: String(km), label: tm.km(km) }))}
-        value={String(filters.within)}
-        onChange={(km) => onChange({ ...filters, within: Number(km) as Within })}
-        accessibilityLabel={tm.distance}
-        fill
-        style={{ marginHorizontal: 12 }}
-      />
-      {place !== null && (
-        <Button label={tm.showAllOfDenmark} variant="secondary" onPress={() => onDone({ ...filters, place: null })} style={styles.clear} />
+      {/* A distance from somewhere: not under Overalt. */}
+      {isAround(place) && (
+        <>
+          <Text style={[styles.label, { color: t.text }]}>{tm.distance}</Text>
+          <Segmented
+            options={DISTANCES.map((km) => ({ key: String(km), label: tm.km(km) }))}
+            value={String(filters.within)}
+            onChange={(km) => onChange({ ...filters, within: Number(km) as Within })}
+            accessibilityLabel={tm.distance}
+            fill
+            style={{ marginHorizontal: 12 }}
+          />
+        </>
       )}
     </ScrollView>
   );
 }
 
-function PlaceChoice({ icon = "location-outline", label, detail, chosen, onPress }: { icon?: "location-outline" | "home-outline"; label: string; detail?: string; chosen: boolean; onPress: () => void }) {
+function PlaceChoice({ icon = "location-outline", label, detail, chosen, onPress }: { icon?: "location-outline" | "home-outline" | "earth-outline"; label: string; detail?: string; chosen: boolean; onPress: () => void }) {
   const t = useTheme();
   return (
     <DrawerPressable
@@ -404,7 +408,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: "600", marginHorizontal: 12, marginTop: 12, marginBottom: 12 },
   status: { fontSize: 14, marginHorizontal: 12, marginVertical: 8 },
   label: { fontSize: 15, fontWeight: "600", marginHorizontal: 12, marginTop: 16 },
-  clear: { marginHorizontal: 12, marginTop: 16 },
   note: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, marginHorizontal: CARD_INSET, paddingVertical: 16 },
   noteButton: { minHeight: 44, justifyContent: "center" },
 });

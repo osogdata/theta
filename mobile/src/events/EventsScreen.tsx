@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigation } from "expo-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
@@ -36,8 +36,7 @@ const WINDOWED: readonly TimeChoice[] = ["today", "weekend", "week", "month"];
  * (OSO-1214: Mine alone hid the events you had not answered yet); the wider
  * Mine has your groups' unanswered events in it, so the tab now opens on
  * whatever was chosen last, place and time with it (filterStore.ts). The
- * first time: Alle, 10 km around the profile area, Alle kommende; without an
- * area to search around (a postnummer or a kommune), all of Denmark. + top right is the web's
+ * first time: Alle, Overalt, Alle kommende, in time order (OSO-2360). + top right is the web's
  * "Opret begivenhed", native since OSO-1268 (src/events/EventForm.tsx).
  */
 export function EventsScreen() {
@@ -71,8 +70,12 @@ export function EventsScreen() {
 
   const query = useInfiniteQuery({
     // The area in the key: a changed profile area is another list, not the old area's rows.
-    queryKey: [...eventsKey, "tab", { ...filters, place }, place?.kind === "profile" ? areaToken : null],
+    // With no place the distance and a picked order change nothing: not in the key, so tapping one refetches nothing.
+    queryKey: [...eventsKey, "tab", { ...filters, place, ...(isAround(place) ? {} : { within: null, sortPick: null }) }, place?.kind === "profile" ? areaToken : null],
     enabled: !waiting,
+    // A changed filter keeps the list it had, dimmed under "Indlæser begivenheder", until the
+    // new one comes (OSO-2360): never a blank list while it loads.
+    placeholderData: keepPreviousData,
     // The window is measured as the first page is read, and every later page asks for the same
     // one (a cursor is minted for one window): a refetch, pulled or on return, measures it again.
     initialPageParam: null as { cursor: string; params: EventsParams } | null,
@@ -107,13 +110,13 @@ export function EventsScreen() {
   const wider = DISTANCES.find((km) => km > filters.within);
   const empty =
     place?.kind === "unplaced" ? (
-      <Empty icon="calendar-outline" title={tf.noneUnplaced} action={{ label: tf.showAllOfDenmark, onPress: () => setFilters({ ...filters, place: null }) }} />
+      <Empty icon="calendar-outline" title={tf.noneUnplaced} action={{ label: tf.searchEverywhere, onPress: () => setFilters({ ...filters, place: null }) }} />
     ) : around ? (
       <Empty
         icon="calendar-outline"
         title={tf.noneWithin(filters.within)}
         text={tf.tryWider}
-        action={wider ? { label: tf.searchWithin(wider), onPress: () => setFilters({ ...filters, within: wider }) } : { label: tf.showAllOfDenmark, onPress: () => setFilters({ ...filters, place: null }) }}
+        action={wider ? { label: tf.searchWithin(wider), onPress: () => setFilters({ ...filters, within: wider }) } : { label: tf.searchEverywhere, onPress: () => setFilters({ ...filters, place: null }) }}
       />
     ) : filters.time === "past" ? (
       <Empty icon="calendar-outline" title={tm.noPastHeading} text={tm.noPast} />
@@ -133,8 +136,10 @@ export function EventsScreen() {
           filtered={{
             query,
             waiting,
+            stale: query.isPlaceholderData,
             // From an area's centre (the profile's, or a town from the list) a distance is approximate.
-            distances: around ? { fromArea: place?.kind === "profile" || (place?.kind === "point" && !!place.area) } : null,
+            // Not on the old rows while the new list loads: they were measured from the place before.
+            distances: around && !query.isPlaceholderData ? { fromArea: place?.kind === "profile" || (place?.kind === "point" && !!place.area) } : null,
             empty,
             end: unplaced ? <UnplacedNote count={unplaced} onShow={() => setFilters({ ...filters, place: { kind: "unplaced" } })} /> : null,
           }}

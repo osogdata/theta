@@ -1,7 +1,7 @@
 import { useInfiniteQuery, type QueryClient, type UseInfiniteQueryResult, type InfiniteData } from "@tanstack/react-query";
 import { knownInLists } from "../knownInLists";
-import { useState, type ReactElement } from "react";
-import { StyleSheet, View, type FlatListProps } from "react-native";
+import { useEffect, useState, type ReactElement } from "react";
+import { ActivityIndicator, StyleSheet, View, type FlatListProps } from "react-native";
 
 import { useApi } from "../dm/hooks";
 import { useTheme } from "../ui/theme";
@@ -19,6 +19,7 @@ import { formatDistance } from "../geo/distance";
 import filterMessages from "../i18n/messages/eventFilters";
 import { CARD_INSET } from "../ui/layout";
 import { Arrive, Loader, useLoadGate } from "../ui/Loading";
+import { LiveText } from "../ui/LiveText";
 
 /** Every event list is keyed under this: an RSVP or a delete invalidates them all. */
 export const eventsKey = ["events"] as const;
@@ -48,6 +49,8 @@ export type FilteredList = {
   query: UseInfiniteQueryResult<InfiniteData<EventPage>>;
   /** Not asked yet (the profile area is still being read): the loader, not the empty list. */
   waiting: boolean;
+  /** The list of the filters before, while the new one loads: dimmed, under a line that says so. */
+  stale: boolean;
   /** A distance on each card; "ca." when measured from the profile area or to a group's pin. */
   distances: { fromArea: boolean } | null;
   empty: ReactElement;
@@ -105,6 +108,11 @@ export function EventList({
   });
   const query = filtered?.query ?? own;
   const distances = filtered?.distances ?? null;
+  const stale = filtered?.stale ?? false;
+  // A new filter's list starts at the top, where its "Indlæser begivenheder" line is ("Vis dem" is tapped at the bottom).
+  useEffect(() => {
+    if (stale) listRef?.current?.scrollToOffset?.({ offset: 0, animated: true });
+  }, [stale, listRef]);
   const tf = useT(filterMessages);
   const distanceText = (e: EventDoc, fromArea: boolean) => {
     const approximate = fromArea || e.mapPoint?.source === "group";
@@ -132,6 +140,14 @@ export function EventList({
       ListHeaderComponent={
         <View style={{ paddingBottom: 8 }}>
           {header}
+          {stale && (
+            <View style={styles.staleLine}>
+              <ActivityIndicator size="small" color={t.muted} />
+              <LiveText accessibilityLiveRegion="polite" style={{ color: t.muted, fontSize: 14 }}>
+                {tm.loadingEvents}
+              </LiveText>
+            </View>
+          )}
           {/* The web's row: Kommende / Tidligere on the left, a small "+ Opret" on the right. */}
           {!filtered && (
             <View style={styles.whenRow}>
@@ -145,17 +161,26 @@ export function EventList({
       }
       renderItem={({ item }) => (
         <Arrive fade={gate.fade}>
-          {/* A group's upcoming list shows a series by its next date (OSO-1283, OSO-1490); Begivenheder wherever the server collapsed one (`laterOnList`). */}
-          <EventCard
-            event={item}
-            moreDates={filtered ? "listed" : !!group && !past}
-            distance={distances && item.distanceKm != null ? distanceText(item, distances.fromArea) : undefined}
-            onPress={() => openPath(`/begivenheder/${item.id}`)}
-          />
+          {/* Its own view: Arrive's opacity is its own. */}
+          {/* The old rows, while the new ones load: seen dimmed, not pressed and not read; the line says what is happening. */}
+          <View
+            style={stale ? styles.stale : undefined}
+            pointerEvents={stale ? "none" : "auto"}
+            accessibilityElementsHidden={stale}
+            importantForAccessibility={stale ? "no-hide-descendants" : "auto"}
+          >
+            {/* A group's upcoming list shows a series by its next date (OSO-1283, OSO-1490); Begivenheder wherever the server collapsed one (`laterOnList`). */}
+            <EventCard
+              event={item}
+              moreDates={filtered ? "listed" : !!group && !past}
+              distance={distances && item.distanceKm != null ? distanceText(item, distances.fromArea) : undefined}
+              onPress={() => openPath(`/begivenheder/${item.id}`)}
+            />
+          </View>
         </Arrive>
       )}
       ListEmptyComponent={
-        !gate.show ? <Loader /> : query.isError ? null : filtered ? (
+        !gate.show ? <Loader /> : query.isError || stale ? null : filtered ? (
           filtered.empty
         ) : (
           <Empty icon="calendar-outline" title={past ? tm.noPastHeading : tm.noUpcomingHeading} text={past ? empty?.past : empty?.upcoming} />
@@ -163,7 +188,7 @@ export function EventList({
       }
       ListFooterComponent={
         <PageFooter loading={query.isFetchingNextPage} failed={query.isError} onRetry={() => query.refetch()}>
-          {gate.show && !query.hasNextPage ? (filtered?.end ?? null) : null}
+          {gate.show && !stale && !query.hasNextPage ? (filtered?.end ?? null) : null}
         </PageFooter>
       }
       onEndReached={() => query.hasNextPage && !query.isFetchingNextPage && query.fetchNextPage()}
@@ -192,5 +217,7 @@ export function GroupEventsTab({ group, header, refreshGroup }: TabProps) {
 
 const styles = StyleSheet.create({
   pad: { paddingVertical: 32 },
+  staleLine: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: CARD_INSET, marginTop: 8 },
+  stale: { opacity: 0.45 },
   whenRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginHorizontal: CARD_INSET, marginVertical: 8 },
 });
