@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { cn } from "@/components/ui/cn";
 import { CHOSEN_FILL } from "@/components/ui/forcedColors";
 import type { MyPosition } from "@/lib/hooks/useMyPosition";
-import { TIME_CHIPS, type BegivenhederState, type EventSort, type TimeChip, type Whose } from "@/lib/begivenhederUrl";
+import { effectiveSort, TIME_CHIPS, type BegivenhederState, type EventSort, type TimeChip, type Whose } from "@/lib/begivenhederUrl";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/events";
 import { FilterMenu } from "./FilterMenu";
@@ -22,17 +22,17 @@ const TICK = (
 /**
  * BEGIVENHEDER'S FILTERS (OSO-2357), over Liste, Kort and Kalender alike:
  *
- *     [Alle | Mine]  [⌖ Aarhus C, 10 km]  Sortér [Tidligst]
+ *     [Alle | Mine]  [⌖ Aarhus C, 10 km]  Sortér [Nærmest]
  *     (I dag) (I weekenden) (Næste 7 dage) (Næste 30 dage) (✓ Alle kommende) (Tidligere) (Vælg datoer)
  *
  * On a phone the chips are one button that opens them, as Sted does, and
  * Sted and Sortér share a row, so the filters take two rows, not six:
  *
  *     [Alle | Mine]  [Alle kommende ▾]
- *     [⌖ Aarhus C, 10 km ▾]  Sortér [Tidligst]
+ *     [⌖ Aarhus C, 10 km ▾]  Sortér [Nærmest]
  *
  * Alle / Mine for a member only; the order only once there is a place to be
- * near; the time not in Kalender, whose month is its time. A chosen chip
+ * near, starting on Nærmest (`effectiveSort`); the time not in Kalender, whose month is its time. A chosen chip
  * carries a tick and an edge as well as its fill, and Windows high contrast's
  * selection colours (`CHOSEN_FILL`).
  */
@@ -105,7 +105,7 @@ export function EventFilters({
             within={state.within}
             signedIn={signedIn}
             position={position}
-            onPlace={(place) => onChange({ place, ...(place ? {} : { sort: "soonest" }) })}
+            onPlace={(place) => onChange({ place, ...(place ? {} : { sort: null }) })}
             onWithin={(within) => onChange({ within })}
             onNearMe={onNearMe}
           />
@@ -116,7 +116,7 @@ export function EventFilters({
                 {t.sortLabel}
               </label>
               <div className="w-32">
-                <Select id={`${ids}-sort`} value={state.sort} onChange={(e) => onChange({ sort: e.target.value as EventSort })}>
+                <Select id={`${ids}-sort`} value={effectiveSort(state)} onChange={(e) => onChange({ sort: e.target.value as EventSort })}>
                   <option value="soonest">{t.sortSoonest}</option>
                   <option value="nearest">{t.sortNearest}</option>
                 </Select>

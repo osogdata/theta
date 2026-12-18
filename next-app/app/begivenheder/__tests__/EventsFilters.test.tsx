@@ -94,7 +94,7 @@ describe("Begivenheder: where the page starts", () => {
     Object.assign(session, { data: { id: 7 }, isLoading: false });
     page.value = { ...page.value, origin: { point: { lat: 56.15, lng: 10.2 }, label: "8000 Aarhus C", approximate: true } };
     render(<EventsPage />);
-    expect(lastList()).toMatchObject({ place: { near: "profile" }, within: 10 });
+    expect(lastList()).toMatchObject({ place: { near: "profile" }, within: 10, nearest: true });
     expect(screen.getByRole("button", { name: "Sted: 8000 Aarhus C, 10 km. Vælg sted" })).toBeTruthy();
     // A first visit writes nothing: it stays a first visit until something is chosen.
     expect(window.location.search).toBe("");
@@ -163,11 +163,17 @@ describe("Begivenheder: the filters", () => {
     fireEvent.click(screen.getByRole("button", { name: /Sted: Hele Danmark/ }));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "8000" } });
     fireEvent.click(screen.getByRole("option", { name: "8000 Aarhus C" }));
-    expect(lastList()).toMatchObject({ within: 10, nearest: false });
+    // A place starts on Nærmest (Niels, 2026-12-18), and the address leaves the default out.
+    expect(lastList()).toMatchObject({ within: 10, nearest: true });
     expect(screen.getByRole("button", { name: "Sted: 8000 Aarhus C, 10 km. Vælg sted" })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Sortér"), { target: { value: "nearest" } });
-    expect(lastList()).toMatchObject({ nearest: true });
-    expect(window.location.search).toBe("?sted=postnummer:8000&sort=naermest");
+    expect((screen.getByLabelText("Sortér") as HTMLSelectElement).value).toBe("nearest");
+    expect(window.location.search).toBe("?sted=postnummer:8000");
+    fireEvent.change(screen.getByLabelText("Sortér"), { target: { value: "soonest" } });
+    expect(lastList()).toMatchObject({ nearest: false });
+    expect(window.location.search).toBe("?sted=postnummer:8000&sort=tidligst");
+    // Tidligere keeps a hand-picked order, and without one stays newest first.
+    fireEvent.click(chip("Tidligere"));
+    expect(lastList()).toMatchObject({ past: true, nearest: false });
   });
 
   it("says how many events have no place, and lists them on Vis dem", () => {

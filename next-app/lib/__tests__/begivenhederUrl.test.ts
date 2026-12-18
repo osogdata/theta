@@ -5,6 +5,7 @@ import {
   __resetBegivenhederUrl,
   begivenhederUrlWasWritten,
   copenhagenMidnight,
+  effectiveSort,
   hasFilterParams,
   noteBegivenhederUrlWritten,
   readBegivenhederUrl,
@@ -41,11 +42,25 @@ describe("begivenhederUrl: the address", () => {
       time: "weekend",
       from: null,
       to: null,
-      sort: "nearest",
+      sort: "soonest",
     };
     const qs = writeBegivenhederUrl(state);
-    expect(qs).toBe("?view=map&mine=1&sted=postnummer:8000&km=25&tid=weekend&sort=naermest");
+    expect(qs).toBe("?view=map&mine=1&sted=postnummer:8000&km=25&tid=weekend&sort=tidligst");
     expect(read(qs.slice(1))).toEqual(state);
+  });
+
+  it("an order is written only when chosen by hand; a place starts on Nærmest, Tidligere on time", () => {
+    const area = { ...DEFAULT_STATE, place: { kind: "area", token: "postnummer:8000" } } as const;
+    expect(writeBegivenhederUrl(area)).toBe("?sted=postnummer:8000");
+    expect(effectiveSort(area)).toBe("nearest");
+    expect(effectiveSort({ ...area, time: "past" })).toBe("soonest");
+    expect(effectiveSort({ ...area, time: "past", sort: "nearest" })).toBe("nearest");
+    expect(effectiveSort({ ...area, sort: "soonest" })).toBe("soonest");
+    expect(effectiveSort(DEFAULT_STATE)).toBe("soonest");
+    // An old link's Nærmest still reads; no order is no choice.
+    expect(read("sted=postnummer:8000&sort=naermest").sort).toBe("nearest");
+    expect(read("sted=postnummer:8000").sort).toBeNull();
+    expect(writeBegivenhederUrl({ ...area, sort: "nearest" })).toBe("?sted=postnummer:8000&sort=naermest");
   });
 
   it("an address hit carries its point and its label", () => {
@@ -77,8 +92,9 @@ describe("begivenhederUrl: the address", () => {
     expect(read("sted=nowhere").place).toBeNull();
   });
 
-  it("Nærmest and a distance need a place; dates need Vælg datoer", () => {
+  it("an order and a distance need a place; dates need Vælg datoer", () => {
     expect(read("sort=naermest&km=50")).toEqual(DEFAULT_STATE);
+    expect(read("sort=tidligst")).toEqual(DEFAULT_STATE);
     expect(read("km=7&sted=postnummer:8000").within).toBe(10);
     expect(read("fra=2026-12-20&til=2026-12-24")).toMatchObject({ from: null, to: null });
     expect(read("tid=datoer&fra=2026-12-20&til=nope")).toMatchObject({ time: "dates", from: "2026-12-20", to: null });

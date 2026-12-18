@@ -33,6 +33,7 @@ import { THETA_TIME_ZONE, zonedDate } from "@/lib/dates";
 import {
   DISTANCES,
   DEFAULT_STATE,
+  effectiveSort,
   noteBegivenhederUrlWritten,
   rememberFilters,
   timeWindow,
@@ -174,7 +175,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
             : null;
   const mine = signedIn && state.whose === "mine";
   const base = { mine, place: placeQuery, within: state.within };
-  const finding = { ...base, ...timeWindow(state, now), nearest: !!placeQuery && state.sort === "nearest" };
+  const finding = { ...base, ...timeWindow(state, now), nearest: !!placeQuery && effectiveSort(state) === "nearest" };
   // Nær mig asked for again keeps what the last position found on screen.
   const ready = !userLoading && !wantsPosition && !(place?.kind === "me" && !fix);
 
@@ -253,7 +254,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   const nextDistance = DISTANCES.find((d) => d > state.within);
   // Tidligere by Nærmest: the server reaches back a year, and the page says so.
   // So is Vælg datoer with only a Til that is over: newest first back from it.
-  const pastYear = placed && state.sort === "nearest" && !!timeWindow(state, now).past;
+  const pastYear = placed && effectiveSort(state) === "nearest" && !!timeWindow(state, now).past;
   const emptyHeading = placed
     ? t.noneNearHeading(state.within)
     : mine && state.time === "upcoming"

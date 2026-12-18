@@ -5,7 +5,7 @@ import { THETA_TIME_ZONE, zonedDate } from "@/lib/dates";
 /**
  * WHAT `/begivenheder`'S FILTERS ARE, AND WHERE THEY ARE KEPT (OSO-2357).
  *
- *     /begivenheder?view=map&mine=1&sted=postnummer:8000&km=25&tid=weekend&sort=naermest
+ *     /begivenheder?view=map&mine=1&sted=postnummer:8000&km=25&tid=weekend&sort=tidligst
  *
  * Whose (Alle / Mine), a place and a distance, a time chip and the order, and
  * the view (Liste / Kort / Kalender). The address carries them so a link opens
@@ -59,7 +59,11 @@ export interface BegivenhederState {
   /** Vælg datoer: calendar dates, `YYYY-MM-DD`, either may be empty. */
   from: string | null;
   to: string | null;
-  sort: EventSort;
+  /**
+   * The order the reader chose by hand, or `null`: then a place orders by
+   * Nærmest and no place by time (Tidligere: newest first), see `effectiveSort`.
+   */
+  sort: EventSort | null;
 }
 
 export const DEFAULT_STATE: BegivenhederState = {
@@ -70,11 +74,21 @@ export const DEFAULT_STATE: BegivenhederState = {
   time: "upcoming",
   from: null,
   to: null,
-  sort: "soonest",
+  sort: null,
 };
 
 /** A member's first visit: 10 km around their profile's area, which the server resolves or ignores. */
 export const FIRST_VISIT_STATE: BegivenhederState = { ...DEFAULT_STATE, place: { kind: "profile" } };
+
+/**
+ * THE ORDER THE LIST IS IN (Niels, 2026-12-18): what the reader chose, else
+ * Nærmest once there is a place, else time. Tidligere keeps time order
+ * (newest first) unless Nærmest is chosen by hand.
+ */
+export function effectiveSort(state: Pick<BegivenhederState, "place" | "sort" | "time">): EventSort {
+  if (!state.place) return "soonest";
+  return state.sort ?? (state.time === "past" ? "soonest" : "nearest");
+}
 
 /** Areas fine enough for "10 km around": a region or all of Denmark is not. */
 export function usableArea(token: string | null | undefined) {
@@ -133,7 +147,7 @@ export function normalise(state: BegivenhederState): BegivenhederState {
   return {
     ...state,
     within: state.place && DISTANCES.includes(state.within) ? state.within : DEFAULT_DISTANCE,
-    sort: state.place ? state.sort : "soonest",
+    sort: state.place ? state.sort : null,
     from: dates ? state.from : null,
     to: dates ? state.to : null,
   };
@@ -151,7 +165,7 @@ export function readBegivenhederUrl(params: URLSearchParams): BegivenhederState 
     time: time ?? "upcoming",
     from: readDate(params.get("fra")),
     to: readDate(params.get("til")),
-    sort: params.get("sort") === "naermest" ? "nearest" : "soonest",
+    sort: params.get("sort") === "naermest" ? "nearest" : params.get("sort") === "tidligst" ? "soonest" : null,
   });
 }
 
@@ -173,7 +187,8 @@ export function writeBegivenhederUrl(input: BegivenhederState): string {
   if (TIME_PARAM[state.time]) out.set("tid", TIME_PARAM[state.time]);
   if (state.from) out.set("fra", state.from);
   if (state.to) out.set("til", state.to);
-  if (state.sort === "nearest") out.set("sort", "naermest");
+  // Only an order chosen by hand: the default follows the place (`effectiveSort`).
+  if (state.sort) out.set("sort", state.sort === "nearest" ? "naermest" : "tidligst");
   // `,` and `:` read better as they are (`sted=postnummer:8000`); neither needs escaping in a value.
   const qs = out.toString().replace(/%2C/gi, ",").replace(/%3A/gi, ":");
   return qs ? `?${qs}` : "";
