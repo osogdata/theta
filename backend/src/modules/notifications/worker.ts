@@ -615,6 +615,26 @@ async function grantEnqueueToRequestRole(instance: PgBoss): Promise<boolean> {
   try {
     const role = await requestRole();
     const db = instance.getDb();
+    // NEVER NARROW pg-boss's OWN ROLE. When `DATABASE_URL` logs in as the
+    // role pg-boss runs as, or as the owner of its tables, the REVOKE below
+    // takes the owner's table-wide INSERT and leaves it the columns a send
+    // writes. pg-boss's own re-insert of a job for retry writes every
+    // column, so from then on no job could be retried or timed out, in any
+    // process on that database (THETA-APP-A8, 2026-12-18: a process booted
+    // that way did it to production). That role can already enqueue.
+    const { rows: own } = await db.executeSql(
+      `SELECT $1::name = current_user
+           OR EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = $2 AND tableowner = $1)
+           AS is_boss_role`,
+      [role, schema],
+    );
+    if (own[0]?.is_boss_role === true) {
+      console.warn(
+        `[theta-jobs] DATABASE_URL logs in as "${role}", pg-boss's own role; ` +
+          "no enqueue grant is made, and requests run with the owner's rights",
+      );
+      return true;
+    }
     // No values, so one simple query: one implicit transaction, lock included.
     await db.executeSql(
       `SELECT pg_advisory_xact_lock(hashtext('theta:pgboss-grants'));
