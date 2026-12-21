@@ -20,6 +20,8 @@ vi.mock("@/lib/hooks/useEvents", () => ({
   flatEvents: () => [],
   useV1Events: () => ({ data: undefined, isLoading: true }),
   useV1EventWindow: () => ({ data: undefined, isLoading: false }),
+  useV1EventMap: () => ({ data: undefined, isLoading: true }),
+  EVENT_MAP_CAP: 300,
 }));
 vi.mock("@/components/EventComposer", () => ({ EventComposer: () => null }));
 vi.mock("@/components/CalendarView", () => ({ CalendarView: () => null }));

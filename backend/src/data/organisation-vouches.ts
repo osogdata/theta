@@ -131,6 +131,28 @@ export async function listVouchers(ctx: DataContext, organisationId: number): Pr
     .orderBy(organisationVouchers.grantedAt);
 }
 
+/**
+ * VOUCHING IS SWITCHED ON for these organisations: someone holds "Kan
+ * verificere" or has been offered it. Only staff give the first role, so an
+ * organisation nobody at Theta has picked has none, and its owner is not shown
+ * the vouching page at all (the feature is not announced yet).
+ */
+export async function withVouchers(ctx: DataContext, organisationIds: readonly number[]): Promise<Set<number>> {
+  if (organisationIds.length === 0) return new Set();
+  const rows = await ctx.tx
+    .selectDistinct({ organisationId: organisationVouchers.organisationId })
+    .from(organisationVouchers)
+    .innerJoin(users, eq(users.id, organisationVouchers.userId))
+    .where(
+      and(
+        inArray(organisationVouchers.organisationId, [...organisationIds]),
+        isNull(organisationVouchers.revokedAt),
+        isNull(users.deletedAt),
+      ),
+    );
+  return new Set(rows.map((r) => r.organisationId));
+}
+
 /** Offer the role. Idempotent: an open offer or a live role stays as it is. */
 export async function offerVoucher(
   ctx: DataContext,

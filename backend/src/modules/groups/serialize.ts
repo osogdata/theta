@@ -9,7 +9,7 @@ import type { Group, GroupStats, GroupSummary } from "../../schemas/groups.ts";
 import type { GroupRule } from "../../schemas/group-rules.ts";
 import type { GroupRuleRow } from "../../data/group-rules.ts";
 import { cardKind, type GroupSidebarCard } from "../../lib/group-sidebar-card.ts";
-import { canAdminister, currentUserMembership, groupCapabilities } from "./access.ts";
+import { canAdminister, contentRuleAllows, currentUserMembership, groupCapabilities, staffPeekActive } from "./access.ts";
 
 /**
  * THE /api/v1 GROUP — spec §2.3
@@ -244,6 +244,13 @@ export function serializeGroup(
     description: row.description,
     ...renderDescription(row.description, render.mentions),
     runBy: [...(render.runBy.get(row.id) ?? [])],
+    staff: access.viewerIsStaff
+      ? {
+          canPeek: !contentRuleAllows(access),
+          peekingUntil: staffPeekActive(access) ? (access.staffPeekUntil?.toISOString() ?? null) : null,
+          canDelete: true,
+        }
+      : null,
     // On the shell rule, as `description` is (OSO-594): the cards sit under "Om".
     sidebarCards: renderSidebarCards(row.id, row.sidebarCards, render, can.administer),
     privacyLevel: row.privacyLevel,
@@ -425,6 +432,7 @@ export function accessRowFromGroupRow(row: GroupRow): GroupAccessRow {
     depth: row.depth,
     viewerInParent: row.viewerInParent,
     viewerIsStaff: row.viewerIsStaff,
+    staffPeekUntil: row.viewerStaffPeekUntil,
     status: row.viewerStatus,
     role: row.viewerRole,
     parentAdmin: row.viewerParentAdmin,

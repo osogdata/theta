@@ -153,14 +153,35 @@ export function ConversationDetailsContent({ conversationId }: { conversationId:
     }
   }
 
+  // The face and name lead where they stand for (OSO-2359): a group's own chat
+  // to the group, a chat with one person to their profile. A group of people
+  // has no one page.
+  const faceHref = conversation.group
+    ? `/grupper/${conversation.group.slug}`
+    : !isGroup && participants.length === 1
+      ? `/profil/${participants[0].id}`
+      : null;
+  const face = (
+    <>
+      {/* The conversation's face as the inbox shows it (OSO-949). */}
+      <ConversationAvatar conversation={conversation} name={conversationTitle(conversation, { locale })} size="lg" />
+      {/* The hover only shows inside the link (`group/face`). */}
+      <p className="mt-3 text-base font-semibold text-foreground group-hover/face:text-primary transition-colors">
+        {conversationTitle(conversation, { locale })}
+      </p>
+    </>
+  );
+
   return (
     <>
       <div className="flex flex-col items-center text-center px-4 py-6">
-        {/* The conversation's face as the inbox shows it (OSO-949). */}
-        <ConversationAvatar conversation={conversation} name={conversationTitle(conversation, { locale })} size="lg" />
-        <p className="mt-3 text-base font-semibold text-foreground">
-          {conversationTitle(conversation, { locale })}
-        </p>
+        {faceHref ? (
+          <Link href={faceHref} className="group/face flex flex-col items-center rounded-lg">
+            {face}
+          </Link>
+        ) : (
+          face
+        )}
         {/* A NAMED group still has to say who is in it — the name replaces the
             roster in the header, and this pane is the one place that would
             otherwise stop answering "who am I talking to". */}

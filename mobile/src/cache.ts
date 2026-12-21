@@ -10,6 +10,7 @@ import { forgetInboxPaging } from "./dm/inbox";
 import { forgetImageRatios } from "./post/blocks";
 import { forgetReadMarks } from "./post/hooks";
 import { forgetFiledReports } from "./report/routes";
+import { forgetEventFilters } from "./events/filterStore";
 
 /**
  * THE APP'S QUERY CACHE, AND WHAT OF IT SURVIVES A COLD START (spec 2026-09-24
@@ -229,6 +230,7 @@ export function forgetEverything() {
   forgetInboxPaging();
   forgetFiledReports();
   forgetRequestAnswers();
+  forgetEventFilters();
   restoredFor = null;
   removeStored(CACHE);
   removeStored("drafts");

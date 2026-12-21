@@ -79,15 +79,9 @@ export default defineMessages({
     removeConfirm: (name) => `${name} pisussamit peerniarpiuk? Peqqissiminngikkuit ${name} nalunaaqqissinnaanngilaq oqallinnerlu atuarsinnaanagu.`,
     removed: "Peerneqartut",
     undo: "Peqqissimigit",
-    undoOf: (name) => `Peqqissimigit: ${klCase(name, "-p", "-ip")} peerneqarnera`,
+    undoOf: (name) => `Peqqissimigit: ${klCase(name, "-p", "-ip")} peernera`,
     removeFailed: "Inuk peerneqarsinnaanngilaq. Misileeqqigit.",
     undoFailed: "Peqqissimissutigineqarsinnaanngilaq. Misileeqqigit.",
     searchAttendees: "Peqataasumik ujarlerit",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "eventType", "eventTypeInfo", "groupEvent", "groupEventExplained", "groupSearch", "personal", "personalExplained",
-    "linkOnly", "linkOnlyNote", "listed", "listedNote", "removeConfirm", "removeFailed",
-    "removeFromEvent", "removeFromEventOf", "removed", "removedFromEvent", "searchAttendees", "undo", "undoFailed", "undoOf", "visibility",
-  ],
 });

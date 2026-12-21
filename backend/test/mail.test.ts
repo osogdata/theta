@@ -25,6 +25,7 @@ import {
   buildTwoStepEmail,
   buildEventSignupEmail,
   buildContentRemovedEmail,
+  buildGroupDeletedEmail,
   buildStaffDmReportEmail,
   buildThetaVerifiedEmail,
   buildOrganisationVouchEmail,
@@ -995,6 +996,8 @@ describe("templates", () => {
         excerpt: "En grim vits",
         decisionPath: "/afgoerelser/1",
       }),
+      // Theta deleted a group the recipient ran (drizzle/0222).
+      buildGroupDeletedEmail({ to: "admin@theta.test", group: "Vitser", reason: "Ulovligt indhold" }),
       // Mandatory verification's announcement (OSO-1577); its operator alert is in the morning mail above.
       buildVerificationAnnouncementEmail({ to: "a@x.test", date: "15. januar 2027" }),
       buildThetaVerifiedEmail({ to: "a@x.test", joined: ["G"], requested: [], created: [] }),

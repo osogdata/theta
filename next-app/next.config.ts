@@ -160,10 +160,10 @@ const nextConfig: NextConfig = {
    * embeds) is unaffected: these headers govern who may frame US.
    *
    * PERMISSIONS-POLICY. Microphone for the feedback button's voice memos, to
-   * Theta's own origin only, so an embedded YouTube frame cannot ask. Camera
-   * and location to nobody: nothing uses the camera through the browser yet
-   * (open it to `(self)` when calls ship), and we never ask for a device's
-   * position (Nærmest uses the profile area).
+   * Theta's own origin only, so an embedded YouTube frame cannot ask. The
+   * camera likewise, for calls. Location to Theta only, for Begivenheder's
+   * Nær mig (OSO-2357), asked for on a press and never stored; /grupper's
+   * Nærmest still uses the profile area.
    *
    * NOT HERE: HSTS and `X-Content-Type-Options: nosniff`. `/api/v1/*` goes
    * from Traefik straight to the backend and never passes through Next, so
@@ -185,7 +185,7 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           {
             key: "Permissions-Policy",
-            value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
+            value: "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()",
           },
         ],
       },
@@ -210,6 +210,10 @@ const nextConfig: NextConfig = {
         destination: "/beskeder/send",
         permanent: false,
       },
+      // Ofte stillede spørgsmål was `/om/greatest-feedback` until 2026-12-18:
+      // old links and bookmarks reach `/om/faq`, its form `/om/faq/rediger`.
+      { source: "/om/greatest-feedback", destination: "/om/faq", permanent: true },
+      { source: "/om/greatest-feedback/rediger", destination: "/om/faq/rediger", permanent: true },
     ];
   },
   async rewrites() {

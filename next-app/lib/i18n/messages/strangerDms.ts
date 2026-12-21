@@ -39,7 +39,7 @@ export default defineMessages({
     whoCanMessageHeading: "Kia allaffigisinnaavaatit",
     whoCanMessageEveryone: "Tamarmik",
     whoCanMessageSharedGroups: "Taamaallaat eqimattami peqatigisakka",
-    whoCanMessageHelp: "Inuup siornatigut allaqatigisimanngisavit oqariartuutaa siulleq qinnuteqaatitut takkuttarpoq. Akuerisinnaavat itigartissinnaavalluunniit, nassiussisorlu sumik toqqaasimanerit nalunaarfigineqassanngilaq. Attavigisatinnit toqqaannartumik takkuttarpoq. Taamaattoq „Taamaallaat eqimattami peqatigisakka“ toqqarsimagukku eqimattamillu avitseqatiginngikkussi, takkussinnaanngilaq. „Taamaallaat eqimattami peqatigisakka“ toqqarukku, inuit eqimattamik avitseqatiginngisavit oqaloqatigiinneq ilinnut aallartissinnaanngilaat ujaasinermilu nassaarisinnaanngilaatsit.",
+    whoCanMessageHelp: "Inuup siornatigut allaffigisimanngisappit oqariartuutaa siulleq takkuttarpoq qinnuteqaatitut akuerisinnaasattut itigartissinnaasattulluunniit nassitsisullu takusinnaanngilaa sorlermik toqqaanersutit. Attavigisatinnit toqqaannartumik takkuttarpoq. Taamaattoq „Taamaallaat eqimattami peqatigisakka“ toqqarsimagukku eqimattamillu avitseqatiginngikkussi, takkussinnaanngilaq. „Taamaallaat eqimattami peqatigisakka“ toqqarukku inuit eqimattamik avitseqatiginngisavit ilinnik oqaloqateqarneq aallartissinnaanngilaat ujaasinermiluunniit nassaarisinnaanak.",
     onlySharedGroups: (name) => `${klCase(name, "-mi", "-imi")} taamaallaat tiguneqartarput eqimattanut ataatsimoorfiusunut ilaasut oqariartuutaat.`,
     mitIdVerified: "MitID-ikkut uppernarsagaq",
     notMitIdVerified: "MitID-ikkut uppernarsarneqanngitsoq",
@@ -47,6 +47,4 @@ export default defineMessages({
     organizerOf: (title) => `${klCase(title, "-mik", "-imik")} aaqqissuussisoq`,
     askedToJoin: (title) => `${klCase(title, "-mi", "-imi")} peqataaniarluni qinnuteqarsimavoq`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["whoCanMessageHelp"],
 });

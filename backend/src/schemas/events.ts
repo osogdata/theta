@@ -274,6 +274,40 @@ export const EventHostGroupSchema = GroupSummarySchema.extend({
   imageUrl: z.string().nullable(),
 }).meta({ id: "EventHostGroup" });
 
+/**
+ * OSO-2360: one dot on the events map (`GET /events/map`), so light that the
+ * map draws every event in its window from one request. A series is one dot,
+ * at its first date on the map in the window.
+ */
+export const EventMapPinSchema = z
+  .object({
+    id: entityId("event"),
+    title: z.string(),
+    startsAt: timestamp(),
+    endsAt: timestamp().nullable(),
+    /** The event's own pin, else its host group's, as `Event.mapPoint`. */
+    point: PointSchema,
+    /** The host group whose pin stands in for the event's own; `null` when the event has its own. */
+    groupName: z.string().nullable(),
+    /** The series' other dates on the map in this window; 0 for a single event. */
+    laterCount: z.number().int().nonnegative(),
+  })
+  .meta({ id: "EventMapPin" });
+
+/** OSO-2357: `Event.mapPoint`, and where it came from. */
+export const EventMapPointSchema = z
+  .object({
+    lat: z.number(),
+    lng: z.number(),
+    /** `event`: the event's own pin. `group`: its host group's, standing in for one. */
+    source: z.enum(["event", "group"]),
+    /** `group`: the host group whose pin placed the event. `null` when `source` is `event`. */
+    groupId: entityId("group").nullable(),
+    /** That group's name. `null` when `source` is `event`. */
+    groupName: z.string().nullable(),
+  })
+  .meta({ id: "EventMapPoint" });
+
 export const EventSchema = z
   .object({
     id: entityId("event"),
@@ -295,6 +329,15 @@ export const EventSchema = z
     /** OSO-1343: the pin, and the street address that may stand without one. */
     point: PointSchema.nullable(),
     address: z.string().nullable(),
+    /**
+     * OSO-2357: where the event stands on a map and in a place search: its own
+     * `point`, else the pin of its first host group the caller could see on
+     * `/grupper` (never a Skjult group's to an outsider). `null`: neither, and
+     * the event is in no place search.
+     */
+    mapPoint: EventMapPointSchema.nullable(),
+    /** OSO-2357: km from the place `GET /events` was asked about, one decimal; `null` anywhere else. */
+    distanceKm: z.number().nonnegative().nullable(),
     startsAt: timestamp(),
     endsAt: timestamp().nullable(),
     isPrivate: z.boolean(),
@@ -648,6 +691,8 @@ export const READ_ONLY_EVENT_FIELDS = [
   "series",
   "groupless",
   "viewerRemoved",
+  "mapPoint",
+  "distanceKm",
 ] as const;
 
 export const UpdateEventBodySchema = z

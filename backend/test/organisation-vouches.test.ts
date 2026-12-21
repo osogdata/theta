@@ -163,12 +163,21 @@ describe("Kan verificere", () => {
       adult: true,
     });
 
-  it("the owner offers it, the colleague accepts, and can then vouch", async () => {
+  it("staff give the first role; until then the owner neither sees nor offers it", async () => {
     const org = await organisation();
-    const colleague = await person({ verified: true });
     const owner = org.owner;
+    // Switched off: nobody holds the role or has been offered it.
+    await admin`DELETE FROM organisation_vouchers WHERE organisation_id = ${org.id}`;
+    const colleague = await person({ verified: true });
+    expect((await call("GET", `/organisations/${org.id}/vouching`, owner.cookie)).statusCode).toBe(404);
+    expect((await offer(org, owner.cookie, colleague.id)).statusCode).toBe(404);
+    const mine = dataOf<{ organisations: { id: number; vouching: boolean }[] }>(
+      await call("GET", "/me/organisations", owner.cookie),
+    );
+    expect(mine.organisations.find((o) => o.id === org.id)?.vouching).toBe(false);
 
-    const offered = await offer(org, owner.cookie, colleague.id);
+    const staff = await person({ admin: true, verified: true });
+    const offered = await offer(org, staff.cookie, colleague.id);
     expect(offered.statusCode, offered.body).toBe(204);
     // Offered is not live.
     expect((await vouchFor(org, colleague.cookie)).statusCode).toBe(404);
@@ -181,16 +190,20 @@ describe("Kan verificere", () => {
     expect((await call("POST", `/organisations/${org.id}/vouchers/accept`, colleague.cookie)).statusCode).toBe(204);
     expect((await vouchFor(org, colleague.cookie)).statusCode).toBe(201);
 
-    // The rows are the log: who offered it, and when it was taken.
+    // Switched on: the owner sees the page and the log, but neither vouches nor offers the role.
     const page = dataOf<{ vouchers: { user: { id: number }; status: string; grantedBy: { id: number } | null }[]; can: { vouch: boolean } }>(
       await call("GET", `/organisations/${org.id}/vouching`, owner.cookie),
     );
     expect(page.vouchers.find((v) => v.user.id === colleague.id)).toMatchObject({
       status: "active",
-      grantedBy: { id: org.owner.id },
+      grantedBy: { id: staff.id },
     });
-    // The owner manages the role but vouches only if they hold it.
     expect(page.can.vouch).toBe(false);
+    expect((await offer(org, owner.cookie, (await person({ verified: true })).id)).statusCode).toBe(403);
+    const after = dataOf<{ organisations: { id: number; vouching: boolean }[] }>(
+      await call("GET", "/me/organisations", owner.cookie),
+    );
+    expect(after.organisations.find((o) => o.id === org.id)?.vouching).toBe(true);
   });
 
   it("a holder offers it to a colleague; staff can too", async () => {

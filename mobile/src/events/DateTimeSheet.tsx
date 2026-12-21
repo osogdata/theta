@@ -39,6 +39,7 @@ export function DateTimeSheet({
   title,
   clearable,
   near,
+  marked,
   onClose,
   onPick,
 }: {
@@ -50,18 +51,20 @@ export function DateTimeSheet({
   clearable?: boolean;
   /** Where an empty picker opens: a day ("YYYY-MM-DD") and an hour. */
   near?: { day?: string; hour?: number };
+  /** A day to show beside the choice, with what it is: Begivenheder's Fra day under "Til dato" (OSO-2357). */
+  marked?: { day: string; label: string };
   onClose: () => void;
   onPick: (value: string) => void;
 }) {
   return (
     <Sheet open={open} onClose={onClose} maxHeightRatio={0.92} dropsCaret>
       {/* Mounted per opening, so it starts from the value every time. */}
-      {open ? <Picker mode={mode} value={value} title={title} clearable={clearable} near={near} onPick={(v) => { onPick(v); onClose(); }} /> : null}
+      {open ? <Picker mode={mode} value={value} title={title} clearable={clearable} near={near} marked={marked} onPick={(v) => { onPick(v); onClose(); }} /> : null}
     </Sheet>
   );
 }
 
-function Picker({ mode, value, title, clearable, near, onPick }: { mode: "datetime" | "time" | "date"; value: string; title: string; clearable?: boolean; near?: { day?: string; hour?: number }; onPick: (value: string) => void }) {
+function Picker({ mode, value, title, clearable, near, marked, onPick }: { mode: "datetime" | "time" | "date"; value: string; title: string; clearable?: boolean; near?: { day?: string; hour?: number }; marked?: { day: string; label: string }; onPick: (value: string) => void }) {
   const t = useTheme();
   const tm = useT(m);
   const tcal = useT(calendarMessages);
@@ -122,12 +125,12 @@ function Picker({ mode, value, title, clearable, near, onPick }: { mode: "dateti
                     key={d}
                     onPress={() => setDay(d)}
                     accessibilityRole="button"
-                    accessibilityLabel={d === today ? `${label(d)}, ${tcal.today}` : label(d)}
+                    accessibilityLabel={[label(d), d === today && tcal.today, d === marked?.day && marked.label].filter(Boolean).join(", ")}
                     accessibilityState={{ selected: d === day }}
                     style={styles.cell}
                   >
-                    <View style={[styles.dayDot, d === day ? { backgroundColor: t.primary } : d === today && { borderWidth: 1, borderColor: t.primary }]}>
-                      <Text style={{ color: d === day ? t.primaryText : t.text, fontSize: 16, fontWeight: d === today ? "600" : "400" }}>{Number(d.slice(8))}</Text>
+                    <View style={[styles.dayDot, d === day ? { backgroundColor: t.primary } : d === marked?.day ? { backgroundColor: t.primaryMuted, borderWidth: 2, borderColor: t.primaryBorder } : d === today && { borderWidth: 1, borderColor: t.primary }]}>
+                      <Text style={{ color: d === day ? t.primaryText : d === marked?.day ? t.primary : t.text, fontSize: 16, fontWeight: d === today || d === marked?.day ? "600" : "400" }}>{Number(d.slice(8))}</Text>
                     </View>
                   </Pressable>
                 ),

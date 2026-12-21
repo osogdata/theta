@@ -453,16 +453,16 @@ export default defineMessages({
       `${group ? klIn(group) : "Eqimattami"} ilaasortanngoqqissinnaanngorputit`,
     groupReportResolved: (group) =>
       `Thetami sulisuisa ${group ? klCase(group, "-mik", "-imik") : "eqimattamik"} nalunaaruteqarsimaneq misissorpaat`,
-    // Unreviewed Greenlandic drafts (round 4): shown in Danish (`klPending`).
+    // Reviewed by Naja, round 4 (2026-12).
     contentRemovedByTheta: (isComment, removal, group, category, note) =>
-      `Theta-p ${isComment ? "oqaaseqaatit" : "allagarsiussat"} ` +
+      "Theta-p " +
       (group ? `${klIn(group)} ` : "") +
-      `${removal === "deleted" ? "peerpaa" : "isertorpaa"}. Peqqutaa: ${category}` +
+      `${isComment ? "oqaaseqaatit" : "allagarsiussat"} ${removal === "deleted" ? "peerpaa" : "isertorpaa"}. Peqqutaa: ${category}` +
       (note ? `. Theta-p oqaaseqaataa: ${note}` : ""),
     groupContentRemovedByTheta: (author, isComment, removal, group, category, note) =>
-      `Theta-p ${klOf(author)} ${isComment ? "oqaaseqaataa" : "allagarsiussaa"} ` +
+      `Theta-p ${klOf(author)} ` +
       (group ? `${klIn(group)} ` : "") +
-      `${removal === "deleted" ? "peerpaa" : "isertorpaa"}. Peqqutaa: ${category}` +
+      `${isComment ? "oqaaseqaataa" : "allagarsiussaa"} ${removal === "deleted" ? "peerpaa" : "isertorpaa"}. Peqqutaa: ${category}` +
       (note ? `. Theta-p oqaaseqaataa: ${note}` : ""),
     contentReportRemoved: (isComment, group) =>
       `Theta-p ${isComment ? "oqaaseqaat" : "allagarsiussaq"} ` + (group ? `${klIn(group)} ` : "") + "nalunaarutigisat peerpaa",
@@ -578,16 +578,14 @@ export default defineMessages({
     dmReaction: (actor, emoji) => `${actor} oqariartuutinnut ${emoji} atorlugu qisuariarpoq`,
     dmLeft: (actor, group) => `${actor} ${group ? "eqimattat oqaloqatigiinneranniit" : "oqaloqatigiinnersinniit"} anivoq`,
     dmRejoined: (actor, group) => `${actor} ${group ? "eqimattat oqaloqatigiinneranut" : "oqaloqatigiinnersinnut"} uteqqippoq`,
-    // Unreviewed Greenlandic (2026-11-30, OSO-1655): *sianerpoq* (ringer op),
-    // *sianerneq* (opkald). On klPending until the translator has read them.
+    // OSO-1655: *sianerpoq* (ringer op), *sianerneq* (opkald). Reviewed by Naja, round 4 (2026-12).
     callStarted: (actor) => `${actor} sianernermik aallartitsivoq`,
     callRinging: (actor) => `${actor} sianerpoq`,
     callAudio: "Nipikkut sianerneq",
     callVideo: "Videokkut sianerneq",
-    // Unreviewed Greenlandic (2026-11-30, OSO-1655): *akineqanngitsoq* (ikke
-    // besvaret). On klPending until the translator has read them.
+    // OSO-1655: *akineqanngitsoq* (ikke besvaret). Reviewed by Naja, round 4 (2026-12).
     callMissed: (video) => (video ? "📹 Videokkut sianerneq akineqanngitsoq" : "📞 Sianerneq akineqanngitsoq"),
-    callMissedFrom: (actor, video) => `${klCase(actor, "-mit", "-imit")} ${video ? "videokkut " : ""}sianerneq akineqanngitsoq`,
+    callMissedFrom: (actor, video) => `${klOf(actor)} ${video ? "videokkut " : ""}sianernera akineqanngitsoq`,
     // nutserut.gl kal2dan: "Han vil gerne skrive til dig", "Han sender en
     // besked", "Han reagerer til din besked". The first two are the app's.
     dmPushOnlyYou: "Illit kisivit",
@@ -614,17 +612,17 @@ export default defineMessages({
         "s\u00f8ndag": ["sapaataasa", "sapaatit", "sapaatikkut"],
       };
       const [ofMonth, all, on] = days[weekday] ?? [weekday, weekday, weekday];
-      const which = ["siullianni", "aappaanni", "pingajuanni", "sisamaanni", "tallimaanni"][nth - 1] ?? `${nth}.`;
+      const which = ["siullersaanni", "aappaanni", "pingajuanni", "sisamaanni", "tallimaanni"][nth - 1] ?? `${nth}.`;
       return repeat === "monthly"
         ? `qaammatip ${ofMonth} ${which} nal. ${time}`
         : repeat === "biweekly"
-          ? `sapaatip akunneri marlukkaarlugit ${on} nal. ${time}`
+          ? `sapaatip akunneri allortarlugit ${on} nal. ${time}`
           : repeat === "triweekly"
-            ? `sapaatip akunneri pingasukkaarlugit ${on} nal. ${time}`
+            ? `sapaatip akunneri pingasukkuutaarlugit ${on} nal. ${time}`
             : `${all} tamaasa nal. ${time}`;
     },
     eventMention: (actor, title) => `${klOf(actor)} taavaatit ${klTitle(title, "-mi", "-imi")}`,
-    // Unreviewed Greenlandic draft (round 4): shown in Danish (klPending).
+    // Reviewed by Naja, round 4 (2026-12).
     eventPost: (actor, title) => `${actor} ${klTitle(title, "-mi", "-imi")} allagarsiussamik nutaamik allappoq`,
     eventReminder: (title) => `«${title}» akunneq ataaseq qaangiuppat aallartissaaq`,
     eventUpdated: (title) => `«${title}» nutarterneqarpoq`,
@@ -664,10 +662,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "callAudio", "callMissed", "callMissedFrom", "callRinging", "callStarted", "callVideo",
-    "eventPost", "eventSeriesCreated", "seriesWhen",
-    "postShared",
-    "contentRemovedByTheta", "contentReportDismissed", "contentReportRemoved", "groupContentRemovedByTheta", "illegalCategory",
     "groupChatOptIn", "replyFromTheta",
     "contactRequest", "contactAccepted",
     "eventInvitation",

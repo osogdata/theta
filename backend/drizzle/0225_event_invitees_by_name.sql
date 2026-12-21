@@ -20,7 +20,8 @@
 --   THE ARM     `app_viewer_is_invited` (0126) and its per-user twin
 --               `app_user_is_invited` (0184) gain one EXISTS on
 --               `(event_id, user_id)`. Same signatures, same RETURNS boolean;
---               only wider.
+--               only wider. So does Mine's set, `app_user_mine_event_ids`
+--               (0220): a named invite is one of the person's own events.
 --
 --   THE GATE    `app_event_invitable(event, user)`: may the session's user,
 --               an organizer, invite this person? Anybody, to a groupless
@@ -137,4 +138,36 @@ AS $$
      )
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_event_invitable(bigint, bigint) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION app_event_invitable(bigint, bigint) TO theta_app;
+GRANT EXECUTE ON FUNCTION app_event_invitable(bigint, bigint) TO theta_app;--> statement-breakpoint
+
+-- ── Mine's set (0220): the named invite as well as the e-mail one ───────────
+CREATE OR REPLACE FUNCTION app_user_mine_event_ids(p_user_id bigint, p_from timestamptz, p_to timestamptz)
+  RETURNS SETOF bigint
+  LANGUAGE sql STABLE SECURITY DEFINER PARALLEL SAFE ROWS 200
+  SET search_path = public, pg_temp
+AS $$
+  SELECT e.id
+    FROM events e
+   WHERE coalesce(p_user_id = nullif(current_setting('app.user_id', true), '')::bigint
+          OR session_user <> 'theta_app', false)
+     AND e.deleted_at IS NULL
+     AND (p_from IS NULL OR e.starts_at >= p_from)
+     AND (p_to IS NULL OR e.starts_at < p_to)
+     AND e.id IN (
+       SELECT ea.id FROM events ea WHERE ea.author_id = p_user_id
+       UNION ALL
+       SELECT r.event_id FROM event_rsvps r
+        WHERE r.user_id = p_user_id AND r.status IN ('going', 'interested')
+       UNION ALL
+       SELECT ee.event_id FROM event_editors ee WHERE ee.user_id = p_user_id
+       UNION ALL
+       SELECT eg.event_id FROM effective_memberships em
+         JOIN event_groups eg ON eg.group_id = em.group_id
+        WHERE em.user_id = p_user_id AND em.is_content_visible
+       UNION ALL
+       SELECT ei.event_id FROM users u
+         JOIN event_invitees ei ON ei.email = lower(btrim(u.email))
+        WHERE u.id = p_user_id
+       UNION ALL
+       SELECT ein.event_id FROM event_invitees ein WHERE ein.user_id = p_user_id)
+$$;

@@ -9,11 +9,11 @@ vi.mock("@/lib/api/feedbackFaq", () => ({
 }));
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 const nav = vi.hoisted(() => ({ replace: vi.fn(), back: vi.fn(), push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => nav, usePathname: () => "/om/greatest-feedback/rediger" }));
+vi.mock("next/navigation", () => ({ useRouter: () => nav, usePathname: () => "/om/faq/rediger" }));
 const notice = vi.hoisted(() => ({ show: vi.fn() }));
 vi.mock("@/lib/notice", async (actual) => ({ ...(await actual<object>()), showNotice: notice.show }));
 
-import { FeedbackFaqEditPage, FeedbackFaqPage } from "../FeedbackFaqPage";
+import { FaqCard, FeedbackFaqEditPage, FeedbackFaqPage } from "../FeedbackFaqPage";
 
 const topics = [
   { name: "Generelt", questions: [{ question: "Kan man være venner?", answer: "Ikke lige nu." }] },
@@ -44,6 +44,25 @@ describe("Ofte stillede spørgsmål", () => {
     expect(screen.queryByRole("link", { name: "Redigér" })).toBeNull();
   });
 
+  it("links up to Om Theta", async () => {
+    api.get.mockResolvedValue({ topics, can: { edit: false } });
+    show();
+    expect((await screen.findByRole("link", { name: "Om Theta" })).getAttribute("href")).toBe("/om");
+  });
+
+  it("is a box with an h2 on Om Theta, from the server's read, with Redigér for an admin", () => {
+    api.get.mockResolvedValue({ topics, can: { edit: true } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <FaqCard initial={{ topics, can: { edit: true } }} id="faq" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole("heading", { level: 2, name: "Ofte stillede spørgsmål" })).toBeTruthy();
+    expect(screen.getAllByText("Kan man være venner?").length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "Redigér" }).getAttribute("href")).toBe("/om/faq/rediger");
+  });
+
   it("says so when there are no answers", async () => {
     api.get.mockResolvedValue({ topics: [], can: { edit: false } });
     show();
@@ -53,13 +72,13 @@ describe("Ofte stillede spørgsmål", () => {
   it("gives an admin Redigér, a link to the form's own page", async () => {
     api.get.mockResolvedValue({ topics, can: { edit: true } });
     show();
-    expect((await screen.findByRole("link", { name: "Redigér" })).getAttribute("href")).toBe("/om/greatest-feedback/rediger");
+    expect((await screen.findByRole("link", { name: "Redigér" })).getAttribute("href")).toBe("/om/faq/rediger");
   });
 
   it("sends anyone but an admin from the form back to the questions", async () => {
     api.get.mockResolvedValue({ topics, can: { edit: false } });
     show(FeedbackFaqEditPage);
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/om/greatest-feedback"));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/om/faq"));
     expect(screen.queryByRole("button", { name: "Gem ændringer" })).toBeNull();
   });
 

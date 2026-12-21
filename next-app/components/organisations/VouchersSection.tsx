@@ -26,7 +26,8 @@ export function profileIdOf(text: string): EntityId<"user"> | null {
  * "KAN VERIFICERE" (backend drizzle/0217): who holds it or has been offered
  * it, who added them and when, and the form to offer it to a colleague. For
  * the organisation's owner, its role holders and staff; the server decides.
- * A holder may remove themselves; the last one too.
+ * A holder may remove themselves; the last one too. Only a live holder or
+ * staff see the form: staff give the first role, the owner alone never does.
  */
 export function VouchersSection({
   organisationId,
@@ -60,6 +61,7 @@ export function VouchersSection({
     },
   });
   const failure = offer.error ?? remove.error;
+  const mayOffer = !!me?.can.administerSite || vouchers.some((v) => v.user.id === me?.id && v.status === "active");
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -92,17 +94,19 @@ export function VouchersSection({
           </li>
         ))}
       </ul>
-      <form className="space-y-2" onSubmit={submit}>
-        <h4 className="text-sm font-semibold text-foreground">{t.voucherAdd}</h4>
-        <Field label={t.voucherAddLabel} error={inputError}>
-          {(input) => <Input {...input} value={colleague} onChange={(e) => setColleague(e.target.value)} />}
-        </Field>
-        <p className="text-xs text-muted-foreground">{t.voucherAddHint}</p>
-        {note && <Notice tone="success" role="status">{note}</Notice>}
-        <Button type="submit" variant="secondary" disabled={offer.isPending || colleague.trim() === ""}>
-          {t.voucherAddSubmit}
-        </Button>
-      </form>
+      {mayOffer && (
+        <form className="space-y-2" onSubmit={submit}>
+          <h4 className="text-sm font-semibold text-foreground">{t.voucherAdd}</h4>
+          <Field label={t.voucherAddLabel} error={inputError}>
+            {(input) => <Input {...input} value={colleague} onChange={(e) => setColleague(e.target.value)} />}
+          </Field>
+          <p className="text-xs text-muted-foreground">{t.voucherAddHint}</p>
+          {note && <Notice tone="success" role="status">{note}</Notice>}
+          <Button type="submit" variant="secondary" disabled={offer.isPending || colleague.trim() === ""}>
+            {t.voucherAddSubmit}
+          </Button>
+        </form>
+      )}
     </section>
   );
 }

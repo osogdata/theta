@@ -46,9 +46,9 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * `theta_locale` (lib/i18n), and oidc-provider's three for "Log ind med
  * Theta" (modules/interop/oidc/provider.ts, its default names and `ttl`).
  */
-const UPDATED = "13. december 2026";
+const UPDATED = "18. december 2026";
 /** The same day, in the English text. */
-const UPDATED_EN = "13 December 2026";
+const UPDATED_EN = "18 December 2026";
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await getLocale()) === "en"
@@ -250,6 +250,14 @@ export default async function PrivatlivspolitikPage() {
               <strong>Skjulte grupper:</strong> vises ikke i søgning, lister
               eller forslag. For alle, der har gruppens link, er den ellers som
               en privat gruppe.
+            </li>
+            <li>
+              <strong>Thetas team i private og skjulte grupper:</strong> for at
+              behandle en anmeldelse kan Thetas administratorer og moderatorer
+              åbne en privat eller skjult gruppe og læse den i op til 2 timer
+              ad gangen, men ikke skrive i den. Vi gemmer, hvem der åbnede
+              gruppen, hvornår og hvorfor. Sletter Thetas team en gruppe, får
+              gruppens administratorer og moderatorer besked med årsagen.
             </li>
             <li>
               <strong>Din profil og medlemslister:</strong> kun for personer,

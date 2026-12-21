@@ -15,6 +15,7 @@ import { PendingOutlet } from "@/components/NavigationPending";
 import { usePendingNavigation } from "@/components/NavigationPendingContext";
 import { GroupFrame, isGroupAdminPath, useAdminPageTitle } from "@/components/GroupFrame";
 import { VerificationReturnNotice } from "@/components/interop/VerificationReturnNotice";
+import { StaffGroupBar } from "@/components/StaffGroupBar";
 import { isComposerRoute } from "@/lib/groupSlug";
 import { useChannelMode } from "@/experiments/channels/mode";
 import { ChannelTabPage, showsChannelHeader } from "@/experiments/channels/ChannelTabPage";
@@ -174,7 +175,12 @@ export default function GroupLayoutClient({
         group={group}
         path={shownPath}
         className={arrival.fade && !framed ? "animate-arrive" : undefined}
-        notice={<VerificationReturnNotice />}
+        notice={
+          <>
+            <VerificationReturnNotice />
+            <StaffGroupBar group={group} />
+          </>
+        }
       >
         <TabPage basePath={`/grupper/${group.slug}`} group={group} arrive={arrival.fade && framed}>
           {children}

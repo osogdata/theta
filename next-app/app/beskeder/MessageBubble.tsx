@@ -907,8 +907,11 @@ export function MessageBubble({
         <div className="relative max-w-full">
         {/* When it was sent, for a screen reader, where no stamp under the bubble says it. */}
         {sentAt && !showTimestamp && <span className="sr-only">{t.sentAt(sentAt)}</span>}
+        {/* z-10: its translate makes it a stacking context, so the reaction
+            picker's z-50 counts only inside it; without one, a picture after
+            it (`relative`) drew over the picker's quick bar (OSO-2359). */}
         {besideBubble && (
-          <div className={`absolute top-1/2 -translate-y-1/2 ${side ? "right-full mr-1" : "left-full ml-1"}`}>{besideBubble}</div>
+          <div className={`absolute top-1/2 z-10 -translate-y-1/2 ${side ? "right-full mr-1" : "left-full ml-1"}`}>{besideBubble}</div>
         )}
         <div
           {...pressOn}
@@ -926,9 +929,11 @@ export function MessageBubble({
             const v = playerOf(a);
             return (
               // Keyed by position: a clip still encoding has no url (OSO-490).
+              // isolate: the player's own z-10 (its description button) stays
+              // inside it, under the hover row's reaction bar (OSO-2359).
               <div
                 key={`video-${i}`}
-                className="max-w-full"
+                className="isolate max-w-full"
                 style={{ width: fitBox(a.width, a.height, MESSAGE_MEDIA_MAX, MESSAGE_MEDIA_MAX, 16 / 9).width }}
               >
                 <VideoPlayer

@@ -39186,7 +39186,7 @@ export interface paths {
         };
         /**
          * Organisationens side for verificering.
-         * @description For the organisation's owner, a live holder of "Kan verificere" (both verified with MitID or by Theta now) and site admins: who holds the role or has been offered it, the groups the organisation runs (the invitation form's choices), and ALL its vouches, newest first, whoever made them. `can.vouch` is true for a live holder only. Anybody else gets 404.
+         * @description For a live holder of "Kan verificere", the organisation's owner once staff have offered somebody the role (both verified with MitID or by Theta now), and site admins: who holds the role or has been offered it, the groups the organisation runs (the invitation form's choices), and ALL its vouches, newest first, whoever made them. `can.vouch` is true for a live holder only. Anybody else gets 404.
          */
         get: {
             parameters: {
@@ -39331,7 +39331,7 @@ export interface paths {
         put?: never;
         /**
          * Tilbyd en kollega "Kan verificere".
-         * @description By the organisation's owner, a live holder of the role, or a site admin. The colleague must be verified with MitID or by Theta (an organisation's vouch is not enough), and the role is live once they accept it (`POST /organisations/{id}/vouchers/accept`). Offering it again changes nothing. The row records who offered it and when.
+         * @description By a live holder of the role or a site admin, so the first holder is always given it by staff (the owner alone gets 403). The colleague must be verified with MitID or by Theta (an organisation's vouch is not enough), and the role is live once they accept it (`POST /organisations/{id}/vouchers/accept`). Offering it again changes nothing. The row records who offered it and when.
          */
         post: {
             parameters: {
@@ -46923,6 +46923,303 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/groups/{ref}/peek": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Åbn en gruppe som Theta-moderator, kun til læsning.
+         * @description Theta's staff, site moderators included. Opens the group READ-ONLY to the caller for two hours: its posts, comments, media, documents and members, as a member sees them, and no write of any kind. Every call writes an audit row with the `reason` (who, which group, when, why); nobody in the group is told. Calling again starts a new two hours. Answers when the access ends; `404` for a group that does not exist.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Group id */
+                    ref: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["StaffGroupPeek"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/groups/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Slet en gruppe som Theta.
+         * @description Theta's staff, site moderators included, with a fresh two-step. The same HARD delete as the group admin's `DELETE /groups/{ref}`: posts, memberships, documents and emoji go with it. The group's admins and moderators are told first, with the `reason`, by a notification and an email. Whoever has a pending report about the group gets a notification without the reason. The deletion, the reason, who ran the group and a copy of the reports about it are logged. A group with SUB-GROUPS is `422` until those are dealt with. `204`, no body.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Group id */
+                    ref: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/groups/{ref}/follow": {
         parameters: {
             query?: never;
@@ -48634,7 +48931,7 @@ export interface paths {
         };
         /**
          * Begivenheder: listen, kalenderen, gruppens og den anonyme.
-         * @description FOUR legacy listings in one collection (§2.8 #66-68). `?group=` takes a group id or slug; `?from=`/`?to=` are ISO instants and replace `?year=&month=`, so a week view is free; `?past=true` walks backwards in time; `?attending=me` keeps only the events the caller answered going or interested to, or created and has not declined. Cursor-paginated (§1.3), never a `total`. A PRIVATE event inside a public group is not listed to a non-member (E3).
+         * @description FOUR legacy listings in one collection (§2.8 #66-68). `?group=` takes a group id or slug; `?from=`/`?to=` are ISO instants and replace `?year=&month=`, so a week view is free; `?past=true` walks backwards in time; `?attending=me` keeps only the events the caller answered going or interested to, or created and has not declined. Cursor-paginated (§1.3), never a `total`. A PRIVATE event inside a public group is not listed to a non-member (E3). OSO-2357: `?whose=mine` keeps the events of the caller's groups and the ones they answered, created, organize or are invited to. `?lat=&lng=` (never stored) or `?near=profile` (the centre of the caller's postnummer or kommune; none, and the list is not narrowed) with `?within=5|10|25|50` km (default 10) keeps the events whose `mapPoint` is that close; then `meta.origin` says where from, every event carries `distanceKm`, `?sort=nearest` orders by distance, then time, and the first page's `meta.unplacedCount` counts, to 100, the events left out for having no `mapPoint`, which `?placed=false` lists.
          */
         get: {
             parameters: {
@@ -48646,6 +48943,13 @@ export interface paths {
                     to?: string;
                     past?: "true" | "false";
                     attending?: "me";
+                    whose?: "mine";
+                    lat?: number;
+                    lng?: number;
+                    near?: "profile";
+                    within?: "5" | "10" | "25" | "50";
+                    sort?: "soonest" | "nearest";
+                    placed?: "false";
                     cursor?: string;
                     limit?: number;
                 };
@@ -48900,6 +49204,153 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Begivenhedskortet: alle begivenheder med et sted, som prikker.
+         * @description OSO-2360. Every event in the window the caller may find (the rows `GET /events` lists for them) that has a `mapPoint`, as a light dot: id, title, time, point, the host group whose pin it is, and a series' other dates on the map. `?from=`/`?to=`/`?past=` as on `GET /events`; nothing else filters the map. A series is one dot, at its first date in the window (newest under `past`). Ordered by `startsAt` (newest first under `past`), at most 2,000. `meta.capped` says there may be more: more than 2,000, or the first 4,000 events with a point in that order were read and not all were the caller's.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description ISO-8601 instant */
+                    from?: string;
+                    /** @description ISO-8601 instant */
+                    to?: string;
+                    past?: "true" | "false";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["EventMapPin"][];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -61614,6 +62065,33 @@ export interface components {
             alt: string;
             href?: string;
         };
+        /** @description A point in Denmark, WGS84 degrees. */
+        Point: {
+            lat: number;
+            lng: number;
+        };
+        /** @description An address from the address search, with its point. */
+        PlaceHit: {
+            label: string;
+            point: components["schemas"]["Point"];
+        };
+        /** @description The simplified outline of a region, kommune or postnummer. */
+        AreaShape: {
+            bbox: [
+                [
+                    number,
+                    number
+                ],
+                [
+                    number,
+                    number
+                ]
+            ];
+            polygons: [
+                number,
+                number
+            ][][][];
+        };
         ResponseMeta: {
             requestId: string;
             state?: string;
@@ -61631,6 +62109,14 @@ export interface components {
                 linearIssuesChecked?: number;
                 linearIssuesSkipped?: number;
             };
+            origin?: {
+                point: components["schemas"]["Point"];
+                label: string | null;
+                approximate: boolean;
+            } | null;
+            unplacedCount?: number;
+            unplacedMore?: boolean;
+            capped?: boolean;
             deprecations?: {
                 operation: string;
                 sunsetAt: string;
@@ -61733,6 +62219,7 @@ export interface components {
             /** Format: date-time */
             lastStartsAt: string;
             laterCount: number;
+            laterOnList: number | null;
         };
         FeedEvent: {
             id: EntityId<"event">;
@@ -61750,33 +62237,6 @@ export interface components {
                 rsvp: boolean;
                 rsvpGoing: boolean;
             };
-        };
-        /** @description A point in Denmark, WGS84 degrees. */
-        Point: {
-            lat: number;
-            lng: number;
-        };
-        /** @description An address from the address search, with its point. */
-        PlaceHit: {
-            label: string;
-            point: components["schemas"]["Point"];
-        };
-        /** @description The simplified outline of a region, kommune or postnummer. */
-        AreaShape: {
-            bbox: [
-                [
-                    number,
-                    number
-                ],
-                [
-                    number,
-                    number
-                ]
-            ];
-            polygons: [
-                number,
-                number
-            ][][][];
         };
         GroupRuleCapabilities: {
             edit: boolean;
@@ -61852,6 +62312,11 @@ export interface components {
             groups?: components["schemas"]["GroupSummary"][];
             groupIds?: EntityId<"group">[];
         };
+        GroupStaffAccess: {
+            canPeek: boolean;
+            peekingUntil: string | null;
+            canDelete: boolean;
+        };
         Group: {
             id: EntityId<"group">;
             slug: string;
@@ -61907,6 +62372,7 @@ export interface components {
                 id: EntityId<"user">;
                 name: string;
             }[];
+            staff?: components["schemas"]["GroupStaffAccess"] | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -62028,6 +62494,7 @@ export interface components {
                 id: EntityId<"user">;
                 name: string;
             }[];
+            staff?: components["schemas"]["GroupStaffAccess"] | null;
             /** Format: date-time */
             createdAt: string;
             unavailableReason: "tooDeep" | null;
@@ -62905,6 +63372,10 @@ export interface components {
                 resolve: boolean;
             };
         };
+        StaffGroupPeek: {
+            /** Format: date-time */
+            peekingUntil: string;
+        };
         DocumentCapabilities: {
             delete: boolean;
         };
@@ -63194,6 +63665,24 @@ export interface components {
             name: string;
             imageUrl: string | null;
         };
+        EventMapPin: {
+            id: EntityId<"event">;
+            title: string;
+            /** Format: date-time */
+            startsAt: string;
+            endsAt: string | null;
+            point: components["schemas"]["Point"];
+            groupName: string | null;
+            laterCount: number;
+        };
+        EventMapPoint: {
+            lat: number;
+            lng: number;
+            /** @enum {string} */
+            source: "event" | "group";
+            groupId: EntityId<"group"> | null;
+            groupName: string | null;
+        };
         Event: {
             id: EntityId<"event">;
             title: string;
@@ -63205,6 +63694,8 @@ export interface components {
             locationUrl: string | null;
             point: components["schemas"]["Point"] | null;
             address: string | null;
+            mapPoint: components["schemas"]["EventMapPoint"] | null;
+            distanceKm: number | null;
             /** Format: date-time */
             startsAt: string;
             endsAt: string | null;
@@ -64702,6 +65193,7 @@ export interface components {
             closedAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            vouching: boolean;
         };
         ErhvervLogin: {
             claim: string;

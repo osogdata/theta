@@ -8,6 +8,7 @@ import { conversationRoutes } from "./conversations.ts";
 import { dmReportRoutes } from "./dm-reports.ts";
 import { contentReportRoutes } from "./content-reports.ts";
 import { groupReportRoutes } from "./group-reports.ts";
+import { staffGroupRoutes } from "./staff-groups.ts";
 import { groupFollowRoutes } from "./group-follows.ts";
 import { documentRoutes } from "./documents.ts";
 import { emailPreferencesRoutes } from "./email-preferences.ts";
@@ -205,6 +206,7 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
   await app.register(dmReportRoutes);
   await app.register(groupReportRoutes);
   await app.register(contentReportRoutes);
+  await app.register(staffGroupRoutes);
   await app.register(groupFollowRoutes);
   /**
    * Moderation (§2.11) — the queue, the three named verdicts and the

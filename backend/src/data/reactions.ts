@@ -354,14 +354,19 @@ const NOTIFICATION_REACTION_EMOJIS = 3;
  *
  * One statement for a whole page of the bell, which is polled; a post holds at
  * most `MAX_DISTINCT_REACTIONS` emojis, so the cap is applied on the way out.
+ *
+ * THE CALLER HAS CHECKED THE POSTS: `readablePostIds` are those whose
+ * `subjectPost.reactionsReadable` is true (`notificationMemberActorsByIds`),
+ * which is `visiblePost`'s rule. Asking it again here would read `posts` a
+ * second time beside the RLS policy on `reactions`, which still applies.
  */
 export async function reactionEmojisByPost(
   ctx: DataContext,
-  postIds: readonly number[],
+  readablePostIds: readonly number[],
 ): Promise<Map<number, { emoji: string; url: string | null }[]>> {
   const out = new Map<number, { emoji: string; url: string | null }[]>();
   const viewerId = ctx.viewer.id;
-  const unique = [...new Set(postIds)];
+  const unique = [...new Set(readablePostIds)];
   if (viewerId == null || unique.length === 0) return out;
 
   const rows = await ctx.tx
@@ -375,7 +380,6 @@ export async function reactionEmojisByPost(
       and(
         inArray(reactions.postId, unique),
         ne(reactions.userId, viewerId),
-        visiblePost(ctx, reactions.postId),
       ),
     )
     .groupBy(reactions.postId, reactions.emoji)

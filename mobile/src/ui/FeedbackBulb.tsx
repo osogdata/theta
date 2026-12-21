@@ -5,7 +5,7 @@ import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { STORE_SHOTS } from "../config";
 import { useTheme } from "./theme";
-import { FEEDBACK_FAQ_PATH } from "../../../next-app/lib/feedbackFaq";
+import { FAQ_PATH } from "../../../next-app/lib/support";
 import { useActionSheet } from "./ActionSheet";
 import { Button } from "./Button";
 import { useT } from "../i18n";
@@ -103,7 +103,7 @@ export function useFeedbackMenu() {
   const { openPath } = useShell();
   return () =>
     sheet(undefined, [
-      { text: tq.title, icon: "faq", onPress: () => openPath(FEEDBACK_FAQ_PATH) },
+      { text: tq.title, icon: "faq", onPress: () => openPath(FAQ_PATH) },
       { text: tq.add, icon: "add", onPress: () => router.push(FEEDBACK) },
     ]);
 }

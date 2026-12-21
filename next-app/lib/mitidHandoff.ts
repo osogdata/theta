@@ -40,8 +40,9 @@ const escapeHtml = (s: string) =>
 /** `search` is the callback's own query, `?code=…&state=app.…` (or `?error=…`), passed on untouched. */
 export function handoffPage(search: string, userAgent: string | null, locale: Locale): string {
   const t = translate(m, locale);
-  // Greenlandic is shown in Danish until translated (klPending), and lang says what is shown.
-  const lang = locale === "kl" ? "da" : locale;
+  // Every text here is reviewed in Greenlandic (round 4), so the page is in the reader's language.
+  // If one goes back on klPending, it shows in Danish: mark that part lang="da".
+  const lang = locale;
   const target = `theta://verificer${search}`;
   const tap = followsSchemeRedirect(userAgent) ? target : `intent://verificer${search}#Intent;scheme=theta;end`;
   // JSON in a script: `<` escaped so the query cannot close the element.

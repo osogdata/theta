@@ -5,6 +5,7 @@ import { Avatar } from "./ui/Avatar";
 import type { ThetaEvent } from "@/lib/hooks/useEvents";
 import { attendeeCountLabel, interestedCountLabel } from "@/lib/counts";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { INTL_TAG } from "@/lib/i18n/core";
 import { eventWhen } from "@/lib/dates";
 import m from "@/lib/i18n/messages/cEvents";
 import { RetryImg } from "@/components/ui/RetryImg";
@@ -24,20 +25,27 @@ import { EventInviteOnlyBadge } from "./EventInviteOnlyBadge";
 const MAX_GOING_AVATARS = 5;
 
 /**
- * `moreDates`: a list that shows a series by its next date says how many follow (OSO-1283).
+ * A series shown by its next date says how many follow (OSO-1283): on a
+ * group's tab `moreDates` asks for it (`series.laterCount`); elsewhere the
+ * server says so itself, in `series.laterOnList`, set only where the list
+ * folded the series to that date (Begivenheder, OSO-2357).
  * `headingLevel`: h2 straight under a page's h1 (/begivenheder); h3 under a
  * group tab's own h2 (WCAG 1.3.1).
  */
 export function EventCard({
   event,
   moreDates = false,
+  approximate = false,
   headingLevel = 2,
 }: {
   event: ThetaEvent;
   moreDates?: boolean;
+  /** Distances from a town, an area or the profile's area: "ca." (OSO-2357). */
+  approximate?: boolean;
   headingLevel?: 2 | 3;
 }) {
   const locale = useLocale();
+  const later = (moreDates ? event.series?.laterCount : event.series?.laterOnList) ?? 0;
   const t = useT(m);
   const start = new Date(event.startsAt);
   const month = t.monthShort(start.getMonth());
@@ -84,21 +92,21 @@ export function EventCard({
         <p className="text-xs font-medium text-primary uppercase">
           {eventWhen(event.startsAt, event.endsAt, locale)}
         </p>
-        {moreDates && (event.series?.laterCount ?? 0) > 0 && (
-          <p className="text-xs text-muted-foreground mt-0.5">{t.moreDates(event.series!.laterCount)}</p>
-        )}
+        {later > 0 && <p className="text-xs text-muted-foreground mt-0.5">{t.moreDates(later)}</p>}
 
         <Heading aria-label={event.title} className={`font-bold text-foreground mt-1 text-lg leading-tight ${HYPHENATE_CLASS}`}>
           {softHyphenate(event.title)}
         </Heading>
 
-        {event.location && (
+        {(event.location || event.distanceKm != null) && (
           <p className="text-sm text-muted-foreground mt-1 flex items-center gap-1">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
               <circle cx="12" cy="10" r="3" />
             </svg>
-            {event.location}
+            <span>
+              <EventDistance event={event} approximate={approximate} />
+            </span>
           </p>
         )}
 
@@ -148,3 +156,22 @@ export function EventCard({
   );
 }
 
+/**
+ * Where an event is, and, from a place search on Begivenheder (OSO-2357), how
+ * far: "Musikhuset, 3,2 km". An event placed by its host group's pin is
+ * measured to the group, not the event, so it says "ca." (as does a distance
+ * from a town, an area or the profile's area: `approximate`), and with no place
+ * text of its own it names the group whose pin it is: "Strikkeklubben, ca. 1,8 km".
+ */
+export function EventDistance({ event, approximate = false }: { event: ThetaEvent; approximate?: boolean }) {
+  const locale = useLocale();
+  const t = useT(m);
+  const byGroup = event.mapPoint?.source === "group";
+  const km =
+    event.distanceKm == null
+      ? null
+      : new Intl.NumberFormat(INTL_TAG[locale], { style: "unit", unit: "kilometer", maximumFractionDigits: 1 }).format(event.distanceKm);
+  // The group whose pin placed it (`mapPoint.groupName`), not necessarily the first host.
+  const where = event.location || (km && byGroup ? (event.mapPoint?.groupName ?? null) : null);
+  return <>{[where, km && (byGroup || approximate ? t.aboutDistance(km) : km)].filter(Boolean).join(", ")}</>;
+}

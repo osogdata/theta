@@ -373,6 +373,10 @@ describe("an invite-only event", () => {
     const page = await get(`/api/v1/events/${id}`, outsider);
     expect(page.statusCode).toBe(200);
     expect(page.json().data.can).toMatchObject({ rsvp: true, requestAttendance: false });
+    // One of their own events: Mine's set (drizzle/0220, widened in 0225) has it.
+    const mine = await get("/api/v1/events?whose=mine&limit=100", outsider);
+    expect(mine.statusCode, mine.body).toBe(200);
+    expect((mine.json().data as { id: number }[]).map((e) => e.id)).toContain(id);
     expect((await send("PUT", `/api/v1/events/${id}/rsvp`, outsider, { status: "going" })).statusCode).toBe(200);
     expect((await get(`/api/v1/events/${id}/people-invites`, host)).json().data.people[0].status).toBe("attending");
 

@@ -348,7 +348,8 @@ eq(r.nativeRouteFor("/begivenheder/4/rediger"), null);
 // The welcome screen (OSO-974) is native, at the web's path.
 assert.strictEqual(r.nativeRouteFor("/velkommen"), "/velkommen");
 // Ofte stillede spørgsmål (OSO-1989) is native; the rest of Om Theta stays web.
-assert.strictEqual(r.nativeRouteFor("/om/greatest-feedback"), "/om/greatest-feedback");
+assert.strictEqual(r.nativeRouteFor("/om/faq"), "/om/faq");
+assert.strictEqual(r.nativeRouteFor("/om/greatest-feedback"), "/om/faq");
 assert.strictEqual(r.nativeRouteFor("/om"), null);
 // Nyheder fra Theta (OSO-2326): the index is native; an article is the web's page (a web screen), and so are
 // the changelog and an old link to a day of it (`#YYYY-MM-DD`), which the web forwards to the changelog.
@@ -407,7 +408,7 @@ const samples = [
   "/grupper/haven/admin/bot", "/grupper/haven/admin/x", "/begivenheder", "/begivenheder/", "/indstillinger/konto",
   "/indstillinger/notifikationer", "/indstillinger/privatliv", "/indstillinger/udseende", "/indstillinger/verificering",
   "/indstillinger/eksperimentelt", "/indstillinger/konto/totrinsbekraeftelse", "/indstillinger/konto/sessioner", "/indstillinger/konto/x", "/indstillinger/totrinsbekraeftelse/opsaet", "/indstillinger/totrinsbekraeftelse", "/profil", "/profil/x", "/grupper/opret/medlemmer", "/grupper/mine/admin",
-  "/velkommen", "/velkommen/", "/velkommen/x", "/gemte", "/gemte/", "/gemte/x", "/om", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/om/nyheder/", "/om/nyheder/12", "/om/nyheder/changelog", "/om/nyheder/12/x", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
+  "/velkommen", "/velkommen/", "/velkommen/x", "/gemte", "/gemte/", "/gemte/x", "/om", "/om/faq", "/om/faq/", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/om/nyheder/", "/om/nyheder/12", "/om/nyheder/changelog", "/om/nyheder/12/x", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
   "/kontakter", "/kontakter/", "/kontakter/x",
   "/begivenheder/opret", "/begivenheder/opret/", "/begivenheder/opret/x", "/begivenheder/4/rediger",
   "/afgoerelser/12", "/afgoerelser/12/", "/begivenheder/4/opslag/9", "/begivenheder/4/opslag/9/", "/begivenheder/4/opslag", "/begivenheder/4/opslag/x", "/afgoerelser", "/afgoerelser/x",

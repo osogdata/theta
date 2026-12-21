@@ -3,9 +3,10 @@
  * app cannot import): a position in `?lat=&lng=` (any path) and an address in
  * `?q=` on `/places/search` never leave the browser in a URL that is logged
  * (OSO-1344). Sensitive parameters are dropped; the path and the rest are kept.
+ * `/begivenheder`'s `?sted=` too: it can be an address's label (OSO-2357).
  */
 const POSITION_KEYS = ["lat", "lng"];
-const SENSITIVE_BY_PATH: Record<string, string[]> = { "/places/search": ["q"] };
+const SENSITIVE_BY_PATH: Record<string, string[]> = { "/places/search": ["q"], "/begivenheder": ["sted"] };
 
 function pathOf(url: string): string {
   const end = url.search(/[?#]/);

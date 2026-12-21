@@ -1545,15 +1545,43 @@
     {
       "idx": 220,
       "version": "7",
-      "when": 1797425600000,
-      "tag": "0220_contacts",
+      "when": 1797440000000,
+      "tag": "0220_event_map_points",
       "breakpoints": true
     },
     {
       "idx": 221,
       "version": "7",
-      "when": 1797426200000,
-      "tag": "0221_event_invitees_by_name",
+      "when": 1797460000000,
+      "tag": "0221_faq_from_om",
+      "breakpoints": true
+    },
+    {
+      "idx": 222,
+      "version": "7",
+      "when": 1797480000000,
+      "tag": "0222_staff_group_peek",
+      "breakpoints": true
+    },
+    {
+      "idx": 223,
+      "version": "7",
+      "when": 1797520000000,
+      "tag": "0223_event_ids_placed",
+      "breakpoints": true
+    },
+    {
+      "idx": 224,
+      "version": "7",
+      "when": 1797520600000,
+      "tag": "0224_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 225,
+      "version": "7",
+      "when": 1797521200000,
+      "tag": "0225_event_invitees_by_name",
       "breakpoints": true
     }
   ]

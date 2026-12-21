@@ -9,6 +9,7 @@ import { BRAND_COVER } from "../ui/GradientButton";
 import { Text } from "../ui/Text";
 import { useLocale, useT } from "../i18n";
 import m from "../i18n/messages/events";
+import filterMessages from "../i18n/messages/eventFilters";
 import attendance from "../../../next-app/lib/i18n/messages/eventAttendance";
 import type { EventDoc } from "./api";
 import { countsLine, eventWhen, monthBadge } from "./format";
@@ -36,24 +37,32 @@ export function EventCover({ uri, height }: { uri: string | null; height: number
  * THE EVENT CARD (the web's components/EventCard.tsx): cover, the calendar
  * leaf, "Offentlig" and "Efter invitation" (spec 2026-10-30), when, title, where, who is going, the group chips. The whole card is one button to the event page.
  */
-/** `moreDates`: a list that shows a series by its next date says how many follow (OSO-1283). */
-export function EventCard({ event: e, onPress, moreDates = false }: { event: EventDoc; onPress: () => void; moreDates?: boolean }) {
+/**
+ * `moreDates`: a list that shows a series by its next date says how many follow (OSO-1283);
+ * `"listed"` (Begivenheder, OSO-2357): as many as the server says this list collapsed (`laterOnList`).
+ * `distance`: Begivenheder around a place (OSO-2357), "3,2 km" at the end of the place's line.
+ * An event with no words for its place says where the distance is to: its
+ * address, or the group whose pin stands in for its own (`mapPoint.groupName`).
+ */
+export function EventCard({ event: e, onPress, moreDates = false, distance }: { event: EventDoc; onPress: () => void; moreDates?: boolean | "listed"; distance?: string }) {
   const t = useTheme();
   const tm = useT(m);
   const tse = useT(seriesMessages);
-  const later = moreDates ? (e.series?.laterCount ?? 0) : 0;
+  const later = moreDates === "listed" ? (e.series?.laterOnList ?? 0) : moreDates ? (e.series?.laterCount ?? 0) : 0;
   const locale = useLocale();
   const { month, day } = monthBadge(e.startsAt, locale);
   const when = eventWhen(e.startsAt, e.endsAt, locale);
   const counts = countsLine(e, locale);
   const ta = useT(attendance);
+  const tf = useT(filterMessages);
   // A card cached before the field existed has none.
   const inviteOnly = e.inviteOnly === true;
+  const where = e.location || (distance ? (e.address ?? e.mapPoint?.groupName ?? null) : null);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[e.title, when, e.location, e.isPubliclyVisible && tm.public, inviteOnly && ta.inviteOnly, counts].filter(Boolean).join(", ")}
+      accessibilityLabel={[e.title, when, where, distance && tf.away(distance), e.isPubliclyVisible && tm.public, inviteOnly && ta.inviteOnly, counts].filter(Boolean).join(", ")}
       style={({ pressed }) => [styles.card, { backgroundColor: t.bg, borderColor: t.border, opacity: pressed ? 0.85 : 1 }]}
     >
       <View>
@@ -78,12 +87,14 @@ export function EventCard({ event: e, onPress, moreDates = false }: { event: Eve
         <Text style={{ color: t.primary, fontSize: 12, fontWeight: "600", textTransform: "uppercase" }}>{when}</Text>
         {later > 0 && <Text style={{ color: t.muted, fontSize: 12, fontWeight: "400" }}>{tse.moreDates(later)}</Text>}
         <Text style={{ color: t.text, fontSize: 18, fontWeight: "700" }}>{e.title}</Text>
-        {e.location ? (
+        {where || distance ? (
           <View style={styles.line}>
             <Ionicons name="location-outline" size={14} color={t.muted} />
             <Text numberOfLines={1} style={{ color: t.muted, fontSize: 14, fontWeight: "400", flexShrink: 1 }}>
-              {e.location}
+              {where}
             </Text>
+            {/* Its own words, not joined to the place's: the place may be cut short, the distance never is. */}
+            {distance ? <Text style={{ color: t.text, fontSize: 14, fontWeight: "500", marginLeft: where ? "auto" : 0 }}>{distance}</Text> : null}
           </View>
         ) : null}
         <View style={[styles.line, { marginTop: 6 }]}>

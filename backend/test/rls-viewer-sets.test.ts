@@ -296,6 +296,14 @@ describe("the posts_all viewer sets match the per-row functions they restate", (
     // OSO-2326 (drizzle/0209): `posts_theta_news_select` widens reaction reads to a
     // readable Nyt post's reactions, as intended; their writes ask
     // `app_can_see_post`, whose Nyt arm states the same rule.
-    expect(rows.map((r) => r.polname)).toEqual(["posts_all", "posts_public_select", "posts_theta_news_select"]);
+    // drizzle/0222: `posts_staff_peek` widens reaction reads to the reactions in
+    // a group a staff member opened read-only, as intended; reaction writes
+    // still ask `app_can_see_post`, which a peek does not satisfy.
+    expect(rows.map((r) => r.polname)).toEqual([
+      "posts_all",
+      "posts_public_select",
+      "posts_staff_peek",
+      "posts_theta_news_select",
+    ]);
   });
 });

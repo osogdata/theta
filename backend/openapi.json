@@ -6050,6 +6050,114 @@
           }
         ]
       },
+      "Point": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number",
+            "minimum": 54.4,
+            "maximum": 57.9
+          },
+          "lng": {
+            "type": "number",
+            "minimum": 7.9,
+            "maximum": 15.3
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "additionalProperties": false,
+        "description": "A point in Denmark, WGS84 degrees."
+      },
+      "PlaceHit": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "point": {
+            "$ref": "#/components/schemas/Point"
+          }
+        },
+        "required": [
+          "label",
+          "point"
+        ],
+        "additionalProperties": false,
+        "description": "An address from the address search, with its point."
+      },
+      "AreaShape": {
+        "type": "object",
+        "properties": {
+          "bbox": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              }
+            ],
+            "items": false,
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "polygons": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "bbox",
+          "polygons"
+        ],
+        "additionalProperties": false,
+        "description": "The simplified outline of a region, kommune or postnummer."
+      },
       "ResponseMeta": {
         "type": "object",
         "properties": {
@@ -6100,6 +6208,51 @@
               }
             },
             "additionalProperties": false
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "point": {
+                    "$ref": "#/components/schemas/Point"
+                  },
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "approximate": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "point",
+                  "label",
+                  "approximate"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unplacedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "unplacedMore": {
+            "type": "boolean"
+          },
+          "capped": {
+            "type": "boolean"
           },
           "deprecations": {
             "type": "array",
@@ -6624,13 +6777,26 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "laterOnList": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "id",
           "repeat",
           "lastStartsAt",
-          "laterCount"
+          "laterCount",
+          "laterOnList"
         ],
         "additionalProperties": false
       },
@@ -6745,114 +6911,6 @@
           "can"
         ],
         "additionalProperties": false
-      },
-      "Point": {
-        "type": "object",
-        "properties": {
-          "lat": {
-            "type": "number",
-            "minimum": 54.4,
-            "maximum": 57.9
-          },
-          "lng": {
-            "type": "number",
-            "minimum": 7.9,
-            "maximum": 15.3
-          }
-        },
-        "required": [
-          "lat",
-          "lng"
-        ],
-        "additionalProperties": false,
-        "description": "A point in Denmark, WGS84 degrees."
-      },
-      "PlaceHit": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "type": "string"
-          },
-          "point": {
-            "$ref": "#/components/schemas/Point"
-          }
-        },
-        "required": [
-          "label",
-          "point"
-        ],
-        "additionalProperties": false,
-        "description": "An address from the address search, with its point."
-      },
-      "AreaShape": {
-        "type": "object",
-        "properties": {
-          "bbox": {
-            "type": "array",
-            "prefixItems": [
-              {
-                "type": "array",
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "items": false,
-                "minItems": 2,
-                "maxItems": 2
-              },
-              {
-                "type": "array",
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "items": false,
-                "minItems": 2,
-                "maxItems": 2
-              }
-            ],
-            "items": false,
-            "minItems": 2,
-            "maxItems": 2
-          },
-          "polygons": {
-            "type": "array",
-            "items": {
-              "type": "array",
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "array",
-                  "prefixItems": [
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "number"
-                    }
-                  ],
-                  "items": false,
-                  "minItems": 2,
-                  "maxItems": 2
-                }
-              }
-            }
-          }
-        },
-        "required": [
-          "bbox",
-          "polygons"
-        ],
-        "additionalProperties": false,
-        "description": "The simplified outline of a region, kommune or postnummer."
       },
       "GroupRuleCapabilities": {
         "type": "object",
@@ -7204,6 +7262,35 @@
         ],
         "additionalProperties": false
       },
+      "GroupStaffAccess": {
+        "type": "object",
+        "properties": {
+          "canPeek": {
+            "type": "boolean"
+          },
+          "peekingUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canDelete": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canPeek",
+          "peekingUntil",
+          "canDelete"
+        ],
+        "additionalProperties": false
+      },
       "Group": {
         "type": "object",
         "properties": {
@@ -7535,6 +7622,16 @@
               ],
               "additionalProperties": false
             }
+          },
+          "staff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupStaffAccess"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -8294,6 +8391,16 @@
               ],
               "additionalProperties": false
             }
+          },
+          "staff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupStaffAccess"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -13733,6 +13840,20 @@
         ],
         "additionalProperties": false
       },
+      "StaffGroupPeek": {
+        "type": "object",
+        "properties": {
+          "peekingUntil": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "peekingUntil"
+        ],
+        "additionalProperties": false
+      },
       "DocumentCapabilities": {
         "type": "object",
         "properties": {
@@ -15373,6 +15494,114 @@
         ],
         "additionalProperties": false
       },
+      "EventMapPin": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "x-theta-entity": "event"
+          },
+          "title": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "endsAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "point": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "groupName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "laterCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "startsAt",
+          "endsAt",
+          "point",
+          "groupName",
+          "laterCount"
+        ],
+        "additionalProperties": false
+      },
+      "EventMapPoint": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "event",
+              "group"
+            ]
+          },
+          "groupId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "x-theta-entity": "group"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "groupName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "lat",
+          "lng",
+          "source",
+          "groupId",
+          "groupName"
+        ],
+        "additionalProperties": false
+      },
       "Event": {
         "type": "object",
         "properties": {
@@ -15458,6 +15687,27 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mapPoint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventMapPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "distanceKm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
               },
               {
                 "type": "null"
@@ -15714,6 +15964,8 @@
           "locationUrl",
           "point",
           "address",
+          "mapPoint",
+          "distanceKm",
           "startsAt",
           "endsAt",
           "isPrivate",
@@ -23936,6 +24188,9 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "vouching": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -23954,7 +24209,8 @@
           "sharedCvrAllowed",
           "cvrFlaggedAt",
           "closedAt",
-          "createdAt"
+          "createdAt",
+          "vouching"
         ],
         "additionalProperties": false
       },
@@ -68709,7 +68965,7 @@
     "/organisations/{id}/vouching": {
       "get": {
         "summary": "Organisationens side for verificering.",
-        "description": "For the organisation's owner, a live holder of \"Kan verificere\" (both verified with MitID or by Theta now) and site admins: who holds the role or has been offered it, the groups the organisation runs (the invitation form's choices), and ALL its vouches, newest first, whoever made them. `can.vouch` is true for a live holder only. Anybody else gets 404.",
+        "description": "For a live holder of \"Kan verificere\", the organisation's owner once staff have offered somebody the role (both verified with MitID or by Theta now), and site admins: who holds the role or has been offered it, the groups the organisation runs (the invitation form's choices), and ALL its vouches, newest first, whoever made them. `can.vouch` is true for a live holder only. Anybody else gets 404.",
         "parameters": [
           {
             "schema": {
@@ -68865,7 +69121,7 @@
     "/organisations/{id}/vouchers": {
       "post": {
         "summary": "Tilbyd en kollega \"Kan verificere\".",
-        "description": "By the organisation's owner, a live holder of the role, or a site admin. The colleague must be verified with MitID or by Theta (an organisation's vouch is not enough), and the role is live once they accept it (`POST /organisations/{id}/vouchers/accept`). Offering it again changes nothing. The row records who offered it and when.",
+        "description": "By a live holder of the role or a site admin, so the first holder is always given it by staff (the owner alone gets 403). The colleague must be verified with MitID or by Theta (an organisation's vouch is not enough), and the role is live once they accept it (`POST /organisations/{id}/vouchers/accept`). Offering it again changes nothing. The row records who offered it and when.",
         "requestBody": {
           "required": true,
           "content": {
@@ -77583,6 +77839,343 @@
         }
       }
     },
+    "/admin/groups/{ref}/peek": {
+      "post": {
+        "summary": "Åbn en gruppe som Theta-moderator, kun til læsning.",
+        "description": "Theta's staff, site moderators included. Opens the group READ-ONLY to the caller for two hours: its posts, comments, media, documents and members, as a member sees them, and no write of any kind. Every call writes an audit row with the `reason` (who, which group, when, why); nobody in the group is told. Calling again starts a new two hours. Answers when the access ends; `404` for a group that does not exist.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "description": "Group id"
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "internal",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/StaffGroupPeek"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/groups/{ref}": {
+      "delete": {
+        "summary": "Slet en gruppe som Theta.",
+        "description": "Theta's staff, site moderators included, with a fresh two-step. The same HARD delete as the group admin's `DELETE /groups/{ref}`: posts, memberships, documents and emoji go with it. The group's admins and moderators are told first, with the `reason`, by a notification and an email. Whoever has a pending report about the group gets a notification without the reason. The deletion, the reason, who ran the group and a copy of the reports about it are logged. A group with SUB-GROUPS is `422` until those are dealt with. `204`, no body.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "description": "Group id"
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "internal",
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/groups/{ref}/follow": {
       "put": {
         "summary": "Følg en offentlig gruppe.",
@@ -79542,7 +80135,7 @@
     "/events": {
       "get": {
         "summary": "Begivenheder: listen, kalenderen, gruppens og den anonyme.",
-        "description": "FOUR legacy listings in one collection (§2.8 #66-68). `?group=` takes a group id or slug; `?from=`/`?to=` are ISO instants and replace `?year=&month=`, so a week view is free; `?past=true` walks backwards in time; `?attending=me` keeps only the events the caller answered going or interested to, or created and has not declined. Cursor-paginated (§1.3), never a `total`. A PRIVATE event inside a public group is not listed to a non-member (E3).",
+        "description": "FOUR legacy listings in one collection (§2.8 #66-68). `?group=` takes a group id or slug; `?from=`/`?to=` are ISO instants and replace `?year=&month=`, so a week view is free; `?past=true` walks backwards in time; `?attending=me` keeps only the events the caller answered going or interested to, or created and has not declined. Cursor-paginated (§1.3), never a `total`. A PRIVATE event inside a public group is not listed to a non-member (E3). OSO-2357: `?whose=mine` keeps the events of the caller's groups and the ones they answered, created, organize or are invited to. `?lat=&lng=` (never stored) or `?near=profile` (the centre of the caller's postnummer or kommune; none, and the list is not narrowed) with `?within=5|10|25|50` km (default 10) keeps the events whose `mapPoint` is that close; then `meta.origin` says where from, every event carries `distanceKm`, `?sort=nearest` orders by distance, then time, and the first page's `meta.unplacedCount` counts, to 100, the events left out for having no `mapPoint`, which `?placed=false` lists.",
         "parameters": [
           {
             "schema": {
@@ -79597,6 +80190,85 @@
             },
             "in": "query",
             "name": "attending",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mine"
+              ]
+            },
+            "in": "query",
+            "name": "whose",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 54.4,
+              "maximum": 57.9
+            },
+            "in": "query",
+            "name": "lat",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 7.9,
+              "maximum": 15.3
+            },
+            "in": "query",
+            "name": "lng",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "profile"
+              ]
+            },
+            "in": "query",
+            "name": "near",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "5",
+                "10",
+                "25",
+                "50"
+              ]
+            },
+            "in": "query",
+            "name": "within",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "soonest",
+                "nearest"
+              ]
+            },
+            "in": "query",
+            "name": "sort",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "false"
+              ]
+            },
+            "in": "query",
+            "name": "placed",
             "required": false
           },
           {
@@ -79788,6 +80460,188 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/Event"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/events/map": {
+      "get": {
+        "summary": "Begivenhedskortet: alle begivenheder med et sted, som prikker.",
+        "description": "OSO-2360. Every event in the window the caller may find (the rows `GET /events` lists for them) that has a `mapPoint`, as a light dot: id, title, time, point, the host group whose pin it is, and a series' other dates on the map. `?from=`/`?to=`/`?past=` as on `GET /events`; nothing else filters the map. A series is one dot, at its first date in the window (newest under `past`). Ordered by `startsAt` (newest first under `past`), at most 2,000. `meta.capped` says there may be more: more than 2,000, or the first 4,000 events with a point in that order were read and not all were the caller's.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "format": "date-time"
+            },
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "description": "ISO-8601 instant"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "format": "date-time"
+            },
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "description": "ISO-8601 instant"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "in": "query",
+            "name": "past",
+            "required": false
+          }
+        ],
+        "x-theta-visibility": "viewerScoped",
+        "x-theta-tier": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EventMapPin"
+                      }
                     },
                     "meta": {
                       "$ref": "#/components/schemas/ResponseMeta"
