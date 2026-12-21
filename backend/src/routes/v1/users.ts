@@ -51,7 +51,7 @@ import {
 import { cookieLocale } from "../../http/locale.ts";
 import { DEFAULT_LOCALE, t, withLocale } from "../../lib/i18n.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
-import { severContactRequestNotificationsOnBlock } from "../../modules/notifications/producers.ts";
+import { blockUser } from "../../modules/users/block.ts";
 import { mailNameUndo } from "../../modules/users/name-undo.ts";
 import userMessages from "../../messages/users.ts";
 import sharedMessages from "../../messages/shared.ts";
@@ -78,8 +78,9 @@ import uploadMessages from "../../messages/uploads.ts";
  * operation you could only perform if you happened to have a 1:1 thread open
  * with them. Here it is `PUT /me/blocks/{userId}` — a singleton at a fixed
  * address (D10b) — and `usersRepo.putBlock` is the SINGLE writer of
- * `dm_blocks`, so the DM report dialog's `{block: true}` and the profile menu
- * cannot leave different state.
+ * `dm_blocks`, reached only through `blockUser` (modules/users/block.ts), so
+ * the DM report dialog's `{block: true}` and the profile menu cannot leave
+ * different state.
  *
  * MEDIA URLS ARE ID-ADDRESSED (ruling R1, and it diverges from §2.9's
  * `/media/{sha1}/…`): every avatar and cover on this surface is
@@ -694,27 +695,13 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
             });
           }
 
-          const block = await usersRepo.putBlock(ctx, user.id, target.id);
-          // Its contact requests' bell rows read as after a withdraw and a decline (D7).
-          await severContactRequestNotificationsOnBlock(ctx, { blockerId: user.id, blockedId: target.id });
-
           /**
-           * DECLINE EVERY LIVE 1:1, not just the newest.
-           * `dmsRepo.findDirectConversationId` returns one thread, which is
-           * right for "open the conversation" and wrong here — a user with two
-           * threads would keep one visible after blocking.
+           * The block, the contact requests' bell rows (D7) and EVERY LIVE
+           * 1:1 declined, not just the newest: `dmsRepo.findDirectConversationId`
+           * returns one thread, which is right for "open the conversation"
+           * and wrong here — a user with two threads would keep one visible.
            */
-          for (const conversationId of await usersRepo.listDirectConversationIdsWith(
-            ctx,
-            target.id,
-          )) {
-            await dmsRepo.setParticipantState(
-              ctx,
-              conversationId,
-              user.id,
-              "declined",
-            );
-          }
+          const block = await blockUser(ctx, user.id, target.id);
 
           return { user: target, createdAt: block.createdAt.toISOString() };
         }),
