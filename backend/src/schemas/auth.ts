@@ -521,6 +521,12 @@ export const IdentityVerificationSchema = z
      * verification itself still stands).
      */
     nameOffer: VerifiedNameOfferSchema.nullable(),
+    /**
+     * With `withName`: `true` when no name was offered because the person has
+     * name and address protection (MitID sends a stand-in, not the name).
+     * Trying again cannot help, so the client says so. Absent otherwise.
+     */
+    nameProtected: z.literal(true).optional(),
   })
   .meta({ id: "IdentityVerification" });
 

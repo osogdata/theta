@@ -266,7 +266,8 @@ describe("\"Verificér med navn\": one MitID for both", () => {
       name: "NAVNE & ADRESSEBESKYTTELSE",
     });
     expect(placeholder.statusCode, placeholder.body).toBe(201);
-    expect(JSON.parse(placeholder.body).data.nameOffer).toBeNull();
+    expect(JSON.parse(placeholder.body).data).toMatchObject({ nameOffer: null, nameProtected: true });
+    expect(JSON.parse(missing.body).data.nameProtected).toBeUndefined();
   });
 
   it("offers no name for a MitID bound to another account, and binds nothing", async () => {

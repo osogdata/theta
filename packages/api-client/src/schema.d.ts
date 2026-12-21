@@ -63648,6 +63648,8 @@ export interface components {
             verifiedAt: string;
             completed: components["schemas"]["VerificationCompleted"];
             nameOffer: components["schemas"]["VerifiedNameOffer"] | null;
+            /** @constant */
+            nameProtected?: true;
         };
         MitidAppFlow: {
             authorizeUrl: string;
