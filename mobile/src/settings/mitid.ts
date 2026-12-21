@@ -10,6 +10,7 @@ import { errorCode } from "../auth/http";
 import { MITID_FLOW, MITID_TAKEN, readStored, writeStored } from "../cache";
 import { FEED_PROMPTS_KEY } from "../cachePolicy";
 import { FIXTURES, MITID_TAB_E2E, MITID_TAB_LEGACY, THETA_URL } from "../config";
+import type { Api } from "../dm/api";
 import { useApi } from "../dm/hooks";
 import { ApiError } from "../dm/transport";
 import { useT } from "../i18n";
@@ -257,7 +258,12 @@ export function useMitidFlow(
                   ? { verifiedWithName: offerOf(res.data?.nameOffer), nameProtected: res.data?.nameProtected === true }
                   : "verified";
               },
-              (err) => apiFailed("complete", err),
+              async (err): Promise<Outcome> => {
+                if (!(await verifiedDespite(api, err))) return apiFailed("complete", err);
+                // The first exchange's answer is gone with it: what it ran, and the name it may have offered.
+                completed = null;
+                return rec!.withName ? { verifiedWithName: null } : "verified";
+              },
             ).finally(reread);
       setRecord({ ...rec!, outcome, outcomeState: state });
       return { outcome, created: true, web: rec!.web };
@@ -273,9 +279,10 @@ export function useMitidFlow(
         const done = completed;
         completed = null;
         closeVerificationSheet();
-        // Memberships, and what every row allows, have changed.
+        // Memberships, and what every row allows, have changed: on every verified outcome, since a forgiven second
+        // exchange (backend #311) and `verifiedDespite` answer without what the first one ran. Once, so cheap.
         const chat = done?.conversationJoins?.[0]?.conversation;
-        if (done && (done.joins.length > 0 || done.createdGroups.length > 0 || chat)) void qc.invalidateQueries();
+        void qc.invalidateQueries();
         const line = completedLine(done, tv, tdm.aGroupConversation);
         // No name came with "Verificér med navn": said in the same toast ("Du er verificeret, men ..."), as success is.
         toast(
@@ -485,6 +492,10 @@ function offerOf(o: { token: string; words: string[]; sameLegalName?: boolean } 
  * call then dies on the phone (status 0) without reaching us — seen
  * 2026-11-25 on a phone that was online throughout. The code was never used,
  * so it is tried again once the app is in front, within Idura's few minutes.
+ * Sometimes it WAS used: the call reached the server, which verified the
+ * member, and only its answer was lost; the retry then gets a 422, which
+ * `verifiedDespite` reads against `/me/verification`. The retry stays: when the
+ * first call really died, it is the only way the code gets through.
  */
 async function exchangeOnceMore<T>(call: () => Promise<T>): Promise<T> {
   try {
@@ -509,6 +520,26 @@ function inFront(maxMs: number): Promise<void> {
     const timer = setTimeout(done, maxMs);
     const sub = AppState.addEventListener("change", (s) => s === "active" && done());
   });
+}
+
+/**
+ * A 422 FROM THE EXCHANGE MAY BE THE SECOND EXCHANGE OF A CODE THAT ALREADY
+ * VERIFIED THE MEMBER (THETA-MOBILE-1K, THETA-APP-24): the first call reached
+ * the server but its answer never reached the phone (`exchangeOnceMore`), or
+ * the same link was handed to the app once more. Idura refuses the used code,
+ * the server says 422, and `/me` says verified. So before the member is told
+ * it failed, verification is read again: verified by MitID is the outcome,
+ * whatever the exchange said. A server from #311 on answers 201 itself; this
+ * is for the ones before it. Only a 422: any other refusal is what it says.
+ * The verify purpose's only; the name purpose stores nothing to read back.
+ */
+async function verifiedDespite(api: Api, err: unknown): Promise<boolean> {
+  if (!(err instanceof ApiError && err.status === 422)) return false;
+  const v = await api.myVerification().then((res) => res.data, () => null);
+  if (!v?.isVerified || !v.mitIdVerifiedAt) return false;
+  // Counted, to know how often the server's answer and the member's state disagree.
+  Sentry.addBreadcrumb({ category: "mitid", message: "verified despite 422" });
+  return true;
 }
 
 /**
