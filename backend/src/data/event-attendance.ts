@@ -351,17 +351,20 @@ export async function replaceInvitees(
  * Already on the list is a no-op (the unique key), which is what keeps a
  * re-invite from telling anybody twice. A row is marked `stranger` when the
  * two share no group and are not contacts: the 30-a-day cap counts those
- * (`namedInvitesSince`).
+ * (`namedInvitesSince`). Somebody whose invite was taken back
+ * (`withdrawNamedInvitee`) is put back on the list by clearing the stamp on
+ * their row, through the same gates: answered with `fresh: false`, so the
+ * caller neither counts them under the caps nor tells them again.
  */
 export async function addNamedInvitees(
   ctx: DataContext,
   eventId: number,
   userIds: number[],
-): Promise<{ userId: number; stranger: boolean }[]> {
+): Promise<{ userId: number; stranger: boolean; fresh: boolean }[]> {
   const viewer = ctx.viewer.id;
   if (viewer == null || userIds.length === 0) return [];
   const sharesGroup = sharesActiveGroupWith(ctx, users.id);
-  const rows = await ctx.tx.execute<{ user_id: string | number; stranger: boolean }>(sql`
+  const rows = await ctx.tx.execute<{ user_id: string | number; stranger: boolean; fresh: boolean }>(sql`
     INSERT INTO event_invitees (event_id, user_id, invited_by_id, stranger)
     SELECT ${eventId}, ${users.id}, ${viewer},
            NOT ${sharesGroup} AND NOT EXISTS (
@@ -377,9 +380,30 @@ export async function addNamedInvitees(
        AND ${messageableSql(ctx, users.id, sharesGroup)}
        AND NOT app_event_removed(${eventId}, ${users.id})
        AND app_event_invitable(${eventId}, ${users.id})
-    ON CONFLICT (event_id, user_id) DO NOTHING
-    RETURNING user_id, stranger`);
-  return [...rows].map((r) => ({ userId: Number(r.user_id), stranger: r.stranger === true }));
+    ON CONFLICT (event_id, user_id) DO UPDATE SET withdrawn_at = NULL
+      WHERE event_invitees.withdrawn_at IS NOT NULL
+    RETURNING user_id, stranger, (xmax = 0) AS fresh`);
+  return [...rows].map((r) => ({
+    userId: Number(r.user_id),
+    stranger: r.stranger === true,
+    fresh: r.fresh === true,
+  }));
+}
+
+/**
+ * TAKE BACK A NAMED INVITE (OSO-2342, R14): the person is off the list, and
+ * on an invite-only event the invite no longer lets them in. The row stays,
+ * stamped, so the organizer's caps are not refunded and a re-invite tells
+ * nobody again (drizzle/0228). Their RSVP and their notification are left
+ * alone. Somebody not on the list, or already taken back, is a no-op.
+ */
+export async function withdrawNamedInvitee(ctx: DataContext, eventId: number, userId: number): Promise<void> {
+  await ctx.tx
+    .update(eventInvitees)
+    .set({ withdrawnAt: new Date() })
+    .where(
+      and(eq(eventInvitees.eventId, eventId), eq(eventInvitees.userId, userId), isNull(eventInvitees.withdrawnAt)),
+    );
 }
 
 export interface NamedInviteeRow {
@@ -409,7 +433,7 @@ export async function listNamedInvitees(ctx: DataContext, eventId: number): Prom
       and(eq(users.id, eventInvitees.userId), isNull(users.deletedAt), eq(users.active, true), eq(users.staged, false)),
     )
     .leftJoin(eventRsvps, and(eq(eventRsvps.eventId, eventInvitees.eventId), eq(eventRsvps.userId, users.id)))
-    .where(eq(eventInvitees.eventId, eventId))
+    .where(and(eq(eventInvitees.eventId, eventId), isNull(eventInvitees.withdrawnAt)))
     .orderBy(sql`lower(coalesce(${users.name}, ''))`, asc(users.id));
   return rows.map(({ rsvp, invitedAt, ...user }) => ({
     user,
@@ -422,7 +446,7 @@ export async function listNamedInvitees(ctx: DataContext, eventId: number): Prom
 /**
  * The organizer's invites by name since `since`, all of them and those to
  * STRANGERS, each with its oldest: the two daily caps' counts and their
- * Retry-After.
+ * Retry-After. A taken-back invite still counts: taking back refunds nothing.
  */
 export async function namedInvitesSince(
   ctx: DataContext,

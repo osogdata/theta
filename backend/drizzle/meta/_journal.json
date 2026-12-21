@@ -1597,6 +1597,13 @@
       "when": 1797561800000,
       "tag": "0227_who_can_message",
       "breakpoints": true
+    },
+    {
+      "idx": 228,
+      "version": "7",
+      "when": 1797562400000,
+      "tag": "0228_event_invitee_withdrawn",
+      "breakpoints": true
     }
   ]
 }

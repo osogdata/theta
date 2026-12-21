@@ -27,6 +27,8 @@ import { signIn } from "./groups-factories.ts";
  *  3. NEVER PAST A CLOSED GROUP, nor to anybody the picker would not offer.
  *  4. ONE NOTIFICATION PER PERSON PER EVENT, none across a block, and the
  *     answer is the same whoever blocked whom.
+ *  5. TAKING ONE BACK takes the person off the list and nothing else: no RSVP,
+ *     no notification, no cap is undone, and a re-invite tells nobody again.
  */
 
 const CLIENT = { "x-theta-client": "theta-test/1.0" };
@@ -47,7 +49,7 @@ let closedGroup: SeededGroup;
 
 const cookies: Record<string, string> = {};
 
-const send = (method: "POST" | "PUT", url: string, user: SeededUser, payload?: Record<string, unknown>) =>
+const send = (method: "POST" | "PUT" | "DELETE", url: string, user: SeededUser, payload?: Record<string, unknown>) =>
   app.inject({
     method,
     url,
@@ -60,6 +62,13 @@ const get = (url: string, user: SeededUser) =>
 
 const invite = (eventId: number, userIds: number[], by: SeededUser = host) =>
   send("POST", `/api/v1/events/${eventId}/people-invites`, by, { userIds });
+
+const takeBack = (eventId: number, userId: number, by: SeededUser = host) =>
+  send("DELETE", `/api/v1/events/${eventId}/people-invites/${userId}`, by);
+
+const rsvpOf = async (eventId: number, userId: number) =>
+  (await admin<{ status: string }[]>`
+    SELECT status FROM event_rsvps WHERE event_id = ${eventId} AND user_id = ${userId}`)[0]?.status;
 
 const listed = async (eventId: number) =>
   ((await get(`/api/v1/events/${eventId}/people-invites`, host)).json().data.people as {
@@ -428,5 +437,102 @@ describe("the account", () => {
     const fk = await admin<{ confdeltype: string }[]>`
       SELECT confdeltype FROM pg_constraint WHERE conname = 'event_invitees_user_id_users_id_fk'`;
     expect(fk[0]?.confdeltype).toBe("c");
+  });
+});
+
+describe("taking an invite back", () => {
+  it("takes the person off the list and out of an invite-only event; a re-invite lets them in, untold", async () => {
+    const id = await createEvent(openGroup, { inviteOnly: true, isPrivate: true });
+    expect((await invite(id, [outsider.id, member2.id])).json().data.added).toBe(2);
+    expect((await get(`/api/v1/events/${id}`, outsider)).statusCode).toBe(200);
+
+    const res = await takeBack(id, outsider.id);
+    expect(res.statusCode).toBe(200);
+    expect((res.json().data.people as { user: { id: number } }[]).map((p) => p.user.id)).toEqual([member2.id]);
+    expect(await listed(id)).toEqual([member2.id]);
+    expect((await get(`/api/v1/events/${id}`, outsider)).statusCode).toBe(404);
+    const mine = await get("/api/v1/events?whose=mine&limit=100", outsider);
+    expect((mine.json().data as { id: number }[]).map((e) => e.id)).not.toContain(id);
+    // Not told, and what they were told stays.
+    expect(await invitations(outsider.id, id)).toBe(1);
+
+    const again = await invite(id, [outsider.id]);
+    expect(again.statusCode).toBe(200);
+    expect(again.json().data.added).toBe(1);
+    expect(await listed(id)).toEqual(expect.arrayContaining([outsider.id, member2.id]));
+    expect((await get(`/api/v1/events/${id}`, outsider)).statusCode).toBe(200);
+    expect(await invitations(outsider.id, id)).toBe(1);
+    expect(await admin`SELECT 1 FROM event_invitees WHERE event_id = ${id} AND user_id = ${outsider.id}`).toHaveLength(1);
+    // Back on the list is on it: a second send is the usual no-op.
+    expect((await invite(id, [outsider.id])).json().data.added).toBe(0);
+  });
+
+  it("removes nobody from the event: a yes, and a request the invite approved, stay going", async () => {
+    const id = await createEvent(openGroup, { inviteOnly: true });
+    const asker = await createUser({ name: "Spoerger To" });
+    cookies[asker.id] = await signIn(asker.id);
+    expect((await send("PUT", `/api/v1/events/${id}/attendance-request`, asker, {})).statusCode).toBe(200);
+    expect((await invite(id, [outsider2.id, asker.id])).json().data).toMatchObject({ added: 2, autoApproved: 1 });
+    expect((await send("PUT", `/api/v1/events/${id}/rsvp`, outsider2, { status: "going" })).statusCode).toBe(200);
+
+    expect((await takeBack(id, outsider2.id)).statusCode).toBe(200);
+    expect((await takeBack(id, asker.id)).json().data.people).toEqual([]);
+    expect(await rsvpOf(id, outsider2.id)).toBe("going");
+    expect(await rsvpOf(id, asker.id)).toBe("going");
+  });
+
+  it("is a no-op for somebody not on the list or already taken back", async () => {
+    const id = await createEvent(openGroup);
+    expect((await invite(id, [member2.id])).json().data.added).toBe(1);
+    const never = await takeBack(id, outsider.id);
+    expect(never.statusCode).toBe(200);
+    expect(never.json().data.people).toHaveLength(1);
+    expect((await takeBack(id, member2.id)).statusCode).toBe(200);
+    const twice = await takeBack(id, member2.id);
+    expect(twice.statusCode).toBe(200);
+    expect(twice.json().data.people).toEqual([]);
+  });
+
+  it("is the organizers': anybody else is a 403, an event they cannot see a 404", async () => {
+    const id = await createEvent(openGroup);
+    await invite(id, [outsider.id]);
+    expect((await takeBack(id, outsider.id, member)).statusCode).toBe(403);
+    expect((await takeBack(id, outsider.id, outsider)).statusCode).toBe(403);
+    expect(await listed(id)).toEqual([outsider.id]);
+    const closed = await createEvent(closedGroup, { isPrivate: true });
+    await invite(closed, [member.id]);
+    expect((await takeBack(closed, member.id, outsider)).statusCode).toBe(404);
+    expect(await listed(closed)).toEqual([member.id]);
+  });
+
+  it("refunds no cap, and the person taken back costs nothing to invite again", async () => {
+    const taker = await createUser({ name: "Fortryder" });
+    await admin`
+      INSERT INTO user_profiles (user_id, verified_at) VALUES (${taker.id}, now())
+      ON CONFLICT (user_id) DO UPDATE SET verified_at = now()`;
+    cookies[taker.id] = await signIn(taker.id);
+    const strangers: SeededUser[] = [];
+    for (let i = 0; i < 31; i++) strangers.push(await createUser({ name: `Fortrudt ${i}` }));
+    const created = await send("POST", "/api/v1/events", taker, {
+      title: uniq("fortryd"),
+      startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      groupless: true,
+    });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().data.id as number;
+    expect((await invite(id, strangers.slice(0, 30).map((u) => u.id), taker)).json().data.added).toBe(30);
+
+    const taken = await takeBack(id, strangers[0]!.id, taker);
+    expect(taken.statusCode).toBe(200);
+    expect(taken.json().data.people).toHaveLength(29);
+    const over = await invite(id, [strangers[30]!.id], taker);
+    expect(over.statusCode).toBe(429);
+    expect(await invitations(strangers[30]!.id, id)).toBe(0);
+
+    const back = await invite(id, [strangers[0]!.id], taker);
+    expect(back.statusCode).toBe(200);
+    expect(back.json().data.added).toBe(1);
+    expect(await invitations(strangers[0]!.id, id)).toBe(1);
+    expect(await admin`SELECT 1 FROM event_invitees WHERE event_id = ${id}`).toHaveLength(30);
   });
 });
