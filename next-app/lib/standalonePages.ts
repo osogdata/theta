@@ -44,8 +44,12 @@ export function eventSharePath(
   event: { id: number; openSignup?: boolean; startsAt: string; endsAt?: string | null },
   now = Date.now(),
 ): string {
-  const over = new Date(event.endsAt ?? event.startsAt).getTime() <= now;
-  return event.openSignup && !over ? eventSignupPagePath(event.id) : `/begivenheder/${event.id}`;
+  return event.openSignup && !eventIsOver(event, now) ? eventSignupPagePath(event.id) : `/begivenheder/${event.id}`;
+}
+
+/** Whether an event has happened: its end, or its start when it has none, is past. */
+export function eventIsOver(event: { startsAt: string; endsAt?: string | null }, now = Date.now()): boolean {
+  return new Date(event.endsAt ?? event.startsAt).getTime() <= now;
 }
 
 /** The launch page (OSO-1500): create a group and invite people in one go. */

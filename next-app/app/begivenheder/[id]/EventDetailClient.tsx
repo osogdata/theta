@@ -62,7 +62,8 @@ import grouplessMessages from "@/lib/i18n/messages/grouplessEvents";
 import attendanceMessages from "@/lib/i18n/messages/eventAttendance";
 import signupMessages from "@/lib/i18n/messages/eventSignup";
 import { Button } from "@/components/ui/Button";
-import { eventSharePath, eventSignupPagePath } from "@/lib/standalonePages";
+import { eventIsOver, eventSharePath, eventSignupPagePath } from "@/lib/standalonePages";
+import { InvitePeopleButton } from "@/components/EventPeopleInvites";
 import { locationHref } from "@/lib/locationHref";
 import { EventMap } from "@/components/EventMap";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
@@ -685,7 +686,12 @@ export default function EventDetailClient({
       )}
 
       <Card className="p-4 sm:p-6">
-        <h2 className="font-bold text-foreground mb-3">{t.attendees}</h2>
+        {/* "Inviter personer" (OSO-2342) at the top right of who is coming,
+            as Detaljer's edit button sits on its card; until the event is over. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-3 min-h-9">
+          <h2 className="font-bold text-foreground">{t.attendees}</h2>
+          {event.can.edit && !eventIsOver(event) && <InvitePeopleButton event={event} />}
+        </div>
 
         <div className="flex flex-wrap gap-1 mb-4 border-b border-border">
           <button

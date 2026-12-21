@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { components } from "@theta/api-client";
+import type { components, EntityId } from "@theta/api-client";
 import { dataOf, thetaApi } from "@/lib/api/theta";
 import { retryUnlessRefused } from "./queryRetry";
 
@@ -44,6 +44,7 @@ export function invalidateAttendance(queryClient: QueryClient, eventId: number):
   void queryClient.invalidateQueries({ queryKey: ["v1", "event-rsvps", eventId] });
   void queryClient.invalidateQueries({ queryKey: ["v1", "event-attendance-requests", eventId] });
   void queryClient.invalidateQueries({ queryKey: eventInviteesKey(eventId) });
+  void queryClient.invalidateQueries({ queryKey: eventPeopleInvitesKey(eventId) });
 }
 
 /**
@@ -66,5 +67,63 @@ export function useSaveEventInvitees() {
       });
       invalidateAttendance(queryClient, eventId);
     },
+  });
+}
+
+/**
+ * PEOPLE INVITED BY NAME ("Inviter personer", OSO-2342, Kontakter D10) — the
+ * event's organizers only (`can.edit`), on any event. A-Å, not paged. The
+ * same invite list as the e-mails underneath, so an attendance decision moves
+ * a status here too (`invalidateAttendance`).
+ */
+export type NamedInviteeList = components["schemas"]["NamedInviteeList"];
+export type NamedInvitee = NamedInviteeList["people"][number];
+export type InvitePeopleResult = components["schemas"]["InvitePeopleResult"];
+
+export const eventPeopleInvitesKey = (eventId: number) => ["v1", "event-people-invites", eventId] as const;
+
+export function useEventPeopleInvites(eventId: number, options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: eventPeopleInvitesKey(eventId),
+    queryFn: () =>
+      thetaApi.http
+        .GET("/events/{id}/people-invites", { params: { path: { id: eventId } } })
+        .then(dataOf<NamedInviteeList>),
+    enabled: eventId > 0 && (options.enabled ?? true),
+    retry: retryUnlessRefused,
+  });
+}
+
+/**
+ * `POST /events/{id}/people-invites`. The answer carries the whole list, so
+ * it goes straight into the cache. An invite can approve a pending request
+ * (`autoApproved`): the counts, attendees and requests are read again.
+ */
+export function useInvitePeople(eventId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userIds: EntityId<"user">[]) =>
+      thetaApi.http
+        .POST("/events/{id}/people-invites", { params: { path: { id: eventId } }, body: { userIds } })
+        .then(dataOf<InvitePeopleResult>),
+    onSuccess: (result) => {
+      queryClient.setQueryData<NamedInviteeList>(eventPeopleInvitesKey(eventId), { people: result.people });
+      invalidateAttendance(queryClient, eventId);
+    },
+  });
+}
+
+/**
+ * `DELETE /events/{id}/people-invites/{userId}`: takes a named invite back.
+ * Nobody leaves the event by it (an RSVP stays), so only the list changes.
+ */
+export function useWithdrawPeopleInvite(eventId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: number) =>
+      thetaApi.http
+        .DELETE("/events/{id}/people-invites/{userId}", { params: { path: { id: eventId, userId } } })
+        .then(dataOf<NamedInviteeList>),
+    onSuccess: (list) => queryClient.setQueryData<NamedInviteeList>(eventPeopleInvitesKey(eventId), list),
   });
 }

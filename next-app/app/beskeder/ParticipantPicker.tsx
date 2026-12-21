@@ -49,6 +49,7 @@ export function ParticipantPicker({
   onChange,
   excludeIds = [],
   maxOthers = MAX_OTHERS,
+  tooMany,
   autoFocus = false,
   id,
   placeholder: placeholderProp,
@@ -66,6 +67,8 @@ export function ParticipantPicker({
   /** People already in the conversation — never offered as results. */
   excludeIds?: number[];
   maxOthers?: number;
+  /** What is said when `maxOthers` is reached; a conversation's limit by default. */
+  tooMany?: string;
   autoFocus?: boolean;
   /** The field's id, for a visible `<label htmlFor>` above it: the label then names it, not the placeholder. */
   id?: string;
@@ -683,8 +686,8 @@ export function ParticipantPicker({
       </div>
 
       {limitHit && (
-        <p className="text-xs text-destructive mt-1">
-          {t.tooMany}
+        <p role="alert" className="text-xs text-destructive mt-1">
+          {tooMany ?? t.tooMany}
         </p>
       )}
     </div>
