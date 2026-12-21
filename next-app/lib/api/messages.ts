@@ -591,6 +591,8 @@ export async function searchRecipients(
   sharedGroupsOnly = false,
   /** A group (id or slug) whose members are left out (OSO-2343): its own invitation picker. */
   notInGroup?: string,
+  /** An event's id: only whom its "Inviter personer" would add (OSO-2342). */
+  invitableToEvent?: number,
 ): Promise<Page<UserSearchResult>> {
   return pageOf<UserSearchResult>(
       await thetaApi.http.GET("/users", {
@@ -602,6 +604,7 @@ export async function searchRecipients(
             ...(includeSelf ? { includeSelf: "true" as const } : {}),
             ...(sharedGroupsOnly ? { sharedGroupsOnly: "true" as const } : {}),
             ...(notInGroup ? { notInGroup } : {}),
+            ...(invitableToEvent ? { invitableToEvent } : {}),
             ...limitQuery(MAX_PAGE_LIMIT),
           },
         },

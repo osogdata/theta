@@ -109,6 +109,7 @@ export function useInvitePeople(eventId: number) {
     onSuccess: (result) => {
       queryClient.setQueryData<NamedInviteeList>(eventPeopleInvitesKey(eventId), { people: result.people });
       invalidateAttendance(queryClient, eventId);
+      invalidateInvitable(queryClient);
     },
   });
 }
@@ -124,6 +125,17 @@ export function useWithdrawPeopleInvite(eventId: number) {
       thetaApi.http
         .DELETE("/events/{id}/people-invites/{userId}", { params: { path: { id: eventId, userId } } })
         .then(dataOf<NamedInviteeList>),
-    onSuccess: (list) => queryClient.setQueryData<NamedInviteeList>(eventPeopleInvitesKey(eventId), list),
+    onSuccess: (list) => {
+      queryClient.setQueryData<NamedInviteeList>(eventPeopleInvitesKey(eventId), list);
+      invalidateInvitable(queryClient);
+    },
   });
+}
+
+/**
+ * The picker's `invitableToEvent` search leaves out whoever is on the list,
+ * so a change to the list reads it again: one taken back is offered again.
+ */
+function invalidateInvitable(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ["v1", "recipients"] });
 }

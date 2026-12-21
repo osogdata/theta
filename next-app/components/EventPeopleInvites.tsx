@@ -25,10 +25,11 @@ import m from "@/lib/i18n/messages/eventAttendanceAdmin";
  * (`can.edit`) invite people on Theta by name, on any event. On an invite-only
  * event the invite lets them in, as an invited e-mail address does.
  *
- * The picker opens on your contacts and searches as Ny besked does; the
- * server decides who can actually be invited and leaves the rest out without
- * a word, so the answer says how many and never who or why (a block must not
- * show). Taking an invite back asks nothing: inviting again undoes it.
+ * The picker opens on your contacts and searches as Ny besked does, but
+ * offers only whom an invite would add (`invitableToEvent`). The send can
+ * still leave somebody out (a cap, a race) without a word, so the answer says
+ * how many and never who or why (a block must not show). Taking an invite
+ * back asks nothing: inviting again undoes it.
  */
 
 /** The server's cap on one send (`InvitePeopleBodySchema`). */
@@ -126,7 +127,9 @@ export function InvitePeopleDialog({ event, onClose }: { event: ThetaEvent; onCl
               setPicked(next);
               if (outcome === "pickFirst") setOutcome(null);
             }}
-            // Already invited by name: nothing to pick them for.
+            // Only whom an invite would add (D10): a closed group's fellow members, nobody already invited.
+            invitableToEvent={event.id}
+            // The server leaves the invited out too; this keeps them out of an answer cached before the invite.
             excludeIds={people?.map((p) => p.user.id) ?? []}
             maxOthers={MAX_PEOPLE_PER_INVITE}
             tooMany={t.invitePeopleTooMany}

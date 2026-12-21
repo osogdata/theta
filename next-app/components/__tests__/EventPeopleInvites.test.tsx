@@ -91,6 +91,8 @@ describe("useInvitePeople", () => {
       ["v1", "event-attendance-requests", 7],
       ["v1", "event-invitees", 7],
       ["v1", "event-people-invites", 7],
+      // The picker's search leaves the invited out: read it again.
+      ["v1", "recipients"],
     ]);
   });
 });
@@ -115,11 +117,27 @@ describe("InvitePeopleDialog", () => {
     render(<InvitePeopleDialog event={event()} onClose={() => {}} />, { wrapper });
     await screen.findByText("Bo Lund");
     fireEvent.click(screen.getByRole("combobox", { name: "Hvem vil du invitere?" }));
-    // `browse` asked for: the empty field lists contacts.
-    expect(searchMock).toHaveBeenLastCalledWith("", undefined, false, false, true, undefined);
+    // `browse` asked for: the empty field lists contacts, only those this event can invite (D10).
+    expect(searchMock).toHaveBeenLastCalledWith("", undefined, false, false, true, undefined, 7);
     const options = screen.getAllByRole("option").map((o) => o.textContent);
     expect(options.some((o) => o?.includes("Anna Holm"))).toBe(true);
     expect(options.some((o) => o?.includes("Bo Lund"))).toBe(false);
+  });
+
+  it("searches a typed name among whom this event can invite (D10)", async () => {
+    render(<InvitePeopleDialog event={event({ id: 9 as never })} onClose={() => {}} />, { wrapper });
+    fireEvent.change(screen.getByRole("combobox", { name: "Hvem vil du invitere?" }), { target: { value: "an" } });
+    expect(searchMock).toHaveBeenLastCalledWith("an", undefined, false, false, expect.any(Boolean), undefined, 9);
+  });
+
+  it("offers again, after a take-back, whom the search had left out", async () => {
+    named = [{ user: ANNA, status: "attending", invitedAt: "2030-01-01T00:00:00Z" }];
+    const invalidated = vi.spyOn(queryClient, "invalidateQueries");
+    render(<InvitePeopleDialog event={event()} onClose={() => {}} />, { wrapper });
+    fireEvent.click(await screen.findByRole("button", { name: "Fjern invitationen til Anna Holm" }));
+    await waitFor(() =>
+      expect(invalidated.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(["v1", "recipients"]),
+    );
   });
 
   it("invites the people picked and says how many, and how many could not be, never who", async () => {

@@ -70,13 +70,13 @@ describe("ParticipantPicker", () => {
     // Invitations, adding people, "Send som besked": no `self`, no flag.
     render(<ParticipantPicker value={[]} onChange={() => {}} />);
     type("bo");
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, false, false, undefined);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, false, false, undefined, undefined);
   });
 
   it("keeps the search to shared groups when told to (a group invitation, OSO-1576)", () => {
     render(<ParticipantPicker value={[]} onChange={() => {}} sharedGroupsOnly />);
     type("bo");
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, true, false, undefined);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, true, false, undefined, undefined);
   });
 
   it("draws somebody with no shared group as a name alone", () => {
@@ -625,10 +625,10 @@ describe("ParticipantPicker — your contacts as the field opens", () => {
     useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), groupmate(7, "Bo Berg")], truncated: false });
     render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
     // Not on mount: somebody who types at once never sends the empty search.
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false, undefined);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false, undefined, undefined);
     expect(screen.queryByRole("listbox")).toBeNull();
     fireEvent.click(screen.getByRole("combobox"));
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, true, undefined);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, true, undefined, undefined);
     // Anna under the "Kontakter" group, which says it for her row.
     const rows = screen.getAllByRole("option").map((o) => o.textContent);
     expect(rows).toEqual(["Anna Andersen", "Bo Berg, 1 fælles gruppe · Haven"]);
@@ -640,7 +640,7 @@ describe("ParticipantPicker — your contacts as the field opens", () => {
     const box = screen.getByRole("combobox");
     expect(document.activeElement).toBe(box);
     expect(screen.queryByRole("listbox")).toBeNull();
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false, undefined);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false, undefined, undefined);
     // ↓ asks.
     fireEvent.keyDown(box, { key: "ArrowDown" });
     expect(screen.getAllByRole("option")).toHaveLength(1);
@@ -685,7 +685,7 @@ describe("ParticipantPicker — your contacts as the field opens", () => {
 
   it("does not ask with an empty term where the caller has its own list", () => {
     render(<ParticipantPicker value={[]} onChange={() => {}} />);
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false, undefined);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false, undefined, undefined);
   });
 
   it("stays shut after a pick in the group invitation too, so the answer under it shows (B1)", () => {

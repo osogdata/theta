@@ -58,6 +58,7 @@ export function ParticipantPicker({
   self,
   sharedGroupsOnly = false,
   notInGroup,
+  invitableToEvent,
   browse,
   onTerm,
   onAdd,
@@ -91,6 +92,8 @@ export function ParticipantPicker({
   sharedGroupsOnly?: boolean;
   /** A group's id: its members are not offered (OSO-2343), in its own invitation picker. */
   notInGroup?: string;
+  /** An event's id: only whom its "Inviter personer" would add (OSO-2342), typed or browsed. */
+  invitableToEvent?: number;
   /**
    * WITH NOTHING TYPED, A LIST TO PICK FROM (Kontakter, OSO-2340, spec D9):
    * the field opens on your contacts, first by the server's ranking, and
@@ -140,6 +143,7 @@ export function ParticipantPicker({
     sharedGroupsOnly,
     !!browse && wanted,
     notInGroup,
+    invitableToEvent,
   );
 
   // BY ID, not by handle: `username` is off the wire (O-21), and ten accounts

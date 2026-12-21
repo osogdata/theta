@@ -42,11 +42,13 @@ type Notice = { ok: boolean; text: string };
  * opens, then the people search, contacts first. Here a pick is a chip, and
  * "Inviter" sends them all, at most 50. Nobody already on the list is offered.
  *
- * The server leaves out whoever it will not invite WITHOUT A WORD (a closed
- * group's non-members, a block, ...), so the answer only counts: "3 er
- * inviteret. 2 kunne ikke inviteres.", never who or why. A daily cap's 429 or
- * 422 says its own Danish. Below, who is invited by name, each taken back by
- * "Fjern" (not told, and a re-invite tells them nothing new).
+ * The picker offers only whom an invite would add (`invitableToEvent`: a
+ * closed group's fellow members, nobody already invited). The send can still
+ * leave somebody out WITHOUT A WORD (a cap, a race), so the answer only
+ * counts: "3 er inviteret. 2 kunne ikke inviteres.", never who or why. A
+ * daily cap's 429 or 422 says its own Danish. Below, who is invited by name,
+ * each taken back by "Fjern" (not told, and a re-invite tells them nothing
+ * new).
  */
 export function EventInvitePeopleScreen({ id }: { id: number }) {
   const t = useTheme();
@@ -57,6 +59,7 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
   const tm = useT(m);
   const ta = useT(adminMessages);
   const tp = useT(peopleSearch);
+  const tad = useT(admin);
   useLayoutEffect(() => {
     navigation.setOptions({ title: tm.title });
   }, [navigation, tm]);
@@ -82,9 +85,11 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
   const [listNotice, setListNotice] = useState<Notice | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
 
-  const { debounced, results, isFetching, failed } = useRecipientSearch(query);
-  // Nothing typed: your contacts (D9), each marked "Kontakt".
-  const contacts = useContactSuggestions(true);
+  // Only whom an invite would add (D10): inside a closed group its fellow members, nobody already invited.
+  const { debounced, results, isFetching, failed } = useRecipientSearch(query, undefined, false, false, undefined, id);
+  // Nothing typed: your contacts (D9), each marked "Kontakt", as invitable.
+  const contacts = useContactSuggestions(true, false, undefined, id);
+  // The server leaves the invited out too; this keeps them out of an answer cached before the invite.
   const invited = new Set((list.data?.people ?? []).map((p) => p.user.id));
   const chosen = new Set(picked.map((u) => u.id));
   // The field cleared (after a pick): the last term's answers go with it, not 220 ms later.
@@ -116,6 +121,7 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
       // An invite can approve a pending request: the counts, the attendees and the requests may move.
       void qc.invalidateQueries({ queryKey: ["event", id] });
       void qc.invalidateQueries({ queryKey: eventsKey });
+      void qc.invalidateQueries({ queryKey: ["dm", "recipients"] });
     } catch (e) {
       // A daily cap's 429 or 422 says why in Danish; shown as it is.
       setNotice({ ok: false, text: serverMessage(e, tm.inviteFailed) });
@@ -128,6 +134,8 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
     setListNotice(null);
     try {
       qc.setQueryData(listKey(id), (await api.withdrawPeopleInvite(id, p.user.id)).data);
+      // The search left them out while invited: offered again.
+      void qc.invalidateQueries({ queryKey: ["dm", "recipients"] });
       setListNotice({ ok: true, text: tm.removed(name) });
     } catch (e) {
       setListNotice({ ok: false, text: serverMessage(e, tm.removeFailed) });
@@ -139,7 +147,15 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
   return (
     <ListScreen dockSpace={dockSpace} refreshControl={refreshControl}>
       <Section footer={full ? tm.maxPicked(MAX_PEOPLE_INVITES) : tm.help(event.data?.inviteOnly === true)}>
-        <RecipientField picked={picked} onUnpick={(u) => setPicked((now) => now.filter((x) => x.id !== u.id))} query={query} onQuery={setQuery} inputRef={input} />
+        <RecipientField
+          picked={picked}
+          onUnpick={(u) => setPicked((now) => now.filter((x) => x.id !== u.id))}
+          query={query}
+          onQuery={setQuery}
+          inputRef={input}
+          // Not a message: no "Til:", the web's words.
+          search={{ label: tad.invitePeopleLabel, placeholder: tad.invitePeoplePlaceholder }}
+        />
       </Section>
 
       <View style={styles.send}>
