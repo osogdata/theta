@@ -14,6 +14,7 @@ import {
   type SeededUser,
 } from "./factories.ts";
 import { signIn } from "./groups-factories.ts";
+import { createSignedInUser, PASSWORD } from "./auth-helpers.ts";
 import { jobQueue, QUEUES, RecordingQueue, setJobQueue } from "../src/modules/notifications/queue.ts";
 import { withdrawContactRequestNotifications } from "../src/modules/notifications/producers.ts";
 
@@ -880,5 +881,39 @@ describe("11. in the bell, a block is a withdraw and a decline (D7)", () => {
       badges: [0, 1],
       synced: ["ada", "bo"],
     });
+  });
+});
+
+describe("12. a deleted account leaves no request in anybody's bell", () => {
+  it("takes the rows its requests left, read or not, and the badges follow", async () => {
+    const tag = uniq("Slet").replace(/[^A-Za-z]/g, "");
+    const ada = await createSignedInUser({ name: `Ada ${tag}`, email: `${uniq("kontakt")}@example.org` });
+    await admin`INSERT INTO user_profiles (user_id, verified_at) VALUES (${ada.id}, now())`;
+    cookies.set(ada.id, await signIn(ada.id));
+    const [bo, cy, dan] = [await person(`Bo ${tag}`), await person(`Cy ${tag}`), await person(`Dan ${tag}`)];
+    dataOf(await add(ada, bo));
+    const accepted = dataOf(await add(ada, cy)).requestId as number;
+    expect((await req("POST", `/me/contact-requests/${accepted}/accept`, cy)).statusCode).toBe(200);
+    dataOf(await add(dan, bo));
+    expect(await badge(bo)).toBe(1);
+
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      const gone = await req("DELETE", "/me", ada, { currentPassword: PASSWORD });
+      expect(gone.statusCode, gone.body).toBe(204);
+      // Only Bo lost an unread row: Cy's was read when they accepted.
+      expect(queue.for(QUEUES.badgeSync)).toEqual([{ userId: bo.id }]);
+    } finally {
+      setJobQueue(before);
+    }
+    expect(await admin`
+      SELECT 1 FROM notifications
+       WHERE user_id IN (${bo.id}, ${cy.id}) AND notification_type = ${REQUEST} AND actor_id IS NULL`).toHaveLength(0);
+    // Dan's request is nobody's business but Bo's: it stays, still unread.
+    expect(await requestRows(bo)).toEqual([expect.objectContaining({ isRead: false, href: `/profil/${dan.id}` })]);
+    expect(await badge(bo)).toBe(1);
+    expect(await requestRows(cy)).toEqual([]);
   });
 });

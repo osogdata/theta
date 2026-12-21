@@ -1438,6 +1438,42 @@ export async function retellContactRequestQuietly(pair: {
 }
 
 /**
+ * AN ACCOUNT THAT GOES TAKES ITS CONTACT REQUESTS' BELL ROWS WITH IT
+ * (OSO-2339), as a withdraw would: otherwise each recipient keeps "Ada vil
+ * gerne være din kontakt" with no actor (`notifications.actor_id` is SET NULL)
+ * for good, counted in the badge, linking to a dead profile, out of reach of
+ * the withdraw cleanup and the expiry. Call it in the deletion's transaction,
+ * BEFORE `usersRepo.deleteAccount`: every deletion path does (`DELETE /me`,
+ * `DELETE /admin/users/{id}`).
+ *
+ * NOT IN THE DELETION'S TRANSACTION, because it cannot be: the rows are the
+ * recipients' and `notifications` is owner-only under RLS, for the deleter and
+ * for staff alike. So the recipients are read now (the requests and contacts
+ * cascade with the account) and their rows go once the deletion COMMITTED,
+ * on the system context, by their NULL actor: a deletion that rolls back
+ * takes nothing from a live request. A process that dies in between leaves
+ * the rows as before this existed, nothing worse. Badges follow.
+ */
+export async function forgetContactRequestsOfDeletedAccount(ctx: DataContext, userId: number): Promise<void> {
+  const recipients = await notificationsRepo.withSystemData((sys) =>
+    notificationsRepo.contactRequestRecipientsForJob(sys, userId),
+  );
+  if (recipients.length === 0) return;
+  const run = async (): Promise<void> => {
+    const moved = await notificationsRepo.withSystemData((sys) =>
+      notificationsRepo.deleteOrphanedContactRequestNotificationsForJob(sys, recipients),
+    );
+    for (const id of moved) await syncBadge(id);
+  };
+  // Not before: the actor is still set until the commit, so it would find nothing.
+  if (!afterCommit(ctx.tx, run)) {
+    reportError(new Error("forgetContactRequestsOfDeletedAccount: no after-commit list"), {
+      where: "contact-request-account-deletion",
+    });
+  }
+}
+
+/**
  * A BLOCK READS LIKE A WITHDRAW AND A DECLINE (D7), in the bell too: the
  * blocked person loses the row for the blocker's request, as a withdraw takes
  * it, and the blocker's rows from the blocked person are read, as a decline

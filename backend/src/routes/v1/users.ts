@@ -51,6 +51,7 @@ import {
 import { cookieLocale } from "../../http/locale.ts";
 import { DEFAULT_LOCALE, t, withLocale } from "../../lib/i18n.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
+import { forgetContactRequestsOfDeletedAccount } from "../../modules/notifications/producers.ts";
 import { blockUser } from "../../modules/users/block.ts";
 import { mailNameUndo } from "../../modules/users/name-undo.ts";
 import userMessages from "../../messages/users.ts";
@@ -866,6 +867,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         for (const groupId of doomed) {
           if (!(await groupsRepo.deleteGroup(ctx, groupId))) throw new Problem("forbidden");
         }
+        // Their contact requests' rows in other people's bells go once this commits.
+        await forgetContactRequestsOfDeletedAccount(ctx, viewer.id);
         await usersRepo.deleteAccount(ctx, viewer.id);
         return "deleted" as const;
       });

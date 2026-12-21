@@ -1333,6 +1333,50 @@ export async function backdateContactRequestNotificationForJob(
 }
 
 /**
+ * WHO MAY HOLD A CONTACT REQUEST ROW FROM `userId` (OSO-2339), read before
+ * their account is deleted: everyone they sent a request to that is still on
+ * record (waiting or declined) and everyone it made a contact of (an accepted
+ * request leaves its read row). A withdrawn or expired one took its row
+ * already. Both tables cascade with the account, so this is the only moment
+ * to ask. System context: a staff deletion's viewer cannot read them.
+ */
+export async function contactRequestRecipientsForJob(ctx: DataContext, userId: number): Promise<number[]> {
+  const rows = await ctx.tx.execute<{ id: string | number }>(sql`
+    SELECT to_user_id AS id FROM contact_requests
+     WHERE from_user_id = ${userId} AND withdrawn_at IS NULL
+    UNION
+    SELECT CASE WHEN user_a_id = ${userId} THEN user_b_id ELSE user_a_id END
+      FROM contacts WHERE ${userId} IN (user_a_id, user_b_id)`);
+  return [...rows].map((r) => Number(r.id));
+}
+
+/**
+ * A DELETED ACCOUNT'S CONTACT REQUESTS LEAVE NO ROW (OSO-2339). Its rows'
+ * `actor_id` went NULL with the account, so they would say "vil gerne være din
+ * kontakt" forever, counted in the badge and linking to nobody, and neither a
+ * withdraw nor the expiry can find them. Every `contactRequest` row of
+ * `userIds` with no actor goes (any deleted account's: none means anything).
+ * The recipients who lost an UNREAD row, whose badge moved.
+ */
+export async function deleteOrphanedContactRequestNotificationsForJob(
+  ctx: DataContext,
+  userIds: readonly number[],
+): Promise<number[]> {
+  if (userIds.length === 0) return [];
+  const rows = await ctx.tx
+    .delete(notifications)
+    .where(
+      and(
+        inArray(notifications.userId, [...new Set(userIds)]),
+        eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest),
+        isNull(notifications.actorId),
+      ),
+    )
+    .returning({ userId: notifications.userId, read: notifications.read });
+  return [...new Set(rows.filter((r) => !r.read).map((r) => r.userId))];
+}
+
+/**
  * OPENING A POST READS EVERYTHING ABOUT IT — OSO-1051.
  *
  * A post: every unread row whose root post it is, whatever its type, so "3
