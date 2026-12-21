@@ -168,11 +168,12 @@ export function stripQueryParams(text: string): string {
  */
 export function reportError(
   error: unknown,
-  context: { requestId?: string; where: string },
+  /** `tags`: more of the same, searchable; Sentry refuses a value past 200 characters. */
+  context: { requestId?: string; where: string; tags?: Record<string, string> },
 ): void {
   if (!active) return;
   Sentry.captureException(error, {
-    tags: { request_id: context.requestId, where: context.where },
+    tags: { ...context.tags, request_id: context.requestId, where: context.where },
   });
 }
 
