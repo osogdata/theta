@@ -1,4 +1,4 @@
-/** Run after 0225, as the maintenance role. See README.md in this directory. */
+/** Run after 0226, as the maintenance role. See README.md in this directory. */
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import postgres from "postgres";
