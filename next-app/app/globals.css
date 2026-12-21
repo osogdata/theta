@@ -178,11 +178,13 @@
   --primary-foreground: #ffffff;
   --primary-muted: #f1f1fe;       /* violet-50  */
   --primary-muted-foreground: #5d17e0; /* violet-700 */
-  /* A FILLED BUTTON (ui/Button's primary, Slå op …): a light fill under
-     dark ink, 9.3:1, apart from --primary, which is the link colour. */
-  --primary-solid: #e6e5ff;       /* violet-100 */
-  --primary-solid-hover: #d1cffe; /* violet-200 */
-  --primary-solid-foreground: #40189d; /* violet-900 */
+  /* A FILLED BUTTON (ui/Button's primary: Log ind, Slå op …): the strong
+     violet under white, 7.9:1 (Figma "Login screen tweaks", 2026-12-18).
+     From 2026-12-03 to then it was a pale violet-100 under dark ink, which
+     members did not see as the call to action. */
+  --primary-solid: #5d17e0;       /* violet-700 */
+  --primary-solid-hover: #3c04c8; /* violet-800: white 10.3:1 */
+  --primary-solid-foreground: #ffffff;
   /* A saturated violet FILL under white, in light and dark alike: your own
      message bubble and the audio player. Not the pale button fill, so the
      two sides of a chat stay apart. White on violet-700 is 7.9:1; Høj

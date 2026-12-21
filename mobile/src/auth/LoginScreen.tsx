@@ -14,6 +14,9 @@ import { GradientButton } from "../ui/GradientButton";
 import { PasswordInput } from "../ui/PasswordInput";
 import { DISPLAY, FieldName, Text, TextInput } from "../ui/Text";
 import { TextButton } from "../ui/TextButton";
+import { Sheet } from "../ui/Sheet";
+import { DrawerPressable, SheetTitle } from "../ui/SheetRow";
+import { Ionicons } from "../ui/icons";
 import { TextField, fieldStyle } from "../ui/TextField";
 import { CheckRow } from "../ui/List";
 import { useToast } from "../ui/Toast";
@@ -149,6 +152,8 @@ export function LoginScreen() {
   const { state, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset, logout, passTwoStep, twoStepDone, loginWithPasskey } = useAuth();
   const tt = useT(twoStepMessages);
   const [card, setCard] = useState<Card>(null);
+  /** "Jeg har glemt min adgangskode" pressed: the drawer with its two ways in. */
+  const [forgotOpen, setForgotOpen] = useState(false);
   // The two-step card shows the recovery code's field, not the app's boxes (kept across the help card).
   const [recoveryShown, setRecoveryShown] = useState(false);
   // Whether the sign-out notice fits the room above the buttons (styles.noticeRoom).
@@ -712,13 +717,14 @@ export function LoginScreen() {
                 accessibilityLabel={tr.password}
               />
               {/* A button's words (14, semibold) in the link colour; 32pt drawn, 44pt to the finger (hitSlop). */}
-              <TextButton label={tr.forgotPassword} onPress={() => show("reset")} hitSlop={{ top: 6, bottom: 6, right: 8 }} style={styles.forgot} />
+              <TextButton label={tr.forgotPassword} onPress={() => setForgotOpen(true)} hitSlop={{ top: 6, bottom: 6, right: 8 }} style={styles.forgot} />
             </>,
           )}
           {errorLine}
           <Button label={busy && !sendingCode ? tr.signingIn : tr.signIn} onPress={submitLogin} busy={busy && !sendingCode} disabled={!email.trim() || !password || sendingCode} />
-          <Button label={tr.sendCode} variant="secondary" onPress={askForCode} disabled={busy} />
         </View>
+        {/* Figma "Login -mobile" (2026-12-18): the way to the sign-up, under the form, in the link's violet. */}
+        <TextButton label={tr.newHere} onPress={() => show("signup")} hitSlop={6} style={styles.newHere} />
       </>
     );
   } else if (card === "askCode") {
@@ -976,7 +982,8 @@ export function LoginScreen() {
             </View>
           )}
           <Button label={tr.signIn} onPress={() => show("login")} style={styles.big} />
-          <Button label={tr.createAccount} variant="secondary" onPress={() => show("signup")} style={styles.big} />
+          {/* The brand's outline, not the grey secondary: members missed it beside "Log ind" (2026-12-18). */}
+          <Button label={tr.newHere} variant="outline" onPress={() => show("signup")} style={styles.big} />
         </View>
       </ScrollView>
 
@@ -994,7 +1001,48 @@ export function LoginScreen() {
       >
         {content}
       </AuthSheet>
+      {/* "JEG HAR GLEMT MIN ADGANGSKODE" (Figma "Reset code modal", the web's dialog): the two ways in without the password, in the app's drawer. */}
+      <Sheet open={forgotOpen} onClose={() => setForgotOpen(false)}>
+        <SheetTitle>{tr.forgotPassword}</SheetTitle>
+        <View style={styles.choices}>
+          <ForgotChoice
+            title={tr.resetHeading}
+            text={tr.resetIntro}
+            onPress={() => {
+              setForgotOpen(false);
+              show("reset");
+            }}
+          />
+          <ForgotChoice
+            title={tr.sendCode}
+            text={tr.codeChoiceIntro}
+            onPress={() => {
+              setForgotOpen(false);
+              askForCode();
+            }}
+          />
+        </View>
+      </Sheet>
     </View>
+  );
+}
+
+/** A choice in the forgotten password's drawer: the pale violet card, its words and a ›. Edged where Høj kontrast asks for one (`solidEdge`). */
+function ForgotChoice({ title, text, onPress }: { title: string; text: string; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <DrawerPressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${text}`}
+      style={({ pressed }) => [styles.choice, { backgroundColor: t.primaryMuted, borderColor: t.solidEdge ?? t.primaryMuted, opacity: pressed ? 0.8 : 1 }]}
+    >
+      <View style={styles.choiceWords}>
+        <Text style={[styles.choiceTitle, { color: t.text }]}>{title}</Text>
+        <Text style={[styles.intro, { color: t.subtle }]}>{text}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={24} color={t.text} />
+    </DrawerPressable>
   );
 }
 
@@ -1103,6 +1151,12 @@ const styles = StyleSheet.create({
   label: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
   fieldError: { fontSize: 12, marginTop: 2 },
   forgot: { alignSelf: "flex-start", minHeight: 32, justifyContent: "center", paddingRight: 4 },
+  newHere: { alignSelf: "center", minHeight: 32, justifyContent: "center", marginTop: 48 },
+  // The forgotten password's drawer (Figma "Reset code modal"): two cards, 8 apart.
+  choices: { marginHorizontal: 16, marginBottom: 16, gap: 8 },
+  choice: { flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 20, paddingLeft: 20, paddingRight: 12, borderRadius: 12, borderWidth: 1 },
+  choiceWords: { flex: 1, gap: 2 },
+  choiceTitle: { fontSize: 16, lineHeight: 24, fontWeight: "600" },
   hint: { fontSize: 12, lineHeight: 16, fontWeight: "400" },
   privacyNote: { fontSize: 12, lineHeight: 16, fontWeight: "400", textAlign: "center", marginTop: 8 },
   error: { fontSize: 14, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: "hidden" },

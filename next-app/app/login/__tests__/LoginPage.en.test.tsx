@@ -27,7 +27,7 @@ describe("/login in English", () => {
     expect(screen.getByRole("heading", { name: "Sign in to Theta" })).toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
     expect(screen.getByLabelText("Password")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Email me a one-time code" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "I've forgotten my password" })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "New to Theta? Create an account" }).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Let's reclaim our digital democracy").length).toBeGreaterThan(0);
     expect(titles).toContain("Sign in");
