@@ -163,8 +163,8 @@ export function appAuthorizeUrl(opts: {
 /**
  * A 400 from the token endpoint other than `invalid_grant`. `reason` is
  * Idura's own `error` and `error_description` and nothing of ours (never the
- * code or the verifier), cut at 200 characters: the length of a Sentry tag,
- * so the same text is searchable there. Before 2026-12-21 the description was
+ * code or the verifier), on one line and cut at 200 characters: what a Sentry
+ * tag takes, so the same text is searchable there. Before 2026-12-21 the description was
  * dropped, and a used code's `invalid_request` could not be told from a
  * misconfigured redirect URI's (THETA-APP-24).
  */
@@ -172,7 +172,7 @@ export class IduraRefusal extends Error {
   readonly reason: string;
   constructor(body: { error?: unknown; error_description?: unknown } | null) {
     const parts = [body?.error, body?.error_description].filter((v): v is string => typeof v === "string");
-    const reason = (parts.length === 0 ? "(unparseable)" : parts.join(": ")).slice(0, 200);
+    const reason = (parts.length === 0 ? "(unparseable)" : parts.join(": ")).replace(/\s+/g, " ").slice(0, 200);
     super(`Idura token endpoint answered 400 ${reason}`);
     this.name = "IduraRefusal";
     this.reason = reason;
