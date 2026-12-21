@@ -149,7 +149,7 @@ export default defineMessages({
     recipientsContactsOnly: (names) =>
       `${klCase(join(names, "aamma"), "-mi", "-imi")} taamaallaat oqariartuutit attavigisaminneersut tiguneqarsinnaapput`,
     noSharedGroupWith: (names) =>
-      `${join(names, "aamma")} allaffigisinnaavat eqimattami peqatigiikkussi.`,
+      `${join(names, "aamma")} allaffigisinnaavat eqimattami peqatigiikkussi`,
     tooManyParticipants: (max) => `Oqaloqatigiinnermi peqataasut ${max}-t sinnersinnaanngilaat`,
     noRecipient: "Tigusisussamik ikinnerpaamik ataatsimik toqqaagit.",
     noPostParticipants: "Allagarsiussami peqataasunik allanik allaffigisinnaasaqanngilatit",
