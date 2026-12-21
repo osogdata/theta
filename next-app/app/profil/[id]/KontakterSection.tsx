@@ -34,7 +34,7 @@ import share from "@/lib/i18n/messages/groupShare";
 /** A refusal the person needs no sentence for: gone already (the list is read again), or the verification sheet says it. */
 const quiet = (error: unknown) => isThetaError(error, "notFound") || isThetaError(error, "identityVerificationRequired");
 
-/** The section's own heading: `/kontakter` and every contact notification land on it (R7). */
+/** The section's own heading: `/kontakter` and a notification of several requests or acceptances land on it (R7). */
 export const KONTAKTER_ID = "kontakter";
 const SECTION_TITLE = "text-sm font-semibold text-muted-foreground pb-3 border-b border-border";
 const REQUESTS = "kontakter-anmodninger";
