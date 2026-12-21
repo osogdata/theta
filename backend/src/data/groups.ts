@@ -1837,13 +1837,32 @@ export interface GroupListFilters {
  *    (`placeTokensMatching`) — so "a" is the places that begin with A, not
  *    every place with an A in it.
  *
+ * EVERY WORD, OR THE WHOLE TERM. A term of several words also finds a group
+ * where each word matches on its own, in any of the three: "hund aarhus" is
+ * "Hundeluftere" placed in Aarhus, "strik københavn" a group in København
+ * whose description talks of knitting. Matched as one piece only, those found
+ * nothing. The whole term still matches as before, so a place's label
+ * ("9000 Aalborg", "Aalborg Kommune") keeps finding its place.
+ *
  * The ORDER is not by match, except under Anbefalet (`groupSearchTier`): the
  * other sorts keep the order the reader chose (Største / Nyeste).
  *
  * The term is escaped for both operators — `escapeLike` for `ILIKE`, and the
- * regex specials for `~*` — so "100%" and "a_b" mean what was typed.
+ * regex specials for `~*` — so "100%" and "a_b" mean what was typed. Both are
+ * served by the trigram indexes on name and description (drizzle/0225).
  */
 function groupSearchMatch(term: string): SQL {
+  const whole = termMatch(term);
+  const words = searchWords(term).map(termMatch).filter((m): m is SQL => m !== null);
+  const every = words.length === 0 ? null : sql`(${sql.join(words, sql` AND `)})`;
+  const matches = [whole, every].filter((m): m is SQL => m !== null);
+  // Only separators ("." or "-"): nothing to match.
+  if (matches.length === 0) return sql`false`;
+  return sql`(${sql.join(matches, sql` OR `)})`;
+}
+
+/** One term (or one word of it) against name, description and place; null when it has nothing to match. */
+function termMatch(term: string): SQL | null {
   const { nameWordStart, nameContains, wordStart } = searchTerms(term);
   const matches: SQL[] = [];
   if (nameContains) matches.push(nameContains);
@@ -1851,9 +1870,26 @@ function groupSearchMatch(term: string): SQL {
   if (wordStart) matches.push(sql`${groups.description} ~* ${wordStart}`);
   const places = placeTokensMatching(term);
   if (places.length > 0) matches.push(sql`${inArray(groups.baseLocation, places)}`);
-  // Only separators ("." or "-"): nothing to match.
-  if (matches.length === 0) return sql`false`;
-  return sql`(${sql.join(matches, sql` OR `)})`;
+  return matches.length === 0 ? null : sql`(${sql.join(matches, sql` OR `)})`;
+}
+
+/**
+ * The words of a term of more than one, each to be matched on its own; none
+ * for a single word, which the whole term already is. A one-letter word
+ * ("strik i københavn") would start a word in nearly every description, so it
+ * is left out while longer words remain.
+ */
+function searchWords(term: string): string[] {
+  // Split on spaces and trim punctuation off each word's edges, so
+  // "strik, aarhus" is "strik" and "aarhus", not a word that needs its comma.
+  // Punctuation inside a word stays: "Sjov_x" still means its underscore.
+  const words = term
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter((w) => w !== "");
+  if (words.length < 2) return [];
+  const long = words.filter((w) => w.length >= 2);
+  return long.length > 0 ? long : words;
 }
 
 /** The name predicates `groupSearchMatch` and `groupSearchTier` share. */
@@ -1873,14 +1909,22 @@ function searchTerms(term: string): { nameWordStart: SQL | null; nameContains: S
  * ANBEFALET'S MATCH TIER (OSO-1430), the header search's rule that what a group
  * is CALLED beats what it says: 2 = the name starts with the term (`ILIKE
  * 'term%'`, the header's prefix tier), 1 = a word in the name starts with it
- * or the name contains it, 0 = only the description or the place matched.
- * The score orders within a tier.
+ * or the name contains it, or every word of the term is in the name,
+ * 0 = only the description or the place matched. The score orders within a
+ * tier.
  */
 function groupSearchTier(term: string): SQL<number> {
   const { nameWordStart, nameContains } = searchTerms(term);
   const arms: SQL[] = [sql`WHEN ${groups.name} ILIKE ${escapeLike(term) + "%"} THEN 2`];
   if (nameWordStart) arms.push(sql`WHEN ${nameWordStart} THEN 1`);
   if (nameContains) arms.push(sql`WHEN ${nameContains} THEN 1`);
+  const inName = searchWords(term).map((w) => {
+    const parts = searchTerms(w);
+    return parts.nameContains ?? parts.nameWordStart;
+  });
+  if (inName.length > 0 && inName.every((m) => m !== null)) {
+    arms.push(sql`WHEN ${sql.join(inName as SQL[], sql` AND `)} THEN 1`);
+  }
   return sql<number>`(CASE ${sql.join(arms, sql` `)} ELSE 0 END)`;
 }
 
