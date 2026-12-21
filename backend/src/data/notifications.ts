@@ -611,15 +611,18 @@ const GROUPABLE_BY_GROUP_LIST = [...GROUPABLE_BY_GROUP_TYPE_IDS];
  * The first component is the row's OWN id for an uncollapsible row and NULL
  * for a collapsible one, so the two families can never collide; the other
  * five are the group identity (root post, type, the specific post for
- * reactions, the event for an event's sign-ups, and for invite signups the
+ * reactions, the event for an event's sign-ups, and for the by-type rows the
  * read state). See the header above `NOTIFICATION_GROUP_MEMBER_LIMIT`.
  *
- * WHY READ IS IN THE KEY FOR INVITE SIGNUPS ONLY (OSO-1271): their type is
+ * WHY READ IS IN THE KEY FOR THE BY-TYPE ROWS (OSO-1271): their type is
  * their whole identity, so without it every signup the member ever had is one
  * row, and one new signup after old read ones would read "Ny, Gammel og 1
  * anden …" and link to /inviter, not to the newcomer. Unread ones form one
  * row, read ones another. `read` is still the row's own column, so the rule
- * below holds.
+ * below holds. Contact requests are grouped by type too (OSO-2339, R17), and
+ * for them read is what makes an ANSWERED request leave the waiting row
+ * (`markContactRequestNotificationsRead`): "og 4 andre" becomes "og 3 andre",
+ * and the last one left is a single request again.
  *
  * IT IS A KEY OVER ROWS, NOT OVER THE SET, which is why the badge may filter
  * `read = false` BEFORE grouping and still get the same groups: every

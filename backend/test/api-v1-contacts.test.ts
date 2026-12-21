@@ -685,3 +685,77 @@ describe("9. a request not accepted in 90 days goes (Niels, 2026-12-21)", () => 
     expect(await stateOf(bo, cy)).toEqual({ state: "incoming", requestId: declined });
   });
 });
+
+describe("10. waiting requests roll up into one bell row (spec R17)", () => {
+  type Row = {
+    notificationType: string;
+    text: string;
+    href: string;
+    isRead: boolean;
+    uniqueActorCount: number;
+    template: { key: string; params: { contactRequestId?: number } };
+  };
+  const requestRows = async (who: SeededUser) =>
+    (dataOf(await req("GET", "/notifications", who)) as Row[]).filter((n) => n.notificationType === "contact_request");
+  const badge = async (who: SeededUser) =>
+    dataOf(await req("GET", "/me", who)).badges.unreadNotificationCount as number;
+
+  it("shrinks as requests are accepted, declined, withdrawn and expire, and is one request again at the last", async () => {
+    const tag = uniq("Boelge").replace(/[^A-Za-z]/g, "");
+    const bo = await person(`Bo ${tag}`);
+    const [ada, cy, dan, eva, fie] = [
+      await person(`Ada ${tag}`), await person(`Cy ${tag}`), await person(`Dan ${tag}`),
+      await person(`Eva ${tag}`), await person(`Fie ${tag}`),
+    ];
+    const ids = new Map<number, number>();
+    for (const asker of [ada, cy, dan, eva, fie]) ids.set(asker.id, dataOf(await add(asker, bo)).requestId as number);
+
+    // Five waiting: one unread row naming three and counting the rest, opening Kontakter, nothing to answer on it.
+    let [waiting, ...rest] = await requestRows(bo);
+    expect(rest).toEqual([]);
+    expect(waiting).toMatchObject({
+      text: "Fie, Eva, Dan og 2 andre vil gerne være din kontakt",
+      href: "/kontakter",
+      isRead: false,
+      uniqueActorCount: 5,
+      template: { key: "contact_request_grouped" },
+    });
+    expect(waiting!.template.params.contactRequestId).toBeUndefined();
+    expect(await badge(bo)).toBe(1);
+
+    // Accepted and declined: read, so they leave the waiting row for a read one.
+    expect((await req("POST", `/me/contact-requests/${ids.get(ada.id)}/accept`, bo)).statusCode).toBe(200);
+    expect((await req("POST", `/me/contact-requests/${ids.get(cy.id)}/decline`, bo)).statusCode).toBe(204);
+    const answered = await requestRows(bo);
+    expect(answered.map((n) => [n.text, n.isRead, n.href])).toEqual([
+      ["Fie, Eva og Dan vil gerne være din kontakt", false, "/kontakter"],
+      ["Cy og Ada vil gerne være din kontakt", true, "/kontakter"],
+    ]);
+    expect(await badge(bo)).toBe(1);
+
+    // Withdrawn: its row goes.
+    expect((await req("DELETE", `/me/contact-requests/${ids.get(dan.id)}`, dan)).statusCode).toBe(204);
+    [waiting] = await requestRows(bo);
+    expect(waiting).toMatchObject({ text: "Fie og Eva vil gerne være din kontakt", uniqueActorCount: 2 });
+
+    // Expired at 90 days (the nightly purge's step): the last one left is a request of its own again.
+    await admin`UPDATE contact_requests SET created_at = now() - interval '91 days' WHERE id = ${ids.get(eva.id)!}`;
+    await notificationsRepo.withSystemData(async (ctx) => {
+      const gone = await contactsRepo.withdrawExpiredRequestsForJob(
+        ctx,
+        new Date(Date.now() - contactsRepo.REQUEST_EXPIRY_DAYS * 86_400_000),
+        1000,
+      );
+      await withdrawContactRequestNotifications(ctx, gone);
+    });
+    [waiting] = await requestRows(bo);
+    expect(waiting).toMatchObject({
+      text: `Fie ${tag} vil gerne være din kontakt`,
+      href: `/profil/${fie.id}`,
+      isRead: false,
+      uniqueActorCount: 1,
+      template: { key: "contact_request", params: { contactRequestId: ids.get(fie.id) } },
+    });
+    expect(await badge(bo)).toBe(1);
+  });
+});

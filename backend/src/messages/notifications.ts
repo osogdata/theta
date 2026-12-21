@@ -146,6 +146,8 @@ export default defineMessages({
     inviteeJoinedGrouped: (actors: string) => `${actors} kom på Theta via dine invitationer`,
     /** OSO-2339 (D6): "Tilføj som kontakt", and its answer to the sender. */
     contactRequest: (actor: string) => `${actor} vil gerne være din kontakt`,
+    /** R17: several waiting requests in one row, as the single one reads. */
+    contactRequestGrouped: (actors: string) => `${actors} vil gerne være din kontakt`,
     contactAccepted: (actor: string) => `${actor} har accepteret din kontaktanmodning`,
     /** OSO-1495: a parent group's admins; the sub-group's invitation brought them in. */
     joinedViaSubGroup: (actor: string, group: string | null, sub: string | null) =>
@@ -346,6 +348,7 @@ export default defineMessages({
     inviteeJoined: (actor) => `${actor} joined Theta through your link`,
     inviteeJoinedGrouped: (actors) => `${actors} joined Theta through your invitations`,
     contactRequest: (actor) => `${actor} would like to be your contact`,
+    contactRequestGrouped: (actors) => `${actors} would like to be your contacts`,
     contactAccepted: (actor) => `${actor} accepted your contact request`,
     joinedViaSubGroup: (actor, group, sub) =>
       `${actor} joined ${group ?? "the group"} through ${sub ?? "a sub-group"}`,
@@ -527,6 +530,7 @@ export default defineMessages({
       `${actors} Thetamut ${klVerb(actors, "pivoq", "pipput")} qaaqqusinitit aqqutigalugit`,
     // OSO-2339: unreviewed drafts, shown in Danish (klPending) until a speaker has read them.
     contactRequest: (actor) => `${actor} attaveqarfiginiarpaatit`,
+    contactRequestGrouped: (actors) => `${actors} ${klVerb(actors, "attaveqarfiginiarpaatit", "attaveqarfiginiarpaatsit")}`,
     contactAccepted: (actor) => `${klOf(actor)} attaveqarfiginissamut qinnuteqaatit akuerivaa`,
     joinedViaSubGroup: (actor, group, sub) =>
       `${actor} ${group ? klTo(group) : "eqimattamut"} iserpoq ${sub ?? "eqimattap ataaniittoq"} aqqutigalugu`,
@@ -663,7 +667,7 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "groupChatOptIn", "replyFromTheta",
-    "contactRequest", "contactAccepted",
+    "contactRequest", "contactRequestGrouped", "contactAccepted",
     "eventInvitation",
   ],
 });

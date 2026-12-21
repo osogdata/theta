@@ -600,7 +600,13 @@ export const GROUPABLE_BY_EVENT_TYPES: readonly NotificationTypeName[] = [
  * invitationer": no root post and no event ties them together, and they are
  * the same news. A single newcomer keeps their own `/profil` link.
  */
-export const GROUPABLE_BY_TYPE_TYPES: readonly NotificationTypeName[] = ["inviteeJoined"];
+export const GROUPABLE_BY_TYPE_TYPES: readonly NotificationTypeName[] = [
+  "inviteeJoined",
+  // OSO-2339 (spec R17): waiting contact requests, "Ada, Bo og 3 andre vil gerne
+  // være din kontakt", linking to Kontakter. An answered one is read, so it
+  // leaves the unread row (read is in the key); a withdrawn one is deleted.
+  "contactRequest",
+];
 
 /**
  * Collapsed in the bell by the row's GROUP (OSO-1495): everyone who came into
@@ -621,6 +627,8 @@ export const PUSH_GROUPED_TYPES: readonly NotificationTypeName[] = [
   "inviteeJoined",
   "eventRsvp",
   "eventAttendanceRequested",
+  // OSO-2339 (R17): a wave of contact requests at launch buzzes once, then once more.
+  "contactRequest",
 ];
 
 /**

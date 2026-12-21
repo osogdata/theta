@@ -476,10 +476,13 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       text = grouped ? m.inviteeJoinedGrouped(actors) : m.inviteeJoined(actorName);
       break;
 
+    // R17: several waiting requests are one row with no request id, so neither
+    // client draws Accepter / Afvis on it: each is answered on Kontakter.
     case "contactRequest":
-      set("actorName", actorName);
-      set("contactRequestId", num(d["contact_request_id"]));
-      text = m.contactRequest(actorName);
+      set("actorName", actors);
+      set("otherActorCount", input.otherActorCount);
+      if (!grouped) set("contactRequestId", num(d["contact_request_id"]));
+      text = grouped ? m.contactRequestGrouped(actors) : m.contactRequest(actorName);
       break;
     case "contactAccepted":
       set("actorName", actorName);
