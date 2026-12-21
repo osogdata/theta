@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MAX_OUTSTANDING_REQUESTS } from "../src/routes/v1/contacts.ts";
 import { buildServer } from "../src/server.ts";
 import {
   admin,
@@ -20,7 +21,7 @@ import { jobQueue, QUEUES, RecordingQueue, setJobQueue } from "../src/modules/no
  *  1. A request reaches its recipient once, and only a verified sender sends.
  *  2. Accepting makes both contacts, and the sender hears it.
  *  3. A decline is silent, for 30 days, through withdraw-and-send too.
- *  4. The 50 cap, a mutual add, removal.
+ *  4. The 200 cap, a mutual add, removal.
  *  5. A block ends it and reveals nothing.
  *  6. Contacts count for the DM gate and rank first in the pickers.
  *  7. A personal link makes no contact: only an accepted request does.
@@ -344,17 +345,29 @@ describe("3c. racing", () => {
 });
 
 describe("4. the cap, and removing", () => {
-  it("refuses the 51st outstanding request, declined ones counted", async () => {
+  it(`refuses one past ${MAX_OUTSTANDING_REQUESTS} outstanding requests, declined ones counted, until one is withdrawn`, async () => {
     const ada = await person("Ada Travl");
-    const others = await Promise.all(Array.from({ length: 50 }, (_, i) => createUser({ name: `Fyld ${i}` })));
-    for (const [i, o] of others.entries()) {
-      await admin`INSERT INTO contact_requests (from_user_id, to_user_id, declined_at)
-                  VALUES (${ada.id}, ${o.id}, ${i % 2 === 0 ? new Date() : null})`;
-    }
-    const bo = await person("Bo Nummer 51");
+    // The cap's worth of strangers and Ada's requests to them in one statement, every other one declined.
+    const seeded = await admin<{ id: string }[]>`
+      WITH fill AS (
+        INSERT INTO users (first_name, last_name, email)
+        SELECT 'Fyld', n::text, ${uniq("fyld")} || '-' || n || '@example.org'
+          FROM generate_series(1, ${MAX_OUTSTANDING_REQUESTS}) AS n
+        RETURNING id)
+      INSERT INTO contact_requests (from_user_id, to_user_id, declined_at)
+      SELECT ${ada.id}, id, CASE WHEN id % 2 = 0 THEN now() END FROM fill
+      RETURNING id`;
+    expect(seeded).toHaveLength(MAX_OUTSTANDING_REQUESTS);
+
+    const bo = await person("Bo Over Graensen");
     const refused = await add(ada, bo);
     expect(refused.statusCode).toBe(422);
     expect(JSON.parse(refused.body).error.message).toContain("mange ubesvarede anmodninger");
+
+    expect((await req("DELETE", `/me/contact-requests/${seeded[0]!.id}`, ada)).statusCode).toBe(204);
+    const sent = await add(ada, bo);
+    expect(sent.statusCode).toBe(200);
+    expect(dataOf(sent).state).toBe("outgoing");
   });
 
   it("removes for both, silently, and answers 204 for any id", async () => {

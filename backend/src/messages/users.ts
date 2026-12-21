@@ -46,7 +46,7 @@ export default defineMessages({
     nameUndoGone: "Linket er brugt eller udløbet.",
     nameUndoNotConfirmedWords:
       "Dit gamle navn kan ikke sættes tilbage, mens Bekræftet navn er slået til, for det er ikke en del af dit bekræftede navn. Du kan vælge andre dele af dit navn under Indstillinger › Verificering.",
-    /** Kontakter (OSO-2339): the sender's own 50 outstanding requests (D6). */
+    /** Kontakter (OSO-2339): the sender's own 200 outstanding requests (D6). */
     tooManyContactRequests: "Du har mange ubesvarede anmodninger. Træk nogle tilbage, før du sender flere.",
     cannotContactSelf: "Du kan ikke tilføje dig selv som kontakt.",
   },

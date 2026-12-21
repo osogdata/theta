@@ -10,7 +10,7 @@
 -- rewritten rather than appended to, its state in two stamps: pending,
 -- declined (silent: the sender keeps seeing it as sent) or withdrawn. The
 -- unique pair key serves the 30-day cooldown lookup and the sender's
--- 50-outstanding count; the `to_user_id` index serves the recipient's list
+-- 200-outstanding count; the `to_user_id` index serves the recipient's list
 -- and the cascade.
 --
 -- RLS: only the two people in a row can see or change it. A request is

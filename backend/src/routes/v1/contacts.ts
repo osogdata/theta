@@ -31,7 +31,7 @@ import userMessages from "../../messages/users.ts";
  * NOTHING HERE IS AN ORACLE (the spec's anti-goals). A declined request still
  * reads as sent to its sender, and so does one to or from a blocked pair; a
  * second request within 30 days of a decline changes nothing and tells
- * nobody; the 50 cap counts what the sender sees as sent, declined ones
+ * nobody; the 200 cap counts what the sender sees as sent, declined ones
  * included. `DELETE /me/contacts/{userId}` answers `204` for any id.
  *
  * An accepted request is the only way two people become contacts: a personal
@@ -48,7 +48,7 @@ import userMessages from "../../messages/users.ts";
  */
 
 /** D6: what the sender may have outstanding at once. */
-const MAX_OUTSTANDING_REQUESTS = 50;
+export const MAX_OUTSTANDING_REQUESTS = 200;
 /** D6: how long a decline holds off the same sender. */
 const COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -115,7 +115,7 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
       "answer and tells nobody again. A request to or from somebody either " +
       "of the two has blocked, and one within 30 days of the person " +
       "declining the caller's last, answers `outgoing` too and goes nowhere. " +
-      "`422` past 50 of the caller's own not withdrawn. `404` for an id that " +
+      "`422` past 200 of the caller's own not withdrawn. `404` for an id that " +
       "names nobody who can be a contact: a bot, an organisation's account, " +
       "somebody verified only by an organisation's vouch (`can.contact`). " +
       "`403` for an organisation's account.",

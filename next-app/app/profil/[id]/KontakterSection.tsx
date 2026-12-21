@@ -92,7 +92,7 @@ export function KontakterSection({ hidden = false }: {
   const [removing, setRemoving] = useState<UserSummary | null>(null);
   /** One press at a time, from the first click: `isPending` is drawn a tick late, and a double click sent two. */
   const lock = useSubmitLock();
-  /** The last press's refusal, in the server's words (the 50-request cap's, say). */
+  /** The last press's refusal, in the server's words (the 200-request cap's, say). */
   const [failed, setFailed] = useState<string | null>(null);
   const [notice, setNotice] = useNotice();
   const [term, setTerm] = useState("");

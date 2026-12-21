@@ -40,7 +40,7 @@ export function useContactsChanged() {
  * ONE CONTACT WRITE AT A TIME, for Kontakter and the profile's button. `key`
  * names the press (`accept:5`) so its button spins and the rest wait; a ref,
  * not the state, holds a second tap in the same frame. A refusal says the
- * server's words (the 50-request cap, "Du har mange ubesvarede anmodninger")
+ * server's words (the 200-request cap, "Du har mange ubesvarede anmodninger")
  * or "Det lykkedes ikke"; a refusal for verification has opened its sheet and
  * the toast stays quiet (src/verification/gate.ts). Answered or not, the
  * lists and the profile read again: a request withdrawn meanwhile (404) goes.

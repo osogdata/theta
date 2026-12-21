@@ -166,7 +166,7 @@ export async function findRequest(ctx: DataContext, id: number): Promise<Request
 
 /**
  * What the sender sees as outstanding: every request of theirs not withdrawn,
- * a silently declined one included. The 50 cap counts THIS, so reaching it
+ * a silently declined one included. The 200 cap counts THIS, so reaching it
  * tells nobody which of theirs were declined.
  */
 export async function outstandingCount(ctx: DataContext, fromId: number): Promise<number> {
