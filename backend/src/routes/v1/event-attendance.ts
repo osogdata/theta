@@ -116,8 +116,8 @@ async function inviteeList(ctx: DataContext, id: number) {
   };
 }
 
-/** Visible, then `can.edit` — the organizers — or the right refusal. */
-async function requireOrganizer(ctx: DataContext, id: number) {
+/** Visible, then `can.edit` — the organizers — or the right refusal. Also `GET /users?invitableToEvent=`. */
+export async function requireOrganizer(ctx: DataContext, id: number) {
   await requireVisibleEvent(ctx, id);
   await requireCan(ctx, id, "canEdit");
 }

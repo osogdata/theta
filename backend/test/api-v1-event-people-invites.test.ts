@@ -29,6 +29,8 @@ import { signIn } from "./groups-factories.ts";
  *     answer is the same whoever blocked whom.
  *  5. TAKING ONE BACK takes the person off the list and nothing else: no RSVP,
  *     no notification, no cap is undone, and a re-invite tells nobody again.
+ *  6. THE PICKER (`GET /users?invitableToEvent=`) offers exactly whom a send
+ *     would add, and only to the organizers.
  */
 
 const CLIENT = { "x-theta-client": "theta-test/1.0" };
@@ -534,5 +536,93 @@ describe("taking an invite back", () => {
     expect(back.json().data.added).toBe(1);
     expect(await invitations(strangers[0]!.id, id)).toBe(1);
     expect(await admin`SELECT 1 FROM event_invitees WHERE event_id = ${id}`).toHaveLength(30);
+  });
+});
+
+describe("the picker (GET /users?invitableToEvent=)", () => {
+  const tag = uniq("Pluk").replace(/[^A-Za-z]/g, "");
+  let org: SeededUser;
+  let pal: SeededUser; // a contact, in the closed group
+  let fellow: SeededUser; // in the closed group only
+  let friend: SeededUser; // a contact, not in the closed group
+  let peer: SeededUser; // in the open group only
+  let closed: SeededGroup;
+  let open: SeededGroup;
+
+  const offered = async (query: string, who: SeededUser = org) => {
+    const res = await get(`/api/v1/users?messageableBy=me&limit=100${query}`, who);
+    expect(res.statusCode).toBe(200);
+    return (res.json().data as { id: number }[]).map((u) => u.id);
+  };
+
+  async function eventBy(group: SeededGroup | null, extra: Record<string, unknown> = {}): Promise<number> {
+    const res = await send("POST", "/api/v1/events", org, {
+      title: uniq("pluk"),
+      startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      ...(group ? { groupIds: [group.id] } : { groupless: true }),
+      ...extra,
+    });
+    expect(res.statusCode).toBe(201);
+    return res.json().data.id as number;
+  }
+
+  beforeAll(async () => {
+    org = await createUser({ name: `Arrangoer ${tag}` });
+    [pal, fellow, friend, peer] = [
+      await createUser({ name: `Aase ${tag}` }),
+      await createUser({ name: `Bent ${tag}` }),
+      await createUser({ name: `Carl ${tag}` }),
+      await createUser({ name: `Dorte ${tag}` }),
+    ];
+    await admin`
+      INSERT INTO user_profiles (user_id, verified_at) VALUES (${org.id}, now())
+      ON CONFLICT (user_id) DO UPDATE SET verified_at = now()`;
+    closed = await createGroup({ privacyLevel: "private_group", slug: uniq("pluk-lukket") });
+    open = await createGroup({ privacyLevel: "public_group", slug: uniq("pluk-aaben") });
+    await createMembership(org.id, closed.id, { role: "admin" });
+    await createMembership(org.id, open.id, { role: "admin" });
+    await createMembership(pal.id, closed.id);
+    await createMembership(fellow.id, closed.id);
+    await createMembership(peer.id, open.id);
+    for (const c of [pal, friend]) {
+      await admin`
+        INSERT INTO contacts (user_a_id, user_b_id)
+        VALUES (${Math.min(org.id, c.id)}, ${Math.max(org.id, c.id)})`;
+    }
+    for (const u of [org, fellow, peer]) cookies[u.id] = await signIn(u.id);
+  });
+
+  it("in a closed group offers its members only, contacts first, typed or not", async () => {
+    const id = await eventBy(closed, { isPrivate: true });
+    expect(await offered("")).toEqual(expect.arrayContaining([pal.id, fellow.id, friend.id, peer.id]));
+    expect(await offered(`&invitableToEvent=${id}`)).toEqual([pal.id, fellow.id]);
+    expect(await offered(`&invitableToEvent=${id}&q=${tag}`)).toEqual([pal.id, fellow.id]);
+    // The send takes exactly whom the picker offered.
+    expect((await invite(id, [pal.id, fellow.id, friend.id, peer.id], org)).json().data.added).toBe(2);
+  });
+
+  it("on an open or groupless event offers the picker's usual people", async () => {
+    for (const id of [await eventBy(open), await eventBy(null)]) {
+      expect(await offered(`&invitableToEvent=${id}`)).toEqual(await offered(""));
+      expect(await offered(`&invitableToEvent=${id}&q=${tag}`)).toEqual(await offered(`&q=${tag}`));
+    }
+  });
+
+  it("leaves out who is on the list or removed, and offers one taken back again", async () => {
+    const id = await eventBy(null);
+    expect((await invite(id, [friend.id, peer.id], org)).json().data.added).toBe(2);
+    expect((await send("PUT", `/api/v1/events/${id}/removals/${fellow.id}`, org)).statusCode).toBe(204);
+    const after = await offered(`&invitableToEvent=${id}&q=${tag}`);
+    expect(after).toContain(pal.id);
+    for (const u of [friend, peer, fellow, org]) expect(after).not.toContain(u.id);
+    expect((await takeBack(id, friend.id, org)).statusCode).toBe(200);
+    expect(await offered(`&invitableToEvent=${id}&q=${tag}`)).toEqual([pal.id, friend.id]);
+  });
+
+  it("is the organizers': anybody else is a 403, an event they cannot see a 404", async () => {
+    const id = await eventBy(closed, { isPrivate: true });
+    expect((await get(`/api/v1/users?messageableBy=me&invitableToEvent=${id}`, fellow)).statusCode).toBe(403);
+    expect((await get(`/api/v1/users?messageableBy=me&invitableToEvent=${id}`, peer)).statusCode).toBe(404);
+    expect((await get(`/api/v1/users?messageableBy=me&invitableToEvent=999999999999999`, org)).statusCode).toBe(404);
   });
 });

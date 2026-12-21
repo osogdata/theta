@@ -1,9 +1,9 @@
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { dmRefusedSql, thetaVerifiedAtOf } from "../db/verified.ts";
+import { thetaVerifiedAtOf } from "../db/verified.ts";
 import { eventInvitees, eventRsvps, users } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
 import type { DbRsvpStatus, EventCursorPosition } from "./events.ts";
-import { messageableSql, sharesActiveGroupWith } from "./users.ts";
+import { namedInvitableSql, sharesActiveGroupWith } from "./users.ts";
 
 /**
  * INVITE-ONLY EVENTS — the requests and the invite list (drizzle/0124,
@@ -333,7 +333,8 @@ export async function replaceInvitees(
  * INVITE BY NAME (OSO-2342, Kontakter D10): put these people on the event's
  * list, and answer who is NEW on it — the only people a caller may tell. The
  * caller is an organizer (`can.edit`). Somebody it may not invite is left out
- * without a word, so nothing here says why:
+ * without a word, so nothing here says why (`namedInvitableSql`, which the
+ * people picker's `invitableToEvent` shares):
  *
  *   not a person      the organizer, a deleted, deactivated or staged account
  *   not findable      the people picker's own rule (`GET /users?messageableBy=me`):
@@ -373,13 +374,7 @@ export async function addNamedInvitees(
                 AND c.user_b_id = greatest(${viewer}::bigint, ${users.id}))
       FROM ${users}
      WHERE ${users.id} IN ${[...new Set(userIds)]}
-       AND ${users.id} <> ${viewer}
-       AND ${users.active} AND NOT ${users.staged} AND ${users.deletedAt} IS NULL
-       AND NOT ${users.isOrganisation}
-       AND NOT ${dmRefusedSql(sql`${viewer}::bigint`, sql`${users.id}`)}
-       AND ${messageableSql(ctx, users.id, sharesGroup)}
-       AND NOT app_event_removed(${eventId}, ${users.id})
-       AND app_event_invitable(${eventId}, ${users.id})
+       AND ${namedInvitableSql(ctx, eventId, sharesGroup)}
     ON CONFLICT (event_id, user_id) DO UPDATE SET withdrawn_at = NULL
       WHERE event_invitees.withdrawn_at IS NOT NULL
     RETURNING user_id, stranger, (xmax = 0) AS fresh`);

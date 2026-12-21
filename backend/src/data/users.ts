@@ -824,6 +824,12 @@ export interface UserSearchOptions {
    */
   notInGroup?: { groupId: number; statuses: readonly string[] } | undefined;
   /**
+   * Only people an invite by name to this event would add (OSO-2342):
+   * `namedInvitableSql`, and nobody already on its list. The caller has
+   * already checked the viewer organizes the event.
+   */
+  invitableToEvent?: number | undefined;
+  /**
    * Restrict to people the viewer may DM, not the viewer — `messagingVerdict`'s
    * rule (OSO-1576): those the viewer shares an active group with, and, once
    * something is TYPED, anybody else the verdict lets them write to
@@ -899,6 +905,30 @@ export function messageableSql(
   isContact: SQL = contactOfViewerSql(ctx, userIdColumn),
 ): SQL {
   return sql`((${sharesGroup} AND ${groupPeerWritable(userIdColumn, isContact)}) OR ${writableStranger(ctx, userIdColumn, isContact)})`;
+}
+
+/**
+ * WHO AN INVITE BY NAME TO THIS EVENT TAKES (OSO-2342, Kontakter D10), as a
+ * WHERE on `users`: `addNamedInvitees`' rule, which says why each arm is
+ * there, and the people picker's `invitableToEvent`, so the picker offers
+ * nobody the send would drop. ONE copy for both. No block is asked: a block
+ * must not change who lands on the list, nor who the picker offers.
+ */
+export function namedInvitableSql(
+  ctx: DataContext,
+  eventId: number,
+  sharesGroup: SQL,
+  isContact: SQL = contactOfViewerSql(ctx, users.id),
+): SQL {
+  const viewer = ctx.viewer.id;
+  if (viewer == null) return sql`false`;
+  return sql`(${users.id} <> ${viewer}
+       AND ${users.active} AND NOT ${users.staged} AND ${users.deletedAt} IS NULL
+       AND NOT ${users.isOrganisation}
+       AND NOT ${dmRefusedSql(sql`${viewer}::bigint`, sql`${users.id}`)}
+       AND ${messageableSql(ctx, users.id, sharesGroup, isContact)}
+       AND NOT app_event_removed(${eventId}, ${users.id})
+       AND app_event_invitable(${eventId}, ${users.id}))`;
 }
 
 /** Somebody the viewer shares a group with: refused only by "Kun kontakter", to a non-contact (Kontakter R13). */
@@ -1038,6 +1068,17 @@ export async function searchUsersPage(
       WHERE m.user_id = ${users.id}
         AND m.group_id = ${opts.notInGroup.groupId}
         AND m.status::text IN (${states})
+    )`);
+  }
+
+  if (opts.invitableToEvent !== undefined) {
+    conditions.push(namedInvitableSql(ctx, opts.invitableToEvent, sharesGroup, isContact));
+    // On the list already: a re-invite adds nobody. Taken back is off it.
+    conditions.push(sql`NOT EXISTS (
+      SELECT 1 FROM event_invitees ei
+      WHERE ei.event_id = ${opts.invitableToEvent}
+        AND ei.user_id = ${users.id}
+        AND ei.withdrawn_at IS NULL
     )`);
   }
 
