@@ -211,8 +211,9 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
    */
   const open = useCallback(
     (path: string, tab: ScreenStack | undefined, webOnly: boolean, outside = false) => {
-      // The sheet it opens is already in front (a contact request's push over
-      // Kontakter): held, it would open a second one once this one is closed.
+      // The sheet it opens is already in front (`/kontakter`, or a push of
+      // several contact requests, over Kontakter): held, it would open a
+      // second one once this one is closed.
       const asked = targetFor(path, { ownProfile: own(), webOnly });
       if (asked.kind === "modal" && asked.href === `/${frontRef.current}`) return;
       if (!inTabsRef.current) {
