@@ -1407,19 +1407,22 @@ export async function withdrawContactRequestNotification(pair: {
  * A WITHDRAW-AND-SEND WITHIN 30 DAYS PINGS NOBODY AGAIN, BUT IS STILL IN THE
  * BELL (OSO-2339). The withdraw took the recipient's row, so once the resend
  * committed, a live request with no row gets one back: bell only, no push and
- * no e-mail, so the "told once per 30 days" promise holds. Opens its own
- * system context, as the route may not, and never fails the request.
+ * no e-mail, so the "told once per 30 days" promise holds. They were told
+ * already, so the row comes back READ and dated at that first notice (the
+ * request's `createdAt`): a withdraw-and-send loop neither raises their badge
+ * (no sync, as nothing it counts moved) nor lifts the row to the top. Opens
+ * its own system context, as the route may not, and never fails the request.
  */
 export async function retellContactRequestQuietly(pair: {
   fromUserId: number;
   toUserId: number;
 }): Promise<void> {
   try {
-    const inBell = await notificationsRepo.withSystemData(async (ctx) => {
+    await notificationsRepo.withSystemData(async (ctx) => {
       const requestId = await notificationsRepo.liveContactRequestWithoutNotificationForJob(ctx, pair);
-      if (requestId == null) return false;
+      if (requestId == null) return;
       const sender = await producersRepo.actorRef(ctx, pair.fromUserId);
-      if (!sender) return false;
+      if (!sender) return;
       const row = await notify(ctx, {
         userId: pair.toUserId,
         actorId: sender.id,
@@ -1427,10 +1430,8 @@ export async function retellContactRequestQuietly(pair: {
         data: { display_name: display(sender), user_id: sender.id, contact_request_id: requestId },
         bellOnly: true,
       });
-      return row?.inBell === true;
+      if (row) await notificationsRepo.backdateContactRequestNotificationForJob(ctx, row.id, requestId);
     });
-    // No push carries the badge this time: the phones are told it moved.
-    if (inBell) await syncBadge(pair.toUserId);
   } catch (error) {
     reportError(error, { where: "contact-request-retell-notification" });
   }

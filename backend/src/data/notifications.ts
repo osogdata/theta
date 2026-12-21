@@ -1311,6 +1311,28 @@ export async function liveContactRequestWithoutNotificationForJob(
 }
 
 /**
+ * THE QUIET RESEND'S ROW READS AS THE FIRST NOTICE (OSO-2339): read, and
+ * dated at request `requestId`'s `created_at` (when the recipient was told;
+ * a resend inside the 30 days keeps it), so a withdraw-and-send loop neither
+ * raises their badge nor lifts the row to the top of the bell. The date is
+ * copied in SQL, not through a JS `Date`, which would drop its microseconds.
+ * System context: the row is the recipient's.
+ */
+export async function backdateContactRequestNotificationForJob(
+  ctx: DataContext,
+  notificationId: number,
+  requestId: number,
+): Promise<void> {
+  await ctx.tx
+    .update(notifications)
+    .set({
+      read: true,
+      createdAt: sql`(SELECT ${contactRequests.createdAt} FROM ${contactRequests} WHERE ${contactRequests.id} = ${requestId})`,
+    })
+    .where(and(eq(notifications.id, notificationId), eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest)));
+}
+
+/**
  * OPENING A POST READS EVERYTHING ABOUT IT — OSO-1051.
  *
  * A post: every unread row whose root post it is, whatever its type, so "3

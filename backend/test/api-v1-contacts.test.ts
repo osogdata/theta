@@ -99,6 +99,14 @@ const requestRows = async (who: SeededUser) =>
   (dataOf(await req("GET", "/notifications", who)) as Row[]).filter((n) => n.notificationType === "contact_request");
 const badge = async (who: SeededUser) =>
   dataOf(await req("GET", "/me", who)).badges.unreadNotificationCount as number;
+/** True when `to`'s one row from `from` is dated exactly at the request's `created_at` (the first notice). */
+async function firstNotice(to: SeededUser, from: SeededUser) {
+  const rows = await admin<{ same: boolean }[]>`
+    SELECT n.created_at = r.created_at AS same
+      FROM notifications n JOIN contact_requests r ON r.from_user_id = n.actor_id AND r.to_user_id = n.user_id
+     WHERE n.user_id = ${to.id} AND n.actor_id = ${from.id} AND n.notification_type = ${REQUEST}`;
+  return rows.length === 1 && rows[0]!.same;
+}
 
 describe("1. sending a request", () => {
   it("refuses an unverified sender, and an id that names nobody", async () => {
@@ -297,11 +305,10 @@ describe("3. a decline is silent", () => {
     setJobQueue(queue);
     try {
       expect(dataOf(await add(ada, bo))).toEqual({ state: "outgoing", requestId });
-      // Without a second ping: no push and no e-mail, only the phones' badge put right.
-      for (const delivery of [QUEUES.push, QUEUES.pushSummary, QUEUES.emailFlush, QUEUES.mail]) {
+      // Without a second ping: no push, no e-mail, and the badge does not move.
+      for (const delivery of [QUEUES.push, QUEUES.pushSummary, QUEUES.emailFlush, QUEUES.mail, QUEUES.badgeSync]) {
         expect(queue.for(delivery), delivery).toEqual([]);
       }
-      expect(queue.for(QUEUES.badgeSync)).toEqual([{ userId: bo.id }]);
     } finally {
       setJobQueue(before);
     }
@@ -312,8 +319,10 @@ describe("3. a decline is silent", () => {
        WHERE n.user_id = ${bo.id}`).toHaveLength(0);
     const [row, ...rest] = await requestRows(bo);
     expect(rest).toEqual([]);
-    expect(row).toMatchObject({ isRead: false, href: `/profil/${ada.id}`, template: { params: { contactRequestId: requestId } } });
-    expect(await badge(bo)).toBe(1);
+    // Told already: back READ and dated at that first notice, so the loop neither counts nor climbs.
+    expect(row).toMatchObject({ isRead: true, href: `/profil/${ada.id}`, template: { params: { contactRequestId: requestId } } });
+    expect(await badge(bo)).toBe(0);
+    expect(await firstNotice(bo, ada)).toBe(true);
     // Sendt keeps the first date: not renotified, so R12's 90-day clock still runs from it.
     const sentAt = dataOf(await req("GET", "/me/contacts", ada)).outgoing[0].createdAt as string;
     expect(Date.now() - new Date(sentAt).getTime()).toBeGreaterThan(9 * 86_400_000);
@@ -324,6 +333,32 @@ describe("3. a decline is silent", () => {
     expect(dataOf(await add(ada, bo)).state).toBe("outgoing");
     expect(dataOf(await add(ada, bo)).state).toBe("outgoing");
     expect(await told(bo.id, REQUEST)).toBe(1);
+    expect(await badge(bo)).toBe(0);
+  });
+
+  it("puts a read row back read, at its first date, with the badge left alone", async () => {
+    const [ada, bo] = [await person("Ada Igen"), await person("Bo Har Set Den")];
+    const { requestId } = dataOf(await add(ada, bo));
+    await admin`UPDATE contact_requests SET created_at = now() - interval '5 days' WHERE id = ${requestId}`;
+    await admin`UPDATE notifications SET read = true, created_at = now() - interval '5 days'
+                 WHERE user_id = ${bo.id} AND notification_type = ${REQUEST}`;
+    expect(await badge(bo)).toBe(0);
+    await req("DELETE", `/me/contact-requests/${requestId}`, ada);
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      expect(dataOf(await add(ada, bo))).toEqual({ state: "outgoing", requestId });
+      expect(queue.for(QUEUES.badgeSync)).toEqual([]);
+      expect(queue.for(QUEUES.push)).toEqual([]);
+    } finally {
+      setJobQueue(before);
+    }
+    expect(await badge(bo)).toBe(0);
+    expect(await requestRows(bo)).toEqual([expect.objectContaining({ isRead: true, href: `/profil/${ada.id}` })]);
+    expect(await firstNotice(bo, ada)).toBe(true);
+    // Kontakter still lists it.
+    expect(dataOf(await req("GET", "/me/contacts", bo)).incoming).toHaveLength(1);
   });
 
   it("takes the recipient's bell row with a withdraw, and their badge follows", async () => {
