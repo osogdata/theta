@@ -10,6 +10,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_LIMITS, resetAuthRateLimits } from "../src/auth/rate-limit.ts";
 import { config, resetConfig } from "../src/config.ts";
+import { identityVerificationRepo } from "../src/data/index.ts";
 import { resetAuthEnv } from "../src/modules/auth/env.ts";
 import { clearJwksCache } from "../src/modules/auth/jwt.ts";
 import { reportError } from "../src/sentry.ts";
@@ -390,15 +391,38 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
     }
   });
 
-  it("tells Sentry what Idura said, cut at 200 characters, for an unverified member", async () => {
+  /** The retry can land while the first call is still binding: the stamp is read once more after a wait. */
+  it("waits once for the first call to commit when a spent code's retry overtakes it", async () => {
+    const { id, cookie } = await member();
+    const { state, url } = await startFlow(cookie);
+    const sub = uniq("overtaken-subject");
+    const code = mitidIssuesCode(url, sub);
+    expect((await complete(cookie, { code, state })).statusCode).toBe(201);
+
+    // The first read sees no stamp yet; the second, after the wait, the real one.
+    const read = vi.spyOn(identityVerificationRepo, "mitIdVerifiedAt").mockResolvedValueOnce(null);
+    tokenOverride = () => Response.json({ error: "invalid_request", error_description: "code already used" }, { status: 400 });
+    const began = Date.now();
+    const again = await complete(cookie, { code, state });
+    expect(again.statusCode, again.body).toBe(201);
+    expect(read).toHaveBeenCalledTimes(2);
+    read.mockRestore();
+    expect(Date.now() - began).toBeGreaterThanOrEqual(1500);
+    expect(reported).not.toHaveBeenCalled();
+    expect(await boundHash(id)).toBe(cprHashOf(sub));
+  });
+
+  it("tells Sentry what Idura said, on one line and cut at 200 characters, for an unverified member", async () => {
     const { cookie } = await member();
     const { state } = await startFlow(cookie);
-    tokenOverride = () => Response.json({ error: "invalid_request", error_description: "x".repeat(300) }, { status: 400 });
+    // A newline in a tag value makes Sentry drop the tag.
+    tokenOverride = () =>
+      Response.json({ error: "invalid_request", error_description: `used\n  ${"x".repeat(300)}` }, { status: 400 });
 
     const res = await complete(cookie, { code: "used-code", state });
     expect(res.statusCode).toBe(422);
     const [error, context] = reported.mock.calls[0]!;
-    const reason = `invalid_request: ${"x".repeat(200 - "invalid_request: ".length)}`;
+    const reason = `invalid_request: used ${"x".repeat(200 - "invalid_request: used ".length)}`;
     expect(context).toEqual({ requestId: res.json().meta.requestId, where: "mitid-token-exchange", tags: { idura_reason: reason } });
     expect((error as Error).message).toBe(`Idura token endpoint answered 400 ${reason}`);
   });

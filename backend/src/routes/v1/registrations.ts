@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { hashPassword } from "../../auth/password.ts";
@@ -25,6 +26,7 @@ import {
   appSwitchPlatform,
   CodeExchangeFailed,
   deriveAppSecret,
+  IduraRefusal,
   MITID_RESUME_PATH,
   newAppState,
 } from "../../modules/auth/mitid-app-flow.ts";
@@ -69,6 +71,9 @@ import {
 import organisationMessages from "../../messages/organisations.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
+
+/** How long a re-sent, refused MitID code waits for the first call to commit; see the route. */
+const RESEND_SETTLE_MS = 1500;
 
 /**
  * THE MITID BINDING HAS COMMITTED (OSO-1577): the request for a meeting is
@@ -823,10 +828,21 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
          * tried: a fresh code is exchanged whether or not the member is
          * verified, so another person's MitID is still refused.
          */
-        const verifiedAt =
-          error instanceof CodeExchangeFailed
-            ? await request.data((ctx) => identityVerificationRepo.mitIdVerifiedAt(ctx, viewer.id))
-            : null;
+        const verifiedAtNow = () => request.data((ctx) => identityVerificationRepo.mitIdVerifiedAt(ctx, viewer.id));
+        let verifiedAt = error instanceof CodeExchangeFailed ? await verifiedAtNow() : null;
+        if (verifiedAt === null && error instanceof CodeExchangeFailed && error.cause instanceof IduraRefusal) {
+          /**
+           * THE RETRY CAN OVERTAKE THE FIRST CALL: the app re-sends one or two
+           * seconds after the hang-up, while the first request is still inside
+           * `verifyAndBind` (the JWKS fetch, the transaction), so the stamp is
+           * not there yet and the member would be told it failed a moment
+           * before it succeeded. Idura has refused this code, so the only call
+           * that can still bind it is that first one: one bounded wait for it,
+           * then the read again. Only here: an unreachable Idura is not that.
+           */
+          await sleep(RESEND_SETTLE_MS);
+          verifiedAt = await verifiedAtNow();
+        }
         if (!verifiedAt) {
           if (error instanceof CodeExchangeFailed) error.report(request);
           throw error;
