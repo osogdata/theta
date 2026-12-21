@@ -3,7 +3,7 @@ import { thetaVerifiedAtOf } from "../db/verified.ts";
 import { eventInvitees, eventRsvps, users } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
 import type { DbRsvpStatus, EventCursorPosition } from "./events.ts";
-import { namedInvitableSql, sharesActiveGroupWith } from "./users.ts";
+import { eventInviteGate, namedInvitableSql, sharesActiveGroupWith } from "./users.ts";
 
 /**
  * INVITE-ONLY EVENTS — the requests and the invite list (drizzle/0124,
@@ -346,8 +346,9 @@ export async function replaceInvitees(
  *                     from the caller (`dmRefusedSql`). No block is asked here:
  *                     a block must not change who lands on the list.
  *   removed           taken off this (groupless) event by its organizers
- *   a closed group    `app_event_invitable` (drizzle/0226): never past one,
- *                     nor past a members-only event
+ *   a closed group    `app_event_invitable`'s rule (drizzle/0226), read once
+ *                     (`eventInviteGate`): never past one, nor past a
+ *                     members-only event
  *
  * Already on the list is a no-op (the unique key), which is what keeps a
  * re-invite from telling anybody twice. A row is marked `stranger` when the
@@ -365,6 +366,7 @@ export async function addNamedInvitees(
   const viewer = ctx.viewer.id;
   if (viewer == null || userIds.length === 0) return [];
   const sharesGroup = sharesActiveGroupWith(ctx, users.id);
+  const gate = await eventInviteGate(ctx, eventId);
   const rows = await ctx.tx.execute<{ user_id: string | number; stranger: boolean; fresh: boolean }>(sql`
     INSERT INTO event_invitees (event_id, user_id, invited_by_id, stranger)
     SELECT ${eventId}, ${users.id}, ${viewer},
@@ -374,7 +376,7 @@ export async function addNamedInvitees(
                 AND c.user_b_id = greatest(${viewer}::bigint, ${users.id}))
       FROM ${users}
      WHERE ${users.id} IN ${[...new Set(userIds)]}
-       AND ${namedInvitableSql(ctx, eventId, sharesGroup)}
+       AND ${namedInvitableSql(ctx, eventId, gate, sharesGroup)}
     ON CONFLICT (event_id, user_id) DO UPDATE SET withdrawn_at = NULL
       WHERE event_invitees.withdrawn_at IS NOT NULL
     RETURNING user_id, stranger, (xmax = 0) AS fresh`);

@@ -546,6 +546,8 @@ describe("the picker (GET /users?invitableToEvent=)", () => {
   let fellow: SeededUser; // in the closed group only
   let friend: SeededUser; // a contact, not in the closed group
   let peer: SeededUser; // in the open group only
+  let choosy: SeededUser; // in both groups, takes messages from contacts only ("Kun kontakter")
+  let stranger: SeededUser; // no group, no contact, takes messages from anybody
   let closed: SeededGroup;
   let open: SeededGroup;
 
@@ -554,6 +556,35 @@ describe("the picker (GET /users?invitableToEvent=)", () => {
     expect(res.statusCode).toBe(200);
     return (res.json().data as { id: number }[]).map((u) => u.id);
   };
+
+  const listedBy = async (eventId: number) =>
+    ((await get(`/api/v1/events/${eventId}/people-invites`, org)).json().data.people as { user: { id: number } }[])
+      .map((p) => p.user.id);
+
+  /**
+   * THE PICKER AGAINST THE SEND: whom a typed search offers, and whom a POST
+   * of everybody then adds (it ends with them on the list). A browse offers
+   * no stranger, so it must be inside what was added.
+   */
+  async function offeredThenAdded(id: number, scope = "messageableBy=me") {
+    const everybody = [org, pal, fellow, friend, peer, choosy, stranger].map((u) => u.id);
+    const res = await get(`/api/v1/users?${scope}&limit=100&invitableToEvent=${id}&q=${tag}`, org);
+    expect(res.statusCode).toBe(200);
+    const typed = (res.json().data as { id: number }[]).map((u) => u.id);
+    const browsed = await offered(`&invitableToEvent=${id}`);
+    const before = await listedBy(id);
+    expect((await invite(id, everybody, org)).statusCode).toBe(200);
+    const added = (await listedBy(id)).filter((u) => !before.includes(u)).sort();
+    for (const u of browsed) expect(added).toContain(u);
+    return { typed, added };
+  }
+
+  /** In `messageableBy=me`'s full scope the two are the same people. */
+  async function offeredIsAdded(id: number, scope?: string) {
+    const { typed, added } = await offeredThenAdded(id, scope);
+    expect([...typed].sort()).toEqual(added);
+    return typed;
+  }
 
   async function eventBy(group: SeededGroup | null, extra: Record<string, unknown> = {}): Promise<number> {
     const res = await send("POST", "/api/v1/events", org, {
@@ -568,12 +599,20 @@ describe("the picker (GET /users?invitableToEvent=)", () => {
 
   beforeAll(async () => {
     org = await createUser({ name: `Arrangoer ${tag}` });
-    [pal, fellow, friend, peer] = [
+    [pal, fellow, friend, peer, choosy, stranger] = [
       await createUser({ name: `Aase ${tag}` }),
       await createUser({ name: `Bent ${tag}` }),
       await createUser({ name: `Carl ${tag}` }),
       await createUser({ name: `Dorte ${tag}` }),
+      await createUser({ name: `Erik ${tag}` }),
+      await createUser({ name: `Frida ${tag}` }),
     ];
+    // "Kun kontakter": the contact still takes an invite, the group peer not.
+    for (const u of [friend, choosy]) {
+      await admin`
+        INSERT INTO user_profiles (user_id, who_can_message) VALUES (${u.id}, 'contacts')
+        ON CONFLICT (user_id) DO UPDATE SET who_can_message = 'contacts'`;
+    }
     await admin`
       INSERT INTO user_profiles (user_id, verified_at) VALUES (${org.id}, now())
       ON CONFLICT (user_id) DO UPDATE SET verified_at = now()`;
@@ -584,6 +623,8 @@ describe("the picker (GET /users?invitableToEvent=)", () => {
     await createMembership(pal.id, closed.id);
     await createMembership(fellow.id, closed.id);
     await createMembership(peer.id, open.id);
+    await createMembership(choosy.id, closed.id);
+    await createMembership(choosy.id, open.id);
     for (const c of [pal, friend]) {
       await admin`
         INSERT INTO contacts (user_a_id, user_b_id)
@@ -616,7 +657,38 @@ describe("the picker (GET /users?invitableToEvent=)", () => {
     expect(after).toContain(pal.id);
     for (const u of [friend, peer, fellow, org]) expect(after).not.toContain(u.id);
     expect((await takeBack(id, friend.id, org)).statusCode).toBe(200);
-    expect(await offered(`&invitableToEvent=${id}&q=${tag}`)).toEqual([pal.id, friend.id]);
+    expect(await offered(`&invitableToEvent=${id}&q=${tag}`)).toEqual([pal.id, friend.id, stranger.id]);
+  });
+
+  it("offers exactly whom a send of everybody adds, in every scope", async () => {
+    const everyone = [pal.id, friend.id, fellow.id, peer.id, stranger.id];
+    // A closed group's members-only event: its members, less Kun kontakter's non-contact.
+    expect(await offeredIsAdded(await eventBy(closed, { isPrivate: true }))).toEqual([pal.id, fellow.id]);
+    // Invite-only there too: no stranger could open the closed group.
+    expect(await offeredIsAdded(await eventBy(closed, { isPrivate: true, inviteOnly: true }))).toEqual([
+      pal.id,
+      fellow.id,
+    ]);
+    // Open, groupless, and members-only but invite-only in the open group (the
+    // invite opens it): anybody the picker finds, a stranger once typed.
+    expect(await offeredIsAdded(await eventBy(open))).toEqual(everyone);
+    expect(await offeredIsAdded(await eventBy(null))).toEqual(everyone);
+    expect(await offeredIsAdded(await eventBy(open, { isPrivate: true, inviteOnly: true }))).toEqual(everyone);
+    // Removed, on the list, and one taken back.
+    const id = await eventBy(null);
+    expect((await invite(id, [peer.id, friend.id], org)).statusCode).toBe(200);
+    expect((await send("PUT", `/api/v1/events/${id}/removals/${fellow.id}`, org)).statusCode).toBe(204);
+    expect((await takeBack(id, friend.id, org)).statusCode).toBe(200);
+    expect(await offeredIsAdded(id)).toEqual([pal.id, friend.id, stranger.id]);
+    // A group's roster (`inGroup`, no messaging scope) asks the whole rule.
+    expect(await offeredIsAdded(await eventBy(closed, { isPrivate: true }), `inGroup=${closed.id}`)).toEqual([
+      pal.id,
+      fellow.id,
+    ]);
+    // `sharedGroupsOnly` finds no stranger, and still refuses Kun kontakter's non-contact.
+    const { typed, added } = await offeredThenAdded(await eventBy(open), "messageableBy=me&sharedGroupsOnly=true");
+    expect(typed).toEqual([pal.id, friend.id, fellow.id, peer.id]);
+    expect(added).toEqual([...typed, stranger.id].sort());
   });
 
   it("is the organizers': anybody else is a 403, an event they cannot see a 404", async () => {
