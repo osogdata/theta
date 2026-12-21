@@ -1880,9 +1880,13 @@ function termMatch(term: string): SQL | null {
  * is left out while longer words remain.
  */
 function searchWords(term: string): string[] {
-  // Split on anything that is not a letter or digit, so "strik, aarhus" is
-  // "strik" and "aarhus", not a word that needs its comma.
-  const words = term.split(/[^\p{L}\p{N}]+/u).filter((w) => w !== "");
+  // Split on spaces and trim punctuation off each word's edges, so
+  // "strik, aarhus" is "strik" and "aarhus", not a word that needs its comma.
+  // Punctuation inside a word stays: "Sjov_x" still means its underscore.
+  const words = term
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter((w) => w !== "");
   if (words.length < 2) return [];
   const long = words.filter((w) => w.length >= 2);
   return long.length > 0 ? long : words;
