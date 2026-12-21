@@ -356,7 +356,7 @@ export function useMitidFlow(
           scope.setTag("mitid.reason", "still_open");
           scope.setFingerprint(["mitid", "still_open", Platform.OS]);
           scope.setLevel("info");
-          scope.setExtras({ platform: Platform.OS, flowAgeS: Math.round((Date.now() - rec!.startedAt) / 1000), earlier: rec!.earlier?.length ?? 0 });
+          scope.setExtras({ flowAgeS: Math.round((Date.now() - rec!.startedAt) / 1000), earlier: rec!.earlier?.length ?? 0 });
           Sentry.captureMessage("[mitid] still_open");
         });
         const pressed = (button: string) => Sentry.addBreadcrumb({ category: "mitid", message: `still open: ${button}` });
@@ -569,13 +569,28 @@ function inFront(maxMs: number): Promise<void> {
  * whatever the exchange said. A server from #311 on answers 201 itself; this
  * is for the ones before it. Only a 422: any other refusal is what it says.
  * The verify purpose's only; the name purpose stores nothing to read back.
+ * Read twice, a second apart: the retry can overtake the first call, still
+ * binding on the server (#311 waits the same way). Counted as an event (an
+ * info, not a warning: nothing is wrong for the member), once per exchange:
+ * the old 422 warning goes with it, and a breadcrumb after a success reaches
+ * nobody. Nothing about the member in it.
  */
 async function verifiedDespite(api: Api, err: unknown): Promise<boolean> {
   if (!(err instanceof ApiError && err.status === 422)) return false;
-  const v = await api.myVerification().then((res) => res.data, () => null);
-  if (!v?.isVerified || !v.mitIdVerifiedAt) return false;
-  // Counted, to know how often the server's answer and the member's state disagree.
-  Sentry.addBreadcrumb({ category: "mitid", message: "verified despite 422" });
+  const verified = async () => {
+    const v = await api.myVerification().then((res) => res.data, () => null);
+    return !!v?.isVerified && !!v.mitIdVerifiedAt;
+  };
+  if (!(await verified())) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (!(await verified())) return false;
+  }
+  Sentry.withScope((scope) => {
+    scope.setTag("mitid.reason", "verified_despite_422");
+    scope.setFingerprint(["mitid", "verified_despite_422", Platform.OS]);
+    scope.setLevel("info");
+    Sentry.captureMessage("[mitid] verified_despite_422");
+  });
   return true;
 }
 
