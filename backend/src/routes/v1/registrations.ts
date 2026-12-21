@@ -1137,10 +1137,10 @@ async function nameOfferFor(
   cfg: MitidConfig,
   viewerId: number,
   legalName: string,
-  tx?: DataContext,
+  existingCtx?: DataContext,
 ): Promise<{ token: string; words: string[]; sameLegalName: boolean }> {
   const read = (ctx: DataContext) => verifiedNamesRepo.verifiedNameOf(ctx, viewerId);
-  const current = await (tx ? read(tx) : request.data(read));
+  const current = await (existingCtx ? read(existingCtx) : request.data(read));
   const newLegalName = legalNameChanged(current, legalName);
   return {
     token: sealVerifiedName(cfg.cprHmacSecret, { userId: viewerId, legalName, ...(newLegalName ? { newLegalName } : {}) }),
@@ -1160,14 +1160,14 @@ async function verifiedNameOffer(
   cfg: MitidConfig,
   idToken: string,
   nonce?: string,
-  tx?: DataContext,
+  existingCtx?: DataContext,
 ): Promise<{ token: string; words: string[]; sameLegalName: boolean }> {
   const { cprHash, claims } = await verifyMitidToken(request, cfg, idToken, nonce);
   const findOwner = (ctx: DataContext) => authRepo.findUserIdByCprHash(ctx, cprHash);
-  const owner = await (tx ? findOwner(tx) : request.data(findOwner));
+  const owner = await (existingCtx ? findOwner(existingCtx) : request.data(findOwner));
   if (owner !== viewerId) {
     const findHash = (ctx: DataContext) => authRepo.mitidCprHashOf(ctx, viewerId);
-    const ownHash = await (tx ? findHash(tx) : request.data(findHash));
+    const ownHash = await (existingCtx ? findHash(existingCtx) : request.data(findHash));
     throw new Problem("validationFailed", {
       message: ownHash ? t(userMessages).verifiedNameOtherMitid : t(userMessages).verifiedNameNotMitidVerified,
       expected: true,
@@ -1189,7 +1189,7 @@ async function verifiedNameOffer(
   if (legalNameWords(legalName).length < 2) {
     throw new Problem("validationFailed", { message: t(userMessages).verifiedNameOneWord, expected: true });
   }
-  return nameOfferFor(request, cfg, viewerId, legalName, tx);
+  return nameOfferFor(request, cfg, viewerId, legalName, existingCtx);
 }
 
 /**
@@ -1228,7 +1228,7 @@ async function verifyMitidToken(
   return { cprHash, claims };
 }
 
-async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: string, tx?: DataContext): Promise<string> {
+async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: string, existingCtx?: DataContext): Promise<string> {
   // An organisation's account is vouched for by its owner, never by a person's MitID (drizzle/0216).
   if (request.optionalUser()?.isOrganisation) {
     throw new Problem("forbidden", { message: t(organisationMessages).noPersonalMitid });
@@ -1271,7 +1271,7 @@ async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: str
       throw error;
     }
   };
-  const verifiedAt = await (tx ? bind(tx) : request.data(bind));
-  if (tx) await identityVerificationRepo.closeOpenRequest(tx, viewerId, "verified", null);
+  const verifiedAt = await (existingCtx ? bind(existingCtx) : request.data(bind));
+  if (existingCtx) await identityVerificationRepo.closeOpenRequest(existingCtx, viewerId, "verified", null);
   return verifiedAt.toISOString();
 }
