@@ -873,8 +873,17 @@ export function notificationHref(input: {
     if (token) return `/invitationer/${token}`;
     if (group) return group;
   }
-  // OSO-2339: a request is answered in Kontakter; an acceptance shows who.
-  if (type === "contactRequest") return "/kontakter";
+  /**
+   * OSO-2339: a request opens the ASKER's profile, which answers it too
+   * ("Accepter anmodning" / "Afvis"). Kontakter lives on your own profile
+   * (R7), so linking there read as a link to yourself. Several askers rolled
+   * into one row, or no id: Kontakter, which lists them all.
+   */
+  if (type === "contactRequest") {
+    const userId = num(d["user_id"]);
+    if ((input.otherActorCount ?? 0) === 0 && userId != null) return `/profil/${userId}`;
+    return "/kontakter";
+  }
   /** The newcomer, by id (O-21a) — see the header. */
   if (type === "inviteeJoined" || type === "contactAccepted") {
     if ((input.otherActorCount ?? 0) > 0) return "/inviter";
