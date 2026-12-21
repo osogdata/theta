@@ -66,7 +66,9 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * The shell owns the flow (`useMitidFlow`) and hands `start` to the buttons; a
  * page's own MitID button is taken over (routes.ts `takeOverPattern`,
  * TabWebView). Closing the session, or Afbryd inside MitID, is the member's
- * own choice: no message, no report.
+ * own choice: no message, no report, a breadcrumb only (THETA-MOBILE-16: the
+ * drop-offs were invisible). The one drop-off counted as an event is Android's
+ * `promptStillOpen`, which ends an attempt that may have been approved.
  *
  * A MITID THAT VERIFIES ANOTHER ACCOUNT is refused (`409 cprAlreadyBound`):
  * a MitID never moves between accounts (drizzle/0201); the member is told to
@@ -237,7 +239,11 @@ export function useMitidFlow(
       // An older attempt's tab answered this session (THETA-MOBILE-12): see what it brought before refusing it.
       const older = refused === "stateMismatch" && fromSession ? mitidOlderLink(rec!, back, Date.now()) : null;
       if (older === "again") return { outcome: Promise.resolve("again"), created: true };
-      if (refused && !older) return fromSession ? { outcome: Promise.resolve(failed(refused, undefined, undefined, seen)), created: true } : null;
+      if (refused && !older) {
+        if (fromSession) return { outcome: Promise.resolve(failed(refused, undefined, undefined, seen)), created: true };
+        Sentry.addBreadcrumb({ category: "mitid", message: "link dropped", data: { refused } });
+        return null;
+      }
       if (!("reason" in back)) spend(back.state);
       const outcome =
         "reason" in back
@@ -335,10 +341,26 @@ export function useMitidFlow(
   const promptStillOpen = useCallback(
     (state: string, web?: WebStart, purpose?: MitidPurpose, withName?: boolean) => {
       setTimeout(() => {
-        if (AppState.currentState !== "active" || running.current || !mitidStillOpen(getRecord(), state, Date.now())) return;
+        const rec = getRecord();
+        if (AppState.currentState !== "active" || running.current || !mitidStillOpen(rec, state, Date.now())) return;
+        // The one drop-off that is counted (an event, not only a breadcrumb): a cancel is too common for one.
+        Sentry.withScope((scope) => {
+          scope.setTag("mitid.reason", "still_open");
+          scope.setFingerprint(["mitid", "still_open", Platform.OS]);
+          scope.setLevel("info");
+          scope.setExtras({ platform: Platform.OS, flowAgeS: Math.round((Date.now() - rec!.startedAt) / 1000), earlier: rec!.earlier?.length ?? 0 });
+          Sentry.captureMessage("[mitid] still_open");
+        });
+        const pressed = (button: string) => Sentry.addBreadcrumb({ category: "mitid", message: `still open: ${button}` });
         Alert.alert(tm.stillOpenTitle, tm.stillOpenBody, [
-          { text: tc.close, style: "cancel" },
-          { text: tm.startOver, onPress: () => void startRef.current(web, purpose, withName) },
+          { text: tc.close, style: "cancel", onPress: () => pressed("close") },
+          {
+            text: tm.startOver,
+            onPress: () => {
+              pressed("start over");
+              void startRef.current(web, purpose, withName);
+            },
+          },
         ]);
       }, STILL_OPEN_AFTER_MS);
     },
@@ -374,12 +396,16 @@ export function useMitidFlow(
           });
         } catch (err) {
           // Android: the link may have reached `take` before the session threw.
-          if (record?.state === state && record.outcome) return record.outcome;
+          const answered = record?.state === state && !!record.outcome;
+          Sentry.addBreadcrumb({ category: "mitid", message: "browser threw", data: { answered } });
+          if (answered) return record!.outcome!;
           return failed("browser_threw", undefined, err);
         }
         if (r.type === "success") return handleReturn(r.url, true)!.outcome;
         // Android: the link may have reached `take` before the session said `dismiss`.
         if (record?.state === state && record.outcome) return record.outcome;
+        // The outcomes nobody hears of otherwise (THETA-MOBILE-16): the way the session ended, for the trail.
+        Sentry.addBreadcrumb({ category: "mitid", message: `session ${r.type}` });
         if (r.type === "dismiss" && Platform.OS === "android") return null;
         return r.type === "cancel" || r.type === "dismiss" ? "cancelled" : failed(`browser_${r.type}`);
       };
@@ -571,6 +597,8 @@ function apiFailed(step: string, err: unknown): Outcome {
 /** `link`: what the refused return link was (logic.ts `mitidLinkDetail`). */
 function failed(reason: string, detail?: string, err?: unknown, link?: ReturnType<typeof mitidLinkDetail>): Outcome {
   const f = mitidFailure(reason);
+  // What is not reported still leaves a breadcrumb (THETA-MOBILE-16): the member's own cancel, or their own circumstances.
+  if (!f || !f.report) Sentry.addBreadcrumb({ category: "mitid", message: f ? "refused, theirs" : "cancelled", data: { reason } });
   if (!f) return "cancelled";
   if (f.report) {
     Sentry.withScope((scope) => {
