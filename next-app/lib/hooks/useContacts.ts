@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import type { components, EntityId, Page } from "@theta/api-client";
 import { dataOf, thetaApi } from "@/lib/api/theta";
 import { retryUnlessRefused } from "./queryRetry";
-import { notificationsKey, type Notification } from "./useNotifications";
+import { bellUnreadKey, notificationsKey, type Notification } from "./useNotifications";
 import { meKey } from "./useConversations";
 
 /**
@@ -69,21 +69,37 @@ export function useMyContacts({
  * `useMarkNotificationRead` does, and the badge (`GET /me`) is read again.
  * Not by reading the lists again: the open bell's unread list is a snapshot
  * that must not change under the pointer (`useBellNotifications`).
+ *
+ * EXCEPT A ROLLED-UP ROW (R17): several waiting askers in one row, which the
+ * server shrinks by one ("og 3 andre", or a single request again with its
+ * buttons). That cannot be worked out here, so the lists read again, all but
+ * the bell's snapshot; it has no buttons on such a row to answer from.
  */
 function readRequestRows(queryClient: QueryClient, match: (n: Notification) => boolean) {
-  queryClient.setQueriesData<{ pages: Page<Notification>[] }>({ queryKey: notificationsKey }, (old) =>
+  type Pages = { pages: Page<Notification>[] };
+  const waiting = (n: Notification) => n.notificationType === "contact_request" && !n.isRead;
+  const rolledUp = queryClient
+    .getQueriesData<Pages>({ queryKey: notificationsKey })
+    .some(([, d]) => d?.pages.some((page) => page.items.some((n) => waiting(n) && n.uniqueActorCount > 1)));
+  queryClient.setQueriesData<Pages>({ queryKey: notificationsKey }, (old) =>
     old && {
       ...old,
       pages: old.pages.map((page) => ({
         ...page,
         items: page.items.map((n) =>
-          n.notificationType === "contact_request" && !n.isRead && match(n)
+          waiting(n) && n.uniqueActorCount <= 1 && match(n)
             ? { ...n, isRead: true, unreadCount: 0, can: { ...n.can, markRead: false } }
             : n,
         ),
       })),
     },
   );
+  if (rolledUp) {
+    void queryClient.invalidateQueries({
+      queryKey: notificationsKey,
+      predicate: (q) => !bellUnreadKey.every((part, i) => q.queryKey[i] === part),
+    });
+  }
   void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
 }
 const byRequest = (requestId: number) => (n: Notification) => n.template.params.contactRequestId === requestId;

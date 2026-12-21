@@ -18,7 +18,7 @@ const goneQuietly = <T,>(write: Promise<T>) => write.catch((e: unknown) => (e in
  * ACCEPTER / AFVIS ON THE NOTIFICATION (D6): a "{navn} vil gerne være din
  * kontakt" row answers its request in place. Only while Kontakter lists it
  * as waiting on you, so an answered one, or one the list could not tell of,
- * has no buttons (the row still opens Kontakter). The answer ("I er nu
+ * has no buttons (the row still opens the asker's profile). The answer ("I er nu
  * kontakter" / "Afvist") takes the buttons' place, and the screen reader's
  * focus goes to it from the button that went. A request gone meanwhile (404)
  * just goes, without a word.

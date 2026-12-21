@@ -8,6 +8,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useLogout } from "@/lib/hooks/useLogout";
 import { meKey, useMe } from "@/lib/hooks/useCurrentUser";
+import { takesPartInContacts } from "@/lib/contactable";
 import { isThetaError, type UserProfile } from "@theta/api-client";
 import { thetaApi } from "@/lib/api/theta";
 import { useUpdateMe } from "@/lib/hooks/useProfile";
@@ -661,7 +662,7 @@ export default function ProfileClient({
             </div>
             {isOwn && !editing && (
               <div className="mt-20 pointer-events-auto flex gap-2">
-                <ShareProfileButton userId={profile.id} name={profile.name} />
+                <ShareProfileButton userId={profile.id} name={profile.name} contactable={takesPartInContacts(me)} />
                 <EditButton label={t.editProfile} onClick={() => setEditing(true)} className="size-11 justify-center" />
               </div>
             )}
@@ -946,9 +947,10 @@ export default function ProfileClient({
       )}
 
       {/* KONTAKTER (R7): yours, under your own card, on every width; never on
-          anybody else's. `/kontakter` and the contact notifications land here.
+          anybody else's, and not for an organisation or a vouch-only account
+          (R6). `/kontakter` and a rolled-up contact notification land here.
           Not while editing, as the buttons below. */}
-      {isOwn && <KontakterSection hidden={editing} />}
+      {isOwn && takesPartInContacts(me) && <KontakterSection hidden={editing} />}
 
       {/* Under the card on a phone, full width, one above the other; on a
           computer they are in the header's menu. Log ud is red and asks first. */}

@@ -83,8 +83,9 @@ import { thetaNewsPath } from "../theta-news/names.ts";
  * `getNotifHref` guards against, pinned by a test in
  * `test/notification-policy.test.ts`.
  *
- * TWO ARMS LINK TO A PERSON — `inviteeJoined`, to the newcomer, and
- * `contactAccepted`, to the accepter — and it is
+ * THREE ARMS LINK TO A PERSON — `inviteeJoined`, to the newcomer,
+ * `contactRequest`, to the asker, and `contactAccepted`, to the accepter (the
+ * last two Kontakter when rolled up or without an id) — and it is
  * `/profil/{id}`, never a handle: ruling O-21a, ten real accounts carry a
  * numeric username that collides with a DIFFERENT user's id, so a
  * name-addressed profile link serves the wrong person.
@@ -475,10 +476,13 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       text = grouped ? m.inviteeJoinedGrouped(actors) : m.inviteeJoined(actorName);
       break;
 
+    // R17: several waiting requests are one row with no request id, so neither
+    // client draws Accepter / Afvis on it: each is answered on Kontakter.
     case "contactRequest":
-      set("actorName", actorName);
-      set("contactRequestId", num(d["contact_request_id"]));
-      text = m.contactRequest(actorName);
+      set("actorName", actors);
+      set("otherActorCount", input.otherActorCount);
+      if (!grouped) set("contactRequestId", num(d["contact_request_id"]));
+      text = grouped ? m.contactRequestGrouped(actors) : m.contactRequest(actorName);
       break;
     case "contactAccepted":
       set("actorName", actorName);
@@ -885,10 +889,16 @@ export function notificationHref(input: {
     return "/kontakter";
   }
   /** The newcomer, by id (O-21a) — see the header. */
-  if (type === "inviteeJoined" || type === "contactAccepted") {
+  if (type === "inviteeJoined") {
     if ((input.otherActorCount ?? 0) > 0) return "/inviter";
     const userId = num(d["user_id"]);
     if (userId != null) return `/profil/${userId}`;
+  }
+  /** The accepter, by id (O-21a); several rolled into one, or no id: Kontakter. */
+  if (type === "contactAccepted") {
+    const userId = num(d["user_id"]);
+    if ((input.otherActorCount ?? 0) === 0 && userId != null) return `/profil/${userId}`;
+    return "/kontakter";
   }
   /**
    * A failed video is reported for a POST or for a MESSAGE, and only `data`

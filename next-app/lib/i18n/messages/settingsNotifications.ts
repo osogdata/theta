@@ -71,9 +71,9 @@ export default defineMessages({
     moderationHint: "Indrapporteringer og afviste opslag",
     moderationPush: "Push for moderering",
     moderationEmail: "Email for moderering",
-    /** OSO-454: "<name> kom på Theta via dit link". */
+    /** OSO-454: "<name> kom på Theta via dit link"; Kontakter's requests and answers (OSO-2339) share the switch. */
     invites: "Invitationer",
-    invitesHint: "Når nogen kommer på Theta via dit link",
+    invitesHint: "Kontaktanmodninger, og når nogen kommer på Theta via dit link",
     invitesPush: "Push for invitationer",
     invitesEmail: "Email for invitationer",
 
@@ -177,7 +177,7 @@ export default defineMessages({
     moderationPush: "Push for moderation",
     moderationEmail: "Email for moderation",
     invites: "Invitations",
-    invitesHint: "When somebody joins Theta through your link",
+    invitesHint: "Contact requests, and when somebody joins Theta through your link",
     invitesPush: "Push for invitations",
     invitesEmail: "Email for invitations",
 
@@ -279,7 +279,8 @@ export default defineMessages({
     moderationPush: "Nakkutilliinermut push",
     moderationEmail: "Nakkutilliinermut e-mail",
     invites: "Qaaqqusissutit",
-    invitesHint: "Linkit atorlugu Thetamut takkuttoqarpat",
+    // OSO-2340: unreviewed draft, in klPending (shown in Danish).
+    invitesHint: "Attavigisatut qinnuteqaatit, aamma linkit atorlugu Thetamut takkuttoqarpat",
     invitesPush: "Qaaqqusissutinut push",
     invitesEmail: "Qaaqqusissutinut e-mail",
 
@@ -315,4 +316,6 @@ export default defineMessages({
     accountMailNote: "Isernissamut kodit mailsillu allat kontonnut suli nassiuttarpagut.",
     linkInvalid: "Linki atorsinnaanngilaq. Iserit inissiiffitillu allanngortikkit.",
   },
+  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  klPending: ["invitesHint"],
 });

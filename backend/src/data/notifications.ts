@@ -5,6 +5,7 @@ import {
   eq,
   gt,
   gte,
+  exists,
   inArray,
   isNotNull,
   isNull,
@@ -21,6 +22,7 @@ import { withAfterCommit } from "../db/after-commit.ts";
 import { adminClient } from "../db/client.ts";
 import {
   broadcasts,
+  contactRequests,
   events,
   expoPushSubscriptions,
   groupNotificationOverrides,
@@ -609,15 +611,18 @@ const GROUPABLE_BY_GROUP_LIST = [...GROUPABLE_BY_GROUP_TYPE_IDS];
  * The first component is the row's OWN id for an uncollapsible row and NULL
  * for a collapsible one, so the two families can never collide; the other
  * five are the group identity (root post, type, the specific post for
- * reactions, the event for an event's sign-ups, and for invite signups the
+ * reactions, the event for an event's sign-ups, and for the by-type rows the
  * read state). See the header above `NOTIFICATION_GROUP_MEMBER_LIMIT`.
  *
- * WHY READ IS IN THE KEY FOR INVITE SIGNUPS ONLY (OSO-1271): their type is
+ * WHY READ IS IN THE KEY FOR THE BY-TYPE ROWS (OSO-1271): their type is
  * their whole identity, so without it every signup the member ever had is one
  * row, and one new signup after old read ones would read "Ny, Gammel og 1
  * anden …" and link to /inviter, not to the newcomer. Unread ones form one
  * row, read ones another. `read` is still the row's own column, so the rule
- * below holds.
+ * below holds. Contact requests are grouped by type too (OSO-2339, R17), and
+ * for them read is what makes an ANSWERED request leave the waiting row
+ * (`markContactRequestNotificationsRead`): "og 4 andre" becomes "og 3 andre",
+ * and the last one left is a single request again.
  *
  * IT IS A KEY OVER ROWS, NOT OVER THE SET, which is why the badge may filter
  * `read = false` BEFORE grouping and still get the same groups: every
@@ -1216,6 +1221,49 @@ export async function markContactRequestNotificationsRead(
     )
     .returning({ id: notifications.id });
   return updated.map((row) => row.id);
+}
+
+/**
+ * A CONTACT REQUEST THAT WENT TAKES ITS BELL ROW WITH IT (OSO-2339), read or
+ * not, as a withdrawn ask to attend does (drizzle/0142): withdrawn by its
+ * sender or by the 90-day expiry, it is no question any more. The rows are
+ * the RECIPIENTS' and `notifications` is owner-only, so this runs on the
+ * system context (`withdrawContactRequestNotifications`).
+ *
+ * The check is its own, like 0142's: only a row whose pair's request is
+ * withdrawn goes (one request per directed pair), so a resend that made it
+ * live again meanwhile keeps its row, and a cross pair the two lists happen to
+ * name is touched only when it is withdrawn too. The recipients who lost an
+ * UNREAD row, whose badge moved.
+ */
+export async function deleteWithdrawnContactRequestNotificationsForJob(
+  ctx: DataContext,
+  pairs: readonly { fromUserId: number; toUserId: number }[],
+): Promise<number[]> {
+  if (pairs.length === 0) return [];
+  const rows = await ctx.tx
+    .delete(notifications)
+    .where(
+      and(
+        inArray(notifications.userId, [...new Set(pairs.map((p) => p.toUserId))]),
+        inArray(notifications.actorId, [...new Set(pairs.map((p) => p.fromUserId))]),
+        eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest),
+        exists(
+          ctx.tx
+            .select({ one: sql`1` })
+            .from(contactRequests)
+            .where(
+              and(
+                eq(contactRequests.fromUserId, notifications.actorId),
+                eq(contactRequests.toUserId, notifications.userId),
+                isNotNull(contactRequests.withdrawnAt),
+              ),
+            ),
+        ),
+      ),
+    )
+    .returning({ userId: notifications.userId, read: notifications.read });
+  return [...new Set(rows.filter((r) => !r.read).map((r) => r.userId))];
 }
 
 /**

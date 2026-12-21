@@ -14515,7 +14515,7 @@ export interface paths {
         post?: never;
         /**
          * Træk en kontaktanmodning tilbage.
-         * @description 204: the caller's own request is gone from the person's list. A decline still holds its 30 days. `404` for a request that is not the caller's, or is already withdrawn.
+         * @description 204: the caller's own request is gone from the person's list, and their notification of it with it. A decline still holds its 30 days. `404` for a request that is not the caller's, or is already withdrawn.
          */
         delete: {
             parameters: {

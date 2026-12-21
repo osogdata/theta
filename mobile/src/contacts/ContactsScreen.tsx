@@ -67,8 +67,8 @@ export function ContactsRow() {
 
 /**
  * KONTAKTER (OSO-2341, spec D11 and R10): the sheet over your own profile,
- * where its row, a contact request's notification and `/kontakter` lead
- * (src/shell/routes.ts). Top to bottom: the requests waiting on you (Accepter /
+ * where its row, `/kontakter` and a notification of several requests rolled
+ * into one lead (src/shell/routes.ts); one request opens the asker's profile. Top to bottom: the requests waiting on you (Accepter /
  * Afvis), your contacts A-Å (a row opens the profile; its ⋮ has Send besked and
  * Fjern som kontakt), 20 then "Vis alle", with a search over all from
  * SEARCH_FROM, and "Sendt", your own requests, each with Træk tilbage. A

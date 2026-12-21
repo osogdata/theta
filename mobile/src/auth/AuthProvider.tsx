@@ -76,6 +76,10 @@ export type Me = {
    * person shows a confirmed name; null when off. Only on Me and the profile (optional: older servers omit it).
    */
   verifiedName?: VerifiedName | null;
+  /** Signed in AS an organisation (drizzle/0216), or null for a person (optional: older servers omit it). */
+  organisation?: { id: number } | null;
+  /** The organisations that vouch for this person (drizzle/0217; optional: older servers omit it). */
+  vouchedBy?: { id: number; name: string }[];
 };
 
 /** A confirmed name's legal name and where it came from. */

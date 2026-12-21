@@ -24,7 +24,10 @@ const BUTTON = "min-h-11 border border-primary aria-disabled:opacity-50";
 /**
  * ACCEPTER / AFVIS ON A CONTACT REQUEST'S NOTIFICATION (OSO-2340, spec D6),
  * under the row's link, on /notifikationer and in the bell's dropdown alike.
- * Nothing for any other notification.
+ * Nothing for any other notification, nor for several requests rolled into
+ * one row (R17): one pair of buttons cannot answer five people, so that row
+ * only opens Kontakter, where each is answered. The server sends such a row
+ * without a request id as well.
  *
  * ONLY WHILE THE REQUEST WAITS: the buttons show while `GET /me/contacts`
  * lists it among the requests to you, and not before that has answered. It
@@ -40,7 +43,7 @@ const BUTTON = "min-h-11 border border-primary aria-disabled:opacity-50";
  * so quietly. The answer marks the notification read (`useContacts`).
  */
 export function ContactRequestActions({ n, className }: { n: Notification; className?: string }) {
-  if (n.notificationType !== "contact_request") return null;
+  if (n.notificationType !== "contact_request" || n.uniqueActorCount > 1) return null;
   const requestId = n.template.params.contactRequestId;
   if (typeof requestId !== "number") return null;
   return <Answer n={n} requestId={requestId} className={className} />;

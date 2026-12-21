@@ -118,8 +118,10 @@ const all: Notification[] = [
   row({ type: "invite_received", text: "Karen Dahl har inviteret dig til Cykelværkstedet", href: "/invitationer/fixture-token", min: 60 * 44, actor: KAREN, group: CYKEL }),
   row({ type: "invite_accepted", text: "Peter Vang har accepteret din invitation", href: "/grupper/faelleshaven", min: 60 * 48, actor: PETER, group: HAVE }),
   row({ type: "invitee_joined", text: "Peter Vang kom på Theta via dit link", href: `/profil/${PETER.id}`, min: 60 * 49, actor: PETER }),
-  // Kontakter (OSO-2339): a request opens Kontakter, where it is answered; an acceptance the accepter's profile.
+  // Kontakter (OSO-2339): a request opens the asker's profile, which answers it too; an acceptance the accepter's profile.
   row({ type: "contact_request", text: "Karen Dahl vil gerne være din kontakt", href: "/profil/6", min: 60 * 49 + 10, actor: KAREN, unread: true, params: { contactRequestId: 41 } }),
+  // R17: several rolled into one row open Kontakter (the sheet) and carry no request id: no Accepter / Afvis on it.
+  row({ type: "contact_request", text: "Anna, Maja og Peter vil gerne være din kontakt", href: "/kontakter", min: 60 * 49 + 15, actor: ANNA, others: [MAJA, PETER], count: 3 }),
   row({ type: "contact_accepted", text: "Jonas Friis har accepteret din kontaktanmodning", href: `/profil/${JONAS.id}`, min: 60 * 49 + 20, actor: JONAS }),
   // OSO-1495: to a parent group's admins, when a sub-group's invitation brought somebody in.
   row({ type: "joined_via_sub_group", text: "Jonas Friis kom ind i Fælleshaven via Køkkenhaven", href: "/grupper/faelleshaven/admin/medlemmer", min: 60 * 50, actor: JONAS, group: HAVE }),

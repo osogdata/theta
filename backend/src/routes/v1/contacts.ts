@@ -12,7 +12,11 @@ import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
 import { t } from "../../lib/i18n.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
-import { notifyContactAccepted, notifyContactRequest } from "../../modules/notifications/producers.ts";
+import {
+  notifyContactAccepted,
+  notifyContactRequest,
+  withdrawContactRequestNotification,
+} from "../../modules/notifications/producers.ts";
 import {
   ContactRelationSchema,
   CreateContactRequestBodySchema,
@@ -215,16 +219,19 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
     visibility: AUTHENTICATED,
     summary: "Træk en kontaktanmodning tilbage.",
     description:
-      "204: the caller's own request is gone from the person's list. A " +
-      "decline still holds its 30 days. `404` for a request that is not the " +
-      "caller's, or is already withdrawn.",
+      "204: the caller's own request is gone from the person's list, and " +
+      "their notification of it with it. A decline still holds its 30 days. " +
+      "`404` for a request that is not the caller's, or is already withdrawn.",
     schema: { params: RequestParams },
     response: { noContent: true },
     handler: async (request) => {
       const viewer = viewerOf(request);
-      await request.data(async (ctx) => {
-        if (!(await contactsRepo.withdrawRequest(ctx, viewer, request.params.id))) throw new Problem("notFound");
+      const toUserId = await request.data(async (ctx) => {
+        const to = await contactsRepo.withdrawRequest(ctx, viewer, request.params.id);
+        if (to == null) throw new Problem("notFound");
+        return to;
       });
+      await withdrawContactRequestNotification({ fromUserId: viewer, toUserId });
     },
   });
 

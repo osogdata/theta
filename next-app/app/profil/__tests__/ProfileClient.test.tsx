@@ -1000,6 +1000,17 @@ describe("ProfileClient — Kontakter (OSO-2340, D12)", () => {
     expect(screen.getByRole("region", { name: "Kontakter" })).toBeTruthy();
   });
 
+  it.each([
+    ["an organisation's account", { organisation: { id: 9, officialName: "Foreningen", cvr: null, needsTwoStep: false, ownerActive: true } }],
+    ["a vouch-only account", { verification: { isVerified: true, method: null }, vouchedBy: [{ id: 9, name: "Foreningen" }] }],
+  ])("has no Kontakter section on %s, which can be nobody's contact (R6)", async (_, me) => {
+    meExtra.value = me;
+    user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
+    renderProfile(179);
+    await screen.findByRole("button", { name: "Del din profil" });
+    expect(screen.queryByRole("region", { name: "Kontakter" })).toBeNull();
+  });
+
   it("somebody else's profile has no Kontakter section, and reads nobody's contacts", async () => {
     contactsRead.mockClear();
     user.mockResolvedValue(makeProfile({ contactState: "none" } as Partial<UserProfile>));

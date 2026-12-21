@@ -267,8 +267,10 @@ export const NOTIFICATION_TYPES = {
    * KONTAKTER (OSO-2339, D6): somebody asked to be your contact ("Tilføj som
    * kontakt"). To the recipient only, once per request (a re-send within 30
    * days of the last does not tell them again). `data.contact_request_id` is
-   * what "Accepter"/"Afvis" answer; links to Kontakter. Blocks drop it at the
-   * chokepoint like any other.
+   * what "Accepter"/"Afvis" answer; links to the asker's profile, which
+   * answers it too (Kontakter only when rolled up or without an id). Goes
+   * when the request is withdrawn. Blocks drop it at the chokepoint like any
+   * other.
    */
   contactRequest: 1041,
   /** Your contact request was accepted: to its sender, naming the accepter. Links to their profile. */
@@ -598,7 +600,13 @@ export const GROUPABLE_BY_EVENT_TYPES: readonly NotificationTypeName[] = [
  * invitationer": no root post and no event ties them together, and they are
  * the same news. A single newcomer keeps their own `/profil` link.
  */
-export const GROUPABLE_BY_TYPE_TYPES: readonly NotificationTypeName[] = ["inviteeJoined"];
+export const GROUPABLE_BY_TYPE_TYPES: readonly NotificationTypeName[] = [
+  "inviteeJoined",
+  // OSO-2339 (spec R17): waiting contact requests, "Ada, Bo og 3 andre vil gerne
+  // være din kontakt", linking to Kontakter. An answered one is read, so it
+  // leaves the unread row (read is in the key); a withdrawn one is deleted.
+  "contactRequest",
+];
 
 /**
  * Collapsed in the bell by the row's GROUP (OSO-1495): everyone who came into
@@ -619,6 +627,8 @@ export const PUSH_GROUPED_TYPES: readonly NotificationTypeName[] = [
   "inviteeJoined",
   "eventRsvp",
   "eventAttendanceRequested",
+  // OSO-2339 (R17): a wave of contact requests at launch buzzes once, then once more.
+  "contactRequest",
 ];
 
 /**

@@ -72,6 +72,7 @@ import { GroupTile } from "../groups/GroupTile";
 import { useMessagePerson } from "./useMessagePerson";
 import { ContactButton } from "../contacts/ContactButton";
 import { ContactsRow } from "../contacts/ContactsScreen";
+import { takesPartInContacts } from "../../../next-app/lib/contactable";
 import { ShareProfileButton } from "../contacts/ShareProfileButton";
 import { useContactsChanged } from "../contacts/hooks";
 import { serverMessage } from "../comments/hooks";
@@ -383,8 +384,8 @@ export function ProfileScreen({ id }: { id: number }) {
         {!own && <SharedGroups profile={profile} t={t} openPath={openPath} />}
 
         {/* Kontakter (spec R10): only yours to see, so on your own profile only, one row under the card. */}
-        {/* Not while editing, as the MitID box. */}
-        {own && !editing && <ContactsRow />}
+        {/* Not while editing, as the MitID box; not for an organisation or a vouch-only account (R6). */}
+        {own && !editing && takesPartInContacts(me) && <ContactsRow />}
 
         {/* Under the card, full width, one above the other — as the web's phone profile. */}
         {own && (

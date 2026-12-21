@@ -163,7 +163,7 @@ export function CategoryScreen({ id }: { id: string }) {
   return (
     <ListScreen dockSpace={dockSpace}>
       <Stack.Screen options={{ title: label }} />
-      <Section footer={tm.categoryHelp(c.id)}>
+      <Section footer={c.id === "invitationer" ? tm.invitesHelp : tm.categoryHelp(c.id)}>
         <SwitchRow label={tm.push} value={!!p?.[fieldOf(c, "push")]} disabled={off} accessibilityHint={tm.pushFor(label)} onChange={(v) => update({ [fieldOf(c, "push")]: v })} />
         <SwitchRow label={tm.email} value={!!p?.[fieldOf(c, "email")]} disabled={off} accessibilityHint={tm.emailFor(label)} onChange={(v) => update({ [fieldOf(c, "email")]: v })} />
         {inApp && (

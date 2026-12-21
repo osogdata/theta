@@ -13,6 +13,7 @@ import { notify, notifyBatch, notifyMany, type NotifyInput } from "./service.ts"
 import { NOTIFICATION_TYPES } from "./types.ts";
 import { syncBadge } from "./badge-sync.ts";
 import { afterCommit } from "../../db/after-commit.ts";
+import { reportError } from "../../sentry.ts";
 import notificationMessages from "../../messages/notifications.ts";
 
 /**
@@ -1363,6 +1364,43 @@ export async function notifyContactAccepted(
     notificationType: NOTIFICATION_TYPES.contactAccepted,
     data: { display_name: display(accepter), user_id: accepter.id },
   });
+}
+
+/**
+ * …AND THE REQUEST WENT: its sender took it back, or the nightly purge did at
+ * 90 days. The recipient's bell row for it goes, read or not, the way a
+ * withdrawn ask to attend takes its row (`withdrawEventAttendanceRequested`),
+ * so the bell neither counts nor offers a question nobody is asking. `ctx` is
+ * a SYSTEM context (the purge's own, or the sender's route through
+ * `withdrawContactRequestNotification`): the rows are the recipients'. Who
+ * lost an unread row gets their badge synced after commit.
+ */
+export async function withdrawContactRequestNotifications(
+  ctx: DataContext,
+  pairs: readonly { fromUserId: number; toUserId: number }[],
+): Promise<void> {
+  const moved = await notificationsRepo.deleteWithdrawnContactRequestNotificationsForJob(ctx, pairs);
+  if (moved.length === 0) return;
+  const run = async (): Promise<void> => {
+    for (const userId of moved) await syncBadge(userId);
+  };
+  if (!afterCommit(ctx.tx, run)) await run();
+}
+
+/**
+ * The sender's withdraw, once it committed: opens its own system context, as
+ * the route may not. Never fails the request, which has already succeeded; a
+ * row left behind only points at a profile with nothing to answer.
+ */
+export async function withdrawContactRequestNotification(pair: {
+  fromUserId: number;
+  toUserId: number;
+}): Promise<void> {
+  try {
+    await notificationsRepo.withSystemData((ctx) => withdrawContactRequestNotifications(ctx, [pair]));
+  } catch (error) {
+    reportError(error, { where: "contact-request-withdraw-notification" });
+  }
 }
 
 /**

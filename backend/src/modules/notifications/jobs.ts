@@ -104,7 +104,7 @@ import {
   NAME_LIMIT,
   type DmPushFacts,
 } from "./dm-push.ts";
-import { notifyMembershipSuspensionEnded } from "./producers.ts";
+import { notifyMembershipSuspensionEnded, withdrawContactRequestNotifications } from "./producers.ts";
 import { pushCover } from "./push-cover.ts";
 import { runBadgeSyncJob, unreadBadgeFor } from "./badge-sync.ts";
 import { sendExpoPush } from "./expo.ts";
@@ -2233,7 +2233,7 @@ const PURGE_BATCH_SIZE = 1000;
  * older than `BOT_TRACE_RETENTION_DAYS`. And email bundles
  * (`notification_email_batches`) older than `EMAIL_BATCH_RETENTION_DAYS`.
  * And contact requests not accepted within `REQUEST_EXPIRY_DAYS`, withdrawn
- * rather than deleted (data/contacts.ts).
+ * rather than deleted (data/contacts.ts), and their bell rows deleted.
  *
  * In batches, each in its own transaction, so a first run over a year of
  * sessions holds no lock for long and a failure keeps what it had already
@@ -2369,10 +2369,12 @@ export async function runPurgeExpiredDataJob(
     twoStepChallenges: await drain((ctx) =>
       twoStepRepo.deleteExpiredChallengesForJob(ctx, now, batchSize),
     ),
-    // Kontakter: a request not accepted in 90 days goes, for both sides.
-    contactRequests: await drain((ctx) =>
-      contactsRepo.withdrawExpiredRequestsForJob(ctx, contactRequestCutoff, batchSize),
-    ),
+    // Kontakter: a request not accepted in 90 days goes, for both sides, and from the bell.
+    contactRequests: await drain(async (ctx) => {
+      const gone = await contactsRepo.withdrawExpiredRequestsForJob(ctx, contactRequestCutoff, batchSize);
+      await withdrawContactRequestNotifications(ctx, gone);
+      return gone.length;
+    }),
   };
 
   // One JSON line a night, the shape and the `silent` rule `logBunny` in

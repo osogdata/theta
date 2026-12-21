@@ -223,17 +223,18 @@ export async function declineRequest(ctx: DataContext, toId: number, id: number)
 
 /**
  * The sender takes it back. A declined one too: it is still "sent" to them.
- * The row stays, so its decline still counts for the cooldown.
+ * The row stays, so its decline still counts for the cooldown. The recipient,
+ * or null when it was not the sender's to take back.
  */
-export async function withdrawRequest(ctx: DataContext, fromId: number, id: number): Promise<boolean> {
+export async function withdrawRequest(ctx: DataContext, fromId: number, id: number): Promise<number | null> {
   const rows = await ctx.tx
     .update(contactRequests)
     .set({ withdrawnAt: new Date() })
     .where(
       and(eq(contactRequests.id, id), eq(contactRequests.fromUserId, fromId), isNull(contactRequests.withdrawnAt)),
     )
-    .returning({ id: contactRequests.id });
-  return rows.length > 0;
+    .returning({ toUserId: contactRequests.toUserId });
+  return rows[0]?.toUserId ?? null;
 }
 
 /**
@@ -247,14 +248,20 @@ export const REQUEST_EXPIRY_DAYS = 90;
  * The nightly purge's half of `REQUEST_EXPIRY_DAYS`: up to `limit` requests
  * sent before `cutoff` and not withdrawn are withdrawn, exactly as the sender
  * taking them back would (`withdrawRequest`), so every read here already
- * treats them as gone and a decline still holds its 30 days. Nobody is told.
- * The outer conditions are repeated so a resend that rewrote the row
- * meanwhile is left alone. `contact_requests_live_created_at_idx` serves the
+ * treats them as gone and a decline still holds its 30 days. Nobody is told,
+ * and the recipient's bell row goes as after a withdraw: the caller's part
+ * (`withdrawContactRequestNotifications`), so it returns the pairs. The outer
+ * conditions are repeated so a resend that rewrote the row meanwhile is left
+ * alone. `contact_requests_live_created_at_idx` serves the
  * pick, and the stamp takes the row out of that index.
  */
-export async function withdrawExpiredRequestsForJob(ctx: DataContext, cutoff: Date, limit: number): Promise<number> {
+export async function withdrawExpiredRequestsForJob(
+  ctx: DataContext,
+  cutoff: Date,
+  limit: number,
+): Promise<{ fromUserId: number; toUserId: number }[]> {
   const due = and(isNull(contactRequests.withdrawnAt), lt(contactRequests.createdAt, cutoff));
-  const rows = await ctx.tx
+  return ctx.tx
     .update(contactRequests)
     .set({ withdrawnAt: new Date() })
     .where(
@@ -266,8 +273,7 @@ export async function withdrawExpiredRequestsForJob(ctx: DataContext, cutoff: Da
         ),
       ),
     )
-    .returning({ id: contactRequests.id });
-  return rows.length;
+    .returning({ fromUserId: contactRequests.fromUserId, toUserId: contactRequests.toUserId });
 }
 
 /**

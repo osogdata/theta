@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { act, render, renderHook, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -14,6 +14,7 @@ import type { Notification } from "@/lib/hooks/useNotifications";
 
 
 import { ContactRequestActions } from "../ContactRequestActions";
+import { useAcceptContactRequest } from "@/lib/hooks/useContacts";
 
 const meta = { requestId: "req_test" };
 const avatar = { small: "", medium: "", large: "" };
@@ -212,6 +213,41 @@ describe("ContactRequestActions", () => {
     for (const name of ["Accepter: Carla Krog", "Afvis: Carla Krog"]) {
       expect((await screen.findByRole("button", { name })).className).toContain("border-primary");
     }
+  });
+
+  // R17: one pair of buttons cannot answer five people; the row opens Kontakter instead.
+  const rolledUp = (requestId: number) =>
+    notification(requestId, {
+      text: "Carla, Dan, Eva og 2 andre vil gerne være din kontakt",
+      href: "/kontakter",
+      // The server sends no id on such a row; with one, the row still has no buttons.
+      template: { key: "contact_request_grouped", params: { actorName: "Carla, Dan, Eva og 2 andre", contactRequestId: requestId } },
+      uniqueActorCount: 5,
+      groupedIds: [70, 71, 72, 73, 74] as Notification["groupedIds"],
+      notificationCount: 5,
+      unreadCount: 5,
+    });
+
+  it("shows no buttons on several requests rolled into one row", async () => {
+    waiting = [32];
+    const { container } = renderRow(rolledUp(32));
+    expect(container.innerHTML).toBe("");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("reads the lists again when a request answered elsewhere sits in a rolled-up row, all but the open bell's", async () => {
+    waiting = [33];
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(LIST, pagesOf(rolledUp(33)));
+    qc.setQueryData(BELL, pagesOf(rolledUp(33)));
+    const { result } = renderHook(() => useAcceptContactRequest(), {
+      wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+    });
+    await act(() => result.current.mutateAsync(33));
+    // Not marked read whole: the server took one asker out of it, and the next read says how it looks now.
+    expect(rowIn(qc, LIST).isRead).toBe(false);
+    expect(qc.getQueryState(LIST)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(BELL)?.isInvalidated).toBe(false);
   });
 
   it("is nothing on any other notification", () => {
