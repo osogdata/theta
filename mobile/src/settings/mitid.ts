@@ -7,7 +7,7 @@ import { Alert, AppState, Platform } from "react-native";
 
 import { useAuthMaybe, type Me } from "../auth/AuthProvider";
 import { errorCode } from "../auth/http";
-import { MITID_FLOW, readStored, writeStored } from "../cache";
+import { MITID_FLOW, MITID_TAKEN, readStored, writeStored } from "../cache";
 import { FEED_PROMPTS_KEY } from "../cachePolicy";
 import { FIXTURES, MITID_TAB_E2E, MITID_TAB_LEGACY, THETA_URL } from "../config";
 import { useApi } from "../dm/hooks";
@@ -24,7 +24,7 @@ import { MITID_RESUME_PATH, MITID_RETURN, mitidLink } from "../shell/routes";
 import { useToast } from "../ui/Toast";
 import { serverMessage } from "../comments/hooks";
 import common from "../i18n/messages/common";
-import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefusal, mitidReturn, mitidStillOpen, type MitidFlowRecord, type MitidMessage } from "./logic";
+import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefusal, mitidReturn, mitidSpent, mitidStillOpen, type MitidFlowRecord, type MitidMessage } from "./logic";
 
 /**
  * MITID IN A NATIVE AUTH SESSION (OSO-846). MitID refuses to run in an
@@ -50,6 +50,17 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * record's state makes the outcome and keeps it on the record; any later one
  * gets the same promise; a link for no live record is ignored. ONE place shows
  * an outcome: the running `start` (its own record's), else `take`.
+ *
+ * A CODE GOES TO THE SERVER ONCE (THETA-MOBILE-1K, THETA-APP-24, 2026-12-21).
+ * Idura refuses a code the second time, and the server then says 422 though
+ * the first exchange may have verified the member. The app sent one twice in
+ * two ways: `exchangeOnceMore`'s retry, after a first call that died on the
+ * phone but had reached the server; and a link handed to the app once more,
+ * minutes later, when memory no longer knew of the exchange (a new process:
+ * the link that cold-started the app, or the task's intent on Android). So the
+ * spent states are on disk too (`taken`, logic.ts `mitidSpent`), and a 422 of
+ * the exchange is checked against `/me/verification` before the member is
+ * told it failed (`verifiedDespite`).
  *
  * The shell owns the flow (`useMitidFlow`) and hands `start` to the buttons; a
  * page's own MitID button is taken over (routes.ts `takeOverPattern`,
@@ -124,8 +135,18 @@ function completedLine(done: Completed | null, tv: (typeof verificationMessages)
 }
 
 let record: Flow | null | undefined; // undefined: not read from disk yet
-/** The states whose code went to the server, newest last: their links again are spent (`mitidOlderLink`). */
-const taken: string[] = [];
+/**
+ * The states whose code went to the server, newest last: their links again are
+ * spent (logic.ts `mitidSpent`). On disk, and not emptied with the record: the
+ * record goes when its link is taken, the spent state must outlive it.
+ */
+let taken: string[] | undefined; // undefined: not read from disk yet
+const getTaken = () => taken ?? (taken = readStored<string[]>(MITID_TAKEN) ?? []);
+const spend = (state: string) => {
+  const t = getTaken();
+  if (t.push(state) > 10) t.shift();
+  writeStored(MITID_TAKEN, t);
+};
 const getRecord = () => (record === undefined ? (record = readStored<Flow>(MITID_FLOW)) : record);
 /** On disk only while no link was taken: a taken flow's later links are memory's to answer. */
 const setRecord = (r: Flow | null) => {
@@ -206,13 +227,17 @@ export function useMitidFlow(
       // Idura's error without a state belongs to the live flow — running, or Android's kept one after `dismiss`.
       const state = back.state ?? ("reason" in back ? rec?.state : undefined);
       if (rec?.outcome && (rec.outcomeState ?? rec.state) === state) return { outcome: rec.outcome, created: false, web: rec.web };
+      // A code goes to the server once: its link again, from any path or process, is spent (logic.ts `mitidSpent`).
+      if (mitidSpent(back, getTaken())) {
+        Sentry.addBreadcrumb({ category: "mitid", message: "spent link", data: seen });
+        return fromSession ? { outcome: Promise.resolve("again"), created: true } : null;
+      }
       const refused = mitidRefusal(rec, state, meId, Date.now());
       // An older attempt's tab answered this session (THETA-MOBILE-12): see what it brought before refusing it.
-      const older = refused === "stateMismatch" && fromSession ? mitidOlderLink(rec!, back, taken, Date.now()) : null;
+      const older = refused === "stateMismatch" && fromSession ? mitidOlderLink(rec!, back, Date.now()) : null;
       if (older === "again") return { outcome: Promise.resolve("again"), created: true };
       if (refused && !older) return fromSession ? { outcome: Promise.resolve(failed(refused, undefined, undefined, seen)), created: true } : null;
-      // A code goes to the server once: its link again finds it spent.
-      if (!("reason" in back) && taken.push(back.state) > 10) taken.shift();
+      if (!("reason" in back)) spend(back.state);
       const outcome =
         "reason" in back
           ? Promise.resolve(failed(back.reason, back.detail))
