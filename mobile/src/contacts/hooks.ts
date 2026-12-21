@@ -1,10 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 
+import { useAuthMaybe } from "../auth/AuthProvider";
 import { serverMessage } from "../comments/hooks";
 import { useApi } from "../dm/hooks";
 import { useT } from "../i18n";
 import m from "../i18n/messages/contacts";
+import { readContactRequestRows } from "../notifications/hooks";
 import { profileKey } from "../profile/hooks";
 import { useToast } from "../ui/Toast";
 
@@ -44,10 +46,17 @@ export function useContactsChanged() {
  * or "Det lykkedes ikke"; a refusal for verification has opened its sheet and
  * the toast stays quiet (src/verification/gate.ts). Answered or not, the
  * lists and the profile read again: a request withdrawn meanwhile (404) goes.
+ *
+ * ANSWERED, ITS NOTIFICATION IS READ, at once (the web's `readRequestRows`):
+ * an Accepter or Afvis press, or Tilføj on somebody who asked first, and the
+ * server has read the asker's request rows. The bell's lists follow, and the
+ * tab badge with a `/me` read.
  */
 export function useContactWrite() {
   const tm = useT(m);
   const toast = useToast();
+  const qc = useQueryClient();
+  const refreshMe = useAuthMaybe()?.refreshMe;
   const changed = useContactsChanged();
   const [busy, setBusy] = useState<string | null>(null);
   const busyNow = useRef(false);
@@ -57,6 +66,10 @@ export function useContactWrite() {
     setBusy(key);
     try {
       const answer = await write();
+      if (answersRequest(key, answer)) {
+        readContactRequestRows(qc, userId);
+        refreshMe?.();
+      }
       const said = done?.(answer);
       if (said) toast(said);
     } catch (e) {
@@ -68,4 +81,10 @@ export function useContactWrite() {
     }
   };
   return { busy, run };
+}
+
+/** The press answered a request from the person: Accepter, Afvis, or a Tilføj that made a contact. Not a 404 gone quietly (null). */
+function answersRequest(key: string, answer: unknown): boolean {
+  if (answer == null) return false;
+  return /^(accept|decline)\b/.test(key) || (answer as { data?: { state?: string } | null }).data?.state === "contact";
 }
