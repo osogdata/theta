@@ -1404,6 +1404,57 @@ export async function withdrawContactRequestNotification(pair: {
 }
 
 /**
+ * A WITHDRAW-AND-SEND WITHIN 30 DAYS PINGS NOBODY AGAIN, BUT IS STILL IN THE
+ * BELL (OSO-2339). The withdraw took the recipient's row, so once the resend
+ * committed, a live request with no row gets one back: bell only, no push and
+ * no e-mail, so the "told once per 30 days" promise holds. Opens its own
+ * system context, as the route may not, and never fails the request.
+ */
+export async function retellContactRequestQuietly(pair: {
+  fromUserId: number;
+  toUserId: number;
+}): Promise<void> {
+  try {
+    const inBell = await notificationsRepo.withSystemData(async (ctx) => {
+      const requestId = await notificationsRepo.liveContactRequestWithoutNotificationForJob(ctx, pair);
+      if (requestId == null) return false;
+      const sender = await producersRepo.actorRef(ctx, pair.fromUserId);
+      if (!sender) return false;
+      const row = await notify(ctx, {
+        userId: pair.toUserId,
+        actorId: sender.id,
+        notificationType: NOTIFICATION_TYPES.contactRequest,
+        data: { display_name: display(sender), user_id: sender.id, contact_request_id: requestId },
+        bellOnly: true,
+      });
+      return row?.inBell === true;
+    });
+    // No push carries the badge this time: the phones are told it moved.
+    if (inBell) await syncBadge(pair.toUserId);
+  } catch (error) {
+    reportError(error, { where: "contact-request-retell-notification" });
+  }
+}
+
+/**
+ * A BLOCK READS LIKE A WITHDRAW AND A DECLINE (D7), in the bell too: the
+ * blocked person loses the row for the blocker's request, as a withdraw takes
+ * it, and the blocker's rows from the blocked person are read, as a decline
+ * reads them. `ctx` is the BLOCKER's request transaction (the read is theirs,
+ * and the caller syncs their badge); the delete waits for its commit, which
+ * withdrew the request, and opens its own system context.
+ */
+export async function severContactRequestNotificationsOnBlock(
+  ctx: DataContext,
+  pair: { blockerId: number; blockedId: number },
+): Promise<void> {
+  if (ctx.viewer.id !== pair.blockerId) throw new Error("severContactRequestNotificationsOnBlock: not the blocker's context");
+  await notificationsRepo.markContactRequestNotificationsRead(ctx, pair.blockedId);
+  const run = () => withdrawContactRequestNotification({ fromUserId: pair.blockerId, toUserId: pair.blockedId });
+  if (!afterCommit(ctx.tx, run)) await run();
+}
+
+/**
  * An invitation reached somebody who ALREADY HAS AN ACCOUNT — spec §2.5.
  *
  * The whole point is that this replaces a mail rather than adding to one. The

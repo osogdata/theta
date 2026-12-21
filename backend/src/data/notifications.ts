@@ -12,6 +12,7 @@ import {
   lte,
   max,
   ne,
+  notExists,
   notInArray,
   or,
   sql,
@@ -1264,6 +1265,49 @@ export async function deleteWithdrawnContactRequestNotificationsForJob(
     )
     .returning({ userId: notifications.userId, read: notifications.read });
   return [...new Set(rows.filter((r) => !r.read).map((r) => r.userId))];
+}
+
+/**
+ * A WAITING CONTACT REQUEST WITH NO BELL ROW (OSO-2339): the id of the
+ * request from `fromUserId` to `toUserId` when it is live (not withdrawn, not
+ * declined) and the recipient has no `contactRequest` row from the sender, or
+ * null. A withdraw takes the row (above), so a resend within the 30 days that
+ * pings nobody again leaves a live request with none; this finds it for
+ * `retellContactRequestQuietly`. System context: the rows are the recipient's.
+ *
+ * The request row is locked (`FOR SHARE`) until the caller commits, so a
+ * withdraw racing it either commits first, and this finds it withdrawn, or
+ * waits, and its delete then takes the row written meanwhile.
+ */
+export async function liveContactRequestWithoutNotificationForJob(
+  ctx: DataContext,
+  pair: { fromUserId: number; toUserId: number },
+): Promise<number | null> {
+  const rows = await ctx.tx
+    .select({ id: contactRequests.id })
+    .from(contactRequests)
+    .where(
+      and(
+        eq(contactRequests.fromUserId, pair.fromUserId),
+        eq(contactRequests.toUserId, pair.toUserId),
+        isNull(contactRequests.withdrawnAt),
+        isNull(contactRequests.declinedAt),
+        notExists(
+          ctx.tx
+            .select({ one: sql`1` })
+            .from(notifications)
+            .where(
+              and(
+                eq(notifications.userId, pair.toUserId),
+                eq(notifications.actorId, pair.fromUserId),
+                eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest),
+              ),
+            ),
+        ),
+      ),
+    )
+    .for("share");
+  return rows[0]?.id ?? null;
 }
 
 /**

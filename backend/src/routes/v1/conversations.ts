@@ -51,6 +51,7 @@ import {
   notifyConversationMembership,
   notifyDmReport,
   notifyParticipantsAdded,
+  severContactRequestNotificationsOnBlock,
 } from "../../modules/notifications/producers.ts";
 import { publishMessage } from "../../modules/dms/publish.ts";
 import { SEARCH_HITS, oneSearchAtATime, searchMessages } from "../../modules/dms/search.ts";
@@ -1953,6 +1954,7 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
                * does not reach.
                */
               await usersRepo.putBlock(ctx, user.id, target.id);
+              await severContactRequestNotificationsOnBlock(ctx, { blockerId: user.id, blockedId: target.id });
               for (const id of await usersRepo.listDirectConversationIdsWith(
                 ctx,
                 target.id,

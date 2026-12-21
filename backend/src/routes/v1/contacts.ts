@@ -15,6 +15,7 @@ import { syncBadge } from "../../modules/notifications/badge-sync.ts";
 import {
   notifyContactAccepted,
   notifyContactRequest,
+  retellContactRequestQuietly,
   withdrawContactRequestNotification,
 } from "../../modules/notifications/producers.ts";
 import {
@@ -147,9 +148,11 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
       if (targetId === viewer) {
         throw new Problem("validationFailed", { message: t(userMessages).cannotContactSelf });
       }
-      const out = await request.data((ctx) => addContact(ctx, viewer, targetId));
+      const { retell, ...out } = await request.data((ctx) => addContact(ctx, viewer, targetId));
       // Accepting their waiting request read its bell rows: the phones' badge follows.
       if (out.state === "contact") await syncBadge(viewer);
+      // A withdraw took the row; the quiet resend puts it back, unpinged.
+      if (retell) await retellContactRequestQuietly({ fromUserId: viewer, toUserId: targetId });
       return ok(out);
     },
   });
@@ -291,7 +294,11 @@ async function isContactable(ctx: DataContext, userId: number): Promise<boolean>
  * every new send alike, so it cannot tell a blocked pair from another), and
  * only then whether it really goes anywhere.
  */
-async function addContact(ctx: DataContext, viewerId: number, targetId: number) {
+async function addContact(
+  ctx: DataContext,
+  viewerId: number,
+  targetId: number,
+): Promise<{ state: "contact" | "outgoing" | "none"; requestId: number | null; retell?: boolean }> {
   if (!(await isContactable(ctx, targetId))) throw new Problem("notFound");
   await contactsRepo.lockPair(ctx, viewerId, targetId);
   if (await contactsRepo.areContacts(ctx, viewerId, targetId)) return { state: "contact" as const, requestId: null };
@@ -316,10 +323,13 @@ async function addContact(ctx: DataContext, viewerId: number, targetId: number) 
   // Worked out the same way on every path, silent or not, so the row the
   // sender reads back (its `createdAt`) cannot tell a block or a decline.
   // One edge this accepts: a silent resend moves `createdAt` too, so after an
-  // unblock, a withdraw and resend within 30 days of it waits unannounced (it
-  // still shows as incoming). Rare, and it tells the sender nothing.
+  // unblock, a withdraw and resend within 30 days of it gets a bell row but no
+  // push or e-mail. Rare, and it tells the sender nothing.
   const renotify = !mine || now - mine.createdAt.getTime() >= COOLDOWN_MS;
   const id = await contactsRepo.putRequest(ctx, viewerId, targetId, { declined: silent, renotify });
   if (renotify && !silent) await notifyContactRequest(ctx, { fromId: viewerId, toId: targetId, requestId: id });
-  return { state: "outgoing" as const, requestId: id };
+  // Not renotified, it still waits in their bell: the withdraw took its row,
+  // so the route writes it back after the commit, without a push or e-mail.
+  // Its `createdAt` stays, and with it R12's 90-day clock.
+  return { state: "outgoing" as const, requestId: id, retell: !renotify && !silent };
 }

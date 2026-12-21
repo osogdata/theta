@@ -51,6 +51,7 @@ import {
 import { cookieLocale } from "../../http/locale.ts";
 import { DEFAULT_LOCALE, t, withLocale } from "../../lib/i18n.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
+import { severContactRequestNotificationsOnBlock } from "../../modules/notifications/producers.ts";
 import { mailNameUndo } from "../../modules/users/name-undo.ts";
 import userMessages from "../../messages/users.ts";
 import sharedMessages from "../../messages/shared.ts";
@@ -694,6 +695,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           }
 
           const block = await usersRepo.putBlock(ctx, user.id, target.id);
+          // Its contact requests' bell rows read as after a withdraw and a decline (D7).
+          await severContactRequestNotificationsOnBlock(ctx, { blockerId: user.id, blockedId: target.id });
 
           /**
            * DECLINE EVERY LIVE 1:1, not just the newest.
@@ -716,7 +719,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           return { user: target, createdAt: block.createdAt.toISOString() };
         }),
       );
-      // The declined conversations leave the badge (OSO-1442).
+      // The declined conversations and the read requests leave the badge (OSO-1442).
       await syncBadge(user.id);
       return blocked;
     },
