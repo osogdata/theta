@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { appPlatform } from "./app-platform.ts";
 
 /**
@@ -28,26 +28,43 @@ import { appPlatform } from "./app-platform.ts";
  * news. A failing one is, so anything but a 2xx is still written.
  *
  * Registered on the root, so it sees every route; onResponse, so the status is
- * final. A request whose client hung up mid-handler never reaches onResponse
- * and is not logged here; the "slow request" line (request-metrics.ts) covers
- * the slow ones of those.
+ * final.
+ *
+ * A CLIENT THAT HUNG UP BEFORE THE RESPONSE gets a "client gone" line instead,
+ * with the same fields and `aborted: true`, and no status (none went out). It
+ * was logged nowhere: a write to a destroyed socket emits no 'finish', so
+ * onResponse never runs, and Fastify's `onRequestAbort` fires only while the
+ * message is still incomplete, not for a POST whose body was read before the
+ * handler started (password-work.ts has the same finding). The app's MitID
+ * completion is exactly that POST: the phone is suspended behind the MitID
+ * app, the 201 goes to nobody, and the member's verification had no line with
+ * their id on it (THETA-APP-24). The raw response's 'close' is the one event
+ * every ending has, after 'finish' for an answer that went out and by itself
+ * when the socket went first; the line is written for the second case only,
+ * so an ordinary request is still logged once.
  */
 const PROBES = new Set(["/health", "/health/live"]);
 
 export function installRequestLog(app: FastifyInstance): void {
+  const fieldsOf = (request: FastifyRequest, reply: FastifyReply) => ({
+    req: request,
+    route: request.routeOptions.url ?? "unmatched",
+    ms: Math.round(reply.elapsedTime * 10) / 10,
+    ...(request.authUser ? { userId: request.authUser.id } : {}),
+    ...withPlatform(request.headers["user-agent"]),
+  });
   app.addHook("onResponse", async (request, reply) => {
     const status = reply.statusCode;
     if (status < 300 && PROBES.has(request.routeOptions.url ?? "")) return;
-    const fields = {
-      req: request,
-      res: { statusCode: status },
-      route: request.routeOptions.url ?? "unmatched",
-      ms: Math.round(reply.elapsedTime * 10) / 10,
-      ...(request.authUser ? { userId: request.authUser.id } : {}),
-      ...withPlatform(request.headers["user-agent"]),
-    };
+    const fields = { ...fieldsOf(request, reply), res: { statusCode: status } };
     if (status >= 500) request.log.error(fields, "request completed");
     else request.log.info(fields, "request completed");
+  });
+  app.addHook("onRequest", async (request, reply) => {
+    reply.raw.once("close", () => {
+      if (reply.raw.writableFinished) return;
+      request.log.warn({ ...fieldsOf(request, reply), aborted: true }, "client gone");
+    });
   });
 }
 
