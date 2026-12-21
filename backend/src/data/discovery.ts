@@ -1231,8 +1231,8 @@ export interface SearchPage {
 }
 
 interface SearchOptions {
-  corpus?: boolean;
-  shadow?: boolean;
+  /** One execution: shadow runs the corpus comparison, not the serving query. */
+  mode: "legacy" | "corpus" | "shadow";
   /** Already trimmed. The caller answers an empty page for a term too short. */
   term: string;
   /** `toPrefixTsQuery(term)`, or null when the term has no lexemes. */
@@ -1323,7 +1323,7 @@ export async function searchRanked(
   const wanted = new Set(opts.types);
   const inGroup = opts.inGroup;
   if (inGroup != null) wanted.delete("groups");
-  const corpus = opts.corpus === true;
+  const corpus = opts.mode !== "legacy";
   const escaped = escapeLike(opts.term);
   const pattern = (value: string) => corpus ? sql`search_fold(${value})` : sql`${value}`;
   const prefix = pattern(`${escaped}%`);
@@ -1340,7 +1340,7 @@ export async function searchRanked(
   /** The most rows one arm can put on the page, plus the one that says there is more. */
   const cap = perType == null ? opts.limit + 1 : perType + 1;
 
-  await ctx.tx.execute(opts.shadow ? sql`SET LOCAL statement_timeout = '2s'`
+  await ctx.tx.execute(opts.mode === "shadow" ? sql`SET LOCAL statement_timeout = '2s'`
     : sql.raw(`SET LOCAL statement_timeout = '${SEARCH_STATEMENT_TIMEOUT}'`));
   // `prefixQuery`'s Danish half is empty for a stop word, and Postgres says so
   // in a NOTICE on every such keystroke; the `simple` half answers it.

@@ -297,7 +297,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
       const start = performance.now();
       const result = await request.data(async (ctx) => {
         const page = await discoveryRepo
-          .searchRanked(ctx, { ...options, corpus, signal: abandoned.signal })
+          .searchRanked(ctx, { ...options, mode: corpus ? "corpus" : "legacy", signal: abandoned.signal })
           .catch((error: unknown) => {
             // Cut off by the 30-second ceiling, or cancelled above. Either way
             // the answer is unknown, not empty — and a caller who left reads
@@ -354,7 +354,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
       if (provider === "shadow" && !cursor && Math.random() < 0.05) {
         void shadowSearch(
           () => request.data((ctx) => discoveryRepo.searchRanked(ctx, {
-            ...options, tsQuery: toPrefixTsQuery(term.normalize("NFC")), corpus: true, shadow: true,
+            ...options, tsQuery: toPrefixTsQuery(term.normalize("NFC")), mode: "shadow",
           })), page,
           (fields) => request.log.info({ ...fields, legacyMs: result.elapsed, types,
             scope: inGroup == null ? "global" : "group" }, "search comparison"),

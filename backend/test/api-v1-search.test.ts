@@ -791,7 +791,7 @@ describe("GET /api/v1/search — short terms and perType", () => {
         });
         await discoveryRepo.searchRanked(
           { viewer: ctx.viewer, tx },
-          { term: SHORT, tsQuery: toPrefixTsQuery(SHORT), types: ["groups"], limit, after: null },
+          { mode: "legacy", term: SHORT, tsQuery: toPrefixTsQuery(SHORT), types: ["groups"], limit, after: null },
         );
         return loops;
       });
@@ -914,9 +914,11 @@ describe("GET /api/v1/search — short terms and perType", () => {
     expect(hit.memberCount).toBe(1);
   });
 
-  it("caps the search query at thirty seconds, for its own transaction only", async () => {
+  it.each(["legacy", "corpus", "shadow"] as const)("sets a transaction-local timeout for %s search", async (mode) => {
+    const timeout = mode === "shadow" ? "2s" : "30s";
     const inside = await withData(ANONYMOUS, async (ctx) => {
       await discoveryRepo.searchRanked(ctx, {
+        mode,
         term: TERM,
         tsQuery: toPrefixTsQuery(TERM),
         types: discoveryRepo.SEARCH_TYPES,
@@ -926,12 +928,12 @@ describe("GET /api/v1/search — short terms and perType", () => {
       const rows = await ctx.tx.execute<{ statement_timeout: string }>(sql`SHOW statement_timeout`);
       return rows[0]!.statement_timeout;
     });
-    expect(inside).toBe("30s");
+    expect(inside).toBe(timeout);
     const after = await withData(ANONYMOUS, async (ctx) => {
       const rows = await ctx.tx.execute<{ statement_timeout: string }>(sql`SHOW statement_timeout`);
       return rows[0]!.statement_timeout;
     });
-    expect(after).not.toBe("30s");
+    expect(after).not.toBe(timeout);
   });
 });
 
