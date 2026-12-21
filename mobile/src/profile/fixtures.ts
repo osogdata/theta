@@ -57,6 +57,8 @@ const problem = (status: number, code: string, message: string): ApiResponse => 
 /** What the fixture server keeps for Jakob until he is verified. */
 const held: { group: { id: EntityId<"group">; slug: string; name: string }; createdAt: string }[] = [];
 let meetingRequest: { id: EntityId<"verificationRequest">; reason: string; createdAt: string } | null = null;
+/** How many MitID flows were started: each gets a state of its own. */
+let mitidFlows = 0;
 
 /**
  * The server's write gate, for the fixture account in `enforced` mode: asked
@@ -334,9 +336,11 @@ export function handleProfileRequest({ method, path, query, body }: ApiRequest):
   }
   if (method === "DELETE" && /^\/me\/held-group-creations\/\d+$/.test(path)) return { status: 204, body: null };
   if (method === "POST" && path === "/me/verification/complete-held") return ok({ joins: [], createdGroups: [] });
-  // MitID (OSO-846): src/settings/mitid.ts skips the browser in fixture mode, so any code "verifies".
+  // MitID (OSO-846): src/settings/mitid.ts skips the browser in fixture mode, so any code "verifies". A state of the
+  // server's shape (logic.ts `stateMadeAt`), new each time: a code goes to the server once, and a second flow with
+  // the first's state would find it spent (mitid.ts `taken`).
   if (method === "POST" && path === "/me/identity-verification/app-flow") {
-    return ok({ authorizeUrl: "https://theta-test.idura.broker/oauth2/authorize", state: "app.fixture.x" });
+    return ok({ authorizeUrl: "https://theta-test.idura.broker/oauth2/authorize", state: `app.${Math.floor(Date.now() / 1000).toString(36)}.f${mitidFlows++}` });
   }
   if (method === "POST" && path === "/me/identity-verification/app-flow/complete") {
     PEOPLE[FIXTURE_ME.id].verified = true;
