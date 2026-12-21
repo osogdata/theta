@@ -259,9 +259,41 @@ export function startAppFlow(
 }
 
 /**
+ * THE EXCHANGE YIELDED NO TOKEN: Idura refused the code (`invalid_grant`, no
+ * `cause`), answered another 400 (`cause` an `IduraRefusal`) or could not be
+ * reached (`cause` what `fetch` threw). Its own class so that
+ * `/me/identity-verification/app-flow/complete` can tell it from the state
+ * checks' refusals: a phone that re-sends a spent code after a success it
+ * never saw is answered that success (registrations.ts). The member's
+ * sentence is "try again" either way.
+ */
+export class CodeExchangeFailed extends Problem {
+  constructor(cause?: unknown) {
+    super("validationFailed", { message: t(authMessages).mitidUnverifiable, cause });
+    this.name = "CodeExchangeFailed";
+  }
+
+  /**
+   * To Sentry (where `mitid-token-exchange`), with Idura's reason as a tag.
+   * Not for `invalid_grant`: a spent or expired code, or a verifier derived
+   * for somebody else, is the member's flow going wrong and no alarm;
+   * everything else is ours or Idura's.
+   */
+  report(request: FastifyRequest): void {
+    if (this.cause === undefined) return;
+    reportError(this.cause, {
+      requestId: request.id,
+      where: "mitid-token-exchange",
+      ...(this.cause instanceof IduraRefusal && { tags: { idura_reason: this.cause.reason } }),
+    });
+  }
+}
+
+/**
  * The id token for the code the app brought back, and the nonce it must
  * carry. A malformed, expired or future state and a refused exchange are
- * each a `422 validationFailed` with the member's sentence.
+ * each a `422 validationFailed` with the member's sentence; the exchange's
+ * is a `CodeExchangeFailed`.
  */
 export async function appFlowIdToken(
   request: FastifyRequest,
@@ -269,6 +301,8 @@ export async function appFlowIdToken(
   userId: number,
   body: { code: string; state: string },
   purpose: AppFlowPurpose,
+  /** `false`: the caller reports a failed exchange itself, or forgives it (registrations.ts). */
+  report = true,
 ): Promise<{ idToken: string; nonce: string }> {
   const { code, state } = body;
   const freshness = checkAppState(state);
@@ -285,7 +319,12 @@ export async function appFlowIdToken(
   }
 
   const derive = (kind: "verifier" | "nonce") => deriveAppSecret(cfg.cprHmacSecret, kind, userId, state, purpose);
-  let idToken: string | null = null;
+  const failed = (cause?: unknown) => {
+    const failure = new CodeExchangeFailed(cause);
+    if (report) failure.report(request);
+    return failure;
+  };
+  let idToken: string | null;
   try {
     idToken = await exchangeAppCode({
       domain: cfg.domain,
@@ -297,10 +336,8 @@ export async function appFlowIdToken(
   } catch (error) {
     // Idura unreachable or broken, not the member's doing: reported, and
     // still the member's "try again" rather than a 500.
-    reportError(error, { requestId: request.id, where: "mitid-token-exchange" });
+    throw failed(error);
   }
-  if (!idToken) {
-    throw new Problem("validationFailed", { message: t(authMessages).mitidUnverifiable });
-  }
+  if (!idToken) throw failed();
   return { idToken, nonce: derive("nonce") };
 }

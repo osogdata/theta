@@ -154,7 +154,7 @@ function mitidIssuesCode(url: URL, sub: string, extra: Partial<Issued> = {}): st
   return code;
 }
 
-function complete(cookie: string, payload: { code: string; state: string }) {
+function complete(cookie: string, payload: { code: string; state: string; withName?: boolean }) {
   return app.inject({
     method: "POST",
     url: "/api/v1/me/identity-verification/app-flow/complete",
@@ -358,6 +358,51 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
     expect(reported).not.toHaveBeenCalled();
   });
 
+  /**
+   * THETA-APP-24: the app is suspended behind the MitID app when the 201 goes
+   * out, and sends the spent code again when it comes back. Idura refuses a
+   * used code with `invalid_request` and a description (not `invalid_grant`);
+   * a broker that is down meanwhile is the same success.
+   */
+  it("answers a verified member's re-sent, refused code as the success it was, unreported", async () => {
+    for (const refusal of [
+      () => Response.json({ error: "invalid_request", error_description: "code already used" }, { status: 400 }),
+      () => Response.json({ error: "invalid_grant" }, { status: 400 }),
+      () => new Response("upstream down", { status: 503 }),
+    ]) {
+      const { id, cookie } = await member();
+      const { state, url } = await startFlow(cookie);
+      const sub = uniq("resend-subject");
+      const code = mitidIssuesCode(url, sub);
+      const first = await complete(cookie, { code, state });
+      expect(first.statusCode).toBe(201);
+
+      tokenOverride = refusal;
+      const again = await complete(cookie, { code, state, withName: true });
+      expect(again.statusCode, again.body).toBe(201);
+      expect(again.json().data).toEqual({ ...first.json().data, nameOffer: null });
+      // Exchanged, not skipped: the refusal came from Idura.
+      expect(tokenRequests).toHaveLength(2);
+      expect(reported).not.toHaveBeenCalled();
+      expect(await boundHash(id)).toBe(cprHashOf(sub));
+      tokenRequests = [];
+      tokenOverride = null;
+    }
+  });
+
+  it("tells Sentry what Idura said, cut at 200 characters, for an unverified member", async () => {
+    const { cookie } = await member();
+    const { state } = await startFlow(cookie);
+    tokenOverride = () => Response.json({ error: "invalid_request", error_description: "x".repeat(300) }, { status: 400 });
+
+    const res = await complete(cookie, { code: "used-code", state });
+    expect(res.statusCode).toBe(422);
+    const [error, context] = reported.mock.calls[0]!;
+    const reason = `invalid_request: ${"x".repeat(200 - "invalid_request: ".length)}`;
+    expect(context).toEqual({ requestId: res.json().meta.requestId, where: "mitid-token-exchange", tags: { idura_reason: reason } });
+    expect((error as Error).message).toBe(`Idura token endpoint answered 400 ${reason}`);
+  });
+
   it("answers 422 and REPORTS when Idura fails or rejects OUR configuration", async () => {
     const { cookie } = await member();
     for (const override of [
@@ -418,7 +463,8 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
       for (let i = 0; i < limit + 1; i += 1) {
         statuses.push((await complete(cookie, { code: `c${i}`, state })).statusCode);
       }
-      expect(statuses.slice(0, -1).every((s) => s === 422)).toBe(true);
+      // Verified by now, so each refused code is answered 201 (above), but charged: the loop still ends.
+      expect(statuses.slice(0, -1).every((s) => s === 201)).toBe(true);
       expect(statuses.at(-1)).toBe(429);
       expect(tokenRequests).toHaveLength(limit);
     } finally {
@@ -441,6 +487,12 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe("cprAlreadyBound");
     expect(await boundHash(second.id)).toBeNull();
+
+    // Verified themselves, they are still refused the other's: a fresh code is exchanged, never forgiven.
+    const own = await startFlow(second.cookie);
+    expect((await complete(second.cookie, { code: mitidIssuesCode(own.url, uniq("own-subject")), state: own.state })).statusCode).toBe(201);
+    const c = await startFlow(second.cookie);
+    expect((await complete(second.cookie, { code: mitidIssuesCode(c.url, sub), state: c.state })).statusCode).toBe(409);
   });
 
   it("401s an anonymous caller", async () => {
