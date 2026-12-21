@@ -6,7 +6,18 @@ import { databaseSsl } from "../../src/db/tls.ts";
 
 const kinds = ["user", "group", "event", "post", "comment"] as const;
 type Kind = typeof kinds[number];
-const version = 1;
+type Mode = "audit" | "repair" | "backfill";
+type Progress = { mode: Mode; kind: Kind; count: number; ms: number; cursor?: string; differences?: number };
+
+function parseCursor(value: string) {
+  const [version, kind, after, high] = value.split(":");
+  if (version !== "v1" || !kinds.includes(kind as Kind) || !after || !high ||
+      !/^v1:[a-z]+:[1-9]\d{0,18}:[1-9]\d{0,18}$/.test(value) ||
+      BigInt(after) > BigInt(high) || BigInt(high) > 9223372036854775807n) {
+    throw new Error("Invalid --resume cursor; expected v1:kind:lastId:highId");
+  }
+  return { kind: kind as Kind, after, high };
+}
 
 // The type and ID, not text or a snapshot of the scopes, cross transaction boundaries.
 function source(tx: postgres.TransactionSql, kind: Kind) {
@@ -23,20 +34,15 @@ async function refresh(tx: postgres.TransactionSql, kind: Kind, ids: string[]) {
   if (ids.length) await tx`SELECT refresh_search_document(${kind}, i) FROM unnest(${ids}::bigint[]) i ORDER BY i`;
 }
 
-async function batch(db: postgres.Sql, kind: Kind, size: number) {
+async function batch(db: postgres.Sql, kind: Kind, size: number, after: string, high?: string) {
   return db.begin("isolation level read committed", async (tx) => {
-    await tx`INSERT INTO search_checkpoints(kind, version, high, last_id)
-      SELECT ${kind}, ${version}, coalesce(max(id),0), 0 FROM (${source(tx, kind)}) s
-      ON CONFLICT DO NOTHING`;
-    const [checkpoint] = await tx<{ high: string; last_id: string }[]>`SELECT high,last_id FROM search_checkpoints
-      WHERE kind=${kind} AND version=${version} FOR UPDATE`;
-    if (!checkpoint || checkpoint.high === checkpoint.last_id) return 0;
+    // Freeze the upper bound once per kind, including across restarts. Keep bigint IDs as strings.
+    const bound = high ?? (await tx<{ high: string }[]>`SELECT coalesce(max(id),0)::text AS high
+      FROM (${source(tx, kind)}) s`)[0]!.high;
     const ids = await tx<{id: string}[]>`SELECT id FROM (${source(tx, kind)}) s
-      WHERE id > ${checkpoint.last_id} AND id <= ${checkpoint.high} ORDER BY id LIMIT ${size}`;
+      WHERE id > ${after} AND id <= ${bound} ORDER BY id LIMIT ${size}`;
     await refresh(tx, kind, ids.map((row) => row.id));
-    const last = ids.at(-1)?.id ?? checkpoint.high;
-    await tx`UPDATE search_checkpoints SET last_id=${last} WHERE kind=${kind} AND version=${version}`;
-    return ids.length;
+    return { last: ids.at(-1)?.id, high: bound, count: ids.length };
   });
 }
 
@@ -69,18 +75,27 @@ async function retry<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function maintain(db: postgres.Sql, mode: "audit" | "repair" | "backfill", size: number,
-  progress: (info: object) => void = console.log) {
+export async function maintain(db: postgres.Sql, mode: Mode, size: number,
+  progress: (info: Progress) => void = console.log, resume?: string) {
+  if (resume !== undefined && mode !== "backfill") throw new Error("--resume is for backfill only");
+  const cursor = resume === undefined ? undefined : parseCursor(resume);
   if (!Number.isSafeInteger(size) || size < 1 || size > 10000) throw new Error("--batch must be 1..10000");
   let differences = 0;
-  for (const kind of kinds) {
-    let after = "0";
+  for (const kind of kinds.slice(cursor ? kinds.indexOf(cursor.kind) : 0)) {
+    const startAt = cursor?.kind === kind ? cursor : undefined;
+    let after = startAt?.after ?? "0";
+    let high = startAt?.high;
     for (;;) {
       const start = performance.now();
       if (mode === "backfill") {
-        const count = await retry(() => batch(db, kind, size));
-        if (!count) break;
-        progress({ mode, kind, count, ms: Math.round(performance.now() - start) });
+        if (after === high) break;
+        const result = await retry(() => batch(db, kind, size, after, high));
+        if (!result.last) break;
+        after = result.last;
+        high = result.high;
+        // Only publish after COMMIT. Replaying a previous cursor is safe.
+        progress({ mode, kind, count: result.count, ms: Math.round(performance.now() - start),
+          cursor: `v1:${kind}:${after}:${high}` });
       } else {
         const result = await retry(() => reconcile(db, kind, size, after, mode === "repair"));
         if (!result.last) break;
@@ -94,14 +109,21 @@ export async function maintain(db: postgres.Sql, mode: "audit" | "repair" | "bac
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { batch: { type: "string", default: "500" }, audit: { type: "boolean" }, repair: { type: "boolean" } } });
+  const { values } = parseArgs({ options: { resume: { type: "string" }, batch: { type: "string", default: "500" }, audit: { type: "boolean" }, repair: { type: "boolean" } } });
   if (values.audit && values.repair) throw new Error("Choose either --audit or --repair");
+  if (values.resume !== undefined) {
+    if (values.audit || values.repair) throw new Error("--resume is for backfill only");
+    parseCursor(values.resume);
+  }
   const url = process.env.DATABASE_ADMIN_URL;
   if (!url) throw new Error("DATABASE_ADMIN_URL is required");
   const db = postgres(url, { max: 1, ssl: databaseSsl(), onnotice: () => {} });
   try {
     const mode = values.audit ? "audit" : values.repair ? "repair" : "backfill";
-    const differences = await maintain(db, mode, Number(values.batch));
+    const differences = await maintain(db, mode, Number(values.batch), (info) => {
+      if (info.cursor) console.log(`${info.kind}: ${info.count} rows in ${info.ms}ms  --resume ${info.cursor}`);
+      else console.log(info);
+    }, values.resume);
     console.log({ mode, complete: true, differences });
     if (values.audit && differences) process.exitCode = 1;
   } catch (error) {

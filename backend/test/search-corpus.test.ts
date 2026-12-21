@@ -81,16 +81,36 @@ describe("search projection", () => {
     expect(await scopes("comment", child)).toEqual([b.id]);
   });
 
+  it("rejects malformed, incompatible and out-of-range resume cursors", async () => {
+    for (const cursor of ["", "v2:user:1:2", "v1:unknown:1:2", "v1:group:5:4", "v1:user:1:9223372036854775808"]) {
+      await expect(maintain(admin, "backfill", 1, () => {}, cursor)).rejects.toThrow("Invalid --resume");
+    }
+    await expect(maintain(admin, "audit", 1, () => {}, "v1:user:1:2")).rejects.toThrow("backfill only");
+  });
+
   it("resumes after a committed batch, audits without writing, repairs and skips identical rows", async () => {
     const a = await createUser({ name: "Alfa" }), b = await createUser({ name: "Beta" });
     await admin`DELETE FROM search_documents WHERE kind='user' AND source_id IN (${a.id},${b.id})`;
     expect(await audit()).toBe(2);
-    await expect(maintain(admin, "backfill", 1, () => { throw new Error("stop"); })).rejects.toThrow("stop");
-    await maintain(admin, "backfill", 2, () => {});
+    let cursor: string | undefined;
+    await expect(maintain(admin, "backfill", 1, (info) => {
+      cursor = info.cursor;
+      throw new Error("stop");
+    })).rejects.toThrow("stop");
+    expect(cursor).toMatch(/^v1:user:\d+:\d+$/);
+    const [, , last, high] = cursor!.split(":");
+    // Public IDs aren't sequential. Explicitly insert above the captured bound.
+    await admin`INSERT INTO users (id, first_name, email, active)
+      VALUES (${high!}::bigint + 1, 'Later', 'later-backfill@example.test', true)`;
+    const [expected] = await admin`SELECT count(*)::int AS remaining FROM users WHERE id > ${last!} AND id <= ${high!}`;
+    let scanned = 0;
+    await maintain(admin, "backfill", 2, (info) => {
+      if (info.kind === "user") scanned += info.count;
+    }, cursor);
+    expect(scanned).toBe(expected!.remaining);
     expect(await audit()).toBe(0);
     const snapshot = () => admin`SELECT xmin::text,ctid::text FROM search_documents WHERE source_id=${a.id}`;
     const before = await snapshot();
-    await admin`DELETE FROM search_checkpoints`;
     await maintain(admin, "backfill", 3, () => {});
     expect(await snapshot()).toEqual(before);
     await admin`UPDATE search_documents SET title='stale' WHERE kind='user' AND source_id=${b.id}`;

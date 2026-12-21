@@ -19,7 +19,3 @@ export const searchDocuments = pgTable("search_documents", {
   index("search_scope_words_idx").using("gin", t.groupIds, t.words),
   // The trigram index needs the extension, absent in the schema-only database.
 ]);
-
-export const searchCheckpoints = pgTable("search_checkpoints", {
-  kind: text().notNull(), version: integer().notNull(), high: fk().notNull(), lastId: fk().notNull(),
-}, (t) => [primaryKey({ columns: [t.kind, t.version] })]);

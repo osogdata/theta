@@ -1,4 +1,4 @@
--- Only the maintenance role and the source triggers write these tables. Never
+-- Only the maintenance role and the source triggers write this table. Never
 -- grant the application a definer function that returns arbitrary indexed text.
 CREATE TABLE search_documents (
   kind text NOT NULL, source_id bigint NOT NULL, title text NOT NULL, body text NOT NULL,
@@ -14,15 +14,11 @@ CREATE TABLE search_documents (
           ELSE kind IN ('post','comment') AND cardinality(group_ids) = 1 END END
   )
 );--> statement-breakpoint
-CREATE TABLE search_checkpoints (
-  kind text NOT NULL, version integer NOT NULL, high bigint NOT NULL, last_id bigint NOT NULL,
-  CONSTRAINT search_checkpoints_kind_version_pk PRIMARY KEY(kind, version)
-);--> statement-breakpoint
 CREATE INDEX search_scope_words_idx ON search_documents USING gin(group_ids, words);--> statement-breakpoint
 CREATE INDEX search_title_trgm_idx ON search_documents USING gin(title gin_trgm_ops);--> statement-breakpoint
-REVOKE ALL ON search_documents, search_checkpoints FROM theta_app, PUBLIC;--> statement-breakpoint
-ALTER TABLE search_checkpoints ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+REVOKE ALL ON search_documents FROM theta_app, PUBLIC;--> statement-breakpoint
 ALTER TABLE search_documents ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE search_documents FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 -- A reader of an event may not see every hosting group. Keep group_ids private.
 GRANT SELECT(kind,source_id,title,body,words,sort_at,version) ON search_documents TO theta_app;--> statement-breakpoint
 -- Backstop for direct reads. The query also applies the stricter listing,

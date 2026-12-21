@@ -14846,51 +14846,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.search_checkpoints": {
-      "name": "search_checkpoints",
-      "schema": "",
-      "columns": {
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "high": {
-          "name": "high",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_id": {
-          "name": "last_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "search_checkpoints_kind_version_pk": {
-          "name": "search_checkpoints_kind_version_pk",
-          "columns": [
-            "kind",
-            "version"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.search_documents": {
       "name": "search_documents",
       "schema": "",
