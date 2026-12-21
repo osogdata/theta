@@ -1,4 +1,4 @@
-import { setTimeout as sleep } from "node:timers/promises";
+import { createHmac } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { hashPassword } from "../../auth/password.ts";
@@ -7,7 +7,7 @@ import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { bodyToken, startSession } from "../../auth/session.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { expandInviteToken, isCopiedInviteToken } from "../../modules/auth/tokens.ts";
-import { authRepo, bannedIdentitiesRepo, identityVerificationRepo, organisationsRepo, personalInvitesRepo, sessionsRepo, supportActionsRepo, usersRepo, verifiedNamesRepo, type DataContext } from "../../data/index.ts";
+import { authRepo, bannedIdentitiesRepo, identityVerificationRepo, mitidCompletionsRepo, organisationsRepo, personalInvitesRepo, sessionsRepo, supportActionsRepo, usersRepo, verifiedNamesRepo, type DataContext } from "../../data/index.ts";
 import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import {
   completeHeld,
@@ -24,9 +24,8 @@ import {
   appAuthorizeUrl,
   appFlowIdToken,
   appSwitchPlatform,
-  CodeExchangeFailed,
+  requireFreshState,
   deriveAppSecret,
-  IduraRefusal,
   MITID_RESUME_PATH,
   newAppState,
 } from "../../modules/auth/mitid-app-flow.ts";
@@ -72,8 +71,52 @@ import organisationMessages from "../../messages/organisations.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
 
-/** How long a re-sent, refused MitID code waits for the first call to commit; see the route. */
-const RESEND_SETTLE_MS = 1500;
+type NameOffer = Awaited<ReturnType<typeof verifiedNameOffer>>;
+type Completion = { verifiedAt?: string; nameProtected?: true; nameOffer: NameOffer | null };
+
+/** The state is authenticated by PKCE on the first exchange. Only an exact match
+ * against that transaction's receipt can bypass the broker thereafter. */
+async function completeAppFlow(
+  request: FastifyRequest, cfg: MitidConfig, userId: number,
+  body: { state: string; code: string }, operation: "verify" | "verifyWithName" | "name",
+): Promise<Completion & { replay: boolean }> {
+  requireFreshState(request, body.state);
+  const fingerprint = (...parts: string[]) => createHmac("sha256", cfg.cprHmacSecret)
+    .update(JSON.stringify(["mitid-receipt-v1", userId, body.state, ...parts])).digest("hex");
+  const stateHash = fingerprint();
+  const requestHash = fingerprint(operation, body.code);
+  return request.data(async (ctx) => {
+    const existing = await mitidCompletionsRepo.lockAndFind(ctx, userId, stateHash);
+    if (existing) {
+      requireFreshState(request, body.state);
+      if (existing.requestHash !== requestHash) {
+        throw new Problem("validationFailed", { message: t(authMessages).mitidUnverifiable, expected: true });
+      }
+      const { offerToken: token, sameLegalName, verifiedAt, nameProtected } = existing;
+      const claim = token && openVerifiedName(cfg.cprHmacSecret, token);
+      const nameOffer = token && claim && claim.userId === userId
+        ? { token, words: legalNameWords(claim.legalName), sameLegalName } : null;
+      return {
+        replay: true, nameOffer,
+        ...(verifiedAt && { verifiedAt: verifiedAt.toISOString() }),
+        ...(nameProtected && { nameProtected: true as const }),
+      };
+    }
+    const { idToken, nonce } = await appFlowIdToken(request, cfg, userId, body, "verify");
+    const result: Completion = operation === "name"
+      ? { nameOffer: await verifiedNameOffer(request, userId, cfg, idToken, nonce, ctx) }
+      : await verifyAndBind(request, userId, cfg, idToken, { nonce, withName: operation === "verifyWithName", ctx });
+    const { verifiedAt, nameProtected, nameOffer } = result;
+    await mitidCompletionsRepo.record(ctx, {
+      userId, stateHash, requestHash,
+      verifiedAt: verifiedAt ? new Date(verifiedAt) : null,
+      nameProtected: nameProtected === true,
+      offerToken: nameOffer?.token ?? null,
+      sameLegalName: nameOffer?.sameLegalName ?? false,
+    });
+    return { ...result, replay: false };
+  });
+}
 
 /**
  * THE MITID BINDING HAS COMMITTED (OSO-1577): the request for a meeting is
@@ -801,9 +844,9 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       "`POST /me/identity-verification` does, plus the nonce. A malformed, " +
       "expired (15 minutes) or future state, a refused exchange, an invalid " +
       "token and a wrong nonce are all `422 validationFailed`; an identity " +
-      "bound to somebody else is `409 cprAlreadyBound`. A refused exchange " +
-      "for a caller who is ALREADY verified is the success it was: the same " +
-      "201, with `nameOffer` null.",
+      "bound to somebody else is `409 cprAlreadyBound`. An exact retry while " +
+      "the state is live returns the original verification timestamp and any " +
+      "still-valid name offer, without repeating completed actions.",
     schema: { body: VerifyIdentityAppFlowCompleteBodySchema },
     response: { data: IdentityVerificationSchema },
     handler: async (request) => {
@@ -811,62 +854,14 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       if (!viewer) throw new Problem("unauthenticated");
       const cfg = requireMitidConfig(request.id);
       const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
-      let flow: Awaited<ReturnType<typeof appFlowIdToken>>;
-      try {
-        flow = await appFlowIdToken(request, cfg, viewer.id, request.body, "verify", false);
-      } catch (error) {
-        /**
-         * THE SUCCESS THE PHONE NEVER SAW (THETA-APP-24). The app sends the
-         * code, the binding commits, and the 201 goes out to an app suspended
-         * behind the MitID app; brought to the front a second or some minutes
-         * later, it sends the same code again, Idura refuses the spent code,
-         * and the member is told it failed although they are verified. So a
-         * refused exchange for a member who IS verified is answered as that
-         * success: the stamp they hold, what was kept run again
-         * (`afterVerified` finds nothing left to do), no name offer because no
-         * token came. Only the exchange's refusal, and only once it has been
-         * tried: a fresh code is exchanged whether or not the member is
-         * verified, so another person's MitID is still refused.
-         */
-        const verifiedAtNow = () => request.data((ctx) => identityVerificationRepo.mitIdVerifiedAt(ctx, viewer.id));
-        let verifiedAt = error instanceof CodeExchangeFailed ? await verifiedAtNow() : null;
-        if (
-          verifiedAt === null &&
-          error instanceof CodeExchangeFailed &&
-          error.cause instanceof IduraRefusal &&
-          error.cause.reason.startsWith("invalid_request")
-        ) {
-          /**
-           * THE RETRY CAN OVERTAKE THE FIRST CALL: the app re-sends one or two
-           * seconds after the hang-up, while the first request is still inside
-           * `verifyAndBind` (the JWKS fetch, the transaction), so the stamp is
-           * not there yet and the member would be told it failed a moment
-           * before it succeeded. Idura has refused this code, so the only call
-           * that can still bind it is that first one: one bounded wait for it,
-           * then the read again. Only for `invalid_request`, which is what
-           * Idura answers a spent code with (prod, 2026-12): an unreachable
-           * Idura, or our own misconfiguration (`invalid_client`, an HTML
-           * 400), must not make every attempt wait.
-           */
-          await sleep(RESEND_SETTLE_MS);
-          verifiedAt = await verifiedAtNow();
-        }
-        if (!verifiedAt) {
-          if (error instanceof CodeExchangeFailed) error.report(request);
-          throw error;
-        }
-        request.log.info({ err: error }, "MitID app flow: a refused code from a verified member, answered as verified");
-        // Charged, not refunded as a success is: a phone re-sends once or
-        // twice, and the allowance is what keeps a signed-in loop off Idura.
-        return ok({ verifiedAt: verifiedAt.toISOString(), completed: await afterVerified(request, viewer.id), nameOffer: null });
-      }
-      const { idToken, nonce } = flow;
-      const { verifiedAt, nameOffer, nameProtected } = await verifyAndBind(request, viewer.id, cfg, idToken, {
-        nonce,
-        withName: request.body.withName === true,
-      });
+      const { replay, verifiedAt, nameOffer, nameProtected } = await completeAppFlow(
+        request, cfg, viewer.id, request.body, request.body.withName ? "verifyWithName" : "verify",
+      );
+      if (!verifiedAt) throw new Problem("validationFailed");
       attempt.succeeded();
-      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id), nameOffer, nameProtected });
+      // Only the committing caller drains held work. The held sweep covers a crash after commit.
+      const completed = replay ? { joins: [], createdGroups: [], conversationJoins: [] } : await completeHeld(viewer.id, request.log);
+      return ok({ verifiedAt, completed, nameOffer, nameProtected });
     },
   });
 
@@ -907,7 +902,8 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
     description:
       "The app's variant of `POST /me/verified-name/mitid`: the flow is " +
       "started by `POST /me/identity-verification/app-flow`, and the code " +
-      "and state come back here instead of to its `/complete`.",
+      "and state come back here instead of to its `/complete`. An exact retry " +
+      "returns the original offer only while both it and the state are live.",
     schema: { body: MitidAppFlowCompleteBodySchema },
     response: { data: VerifiedNameOfferSchema },
     handler: async (request) => {
@@ -915,8 +911,8 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       if (!viewer) throw new Problem("unauthenticated");
       const cfg = requireMitidConfig(request.id);
       const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
-      const { idToken, nonce } = await appFlowIdToken(request, cfg, viewer.id, request.body, "verify");
-      const offer = await verifiedNameOffer(request, viewer.id, cfg, idToken, nonce);
+      const { nameOffer: offer } = await completeAppFlow(request, cfg, viewer.id, request.body, "name");
+      if (!offer) throw new Problem("validationFailed", { message: t(userMessages).verifiedNameExpired, expected: true });
       attempt.succeeded();
       return ok(offer);
     },
@@ -1099,7 +1095,7 @@ async function verifyAndBind(
   viewerId: number,
   cfg: MitidConfig,
   idToken: string,
-  opts: { nonce?: string; withName: boolean },
+  opts: { nonce?: string; withName: boolean; ctx?: DataContext },
 ): Promise<{
   verifiedAt: string;
   nameOffer: { token: string; words: string[]; sameLegalName: boolean } | null;
@@ -1112,12 +1108,12 @@ async function verifyAndBind(
    * undo the verification; the person is verified, with no offer.
    */
   const legalName = opts.withName ? usableLegalName(request, claims) : null;
-  const verifiedAt = await bindMitid(request, viewerId, cprHash);
+  const verifiedAt = await bindMitid(request, viewerId, cprHash, opts.ctx);
   if (legalName === null) return { verifiedAt, nameOffer: null };
   // Name and address protection: MitID sent a stand-in, and the client says
   // why no name came rather than "try again", which cannot help.
   if (isNameProtectionPlaceholder(legalName)) return { verifiedAt, nameOffer: null, nameProtected: true };
-  return { verifiedAt, nameOffer: await nameOfferFor(request, cfg, viewerId, legalName) };
+  return { verifiedAt, nameOffer: await nameOfferFor(request, cfg, viewerId, legalName, opts.ctx) };
 }
 
 /** MitID's `name`, normalised, when it has at least two words; otherwise `null` (a missing one reported). */
@@ -1144,8 +1140,10 @@ async function nameOfferFor(
   cfg: MitidConfig,
   viewerId: number,
   legalName: string,
+  existingCtx?: DataContext,
 ): Promise<{ token: string; words: string[]; sameLegalName: boolean }> {
-  const current = await request.data((ctx) => verifiedNamesRepo.verifiedNameOf(ctx, viewerId));
+  const read = (ctx: DataContext) => verifiedNamesRepo.verifiedNameOf(ctx, viewerId);
+  const current = await (existingCtx ? read(existingCtx) : request.data(read));
   const newLegalName = legalNameChanged(current, legalName);
   return {
     token: sealVerifiedName(cfg.cprHmacSecret, { userId: viewerId, legalName, ...(newLegalName ? { newLegalName } : {}) }),
@@ -1165,11 +1163,14 @@ async function verifiedNameOffer(
   cfg: MitidConfig,
   idToken: string,
   nonce?: string,
+  existingCtx?: DataContext,
 ): Promise<{ token: string; words: string[]; sameLegalName: boolean }> {
   const { cprHash, claims } = await verifyMitidToken(request, cfg, idToken, nonce);
-  const owner = await request.data((ctx) => authRepo.findUserIdByCprHash(ctx, cprHash));
+  const findOwner = (ctx: DataContext) => authRepo.findUserIdByCprHash(ctx, cprHash);
+  const owner = await (existingCtx ? findOwner(existingCtx) : request.data(findOwner));
   if (owner !== viewerId) {
-    const ownHash = await request.data((ctx) => authRepo.mitidCprHashOf(ctx, viewerId));
+    const findHash = (ctx: DataContext) => authRepo.mitidCprHashOf(ctx, viewerId);
+    const ownHash = await (existingCtx ? findHash(existingCtx) : request.data(findHash));
     throw new Problem("validationFailed", {
       message: ownHash ? t(userMessages).verifiedNameOtherMitid : t(userMessages).verifiedNameNotMitidVerified,
       expected: true,
@@ -1191,7 +1192,7 @@ async function verifiedNameOffer(
   if (legalNameWords(legalName).length < 2) {
     throw new Problem("validationFailed", { message: t(userMessages).verifiedNameOneWord, expected: true });
   }
-  return nameOfferFor(request, cfg, viewerId, legalName);
+  return nameOfferFor(request, cfg, viewerId, legalName, existingCtx);
 }
 
 /**
@@ -1230,7 +1231,7 @@ async function verifyMitidToken(
   return { cprHash, claims };
 }
 
-async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: string): Promise<string> {
+async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: string, existingCtx?: DataContext): Promise<string> {
   // An organisation's account is vouched for by its owner, never by a person's MitID (drizzle/0216).
   if (request.optionalUser()?.isOrganisation) {
     throw new Problem("forbidden", { message: t(organisationMessages).noPersonalMitid });
@@ -1242,7 +1243,7 @@ async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: str
    * kept, so it is not.
    */
 
-  const verifiedAt = await request.data(async (ctx) => {
+  const bind = async (ctx: DataContext) => {
     await refuseBannedIdentity(ctx, cprHash);
     /**
      * SOMEBODY ELSE holds this identity, or held it: `409 cprAlreadyBound`,
@@ -1272,6 +1273,8 @@ async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: str
       if (error instanceof authRepo.CprAlreadyBoundError) throw boundElsewhereProblem();
       throw error;
     }
-  });
+  };
+  const verifiedAt = await (existingCtx ? bind(existingCtx) : request.data(bind));
+  if (existingCtx) await identityVerificationRepo.closeOpenRequest(existingCtx, viewerId, "verified", null);
   return verifiedAt.toISOString();
 }

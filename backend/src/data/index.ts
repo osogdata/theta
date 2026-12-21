@@ -11,6 +11,7 @@ export * as personalInvitesRepo from "./personal-invites.ts";
 export * as sessionsRepo from "./sessions.ts";
 export * as twoStepRepo from "./two-step.ts";
 export * as identityVerificationRepo from "./identity-verification.ts";
+export * as mitidCompletionsRepo from "./mitid-app-flow-completions.ts";
 export * as bannedIdentitiesRepo from "./banned-identities.ts";
 export * as supportActionsRepo from "./support-actions.ts";
 export * as verifiedNamesRepo from "./verified-names.ts";

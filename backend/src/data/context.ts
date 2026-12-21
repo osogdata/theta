@@ -299,6 +299,8 @@ export const LockScope = {
    * scope for all four: only one person's own reports wait on each other.
    */
   reports: 4,
+  /** Serialize the receipt lookup and MitID exchange before a completion row exists. */
+  mitidCompletion: 5,
 } as const satisfies Record<string, number>;
 
 export type LockScopeId = (typeof LockScope)[keyof typeof LockScope];

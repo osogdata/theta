@@ -471,7 +471,25 @@ export function takeOldLoginLinks(take: () => void): () => void {
  * which the app runs itself — never the flow's callback, and never the app's
  * own fallback to the web (`web=1`, when the backend has no app flow).
  */
-export const isWebMitidStart = (path: string) => /^\/verificer\/?(?:[?#]|$)/.test(path) && !/[?&](?:code|state|error|web)=/.test(path);
+export function webMitidStart(path: string) {
+  const match = /^\/verificer\/?(?:\?([^#]*))?(?:#.*)?$/.exec(path);
+  if (!match) return null;
+  const params = new URLSearchParams(match[1]);
+  if (["code", "state", "error", "web"].some((key) => params.has(key))) return null;
+  const purposes = params.getAll("formaal");
+  const names = params.getAll("navn");
+  if (purposes.length > 1 || names.length > 1 || (purposes.length && names.length)) return "invalid";
+  switch (purposes[0]) {
+    case undefined: return { purpose: "verify", withName: names[0] === "ja" } as const;
+    case "navn": return { purpose: "name", withName: false } as const;
+    case "organisation":
+      // Only this page consumes the business claim. Never forward an arbitrary return URL.
+      return { purpose: "business", url: `${THETA_URL}/verificer?formaal=organisation&return=%2Findstillinger%2Forganisationer` } as const;
+    default: return "invalid";
+  }
+}
+
+export const isWebMitidStart = (path: string) => webMitidStart(path) !== null;
 
 /**
  * Where a link that arrives while the app runs goes: the shell (Shell.tsx)

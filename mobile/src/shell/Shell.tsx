@@ -14,6 +14,10 @@ import { useLiveGroupCounts } from "../groups/hooks";
 import { useMarkPushRead } from "../notifications/hooks";
 import { tappedPath } from "../push";
 import { useMitidFlow } from "../settings/mitid";
+import { Alert } from "react-native";
+import { openInBrowser } from "../auth/openInBrowser";
+import { useT } from "../i18n";
+import mitidMessages from "../i18n/messages/mitid";
 import { gateBlocks } from "../verification/gate";
 import "../verification/quietAlerts";
 import { VerificationSheet } from "../verification/VerificationSheet";
@@ -31,7 +35,7 @@ import {
   heldLink,
   holdLink,
   incomingLink,
-  isWebMitidStart,
+  webMitidStart,
   onHeldLink,
   nativeRouteFor,
   rootHref,
@@ -272,6 +276,7 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
   // Calls (OSO-1657): the native session copy, the VoIP token, a call CallKit opened.
   useCallsBridge({ me, openPath: openUnderCall });
   const startMitid = mitid.start;
+  const tm = useT(mitidMessages);
 
   // No welcome screen for a newcomer any more (2026-11-30): the feed welcomes
   // them, with two posts at their sign-up (screens/WelcomePosts.tsx). A link
@@ -387,9 +392,12 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       if (msg.type === "open") {
         // A page's MitID button (MitidButton, the banner): MitID cannot run in a
         // WebView. Its path is the fallback; the page reloads after a success.
-        // The web's "Verificér med navn" (components/MitidChoice.tsx) says so as `navn=ja`.
-        if (isWebMitidStart(msg.path))
-          return void startMitid({ path: msg.path, reload: () => host.view?.reload() }, "verify", /[?&]navn=ja(?:[&#]|$)/.test(msg.path));
+        const flow = webMitidStart(msg.path);
+        if (flow === "invalid") return Alert.alert(tm.failed, tm.unexpected);
+        if (flow?.purpose === "business") {
+          return void openInBrowser(flow.url).catch(() => Alert.alert(tm.failed, tm.windowFailed));
+        }
+        if (flow) return void startMitid({ path: msg.path, reload: () => host.view?.reload() }, flow.purpose, flow.withName);
         if (takesOver(host, msg.path)) open(msg.path, host.tab, false);
         else host.view?.go(msg.path);
         return;
@@ -458,7 +466,7 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       // strings a session; forget them on unmount if that ever matters.
       setPaths((p) => (p[host.id] === path ? p : { ...p, [host.id]: path }));
     },
-    [open, takesOver, startMitid],
+    [open, takesOver, startMitid, tm],
   );
 
   const registerStack = useCallback((tab: StackTab, jump: (() => void) | null) => {

@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from "fastify";
-import { identityVerificationRepo, notificationsRepo } from "../../data/index.ts";
+import { identityVerificationRepo, mitidCompletionsRepo, notificationsRepo } from "../../data/index.ts";
 import { completeHeld } from "../../routes/v1/verification-completion.ts";
 
 /**
@@ -37,5 +37,6 @@ export async function runCompleteHeldJob(): Promise<{ people: number; joins: num
     joins += done.joins.length + done.conversationJoins.length;
     groups += done.createdGroups.length;
   }
+  await notificationsRepo.withSystemData(mitidCompletionsRepo.purgeExpiredForJob);
   return { people: userIds.length, joins, groups };
 }

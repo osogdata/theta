@@ -130,9 +130,9 @@ eq(L.mitidLinkDetail(null, "theta://verificer?error=server_error", undefined, at
 });
 eq(L.mitidLinkDetail(live, "theta://verificer?code=c&state=s", 2, at).flow, "otherUser");
 // Android: an older attempt's tab answers a later session (THETA-MOBILE-12).
-const older = (url, rec = live) => L.mitidOlderLink(rec, L.mitidReturn(url), at);
+const older = (url, rec = live) => L.mitidOlderLink(rec, L.mitidReturn(url));
 const old = `app.${t36(at - 60_000 - 10 * 60_000)}.o`; // 10 minutes before the flow, begun a minute ago
-eq(older(`theta://verificer?code=c&state=${old}`), "exchange", "a code not used yet: the server decides");
+eq(older(`theta://verificer?code=c&state=${old}`), "again", "an unknown older code may belong to a different purpose");
 eq(older(`theta://verificer?code=c&state=app.${t36(at - 60_000 - 15 * 60_000)}.o`), "again", "past 15 minutes");
 eq(older(`theta://verificer?code=c&state=${old}`, { ...live, startedAt: at - 5 * 60_000 }), "again", "past 15 minutes by now: 10 older, the flow begun 5 ago");
 // A code goes to the server once (THETA-MOBILE-1K): its link again is spent, whichever state it carries.

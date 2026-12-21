@@ -356,7 +356,14 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   if (!hasSession) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
-    loginUrl.searchParams.set("redirect", pathname);
+    // A mobile handoff can land in a browser with no session. A bare /verificer
+    // after login would start personal MitID instead of MitID Erhverv.
+    if (pathname === "/verificer" && loginUrl.searchParams.get("formaal") === "organisation") {
+      loginUrl.search = "";
+      loginUrl.searchParams.set("redirect", "/verificer?formaal=organisation&return=%2Findstillinger%2Forganisationer");
+    } else {
+      loginUrl.searchParams.set("redirect", pathname);
+    }
     return NextResponse.redirect(loginUrl);
   }
 

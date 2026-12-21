@@ -24,6 +24,7 @@ export * from "./messenger-import.ts";
 export * from "./moderation.ts";
 export * from "./notifications.ts";
 export * from "./idempotency.ts";
+export * from "./mitid-app-flow-completions.ts";
 export * from "./news.ts";
 export * from "./data-exports.ts";
 export * from "./legacy-ids.ts";

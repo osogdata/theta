@@ -47,6 +47,14 @@ function expectsLogin(res: Response) {
   expect(res.headers.get("location")).toContain("/login");
 }
 
+it("keeps MitID Erhverv through browser sign-in without forwarding arbitrary redirects", async () => {
+  const res = await middleware(request("/verificer?formaal=organisation&return=https://example.org", "GET", BROWSER));
+  expectsLogin(res);
+  expect(new URL(res.headers.get("location")!).searchParams.get("redirect")).toBe(
+    "/verificer?formaal=organisation&return=%2Findstillinger%2Forganisationer",
+  );
+});
+
 describe("middleware: the legacy surface is no longer an API route", () => {
   /**
    * `/posts.json` was proxied so the legacy composer could POST a new post,

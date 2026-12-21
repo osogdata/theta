@@ -10,7 +10,6 @@ import { errorCode } from "../auth/http";
 import { MITID_FLOW, MITID_TAKEN, readStored, writeStored } from "../cache";
 import { FEED_PROMPTS_KEY } from "../cachePolicy";
 import { FIXTURES, MITID_TAB_E2E, MITID_TAB_LEGACY, THETA_URL } from "../config";
-import type { Api } from "../dm/api";
 import { useApi } from "../dm/hooks";
 import { ApiError } from "../dm/transport";
 import { useT } from "../i18n";
@@ -43,8 +42,8 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * second, and the server takes it as readily. Until the tab ran in Theta's own
  * task (`TAB_IN_THETAS_TASK`), a tap while an older attempt's tab was still open
  * only brought that tab back, so its link could come even from outside
- * `earlier`: a code not used yet still goes to the server, and a spent one opens
- * MitID once more (logic.ts `mitidOlderLink`). Kept for a tab an app from before
+ * `earlier`: restart rather than guess that code's purpose (logic.ts
+ * `mitidOlderLink`). Kept for a tab an app from before
  * the change left behind.
  * Every return link — the session's result, Android's Linking, the link that
  * launched the app — goes through `handleReturn`: the first link for the
@@ -52,14 +51,8 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * gets the same promise; a link for no live record is ignored. ONE place shows
  * an outcome: the running `start` (its own record's), else `take`.
  *
- * A CODE GOES TO THE SERVER ONCE (THETA-MOBILE-1K, THETA-APP-24, 2026-12-21).
- * Idura refuses a code the second time, and the server then says 422 though
- * the first exchange verified the member. The app sent one twice through
- * `exchangeOnceMore`'s retry, after a first call that died on the phone but
- * had reached the server (also minutes later: iOS holds the timer while Theta
- * is in the background, so the retry goes with the foreground's burst). So a
- * 422 of the exchange is checked against `/me/verification` before the member
- * is told it failed (`verifiedDespite`). And the spent states are on disk too
+ * Only the server knows whether this exact exchange succeeded. A previous
+ * verification says nothing about it. Spent states are on disk too
  * (`taken`, logic.ts `mitidSpent`): a link handed to a new process by Linking
  * found no record (it is written null on taking) and was dropped already, but
  * an older tab answering the session in a new process (`mitidOlderLink`) would
@@ -80,7 +73,7 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * MitID: `start(web, "name")` starts it as verifying does, and the purpose
  * rides on the flow record (on disk too, so a cold start's link completes it
  * the same way). Its code goes to `/me/verified-name/app-flow/complete`, which
- * stores nothing and answers the name's words and a ten-minute token; that
+ * answers the name's words and a ten-minute token; that
  * offer is handed to Indstillinger › Verificering (`useNameOffer`), where the
  * member picks the words to show. A flow without a purpose on its record is
  * verifying, as every record written before this was.
@@ -245,7 +238,7 @@ export function useMitidFlow(
       }
       const refused = mitidRefusal(rec, state, meId, Date.now());
       // An older attempt's tab answered this session (THETA-MOBILE-12): see what it brought before refusing it.
-      const older = refused === "stateMismatch" && fromSession ? mitidOlderLink(rec!, back, Date.now()) : null;
+      const older = refused === "stateMismatch" && fromSession ? mitidOlderLink(rec!, back) : null;
       if (older === "again") return { outcome: Promise.resolve("again"), created: true };
       if (refused && !older) {
         if (fromSession) return { outcome: Promise.resolve(failed(refused, undefined, undefined, seen)), created: true };
@@ -257,7 +250,7 @@ export function useMitidFlow(
         "reason" in back
           ? Promise.resolve(failed(back.reason, back.detail))
           : rec!.purpose === "name"
-            ? // Nothing is stored by this call: no profile to read again.
+            ? // The offer alone changes no profile.
               exchangeOnceMore(() => api.completeVerifiedNameAppFlow(back.code, back.state)).then(
                 (res): Outcome => ({
                   name: { token: res.data.token, words: res.data.words, at: Date.now(), sameLegalName: res.data.sameLegalName === true },
@@ -272,12 +265,7 @@ export function useMitidFlow(
                   ? { verifiedWithName: offerOf(res.data?.nameOffer), nameProtected: res.data?.nameProtected === true }
                   : "verified";
               },
-              async (err): Promise<Outcome> => {
-                if (!(await verifiedDespite(api, err))) return apiFailed("complete", err);
-                // The first exchange's answer is gone with it: what it ran, and the name it may have offered.
-                completed = null;
-                return rec!.withName ? { verifiedWithName: null } : "verified";
-              },
+              (err) => apiFailed("complete", err),
             ).finally(reread);
       setRecord({ ...rec!, outcome, outcomeState: state });
       return { outcome, created: true, web: rec!.web };
@@ -293,8 +281,7 @@ export function useMitidFlow(
         const done = completed;
         completed = null;
         closeVerificationSheet();
-        // Memberships, and what every row allows, have changed: on every verified outcome, since a forgiven second
-        // exchange (backend #311) and `verifiedDespite` answer without what the first one ran. Once, so cheap.
+        // A replay can confirm the binding without listing joins that already ran.
         const chat = done?.conversationJoins?.[0]?.conversation;
         void qc.invalidateQueries();
         const line = completedLine(done, tv, tdm.aGroupConversation);
@@ -424,7 +411,8 @@ export function useMitidFlow(
       // The attempts this one replaces, still answered (logic.ts `mitidEarlier`), not one that made its outcome,
       // and only one of the same purpose: the record's purpose decides where its links' codes go.
       const prev = getRecord();
-      const earlier = (prev?.purpose ?? "verify") === purpose ? mitidEarlier(prev, meId, Date.now()) : [];
+      const sameOperation = (prev?.purpose ?? "verify") === purpose && !!prev?.withName === withName;
+      const earlier = sameOperation ? mitidEarlier(prev, meId, Date.now()) : [];
       // An answered attempt is not kept in `earlier`: its link arriving again would be refused (THETA-MOBILE-12).
       const prevAnswered = !!getRecord()?.outcome;
       setRecord(null); // first: a taken or expired flow no longer answers
@@ -527,8 +515,8 @@ function offerOf(o: { token: string; words: string[]; sameLegalName?: boolean } 
  * 2026-11-25 on a phone that was online throughout. The code was never used,
  * so it is tried again once the app is in front, within Idura's few minutes.
  * Sometimes it WAS used: the call reached the server, which verified the
- * member, and only its answer was lost; the retry then gets a 422, which
- * `verifiedDespite` reads against `/me/verification`. That retry may come
+ * member, and only its answer was lost; the server recognises that retry
+ * from its completion receipt. That retry may come
  * minutes later: iOS holds the timer and `inFront` while Theta is in the
  * background, so it goes with the foreground's burst of requests (the second
  * exchange 3-4 minutes after the first, THETA-APP-24). The retry stays: when
@@ -557,41 +545,6 @@ function inFront(maxMs: number): Promise<void> {
     const timer = setTimeout(done, maxMs);
     const sub = AppState.addEventListener("change", (s) => s === "active" && done());
   });
-}
-
-/**
- * A 422 FROM THE EXCHANGE MAY BE THE SECOND EXCHANGE OF A CODE THAT ALREADY
- * VERIFIED THE MEMBER (THETA-MOBILE-1K, THETA-APP-24): the first call reached
- * the server but its answer never reached the phone (`exchangeOnceMore`), or
- * the same link was handed to the app once more. Idura refuses the used code,
- * the server says 422, and `/me` says verified. So before the member is told
- * it failed, verification is read again: verified by MitID is the outcome,
- * whatever the exchange said. A server from #311 on answers 201 itself; this
- * is for the ones before it. Only a 422: any other refusal is what it says.
- * The verify purpose's only; the name purpose stores nothing to read back.
- * Read twice, a second apart: the retry can overtake the first call, still
- * binding on the server (#311 waits the same way). Counted as an event (an
- * info, not a warning: nothing is wrong for the member), once per exchange:
- * the old 422 warning goes with it, and a breadcrumb after a success reaches
- * nobody. Nothing about the member in it.
- */
-async function verifiedDespite(api: Api, err: unknown): Promise<boolean> {
-  if (!(err instanceof ApiError && err.status === 422)) return false;
-  const verified = async () => {
-    const v = await api.myVerification().then((res) => res.data, () => null);
-    return !!v?.isVerified && !!v.mitIdVerifiedAt;
-  };
-  if (!(await verified())) {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    if (!(await verified())) return false;
-  }
-  Sentry.withScope((scope) => {
-    scope.setTag("mitid.reason", "verified_despite_422");
-    scope.setFingerprint(["mitid", "verified_despite_422", Platform.OS]);
-    scope.setLevel("info");
-    Sentry.captureMessage("[mitid] verified_despite_422");
-  });
-  return true;
 }
 
 /**
