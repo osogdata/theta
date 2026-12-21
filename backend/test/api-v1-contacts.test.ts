@@ -116,7 +116,8 @@ describe("1. sending a request", () => {
     const bell = dataOf(await req("GET", "/notifications", bo));
     const row = bell.find((n: { notificationType: string }) => n.notificationType === "contact_request");
     expect(row.text).toBe("Ada Afsender vil gerne være din kontakt");
-    expect(row.href).toBe("/kontakter");
+    // The asker's profile, which answers the request too; not Kontakter on your own.
+    expect(row.href).toBe(`/profil/${ada.id}`);
     expect(row.template.params.contactRequestId).toBe(requestId);
   });
 });
