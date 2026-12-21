@@ -6,7 +6,7 @@ import {
   buildDigestEmail,
   buildNotificationEmail,
 } from "../src/modules/notifications/email.ts";
-import { formatActorNames } from "../src/modules/notifications/render.ts";
+import { formatActorNames, notificationHref } from "../src/modules/notifications/render.ts";
 import { verifyEmailPreferencesToken } from "../src/modules/notifications/email-token.ts";
 import {
   buildPushPayload,
@@ -1421,5 +1421,20 @@ describe("pacePushes (Nyheder fra Theta, 2026-12-12)", () => {
       [120, 401],
     ]);
     expect(paced.flatMap((p) => p.slice)).toEqual(list);
+  });
+});
+
+describe("Kontakter links (OSO-2339)", () => {
+  const href = (type: number, otherActorCount: number, data: Record<string, unknown> = { user_id: 42 }) =>
+    notificationHref({ notificationId: 1, notificationType: type, rootPostId: null, postId: null, data, group: null, otherActorCount });
+
+  it("opens the person for one request or acceptance, and Kontakter when rolled up or without an id", () => {
+    for (const type of [NOTIFICATION_TYPES.contactRequest, NOTIFICATION_TYPES.contactAccepted]) {
+      expect(href(type, 0)).toBe("/profil/42");
+      expect(href(type, 2)).toBe("/kontakter");
+      expect(href(type, 0, {})).toBe("/kontakter");
+    }
+    // An invite link's newcomers still roll up to the link's own page.
+    expect(href(NOTIFICATION_TYPES.inviteeJoined, 2)).toBe("/inviter");
   });
 });

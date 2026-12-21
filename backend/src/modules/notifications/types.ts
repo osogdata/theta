@@ -267,8 +267,10 @@ export const NOTIFICATION_TYPES = {
    * KONTAKTER (OSO-2339, D6): somebody asked to be your contact ("Tilføj som
    * kontakt"). To the recipient only, once per request (a re-send within 30
    * days of the last does not tell them again). `data.contact_request_id` is
-   * what "Accepter"/"Afvis" answer; links to Kontakter. Blocks drop it at the
-   * chokepoint like any other.
+   * what "Accepter"/"Afvis" answer; links to the asker's profile, which
+   * answers it too (Kontakter only when rolled up or without an id). Goes
+   * when the request is withdrawn. Blocks drop it at the chokepoint like any
+   * other.
    */
   contactRequest: 1041,
   /** Your contact request was accepted: to its sender, naming the accepter. Links to their profile. */
