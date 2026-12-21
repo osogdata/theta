@@ -233,8 +233,9 @@ const NotificationRow = memo(function NotificationRow({ n, t, now, onOpen, onMar
   const canToggle = unread ? n.can.markRead : true;
   // Anything in the menu: read ↔ unread, Vis mig mindre som dette (OSO-1640), delete.
   const hasMenu = canToggle || n.can.delete || !!n.can.muteOptions;
-  // "{navn} vil gerne være din kontakt": answered here, Accepter / Afvis under the sentence (D6).
-  const requestId = n.notificationType === "contact_request" ? n.template.params.contactRequestId : undefined;
+  // "{navn} vil gerne være din kontakt": answered here, Accepter / Afvis under the sentence (D6). Not on
+  // several rolled into one row (R17): one pair of buttons cannot answer them all; the row opens Kontakter.
+  const requestId = n.notificationType === "contact_request" && n.uniqueActorCount <= 1 ? n.template.params.contactRequestId : undefined;
 
   const toggle = (fullSwipe = false) => {
     if (!fullSwipe) {
