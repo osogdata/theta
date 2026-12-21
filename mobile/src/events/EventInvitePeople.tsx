@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigation } from "expo-router";
-import { useLayoutEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from "react";
+import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, View } from "react-native";
 
 import admin from "../../../next-app/lib/i18n/messages/eventAttendanceAdmin";
 import { serverMessage } from "../comments/hooks";
@@ -84,6 +84,22 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [listNotice, setListNotice] = useState<Notice | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
+  // "Fjern" goes with its row: the screen reader's focus to the next row's, else the one before, else the heading (the web's).
+  const removeButtons = useRef(new Map<number, View>());
+  const listHeading = useRef<ComponentRef<typeof Text>>(null);
+  const focusNext = useRef<number | "heading" | null>(null);
+  const rows = list.data?.people ?? [];
+  // Once the list is drawn without the row; a moment after, as useRevealFocus (TalkBack drops a focus set in the same frame).
+  useEffect(() => {
+    if (focusNext.current == null) return;
+    const timer = setTimeout(() => {
+      const target = focusNext.current;
+      focusNext.current = null;
+      const node = findNodeHandle(target === "heading" ? listHeading.current : target == null ? null : (removeButtons.current.get(target) ?? null));
+      if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [list.data]);
 
   // Only whom an invite would add (D10): inside a closed group its fellow members, nobody already invited.
   const { debounced, results, isFetching, failed } = useRecipientSearch(query, undefined, false, false, undefined, id);
@@ -132,8 +148,12 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
   const remove = async (p: NamedInvitee, name: string) => {
     setRemoving(p.user.id);
     setListNotice(null);
+    const ids = rows.map((r) => r.user.id);
+    const at = ids.indexOf(p.user.id);
     try {
-      qc.setQueryData(listKey(id), (await api.withdrawPeopleInvite(id, p.user.id)).data);
+      const after = (await api.withdrawPeopleInvite(id, p.user.id)).data;
+      focusNext.current = ids[at + 1] ?? ids[at - 1] ?? "heading";
+      qc.setQueryData(listKey(id), after);
       // The search left them out while invited: offered again.
       void qc.invalidateQueries({ queryKey: ["dm", "recipients"] });
       setListNotice({ ok: true, text: tm.removed(name) });
@@ -143,7 +163,6 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
     setRemoving(null);
   };
 
-  const rows = list.data?.people ?? [];
   return (
     <ListScreen dockSpace={dockSpace} refreshControl={refreshControl}>
       <Section footer={full ? tm.maxPicked(MAX_PEOPLE_INVITES) : tm.help(event.data?.inviteOnly === true)}>
@@ -187,12 +206,23 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
 
       <Section
         title={tm.listHeading}
+        titleRef={listHeading}
         footer={
           list.isPending ? tm.loadingList : list.isError && !list.data ? tm.listFailed : rows.length === 0 ? tm.noneYet : undefined
         }
       >
         {rows.map((p) => (
-          <InviteeRow key={p.user.id} invitee={p} busy={removing === p.user.id} disabled={removing !== null} onRemove={(name) => void remove(p, name)} />
+          <InviteeRow
+            key={p.user.id}
+            invitee={p}
+            busy={removing === p.user.id}
+            disabled={removing !== null}
+            onRemove={(name) => void remove(p, name)}
+            removeRef={(el) => {
+              if (el) removeButtons.current.set(p.user.id, el);
+              else removeButtons.current.delete(p.user.id);
+            }}
+          />
         ))}
       </Section>
       {listNotice && (
@@ -205,7 +235,19 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
 }
 
 /** One person invited by name: face, name and status in the e-mail list's words, and "Fjern". */
-function InviteeRow({ invitee: p, busy, disabled, onRemove }: { invitee: NamedInvitee; busy: boolean; disabled: boolean; onRemove: (name: string) => void }) {
+function InviteeRow({
+  invitee: p,
+  busy,
+  disabled,
+  onRemove,
+  removeRef,
+}: {
+  invitee: NamedInvitee;
+  busy: boolean;
+  disabled: boolean;
+  onRemove: (name: string) => void;
+  removeRef: (el: View | null) => void;
+}) {
   const t = useTheme();
   const tm = useT(m);
   const tad = useT(admin);
@@ -231,7 +273,7 @@ function InviteeRow({ invitee: p, busy, disabled, onRemove }: { invitee: NamedIn
           <Text style={{ color: status.color, fontSize: 13, fontWeight: "500" }}>{status.text}</Text>
         </View>
       </Pressable>
-      <TextButton label={tm.remove} accessibilityLabel={tm.removeFor(name)} onPress={() => onRemove(name)} disabled={busy || disabled} style={styles.remove} />
+      <TextButton ref={removeRef} label={tm.remove} accessibilityLabel={tm.removeFor(name)} onPress={() => onRemove(name)} disabled={busy || disabled} style={styles.remove} />
     </View>
   );
 }
