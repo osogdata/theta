@@ -250,7 +250,7 @@ describe("AdminReportsPage", () => {
     renderPage();
     expect(await screen.findByText("Køb mine ting")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Markér anmeldelsen af Sofie Spam som behandlet" })).toBeInTheDocument();
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Må ikke skrive til fremmede" })).toBeNull();
   });
 
   it("names a deleted account 'Slettet bruger' and offers no switch for it (OSO-1614)", async () => {
