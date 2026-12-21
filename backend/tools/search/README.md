@@ -1,6 +1,6 @@
 # Search maintenance
 
-Run from `backend/` after migration 0226 commits. It converts the old scope rows into nullable `search_documents.group_ids` arrays and preserves checkpoints. Finish the migration before starting maintenance; the old tool reads a table that no longer exists. Use `DATABASE_ADMIN_URL` with full source visibility, not the viewer role. The default `THETA_SEARCH_PROVIDER=legacy` still maintains the projection. No read mode changes the triggers.
+Run from `backend/` after migration 0225 commits. It creates the corpus with nullable `search_documents.group_ids` arrays and installs the write triggers. Use `DATABASE_ADMIN_URL` with full source visibility, not the viewer role. The default `THETA_SEARCH_PROVIDER=legacy` still maintains the projection. No read mode changes the triggers.
 
 ```sh
 node tools/search/backfill.ts --batch 500

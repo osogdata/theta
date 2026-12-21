@@ -51,7 +51,7 @@ async function reconcile(db: postgres.Sql, kind: Kind, size: number, after: stri
         ORDER BY id LIMIT ${size}
       )
       SELECT i.id, (d.title,d.body,d.words,d.sort_at,d.version,d.group_ids) IS DISTINCT FROM
-        (e.title,e.body,e.words,e.sort_at,e.version,nullif(e.scopes,ARRAY[NULL::bigint])) AS differs
+        (e.title,e.body,e.words,e.sort_at,e.version,e.scopes) AS differs
       FROM ids i LEFT JOIN LATERAL search_expected(${kind},i.id) e ON true
       LEFT JOIN search_documents d ON d.kind=${kind} AND d.source_id=i.id ORDER BY i.id`;
     const stale = rows.filter((r) => r.differs);

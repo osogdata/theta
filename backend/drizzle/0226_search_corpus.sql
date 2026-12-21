@@ -3,29 +3,28 @@
 CREATE TABLE search_documents (
   kind text NOT NULL, source_id bigint NOT NULL, title text NOT NULL, body text NOT NULL,
   words tsvector NOT NULL, sort_at timestamptz NOT NULL, version integer NOT NULL,
-  CONSTRAINT search_documents_kind_source_id_pk PRIMARY KEY (kind, source_id)
-);--> statement-breakpoint
-CREATE TABLE search_document_groups (
-  kind text NOT NULL, source_id bigint NOT NULL, group_id bigint,
-  CONSTRAINT search_scope_document_fk FOREIGN KEY (kind, source_id)
-    REFERENCES search_documents(kind, source_id) ON DELETE CASCADE,
-  CONSTRAINT search_scope_kind CHECK ((kind='user' AND group_id IS NULL) OR kind='event'
-    OR (kind IN ('group','post','comment') AND group_id IS NOT NULL))
+  group_ids bigint[],
+  CONSTRAINT search_documents_kind_source_id_pk PRIMARY KEY (kind, source_id),
+  CONSTRAINT search_scope_kind CHECK (
+    CASE WHEN group_ids IS NULL THEN kind IN ('user','event')
+      ELSE array_ndims(group_ids) = 1 AND cardinality(group_ids) > 0
+        AND array_position(group_ids, NULL) IS NULL AND CASE kind
+          WHEN 'group' THEN group_ids = ARRAY[source_id]
+          WHEN 'event' THEN true
+          ELSE kind IN ('post','comment') AND cardinality(group_ids) = 1 END END
+  )
 );--> statement-breakpoint
 CREATE TABLE search_checkpoints (
   kind text NOT NULL, version integer NOT NULL, high bigint NOT NULL, last_id bigint NOT NULL,
   CONSTRAINT search_checkpoints_kind_version_pk PRIMARY KEY(kind, version)
 );--> statement-breakpoint
-CREATE UNIQUE INDEX search_scope_idx ON search_document_groups(kind, source_id, group_id);--> statement-breakpoint
-CREATE UNIQUE INDEX search_global_idx ON search_document_groups(kind, source_id) WHERE group_id IS NULL;--> statement-breakpoint
-CREATE INDEX search_by_group_idx ON search_document_groups(group_id, kind, source_id);--> statement-breakpoint
-CREATE INDEX search_words_idx ON search_documents USING gin(words);--> statement-breakpoint
+CREATE INDEX search_scope_words_idx ON search_documents USING gin(group_ids, words);--> statement-breakpoint
 CREATE INDEX search_title_trgm_idx ON search_documents USING gin(title gin_trgm_ops);--> statement-breakpoint
-REVOKE ALL ON search_documents, search_document_groups, search_checkpoints FROM theta_app, PUBLIC;--> statement-breakpoint
+REVOKE ALL ON search_documents, search_checkpoints FROM theta_app, PUBLIC;--> statement-breakpoint
 ALTER TABLE search_checkpoints ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE search_documents ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-ALTER TABLE search_document_groups ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-GRANT SELECT ON search_documents, search_document_groups TO theta_app;--> statement-breakpoint
+-- A reader of an event may not see every hosting group. Keep group_ids private.
+GRANT SELECT(kind,source_id,title,body,words,sort_at,version) ON search_documents TO theta_app;--> statement-breakpoint
 -- Backstop for direct reads. The query also applies the stricter listing,
 -- block, ancestor, publication and membership rules before its page cut.
 CREATE POLICY search_read ON search_documents FOR SELECT TO theta_app USING (
@@ -44,11 +43,6 @@ CREATE POLICY search_read ON search_documents FOR SELECT TO theta_app USING (
       AND p.hidden_at IS NULL AND p.container_type='group' AND app_is_effective_member(p.group_id))
   END
 );--> statement-breakpoint
-CREATE POLICY search_scope_read ON search_document_groups FOR SELECT TO theta_app USING (
-  EXISTS (SELECT FROM search_documents d WHERE d.kind=search_document_groups.kind
-    AND d.source_id=search_document_groups.source_id)
-  AND (group_id IS NULL OR kind <> 'event' OR app_can_see_group_content(group_id))
-);--> statement-breakpoint
 -- Use one canonical form on both sides. Decompose accents but keep the ring
 -- on a Danish å (including a decomposed spelling). æ and ø do not decompose.
 CREATE FUNCTION search_fold(s text) RETURNS text LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
@@ -60,7 +54,7 @@ CREATE FUNCTION search_plain(s text) RETURNS text LANGUAGE sql IMMUTABLE STRICT 
     regexp_replace(regexp_replace(s, '</(p|div|li|h[1-6]|blockquote|tr)>|<br\s*/?>', ' ', 'gi'), '<[^>]*>', '', 'g'),
     '&lt;', '<'), '&gt;', '>'), '&quot;', '"'), '&#39;', ''''), '&nbsp;', ' '), '&amp;', '&')
 $$;--> statement-breakpoint
--- Empty input means remove. Scope is independent of viewer and wall clock.
+-- No result means remove. A result with NULL scopes is global-only.
 -- This is also the read-only oracle used by the reconciliation tool.
 CREATE FUNCTION search_expected(k text, sid bigint)
 RETURNS TABLE(title text, body text, words tsvector, sort_at timestamptz, version int, scopes bigint[])
@@ -69,15 +63,16 @@ BEGIN
   body := '';
   CASE k
     WHEN 'user' THEN
-      SELECT u.name,u.created_at,ARRAY[NULL::bigint] INTO title,sort_at,scopes FROM users u
+      SELECT u.name,u.created_at,NULL::bigint[] INTO title,sort_at,scopes FROM users u
       WHERE u.id=sid AND u.deleted_at IS NULL AND u.active AND NOT u.staged AND NOT u.is_bot AND NOT u.is_organisation;
     WHEN 'group' THEN
       SELECT g.name,g.created_at,ARRAY[g.id] INTO title,sort_at,scopes FROM groups g WHERE g.id=sid AND g.deleted_at IS NULL;
     WHEN 'event' THEN
       SELECT e.title,e.created_at,ARRAY(SELECT eg.group_id FROM event_groups eg WHERE eg.event_id=e.id ORDER BY eg.group_id)
         INTO title,sort_at,scopes FROM events e WHERE e.id=sid AND e.deleted_at IS NULL;
-      IF cardinality(scopes)=0 AND EXISTS (SELECT FROM events WHERE id=sid AND groupless) THEN
-        scopes := ARRAY[NULL::bigint];
+      IF cardinality(scopes)=0 THEN
+        IF NOT EXISTS (SELECT FROM events WHERE id=sid AND groupless) THEN RETURN; END IF;
+        scopes := NULL;
       END IF;
     WHEN 'post','comment' THEN
       SELECT coalesce(p.title,''),search_plain(p.body_html),p.created_at,ARRAY[p.group_id]
@@ -90,7 +85,7 @@ BEGIN
         ) SELECT ARRAY[a.group_id] INTO scopes FROM ancestors a WHERE a.parent_id IS NULL;
       END IF;
   END CASE;
-  IF coalesce(cardinality(scopes),0)=0 THEN RETURN; END IF;
+  IF sort_at IS NULL OR (k IN ('post','comment') AND scopes IS NULL) THEN RETURN; END IF;
   version := 1;
   title := search_fold(coalesce(title,'')); body := search_fold(body);
   -- Keep the existing Danish stop-word policy. The query also probes the
@@ -111,31 +106,14 @@ BEGIN
     DELETE FROM search_documents WHERE kind=k AND source_id=sid;
     RETURN;
   END IF;
-  INSERT INTO search_documents AS d VALUES(k,sid,r.title,r.body,r.words,r.sort_at,r.version)
-    ON CONFLICT(kind,source_id) DO UPDATE SET title=r.title,body=r.body,words=r.words,sort_at=r.sort_at,version=r.version
-    WHERE (d.title,d.body,d.words,d.sort_at,d.version) IS DISTINCT FROM (r.title,r.body,r.words,r.sort_at,r.version);
-  DELETE FROM search_document_groups s WHERE s.kind=k AND s.source_id=sid
-    AND NOT EXISTS (SELECT FROM unnest(r.scopes) v WHERE v IS NOT DISTINCT FROM s.group_id);
-  INSERT INTO search_document_groups SELECT k,sid,v FROM unnest(r.scopes) v ON CONFLICT DO NOTHING;
+  INSERT INTO search_documents AS d(kind,source_id,title,body,words,sort_at,version,group_ids)
+    VALUES(k,sid,r.title,r.body,r.words,r.sort_at,r.version,r.scopes)
+    ON CONFLICT(kind,source_id) DO UPDATE SET title=r.title,body=r.body,words=r.words,
+      sort_at=r.sort_at,version=r.version,group_ids=r.scopes
+    WHERE (d.title,d.body,d.words,d.sort_at,d.version,d.group_ids) IS DISTINCT FROM
+          (r.title,r.body,r.words,r.sort_at,r.version,r.scopes);
 END $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION refresh_search_document(text,bigint) FROM PUBLIC, theta_app;--> statement-breakpoint
--- Deferred because scopes can be replaced in either order. The only writer
--- reconciles the complete set; validate both the old and new identity on moves.
-CREATE FUNCTION check_search_scope() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
-DECLARE k text; sid bigint;
-BEGIN
-  FOR k,sid IN SELECT DISTINCT x.kind,x.source_id FROM (VALUES (OLD.kind,OLD.source_id),(NEW.kind,NEW.source_id)) x(kind,source_id) LOOP
-    IF EXISTS (SELECT FROM search_documents WHERE kind=k AND source_id=sid) AND NOT EXISTS (
-      SELECT FROM search_document_groups WHERE kind=k AND source_id=sid
-      HAVING count(*)>0 AND (count(group_id)=count(*) OR (count(*)=1 AND count(group_id)=0))
-    ) THEN RAISE EXCEPTION 'missing or mixed search scopes' USING ERRCODE='23514'; END IF;
-  END LOOP;
-  RETURN NULL;
-END $$;--> statement-breakpoint
-CREATE CONSTRAINT TRIGGER search_scope_required AFTER INSERT OR UPDATE ON search_documents
-  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_search_scope();--> statement-breakpoint
-CREATE CONSTRAINT TRIGGER search_scope_changed AFTER INSERT OR UPDATE OR DELETE ON search_document_groups
-  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_search_scope();--> statement-breakpoint
 CREATE FUNCTION maintain_search_document() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public, pg_temp AS $$
 DECLARE sid bigint; child bigint; k text := TG_ARGV[0];
