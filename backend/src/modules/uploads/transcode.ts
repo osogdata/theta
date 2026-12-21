@@ -30,6 +30,7 @@ import {
   posterKey,
   QUARANTINE_PREFIX,
   sourceKey,
+  S3Store,
   uploadStore,
   urlForKey,
 } from "./store.ts";
@@ -808,10 +809,12 @@ export async function runTranscodeJob(
      * the bytes are at the kept key and the run starts from there.
      */
     let sourceAt = staging;
-    let source = await store.get(staging);
+    // Recovery may move or delete this source. Never recover a stale fallback.
+    const readSource = (key: string) => store instanceof S3Store ? store.getDirect(key) : store.get(key);
+    let source = await readSource(staging);
     if (!source) {
       sourceAt = sourceKey(uploadId);
-      source = await store.get(sourceAt);
+      source = await readSource(sourceAt);
     }
     if (!source) {
       return refuse(uploadId, staging, "the staging object is gone", "failed");

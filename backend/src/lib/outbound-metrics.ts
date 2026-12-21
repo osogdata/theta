@@ -85,6 +85,7 @@ function configuredHosts(): Map<string, string> {
     if (host) configured!.set(host, target);
   };
   add(cfg.UPLOADS_S3_ENDPOINT, "s3");
+  for (const provider of cfg.s3Fallbacks) add(provider.UPLOADS_S3_ENDPOINT, "s3");
   add(cfg.OPENBAO_ADDR, "openbao");
   add(cfg.transcription?.baseUrl ?? "", "syv");
   add(cfg.THETA_LLM_BASE_URL, "llm");

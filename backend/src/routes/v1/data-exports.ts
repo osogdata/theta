@@ -132,7 +132,7 @@ export async function dataExportRoutes(app: FastifyInstance): Promise<void> {
       if (row.status !== "ready" || !row.storageKey || !row.expiresAt || row.expiresAt <= new Date()) {
         throw new Problem("gone", { message: t(userMessages).exportGone });
       }
-      const object = await uploadStore().get(row.storageKey);
+      const object = await uploadStore().get(row.storageKey, null, request.signal);
       if (!object) throw new Problem("gone", { message: t(userMessages).exportGone });
       return reply
         .header("content-type", "application/zip")
