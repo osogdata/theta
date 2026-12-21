@@ -530,6 +530,7 @@ describe("expired data purge", () => {
   it("withdraws contact requests not accepted in 90 days, declined ones too, in batches, once", async () => {
     const ada = await createUser();
     // Each to somebody new: one row per directed pair.
+    const told: number[] = [];
     const request = async (age: string, state: { declined?: boolean; withdrawn?: boolean } = {}) => {
       const to = (await createUser()).id;
       const rows = await admin<{ id: number }[]>`
@@ -538,8 +539,20 @@ describe("expired data purge", () => {
                 ${state.declined ? admin`now() - interval '80 days'` : null},
                 ${state.withdrawn ? admin`now() - interval '1 day'` : null})
         RETURNING id`;
+      // Its recipient's bell row (contactRequest, 1041), read once declined.
+      if (!state.withdrawn) {
+        await admin`
+          INSERT INTO notifications (user_id, notification_type, actor_id, read)
+          VALUES (${to}, 1041, ${ada.id}, ${state.declined === true})`;
+        told.push(to);
+      }
       return Number(rows[0]!.id);
     };
+    const bellRows = async () =>
+      (
+        await admin<{ user_id: number }[]>`
+          SELECT user_id FROM notifications WHERE notification_type = 1041 AND user_id IN ${admin(told)}`
+      ).map((r) => Number(r.user_id));
     const pending = await request("91 days");
     const declined = await request("120 days", { declined: true });
     const pendingToo = await request("90 days 1 hour");
@@ -559,6 +572,8 @@ describe("expired data purge", () => {
     for (const id of [pending, declined, pendingToo]) expect(after.get(id)).not.toBeNull();
     expect(after.get(young)).toBeNull();
     expect(after.get(withdrawnEarlier)).toBe(before.get(withdrawnEarlier));
+    // The expired ones' bell rows went, read or not; the young one's stays.
+    expect(await bellRows()).toEqual([told[3]]);
 
     // Idempotent: nothing more to do, and nothing re-stamped.
     expect((await runPurgeExpiredDataJob(new Date(), 2)).contactRequests).toBe(0);
