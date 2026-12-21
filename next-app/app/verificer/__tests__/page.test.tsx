@@ -36,10 +36,16 @@ vi.mock("@/lib/hooks/useVerifiedName", async (importOriginal) => ({
   usePickVerifiedName: () => ({ mutate: pickName, isPending: false, isError: false, error: null }),
 }));
 
+const erhvervLogin = vi.fn();
+vi.mock("@/lib/api/organisations", async (original) => ({
+  ...(await original<typeof import("@/lib/api/organisations")>()),
+  erhvervLogin: (token: string) => erhvervLogin(token),
+}));
+import { takeErhvervLogin } from "@/lib/api/organisations";
 import VerificerPage from "../page";
 
 function renderPage() {
-  render(
+  return render(
     <QueryClientProvider client={new QueryClient()}>
       <VerificerPage />
     </QueryClientProvider>,
@@ -54,6 +60,30 @@ beforeEach(() => {
   verifyIdentity.mockReset();
   pickName.mockReset();
   window.history.replaceState(null, "", "/verificer?code=c&state=s");
+});
+
+it("returns a mobile Erhverv handoff to organisations without personal verification", async () => {
+  result = null;
+  loginWithRedirect.mockClear();
+  window.history.replaceState(null, "", "/verificer?formaal=organisation&return=%2Findstillinger%2Forganisationer");
+  const start = renderPage();
+  await waitFor(() => expect(loginWithRedirect).toHaveBeenCalledWith({ acrValues: "urn:grn:authn:dk:mitid:business" }));
+  start.unmount();
+  const original = window.location;
+  const replace = vi.fn();
+  try {
+    window.history.replaceState(null, "", "/verificer?code=c&state=s");
+    Object.defineProperty(window, "location", { configurable: true, value: { ...original, replace } });
+    result = { id_token: "business" };
+    erhvervLogin.mockResolvedValue({ claim: "business-claim" });
+    renderPage();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/indstillinger/organisationer"));
+    expect(erhvervLogin).toHaveBeenCalledWith("business");
+    expect(takeErhvervLogin()).toMatchObject({ claim: "business-claim" });
+    expect(verifyIdentity).not.toHaveBeenCalled();
+  } finally {
+    Object.defineProperty(window, "location", { configurable: true, value: original });
+  }
 });
 
 describe("/verificer reports failures to Sentry", () => {

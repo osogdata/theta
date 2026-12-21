@@ -12,7 +12,7 @@
 #
 # Typecheck, the one back arrow (CONVENTIONS.md "One back arrow"), and haptics
 # only through the Vibrationer switch. Of the app's
-# `scripts/check-*.cjs` only check-appearance, check-routes, check-event-form, check-rich-markdown, check-primitives, check-subgroups, check-admin, check-cache, check-group-tree, check-tus, check-video-phases, check-scroll-taps, check-notifications, check-comment-view, check-youtube-rows, check-verification, check-calls, check-update-moment, check-app-update and check-held-scroll run here (check-smart-invert runs in ci-a11y.yml): three of the others
+# `scripts/check-*.cjs` only check-appearance, check-routes, check-settings, check-mitid, check-event-form, check-rich-markdown, check-primitives, check-subgroups, check-admin, check-cache, check-group-tree, check-tus, check-video-phases, check-scroll-taps, check-notifications, check-comment-view, check-youtube-rows, check-verification, check-calls, check-update-moment, check-app-update and check-held-scroll run here (check-smart-invert runs in ci-a11y.yml): three of the others
 # currently fail on Node 22's type stripping inside node_modules, on main too.
 
 name: CI Mobile
@@ -97,6 +97,10 @@ jobs:
       - name: Routes
         working-directory: mobile
         run: node scripts/check-routes.cjs
+
+      - name: Settings and MitID completion
+        working-directory: mobile
+        run: node scripts/check-settings.cjs && node scripts/check-mitid.cjs
 
       # Buttons, text boxes and Text through src/ui/ (CONVENTIONS.md "Shared
       # primitives", the app's table): counts in mobile/ratchets.json that

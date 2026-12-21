@@ -1,11 +1,11 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 
 /**
- * THE LEGAL NAME, HELD BY THE CLIENT FOR TEN MINUTES, NOT BY US.
+ * THE LEGAL NAME, SEALED FOR TEN MINUTES.
  *
  * Turning on a confirmed name is two steps: MitID, then picking which of the
- * legal name's words to show. Nothing is stored until the pick is saved
- * (decision 2026-12-09), so the name MitID gave travels between the two steps
+ * legal name's words to show. No profile change until the pick is saved.
+ * App retry receipts keep only this token, never its plaintext. It travels
  * sealed (AES-256-GCM under a key derived from the CPR HMAC secret, its own
  * label), bound to the account that proved it. The client cannot read a name
  * it did not get from us, nor forge or reuse one for another account.

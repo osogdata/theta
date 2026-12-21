@@ -261,11 +261,7 @@ export function startAppFlow(
 /**
  * THE EXCHANGE YIELDED NO TOKEN: Idura refused the code (`invalid_grant`, no
  * `cause`), answered another 400 (`cause` an `IduraRefusal`) or could not be
- * reached (`cause` what `fetch` threw). Its own class so that
- * `/me/identity-verification/app-flow/complete` can tell it from the state
- * checks' refusals: a phone that re-sends a spent code after a success it
- * never saw is answered that success (registrations.ts). The member's
- * sentence is "try again" either way.
+ * reached (`cause` what `fetch` threw). Never infer completion from a refusal.
  */
 export class CodeExchangeFailed extends Problem {
   constructor(cause?: unknown) {
@@ -301,10 +297,13 @@ export async function appFlowIdToken(
   userId: number,
   body: { code: string; state: string },
   purpose: AppFlowPurpose,
-  /** `false`: the caller reports a failed exchange itself, or forgives it (registrations.ts). */
-  report = true,
 ): Promise<{ idToken: string; nonce: string }> {
   const { code, state } = body;
+  requireFreshState(request, state);
+  return exchange(request, cfg, userId, code, state, purpose);
+}
+
+export function requireFreshState(request: FastifyRequest, state: string): void {
   const freshness = checkAppState(state);
   if (freshness === "expired") {
     throw new Problem("validationFailed", { message: t(authMessages).mitidFlowExpired });
@@ -317,11 +316,13 @@ export async function appFlowIdToken(
     });
     throw new Problem("validationFailed", { message: t(authMessages).mitidFlowUnrecognised });
   }
+}
 
+async function exchange(request: FastifyRequest, cfg: ReturnType<typeof requireMitidConfig>, userId: number, code: string, state: string, purpose: AppFlowPurpose) {
   const derive = (kind: "verifier" | "nonce") => deriveAppSecret(cfg.cprHmacSecret, kind, userId, state, purpose);
   const failed = (cause?: unknown) => {
     const failure = new CodeExchangeFailed(cause);
-    if (report) failure.report(request);
+    failure.report(request);
     return failure;
   };
   let idToken: string | null;

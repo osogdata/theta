@@ -10272,7 +10272,7 @@ export interface paths {
         put?: never;
         /**
          * Afslut MitID-verificering fra appen.
-         * @description Exchanges the code at the broker with the verifier derived for THIS caller (a code from another member's flow is refused there), then verifies and binds the id token exactly as `POST /me/identity-verification` does, plus the nonce. A malformed, expired (15 minutes) or future state, a refused exchange, an invalid token and a wrong nonce are all `422 validationFailed`; an identity bound to somebody else is `409 cprAlreadyBound`. A refused exchange for a caller who is ALREADY verified is the success it was: the same 201, with `nameOffer` null.
+         * @description Exchanges the code at the broker with the verifier derived for THIS caller (a code from another member's flow is refused there), then verifies and binds the id token exactly as `POST /me/identity-verification` does, plus the nonce. A malformed, expired (15 minutes) or future state, a refused exchange, an invalid token and a wrong nonce are all `422 validationFailed`; an identity bound to somebody else is `409 cprAlreadyBound`. An exact retry while the state is live returns the original verification timestamp and any still-valid name offer, without repeating completed actions.
          */
         post: {
             parameters: {
@@ -10562,7 +10562,7 @@ export interface paths {
         put?: never;
         /**
          * Hent dit navn fra MitID til Bekræftet navn, fra appen.
-         * @description The app's variant of `POST /me/verified-name/mitid`: the flow is started by `POST /me/identity-verification/app-flow`, and the code and state come back here instead of to its `/complete`.
+         * @description The app's variant of `POST /me/verified-name/mitid`: the flow is started by `POST /me/identity-verification/app-flow`, and the code and state come back here instead of to its `/complete`. An exact retry returns the original offer only while both it and the state are live.
          */
         post: {
             parameters: {

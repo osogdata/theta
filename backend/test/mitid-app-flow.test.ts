@@ -10,7 +10,9 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_LIMITS, resetAuthRateLimits } from "../src/auth/rate-limit.ts";
 import { config, resetConfig } from "../src/config.ts";
-import { identityVerificationRepo } from "../src/data/index.ts";
+import { authRepo, identityVerificationRepo, idempotencyRepo } from "../src/data/index.ts";
+import { runCompleteHeldJob } from "../src/modules/notifications/held-sweep.ts";
+import * as held from "../src/routes/v1/verification-completion.ts";
 import { resetAuthEnv } from "../src/modules/auth/env.ts";
 import { clearJwksCache } from "../src/modules/auth/jwt.ts";
 import { reportError } from "../src/sentry.ts";
@@ -159,10 +161,10 @@ function mitidIssuesCode(url: URL, sub: string, extra: Partial<Issued> = {}): st
   return code;
 }
 
-function complete(cookie: string, payload: { code: string; state: string; withName?: boolean }) {
+function complete(cookie: string, payload: { code: string; state: string; withName?: boolean }, name = false) {
   return app.inject({
     method: "POST",
-    url: "/api/v1/me/identity-verification/app-flow/complete",
+    url: `/api/v1/me/${name ? "verified-name" : "identity-verification"}/app-flow/complete`,
     headers: { ...HEADERS, cookie },
     payload,
   });
@@ -310,7 +312,7 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
     expect(tokenRequests).toHaveLength(0);
     expect(reported).not.toHaveBeenCalled();
 
-    // A verified member too: only a refused exchange is forgiven, never a state error.
+    // A verified member too: a state error is still a failure.
     const fresh = await startFlow(cookie);
     expect((await complete(cookie, { code: mitidIssuesCode(fresh.url, uniq("expired-subject")), state: fresh.state })).statusCode).toBe(201);
     expect((await complete(cookie, { code: "any-code", state })).statusCode).toBe(422);
@@ -368,56 +370,59 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
     expect(reported).not.toHaveBeenCalled();
   });
 
-  /**
-   * THETA-APP-24: the app is suspended behind the MitID app when the 201 goes
-   * out, and sends the spent code again when it comes back. Idura refuses a
-   * used code with `invalid_request` and a description (not `invalid_grant`);
-   * a broker that is down meanwhile is the same success.
-   */
-  it("answers a verified member's re-sent, refused code as the success it was, unreported", async () => {
-    for (const refusal of [
-      () => Response.json({ error: "invalid_request", error_description: "code already used" }, { status: 400 }),
-      () => Response.json({ error: "invalid_grant" }, { status: 400 }),
-      () => new Response("upstream down", { status: 503 }),
-    ]) {
-      const { id, cookie } = await member();
-      const { state, url } = await startFlow(cookie);
-      const sub = uniq("resend-subject");
-      const code = mitidIssuesCode(url, sub);
-      const first = await complete(cookie, { code, state });
-      expect(first.statusCode).toBe(201);
-
-      tokenOverride = refusal;
-      const again = await complete(cookie, { code, state, withName: true });
-      expect(again.statusCode, again.body).toBe(201);
-      expect(again.json().data).toEqual({ ...first.json().data, nameOffer: null });
-      // Exchanged, not skipped: the refusal came from Idura.
-      expect(tokenRequests).toHaveLength(2);
-      expect(reported).not.toHaveBeenCalled();
-      expect(await boundHash(id)).toBe(cprHashOf(sub));
+  it.each(["verify", "verifyWithName", "name"])("serializes and recovers only the exact %s completion", async (operation) => {
+    const { id, cookie } = await member();
+    const name = operation === "name";
+    const sub = uniq("resend-subject");
+    if (name) {
+      const first = await startFlow(cookie);
+      expect((await complete(cookie, { code: mitidIssuesCode(first.url, sub), state: first.state })).statusCode).toBe(201);
       tokenRequests = [];
-      tokenOverride = null;
     }
+    const bind = vi.spyOn(authRepo, "setMitidVerification");
+    const close = vi.spyOn(identityVerificationRepo, "closeOpenRequest");
+    const drain = vi.spyOn(held, "completeHeld");
+    const { state, url } = await startFlow(cookie);
+    const code = mitidIssuesCode(url, sub, { claims: { name: "Test Person" } });
+    const payload = { code, state, ...(operation === "verifyWithName" && { withName: true }) };
+    const send = () => complete(cookie, payload, name);
+    const [first, overlapping] = await Promise.all([send(), send()]);
+    expect(first.statusCode, first.body).toBe(201);
+    const data = first.json().data;
+    expect(overlapping.json().data).toEqual(data);
+    expect((await send()).json().data).toEqual(data);
+    if (operation !== "verify") expect((name ? data : data.nameOffer).words).toEqual(["Test", "Person"]);
+    const receipts = await admin`SELECT * FROM idempotency_keys WHERE user_id = ${id}`;
+    expect(receipts).toHaveLength(name ? 2 : 1);
+    for (const secret of [code, state, "Test Person", "id_token", "words"]) expect(JSON.stringify(receipts)).not.toContain(secret);
+    expect((await complete(cookie, { state, code: "different" }, name)).statusCode).toBe(422);
+    expect((await complete(cookie, { state, code }, !name)).statusCode).toBe(422);
+    if (!name) expect((await complete(cookie, { state, code, withName: !payload.withName })).statusCode).toBe(422);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 660_000);
+    const late = await send();
+    if (name) expect(late.statusCode).toBe(422);
+    else expect(late.json().data).toEqual({ ...data, nameOffer: null });
+    clock.mockReturnValue(now + 960_000);
+    expect((await send()).statusCode).toBe(422);
+    clock.mockRestore();
+    expect(tokenRequests).toHaveLength(1);
+    expect((await complete((await member()).cookie, payload, name)).statusCode).toBe(422);
+    for (const action of [bind, close, drain]) expect(action).toHaveBeenCalledTimes(name ? 0 : 1);
+    expect(await boundHash(id)).toBe(cprHashOf(sub));
+    await admin`UPDATE idempotency_keys SET created_at = now() - interval '17 minutes' WHERE user_id = ${id}`;
+    await runCompleteHeldJob();
+    expect(await admin`SELECT * FROM idempotency_keys WHERE user_id = ${id}`).toHaveLength(0);
   });
 
-  /** The retry can land while the first call is still binding: the stamp is read once more after a wait. */
-  it("waits once for the first call to commit when a spent code's retry overtakes it", async () => {
+  it("rolls back the binding if recording the receipt fails", async () => {
     const { id, cookie } = await member();
     const { state, url } = await startFlow(cookie);
-    const sub = uniq("overtaken-subject");
-    const code = mitidIssuesCode(url, sub);
-    expect((await complete(cookie, { code, state })).statusCode).toBe(201);
-
-    // The first read sees no stamp yet; the second, after the wait, the real one.
-    const read = vi.spyOn(identityVerificationRepo, "mitIdVerifiedAt").mockResolvedValueOnce(null);
-    tokenOverride = () => Response.json({ error: "invalid_request", error_description: "code already used" }, { status: 400 });
-    const began = Date.now();
-    const again = await complete(cookie, { code, state });
-    expect(again.statusCode, again.body).toBe(201);
-    expect(read).toHaveBeenCalledTimes(2);
-    expect(Date.now() - began).toBeGreaterThanOrEqual(1500);
-    expect(reported).not.toHaveBeenCalled();
-    expect(await boundHash(id)).toBe(cprHashOf(sub));
+    vi.spyOn(idempotencyRepo, "record").mockRejectedValueOnce(new Error("receipt failed"));
+    const res = await complete(cookie, { code: mitidIssuesCode(url, uniq("rollback")), state });
+    expect(res.statusCode).toBe(500);
+    expect(await boundHash(id)).toBeNull();
+    expect(await admin`SELECT * FROM idempotency_keys WHERE user_id = ${id}`).toHaveLength(0);
   });
 
   it("tells Sentry what Idura said, on one line and cut at 200 characters, for an unverified member", async () => {
@@ -435,27 +440,28 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
     expect((error as Error).message).toBe(`Idura token endpoint answered 400 ${reason}`);
   });
 
-  it("answers 422 and REPORTS when Idura fails or rejects OUR configuration", async () => {
+  it.each([true, false])("keeps new failures visible on a verified account (name=%s)", async (name) => {
     const { cookie } = await member();
-    // Only `invalid_request`, Idura's answer to a spent code, waits for a first call that may still be binding.
-    for (const [override, waits] of [
-      [() => new Response("upstream down", { status: 503 }), false],
-      [() => Response.json({ error: "invalid_client" }, { status: 400 }), false],
-      [() => Response.json({ error: "invalid_request" }, { status: 400 }), true],
-      [() => new Response("<html>bad request</html>", { status: 400 }), false],
-      [
-        () => {
-          throw new TypeError("fetch failed");
-        },
-        false,
-      ],
-    ] as const) {
+    const first = await startFlow(cookie);
+    expect((await complete(cookie, { code: mitidIssuesCode(first.url, uniq("verified")), state: first.state })).statusCode).toBe(201);
+    const drain = vi.spyOn(held, "completeHeld");
+    const bind = vi.spyOn(authRepo, "setMitidVerification");
+    for (const override of [
+      () => new Response("upstream down", { status: 503 }),
+      () => Response.json({ error: "invalid_client" }, { status: 400 }),
+      () => Response.json({ error: "invalid_request" }, { status: 400 }),
+      () => new Response("<html>bad request</html>", { status: 400 }),
+      () => Response.json({}),
+      () => new Response("not JSON"),
+      () => { throw new DOMException("timeout", "TimeoutError"); },
+      () => { throw new TypeError("fetch failed"); },
+    ]) {
       reported.mockClear();
       const { state } = await startFlow(cookie);
       tokenOverride = override;
-      const began = Date.now();
-      const res = await complete(cookie, { code: "any-code", state });
-      expect(Date.now() - began >= 1500, String(override)).toBe(waits);
+      const res = await complete(cookie, { code: "any-code", state }, name);
+      expect(drain).not.toHaveBeenCalled();
+      expect(bind).not.toHaveBeenCalled();
       expect(res.statusCode).toBe(422);
       expect(res.json().error.code).toBe("validationFailed");
       expect(reported).toHaveBeenCalledTimes(1);
@@ -506,8 +512,7 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
         expect(tokenRequests).toHaveLength(limit);
         return statuses.slice(0, -1);
       };
-      // Verified by now, so each refused code is answered 201 (above), but charged: the loop still ends.
-      expect((await loop(cookie)).every((s) => s === 201)).toBe(true);
+      expect((await loop(cookie)).every((s) => s === 422)).toBe(true);
       // And an unverified member's: refused, every one.
       expect((await loop((await member()).cookie)).every((s) => s === 422)).toBe(true);
     } finally {

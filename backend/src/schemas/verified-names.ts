@@ -31,7 +31,8 @@ export const VerifiedNameBadgeSchema = z
 /**
  * MitID's legal name, for the person to pick from: its words, and the sealed
  * `token` (ten minutes, this account only) that carries the name to
- * `PUT /me/verified-name`. Nothing is stored until then.
+ * `PUT /me/verified-name`. Only that pick changes the profile. App retries
+ * can recover the same sealed token, not a new ten-minute window.
  */
 export const VerifiedNameOfferSchema = z
   .object({

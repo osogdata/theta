@@ -3,7 +3,7 @@ import * as Haptics from "../ui/haptics";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import * as WebBrowser from "expo-web-browser";
+import { openInBrowser } from "./openInBrowser";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccessibilityInfo, Alert, AppState, Keyboard, Linking, Platform, ScrollView, StyleSheet, View, useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -48,23 +48,6 @@ const mark = require("../../assets/splash-icon.png");
 const markDark = require("../../assets/splash-icon-dark.png");
 /** "Theta" in Neureal with the brand gradient, as the web's login sets it — an image, the font is not ours to embed. */
 const wordmark = require("../../assets/wordmark.png");
-
-/**
- * One of our pages in the browser, from a signed-out app: an invitation's or an
- * event signup's, for someone with no account yet. Android gives an app link
- * to the app that claims it even when a browser is asked for (a Custom Tab is
- * just a VIEW intent), and this app claims `/invitationer`, `/grupper`,
- * `/opslag` and `/begivenheder`, so the browser is named outright.
- */
-async function openInBrowser(url: string): Promise<void> {
-  let browserPackage: string | undefined;
-  if (Platform.OS === "android") {
-    // The preferred one is the user's default when it does Custom Tabs fully.
-    const browsers = await WebBrowser.getCustomTabsSupportingBrowsersAsync();
-    browserPackage = browsers.preferredBrowserPackage ?? browsers.browserPackages[0];
-  }
-  await WebBrowser.openBrowserAsync(url, { browserPackage });
-}
 
 /**
  * The last event signup sent to the browser, and when (OSO-1249). A browser

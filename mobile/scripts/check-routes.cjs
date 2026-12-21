@@ -190,6 +190,18 @@ r.mitidLink.live = false;
 // The START of the web's MitID flow is the app's to run (OSO-846); its callback never is.
 eq(r.isWebMitidStart("/verificer?return=%2Fprofil%2F1"), true);
 eq(r.isWebMitidStart("/verificer"), true);
+eq(r.webMitidStart("/verificer"), { purpose: "verify", withName: false });
+eq(r.webMitidStart("/verificer?navn=ja#here"), { purpose: "verify", withName: true });
+eq(r.webMitidStart("/verificer?formaal=na%76n"), { purpose: "name", withName: false });
+eq(r.webMitidStart("/verificer?formaal=organisation&return=https://example.org"), {
+  purpose: "business", url: "https://theta.test/verificer?formaal=organisation&return=%2Findstillinger%2Forganisationer",
+});
+for (const query of ["formaal=", "formaal=other", "formaal=navn&navn=ja", "formaal=organisation&formaal=navn"]) {
+  eq(r.webMitidStart(`/verificer?${query}`), "invalid");
+}
+for (const query of ["state", "code=123", "error=bad", "web=1"]) {
+  eq(r.webMitidStart(`/verificer?formaal=organisation&${query}`), null);
+}
 eq(r.isWebMitidStart("/verificer?code=a&state=app.1.2"), false);
 eq(r.isWebMitidStart("/verificer?error=access_denied&state=app.1.2"), false);
 eq(r.isWebMitidStart("/verificering"), false);

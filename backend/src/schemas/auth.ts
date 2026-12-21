@@ -489,7 +489,7 @@ export const IdentityVerificationBodySchema = z
 /**
  * "Verificér med navn": the same MitID also reads the legal name for
  * "Navn bekræftet", so the person picks their shown name straight after with
- * no second MitID. The name is sealed into `nameOffer`, never stored here.
+ * no second MitID. The app's retry receipt keeps the sealed token, not the words.
  */
 const withName = z.boolean().optional();
 
