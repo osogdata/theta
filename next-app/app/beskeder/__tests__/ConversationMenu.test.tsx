@@ -686,7 +686,7 @@ describe("ConversationMenu — adding a group's members", () => {
       hasMore: false,
       nextCursor: null,
     });
-    const refusal = "Dina Dahl modtager kun beskeder fra folk i fælles grupper";
+    const refusal = "Dina Dahl modtager kun beskeder fra sine kontakter og folk i fælles grupper";
     addParticipantsMock.mockRejectedValueOnce(new ThetaError({ code: "forbidden", message: refusal, status: 403 }));
     openAdd([group(10, "haven", "Haven", [bo, carla])]);
 

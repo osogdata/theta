@@ -3,7 +3,7 @@ import { dmRefusedSql, thetaVerifiedAtOf } from "../db/verified.ts";
 import { eventInvitees, eventRsvps, users } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
 import type { DbRsvpStatus, EventCursorPosition } from "./events.ts";
-import { sharesActiveGroupWith, writableStranger } from "./users.ts";
+import { messageableSql, sharesActiveGroupWith } from "./users.ts";
 
 /**
  * INVITE-ONLY EVENTS — the requests and the invite list (drizzle/0124,
@@ -337,8 +337,10 @@ export async function replaceInvitees(
  *
  *   not a person      the organizer, a deleted, deactivated or staged account
  *   not findable      the people picker's own rule (`GET /users?messageableBy=me`):
- *                     a shared group, or somebody who takes messages from
- *                     strangers (`writableStranger`); never an organisation's
+ *                     somebody the caller may write to (`messageableSql`:
+ *                     a shared group or a contact, as their "Hvem kan skrive
+ *                     til dig" allows, or a stranger who takes messages from
+ *                     strangers); never an organisation's
  *                     account, nor anybody an organisation's vouch keeps apart
  *                     from the caller (`dmRefusedSql`). No block is asked here:
  *                     a block must not change who lands on the list.
@@ -372,7 +374,7 @@ export async function addNamedInvitees(
        AND ${users.active} AND NOT ${users.staged} AND ${users.deletedAt} IS NULL
        AND NOT ${users.isOrganisation}
        AND NOT ${dmRefusedSql(sql`${viewer}::bigint`, sql`${users.id}`)}
-       AND (${sharesGroup} OR ${writableStranger(ctx, users.id)})
+       AND ${messageableSql(ctx, users.id, sharesGroup)}
        AND NOT app_event_removed(${eventId}, ${users.id})
        AND app_event_invitable(${eventId}, ${users.id})
     ON CONFLICT (event_id, user_id) DO NOTHING

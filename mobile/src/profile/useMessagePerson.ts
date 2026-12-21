@@ -32,7 +32,7 @@ export function useMessagePerson(userId: number, name: string, enabled = true, b
       // A 1:1 needs no shared group since OSO-1341: this refusal is then the
       // person's own setting, turned on after the profile said yes (OSO-1393).
       if (info.conversationId == null && !info.canMessage && info.leftConversationId == null) {
-        Alert.alert(info.reason === "recipient_setting" ? ts.onlySharedGroups(name) : tm.sharedGroupOnly);
+        Alert.alert(info.reason === "recipient_setting" ? ts.refusedBySetting(name, info.recipientSetting) : tm.sharedGroupOnly);
         return;
       }
       // Answered: only now may a sheet that asked (Kontakter) close, or a refusal would be said over what was under it.

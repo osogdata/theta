@@ -726,7 +726,7 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "Every recipient is decided as `GET /users/{id}/messaging` decides " +
       "them: one without prior contact is seated `pending` (a request), and " +
       "the create is refused (403, naming them when there are several) when " +
-      "any of them takes messages only from people in a shared group " +
+      "any of them refuses the sender in \"Hvem kan skrive til dig\" " +
       "(`recipient_setting`) or the sender may not write to strangers " +
       "(`no_shared_group`). The roster is capped at " +
       `${dmsRepo.MAX_PARTICIPANTS} (422). A RECIPIENT WHO HAS BLOCKED YOU ` +
@@ -2013,7 +2013,8 @@ function requireUser(request: {
  * added to one, too). A 1:1's one recipient keeps the 1:1's own sentences;
  * otherwise whoever refuses is named. "Must share a group" (`no_shared_group`: staff took this
  * sender's stranger messages away, a review account) is said before "takes
- * messages only from shared groups" (`recipient_setting`).
+ * messages only from contacts and shared groups" and that before "only from
+ * contacts" (`recipient_setting`'s two levels).
  *
  * NOT A BLOCK ORACLE. A block is never read here: whoever blocked the viewer is
  * seated `declined` in silence by the caller. `recipient_setting` is the
@@ -2029,22 +2030,34 @@ async function refuseUnwritable(
   /** False for a 1:1's one recipient, whose sentence needs no name: the composer is theirs. */
   named = people.length > 1,
 ): Promise<void> {
-  const refused: { person: { id: number; name: string | null }; reason: string | null }[] = [];
+  const refused: { person: { id: number; name: string | null }; reason: string | null; contactsOnly: boolean }[] = [];
   for (const person of people) {
-    const verdict = messagingVerdict(await loadRelationship(ctx, person.id));
-    if (!verdict.canMessage) refused.push({ person, reason: verdict.reason });
+    const rel = await loadRelationship(ctx, person.id);
+    const verdict = messagingVerdict(rel);
+    if (!verdict.canMessage) {
+      refused.push({ person, reason: verdict.reason, contactsOnly: rel.subjectWhoCanMessage === "contacts" });
+    }
   }
   if (refused.length === 0) return;
   const m = t(conversationMessages);
-  const noShared = refused.filter((r) => r.reason !== "recipient_setting").map((r) => displayName(r.person));
-  const setting = refused.filter((r) => r.reason === "recipient_setting").map((r) => displayName(r.person));
+  const names = (rows: typeof refused) => rows.map((r) => displayName(r.person));
+  const noShared = refused.filter((r) => r.reason !== "recipient_setting");
+  const setting = refused.filter((r) => r.reason === "recipient_setting");
+  // "Hvem kan skrive til dig" has two restricted levels (Kontakter R13); the middle one is said first.
+  const middle = setting.filter((r) => !r.contactsOnly);
   if (!named) {
     throw new Problem("forbidden", {
-      message: setting.length > 0 ? m.recipientSharedGroupsOnly : m.noSharedGroup,
+      message:
+        setting.length === 0 ? m.noSharedGroup : middle.length > 0 ? m.recipientSharedGroupsOnly : m.recipientContactsOnly,
     });
   }
   throw new Problem("forbidden", {
-    message: noShared.length > 0 ? m.noSharedGroupWith(noShared) : m.recipientsSharedGroupsOnly(setting),
+    message:
+      noShared.length > 0
+        ? m.noSharedGroupWith(names(noShared))
+        : middle.length > 0
+          ? m.recipientsSharedGroupsOnly(names(middle))
+          : m.recipientsContactsOnly(names(setting)),
   });
 }
 

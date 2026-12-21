@@ -13,10 +13,14 @@ function join(names: string[], and: string): string {
 export default defineMessages({
   da: {
     noSharedGroup: "Du kan kun sende beskeder til personer, du deler en gruppe med",
-    recipientSharedGroupsOnly: "Personen modtager kun beskeder fra folk i fælles grupper",
-    /** OSO-1576: several recipients, the 1:1's two refusals with the people named. */
+    /** "Hvem kan skrive til dig": Kontakter og folk, jeg deler en gruppe med (Kontakter R13). */
+    recipientSharedGroupsOnly: "Personen modtager kun beskeder fra sine kontakter og folk i fælles grupper",
+    /** "Hvem kan skrive til dig": Kun kontakter (Kontakter R13). */
+    recipientContactsOnly: "Personen modtager kun beskeder fra sine kontakter",
+    /** OSO-1576: several recipients, the 1:1's refusals with the people named. */
     recipientsSharedGroupsOnly: (names: string[]) =>
-      `${join(names, "og")} modtager kun beskeder fra folk i fælles grupper`,
+      `${join(names, "og")} modtager kun beskeder fra sine kontakter og folk i fælles grupper`,
+    recipientsContactsOnly: (names: string[]) => `${join(names, "og")} modtager kun beskeder fra sine kontakter`,
     noSharedGroupWith: (names: string[]) =>
       `Du kan kun skrive til ${join(names, "og")}, hvis I deler en gruppe`,
     tooManyParticipants: (max: number) => `Du kan højst have ${max} deltagere i en samtale`,
@@ -78,9 +82,12 @@ export default defineMessages({
   },
   en: {
     noSharedGroup: "You can only message people you share a group with",
-    recipientSharedGroupsOnly: "This person only takes messages from people in a shared group",
+    recipientSharedGroupsOnly: "This person only takes messages from their contacts and people in a shared group",
+    recipientContactsOnly: "This person only takes messages from their contacts",
     recipientsSharedGroupsOnly: (names) =>
-      `${join(names, "and")} only ${names.length === 1 ? "takes" : "take"} messages from people in a shared group`,
+      `${join(names, "and")} only ${names.length === 1 ? "takes" : "take"} messages from their contacts and people in a shared group`,
+    recipientsContactsOnly: (names) =>
+      `${join(names, "and")} only ${names.length === 1 ? "takes" : "take"} messages from their contacts`,
     noSharedGroupWith: (names) => `You can only write to ${join(names, "and")} if you share a group`,
     tooManyParticipants: (max) => `A conversation can have at most ${max} participants`,
     noRecipient: "Choose at least one recipient",
@@ -137,6 +144,10 @@ export default defineMessages({
     recipientSharedGroupsOnly: "Uuma eqimattani ataatsimoorfiusuni oqariartuutit taamaallaat pissarsiarisinnaavai",
     recipientsSharedGroupsOnly: (names) =>
       `${klCase(join(names, "aamma"), "-mi", "-imi")} taamaallaat oqariartuutit eqimattani ataatsimoorfiusuneersut tiguneqarsinnaapput`,
+    // Unreviewed Greenlandic drafts (Kontakter R13): klPending, so readers get the Danish.
+    recipientContactsOnly: "Uuma attavigisaminit kisimik oqariartuutit pissarsiarisinnaavai",
+    recipientsContactsOnly: (names) =>
+      `${klCase(join(names, "aamma"), "-mi", "-imi")} taamaallaat oqariartuutit attavigisaminneersut tiguneqarsinnaapput`,
     noSharedGroupWith: (names) =>
       `${join(names, "aamma")} allaffigisinnaavat eqimattami peqatigiikkussi.`,
     tooManyParticipants: (max) => `Oqaloqatigiinnermi peqataasut ${max}-t sinnersinnaanngilaat`,
@@ -202,5 +213,7 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "notAGroupChat", "bodyTooLong", "oneToOneStartsGroup",
+    // Kontakter R13: the setting's middle level now names contacts too.
+    "recipientSharedGroupsOnly", "recipientsSharedGroupsOnly", "recipientContactsOnly", "recipientsContactsOnly",
   ],
 });

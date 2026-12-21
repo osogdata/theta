@@ -892,7 +892,7 @@ export default function ProfileClient({
                 {t.sendMessage}
               </button>
               <p id="profile-dm-refused" className="w-full text-xs text-muted-foreground">
-                {ts.onlySharedGroups(profile.name ?? "")}
+                {ts.refusedBySetting(profile.name ?? "", messagingRefusal?.recipientSetting)}
               </p>
             </div>
           )}

@@ -7,6 +7,7 @@ import { VerificationBadgeSchema } from "./verification-refs.ts";
 import { httpUrl } from "../lib/http-url.ts";
 import { LOCALES, t } from "../lib/i18n.ts";
 import { TEXT_SIZES, THEMES } from "../lib/theme.ts";
+import { WHO_CAN_MESSAGE } from "../lib/who-can-message.ts";
 import { USER_FEATURES } from "../data/user-features.ts";
 import userMessages from "../messages/users.ts";
 
@@ -272,6 +273,9 @@ export const LocaleSchema = z.enum(LOCALES).meta({ id: "Locale" });
 /** A colour theme (`lib/theme.ts`). `system` follows the device's own setting. */
 export const ThemeSchema = z.enum(THEMES).meta({ id: "Theme" });
 
+/** "Hvem kan skrive til dig" (`lib/who-can-message.ts`). */
+export const WhoCanMessageSchema = z.enum(WHO_CAN_MESSAGE).meta({ id: "WhoCanMessage" });
+
 /** Udseende's Tekststørrelse (`lib/theme.ts`): 90 / 100 / 115 / 130 %. */
 export const TextSizeSchema = z.enum(TEXT_SIZES).meta({ id: "TextSize" });
 
@@ -350,11 +354,18 @@ export const MeSchema = z
     boldText: z.boolean().nullable(),
     highContrast: z.boolean().nullable(),
     /**
-     * "Hvem kan skrive til dig" (OSO-1341): `false` = Alle (the default),
-     * `true` = only people I share a group with may start a 1:1 with me.
-     * Written by `PATCH /me`.
+     * "Hvem kan skrive til dig" as two levels (OSO-1341), for installed apps
+     * that predate `whoCanMessage`: `false` = Alle (the default), `true` =
+     * either restricted level.
      */
     dmSharedGroupsOnly: z.boolean(),
+    /**
+     * "Hvem kan skrive til dig", three levels (Kontakter R13): `everyone`
+     * (Alle, the default), `contacts_and_groups` (contacts and people I share
+     * a group with), `contacts` (contacts only) may START a conversation with
+     * me; one that exists stays open. Written by `PATCH /me`.
+     */
+    whoCanMessage: WhoCanMessageSchema,
     /**
      * The experiments a site admin has granted this person (OSO-856) —
      * granted, not switched on. Empty for almost everybody. The person's own
@@ -736,8 +747,8 @@ export type UserProfile = z.infer<typeof UserProfileSchema>;
  * a 201"). An extra `reason: "blocked"` here would undo that in one field.
  *
  * `reason` is a lower_snake OPEN enum (D15). `recipient_setting` (OSO-1341):
- * the subject only takes 1:1s from people they share a group with, and the
- * viewer is not one — the subject's own published choice, so it may be named.
+ * the subject's "Hvem kan skrive til dig" refuses the viewer (which level is
+ * `recipientSetting`) — the subject's own published choice, so it may be named.
  * `no_shared_group` is kept for a refusal that is about the sender.
  */
 export const MESSAGING_REFUSAL_REASONS = ["no_shared_group", "recipient_setting"] as const;
@@ -747,6 +758,12 @@ export const UserMessagingSchema = z
     canMessage: z.boolean(),
     /** `null` when `canMessage`. */
     reason: z.enum(MESSAGING_REFUSAL_REASONS).nullable(),
+    /**
+     * With `recipient_setting`, the level that refused (Kontakter R13), so the
+     * client can say it: `contacts_and_groups` ("kontakter og folk i fælles
+     * grupper") or `contacts` ("kun sine kontakter"). `null` otherwise.
+     */
+    recipientSetting: WhoCanMessageSchema.nullable(),
     /** The 1:1 thread these two have, the viewer's seat pending or accepted. `null` for none. */
     conversationId: entityId("conversation").nullable(),
     /** True when that thread is still a REQUEST the viewer has not accepted. */
@@ -951,8 +968,15 @@ export const UpdateMeBodySchema = z
       )
       .max(MAX_PROFILE_LINKS, { error: () => t(userMessages).tooManyLinks(MAX_PROFILE_LINKS) })
       .optional(),
-    /** "Hvem kan skrive til dig" (OSO-1341): `true` = only people I share a group with. */
+    /**
+     * "Hvem kan skrive til dig" as two levels, for installed apps (OSO-1341):
+     * `false` sets Alle; `true` sets `contacts_and_groups` from Alle and
+     * leaves either restricted level as it is. `whoCanMessage` wins when both
+     * are sent.
+     */
     dmSharedGroupsOnly: z.boolean().optional(),
+    /** "Hvem kan skrive til dig", three levels (Kontakter R13; `Me.whoCanMessage`). */
+    whoCanMessage: WhoCanMessageSchema.optional(),
     /** The UI language. `null` clears the choice (back to Danish). */
     locale: LocaleSchema.nullable().optional(),
     /** The colour theme. `null` clears the choice (back to `system`). */

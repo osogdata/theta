@@ -141,9 +141,9 @@ describe("route errors in the request's language", () => {
 
     const en = await start(english(session));
     expect(en.statusCode).toBe(403);
-    expect(en.json().error.message).toBe("This person only takes messages from people in a shared group");
+    expect(en.json().error.message).toBe("This person only takes messages from their contacts and people in a shared group");
     expect((await start(session)).json().error.message).toBe(
-      "Personen modtager kun beskeder fra folk i fælles grupper",
+      "Personen modtager kun beskeder fra sine kontakter og folk i fælles grupper",
     );
   });
 

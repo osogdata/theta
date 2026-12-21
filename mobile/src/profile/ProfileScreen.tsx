@@ -626,7 +626,7 @@ function RefusedMessageButton({ t, userId, name }: { t: Theme; userId: number; n
   const ts = useT(strangerMessages);
   const messaging = useQuery({ queryKey: ["dm", "messaging", userId], queryFn: async () => (await api.messaging(userId)).data });
   if (messaging.data?.reason !== "recipient_setting") return null;
-  const reason = ts.onlySharedGroups(name);
+  const reason = ts.refusedBySetting(name, messaging.data.recipientSetting);
   return (
     <View style={{ gap: 6 }}>
       {/* The reason is the Text under it, read once; not also the button's hint. */}

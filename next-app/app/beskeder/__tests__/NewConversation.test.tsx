@@ -138,6 +138,7 @@ type Answer = Partial<{
   leftConversationId: number | null;
   canMessage: boolean;
   reason: "no_shared_group" | "recipient_setting" | null;
+  recipientSetting: "contacts_and_groups" | "contacts" | null;
   firstMessageIsRequest: boolean;
   recipientReadOnly: boolean;
 }>;
@@ -567,9 +568,15 @@ describe("Ny besked — to one person (?til-id=, a profile's Send besked)", () =
   });
 
   it("names the person's own setting when that is the reason (OSO-1341)", async () => {
-    messagingAnswers({ canMessage: false, reason: "recipient_setting" });
+    messagingAnswers({ canMessage: false, reason: "recipient_setting", recipientSetting: "contacts_and_groups" });
     renderTo(IDA);
-    expect(await screen.findByText("Ida modtager kun beskeder fra folk i fælles grupper.")).toBeInTheDocument();
+    expect(await screen.findByText("Ida modtager kun beskeder fra sine kontakter og folk i fælles grupper.")).toBeInTheDocument();
+  });
+
+  it("says contacts only when that is the person's level (Kontakter R13)", async () => {
+    messagingAnswers({ canMessage: false, reason: "recipient_setting", recipientSetting: "contacts" });
+    renderTo(IDA);
+    expect(await screen.findByText("Ida modtager kun beskeder fra sine kontakter.")).toBeInTheDocument();
   });
 
   it("writes to yourself with no request said, and opens the notes you already have", async () => {

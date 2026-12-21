@@ -765,7 +765,7 @@ describe("ProfileClient", () => {
     renderProfile(181);
 
     const reason = await screen.findByText(
-      "Rigtig Bruger modtager kun beskeder fra folk i fælles grupper.",
+      "Rigtig Bruger modtager kun beskeder fra sine kontakter og folk i fælles grupper.",
     );
     const button = screen.getByRole("button", { name: "Send besked" }) as HTMLButtonElement;
     // Reachable by keyboard, announced as disabled, and pointing at its reason.

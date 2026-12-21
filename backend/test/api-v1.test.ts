@@ -188,6 +188,7 @@ describe("GET /api/v1/me", () => {
       "vouching",
       "vouchingOffers",
       "welcome",
+      "whoCanMessage",
     ]);
   });
 

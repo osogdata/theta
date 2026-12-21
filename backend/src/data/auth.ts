@@ -21,6 +21,7 @@ import type { DataContext } from "./context.ts";
 import type { Privacy } from "./groups.ts";
 import type { Locale } from "../lib/i18n.ts";
 import type { Appearance } from "../lib/theme.ts";
+import type { WhoCanMessage } from "../lib/who-can-message.ts";
 
 /**
  * THE AUTH DOMAIN'S REPOSITORY — accounts, email tokens, invites, profiles,
@@ -1171,7 +1172,13 @@ export interface ProfilePatch {
   coverImageId?: number | null;
   baseLocation?: string | null;
   links?: ProfileLinkRow[];
-  dmSharedGroupsOnly?: boolean;
+  /**
+   * "Hvem kan skrive til dig" (Kontakter R13). `restrict` is an installed
+   * app's `dmSharedGroupsOnly: true`: the middle level from Alle, and either
+   * restricted level left as it is. drizzle/0227's trigger keeps the old
+   * boolean in step.
+   */
+  whoCanMessage?: WhoCanMessage | "restrict";
 }
 
 /**
@@ -1203,9 +1210,17 @@ export async function updateProfile(
       .limit(1);
     if (owned.length === 0) return false;
   }
+  const { whoCanMessage, ...columns } = patch;
   await ctx.tx
     .update(userProfiles)
-    .set(patch)
+    .set({
+      ...columns,
+      ...(whoCanMessage === "restrict"
+        ? { whoCanMessage: sql`CASE WHEN ${userProfiles.whoCanMessage} = 'everyone' THEN 'contacts_and_groups' ELSE ${userProfiles.whoCanMessage} END` }
+        : whoCanMessage !== undefined
+          ? { whoCanMessage }
+          : {}),
+    })
     .where(eq(userProfiles.userId, userId));
   return true;
 }

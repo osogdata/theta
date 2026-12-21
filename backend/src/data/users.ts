@@ -30,6 +30,7 @@ import { revokeAllSessions } from "./sessions.ts";
 import { severOnBlock } from "./contacts.ts";
 import type { Locale } from "../lib/i18n.ts";
 import type { Appearance } from "../lib/theme.ts";
+import type { WhoCanMessage } from "../lib/who-can-message.ts";
 
 /**
  * Identity reads. See src/data/README.md — this file is the documented
@@ -502,14 +503,14 @@ export async function findUserProfileById(
   return row ? { ...row, links: row.links ?? [] } : null;
 }
 
-/** "Hvem kan skrive til dig" for one person (OSO-1341); `false`, the default, without a profile row. */
-export async function findDmSharedGroupsOnly(ctx: DataContext, userId: number): Promise<boolean> {
+/** "Hvem kan skrive til dig" for one person (OSO-1341, R13); `everyone`, the default, without a profile row. */
+export async function findWhoCanMessage(ctx: DataContext, userId: number): Promise<WhoCanMessage> {
   const rows = await ctx.tx
-    .select({ only: userProfiles.dmSharedGroupsOnly })
+    .select({ level: userProfiles.whoCanMessage })
     .from(userProfiles)
     .where(eq(userProfiles.userId, userId))
     .limit(1);
-  return rows[0]?.only ?? false;
+  return rows[0]?.level ?? "everyone";
 }
 
 /**
@@ -522,7 +523,8 @@ export async function findDmSharedGroupsOnly(ctx: DataContext, userId: number): 
  *                             `postParticipantIds` leave out. A group's bot
  *                             answers with its group's feed and members, so a
  *                             stranger must not reach one.
- *   subjectDmSharedGroupsOnly the subject's "Hvem kan skrive til dig".
+ *   subjectWhoCanMessage      the subject's "Hvem kan skrive til dig".
+ *   isContact                 the two are contacts (Kontakter, OSO-2339).
  *   viewerIsReviewAccount /   the shared app-store login (drizzle/0112), which
  *   subjectIsReviewAccount    stays inside its own groups
  *                             (`modules/users/review-account.ts`), as the
@@ -540,7 +542,8 @@ export async function findMessagingFacts(
 
 export interface MessagingFacts {
   subjectWritable: boolean;
-  subjectDmSharedGroupsOnly: boolean;
+  subjectWhoCanMessage: WhoCanMessage;
+  isContact: boolean;
   viewerIsReviewAccount: boolean;
   subjectIsReviewAccount: boolean;
   viewerStrangersRevoked: boolean;
@@ -577,7 +580,8 @@ export async function messagingFactsFor(
       isOrganisation: users.isOrganisation,
       reviewAccount: users.reviewAccount,
       dmStrangersRevoked: users.dmStrangersRevoked,
-      dmSharedGroupsOnly: userProfiles.dmSharedGroupsOnly,
+      whoCanMessage: userProfiles.whoCanMessage,
+      isContact: contactOfSql(viewerId, sql`${users.id}`),
       vouchedApart: dmRefusedSql(sql`${viewerId}::bigint`, sql`${users.id}`),
       vouchedOnly: vouchedOnlySql(sql`${users.id}`),
     })
@@ -592,7 +596,8 @@ export async function messagingFactsFor(
         subjectId,
         {
           subjectWritable: subject?.writable === true,
-          subjectDmSharedGroupsOnly: subject?.dmSharedGroupsOnly ?? false,
+          subjectWhoCanMessage: subject?.whoCanMessage ?? "everyone",
+          isContact: subject?.isContact === true,
           viewerIsReviewAccount: viewer?.reviewAccount === true,
           subjectIsReviewAccount: subject?.reviewAccount === true,
           // "Må ikke skrive til fremmede" (OSO-1341), the staff's switch.
@@ -852,9 +857,17 @@ export interface UserSearchOptions {
  *                            search's own DS13 filter already)
  *   review accounts          neither side the app-store login
  *   viewerStrangersRevoked   staff have not taken the sender's stranger DMs away
- *   subjectDmSharedGroupsOnly the person takes messages from strangers
+ *   subjectWhoCanMessage     the person takes messages from strangers (Alle),
+ *                            or the viewer is a contact (Kontakter R13)
+ *
+ * `isContact` is the caller's own expression when it already has one (the
+ * search's join), so the contacts are not probed twice.
  */
-export function writableStranger(ctx: DataContext, userIdColumn: PgColumn | SQL): SQL {
+export function writableStranger(
+  ctx: DataContext,
+  userIdColumn: PgColumn | SQL,
+  isContact: SQL = contactOfViewerSql(ctx, userIdColumn),
+): SQL {
   const viewer = ctx.viewer.id;
   if (viewer == null) return sql`false`;
   return sql`(
@@ -869,12 +882,52 @@ export function writableStranger(ctx: DataContext, userIdColumn: PgColumn | SQL)
        WHERE msg_viewer.id = ${viewer}
          AND (msg_viewer.review_account OR msg_viewer.dm_strangers_revoked OR msg_viewer.is_organisation)
     )
-    AND NOT EXISTS (
+    AND (${isContact} OR NOT ${settingRefuses(userIdColumn, ["contacts_and_groups", "contacts"])})
+  )`;
+}
+
+/**
+ * MAY THE VIEWER START A CONVERSATION WITH THIS PERSON — `messagingVerdict` in
+ * SQL, for the people picker and invites by name: through a shared group
+ * (refused only by Kun kontakter, to a non-contact), or as `writableStranger`.
+ * `sharesGroup` comes first: Postgres tries an `OR`'s arms left to right.
+ */
+export function messageableSql(
+  ctx: DataContext,
+  userIdColumn: PgColumn | SQL,
+  sharesGroup: SQL,
+  isContact: SQL = contactOfViewerSql(ctx, userIdColumn),
+): SQL {
+  return sql`((${sharesGroup} AND ${groupPeerWritable(userIdColumn, isContact)}) OR ${writableStranger(ctx, userIdColumn, isContact)})`;
+}
+
+/** Somebody the viewer shares a group with: refused only by "Kun kontakter", to a non-contact (Kontakter R13). */
+function groupPeerWritable(userIdColumn: PgColumn | SQL, isContact: SQL): SQL {
+  return sql`(${isContact} OR NOT ${settingRefuses(userIdColumn, ["contacts"])})`;
+}
+
+/** The person chose one of these levels of "Hvem kan skrive til dig" (no profile row: Alle). */
+function settingRefuses(userIdColumn: PgColumn | SQL, levels: WhoCanMessage[]): SQL {
+  return sql`EXISTS (
       SELECT 1 FROM user_profiles msg_profile
        WHERE msg_profile.user_id = ${userIdColumn}
-         AND msg_profile.dm_shared_groups_only
-    )
-  )`;
+         AND msg_profile.who_can_message IN (${sql.join(levels.map((l) => sql`${l}`), sql`, `)})
+    )`;
+}
+
+/** Is this person one of the viewer's contacts? The `contacts` row's order: lower id first (drizzle/0225). */
+export function contactOfViewerSql(ctx: DataContext, userIdColumn: PgColumn | SQL): SQL<boolean> {
+  const viewer = ctx.viewer.id;
+  if (viewer == null) return sql<boolean>`false`;
+  return contactOfSql(viewer, userIdColumn);
+}
+
+function contactOfSql(viewerId: number, userIdColumn: PgColumn | SQL): SQL<boolean> {
+  return sql<boolean>`EXISTS (
+      SELECT 1 FROM contacts msg_c
+       WHERE msg_c.user_a_id = least(${viewerId}::bigint, ${userIdColumn})
+         AND msg_c.user_b_id = greatest(${viewerId}::bigint, ${userIdColumn})
+    )`;
 }
 
 export async function searchUsersPage(
@@ -1014,11 +1067,23 @@ export async function searchUsersPage(
     // settles it; a contact tries `writableStranger` next, and `sharesGroup`
     // last, which would otherwise build a second hashed copy of the peers
     // `candidates` already has (~8 ms, its RLS check run again).
+    //
+    // "Hvem kan skrive til dig" (Kontakter R13): a group peer who is no
+    // contact passes unless they chose Kun kontakter; a contact passes either
+    // as `writableStranger` (which lets a contact past the restricted levels)
+    // or through a shared group.
     const reachable = strangers
-      ? or(sharesGroup, writableStranger(ctx, users.id))!
+      ? messageableSql(ctx, users.id, sharesGroup, isContact)
       : opts.sharedGroupsOnly
         ? candidates
-        : and(candidates, or(sql`NOT ${isContact}`, writableStranger(ctx, users.id), sharesGroup))!;
+        : and(
+            candidates,
+            or(
+              sql`(NOT ${isContact} AND ${groupPeerWritable(users.id, isContact)})`,
+              writableStranger(ctx, users.id, isContact),
+              and(isContact, sharesGroup),
+            ),
+          )!;
     // Organisations take part in no direct conversation, either side (drizzle/0216).
     conditions.push(sql`NOT ${users.isOrganisation}`);
     // An organisation's vouch: only people in a group it runs, either side (drizzle/0217).

@@ -1479,7 +1479,7 @@ describe("POST /conversations to a stranger (OSO-1341)", () => {
     );
     expect(res.statusCode).toBe(403);
     expect(res.json<{ error: { message: string } }>().error.message).toBe(
-      "Frede Fremmed modtager kun beskeder fra folk i fælles grupper",
+      "Frede Fremmed modtager kun beskeder fra sine kontakter og folk i fælles grupper",
     );
   });
 
@@ -1540,7 +1540,7 @@ describe("POST /conversations to a stranger (OSO-1341)", () => {
     );
     expect(res.statusCode).toBe(403);
     expect(res.json<{ error: { message: string } }>().error.message).toBe(
-      "Frida Kræsen modtager kun beskeder fra folk i fælles grupper",
+      "Frida Kræsen modtager kun beskeder fra sine kontakter og folk i fælles grupper",
     );
 
     // Sharing a group with the adder is enough, whoever else is in the room.
@@ -1568,7 +1568,7 @@ describe("POST /conversations to a stranger (OSO-1341)", () => {
     );
     expect(res.statusCode).toBe(403);
     expect(res.json<{ error: { message: string } }>().error.message).toBe(
-      "Personen modtager kun beskeder fra folk i fælles grupper",
+      "Personen modtager kun beskeder fra sine kontakter og folk i fælles grupper",
     );
   });
 

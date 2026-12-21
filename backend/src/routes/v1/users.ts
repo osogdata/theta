@@ -376,8 +376,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     description:
       "YOURSELF IS `canMessage: true` — a note-to-self conversation — and " +
       "`conversationId` is then the one you already have with yourself. " +
-      "`reason` is `recipient_setting` (the person only takes 1:1s from " +
-      "people they share a group with, OSO-1341), `no_shared_group` or " +
+      "`reason` is `recipient_setting` (the person's \"Hvem kan skrive til " +
+      "dig\" refuses you, OSO-1341; `recipientSetting` says which level), " +
+      "`no_shared_group` or " +
       "`null`, and it is NEVER `blocked`: " +
       "a blocked sender gets a 201 and a silently " +
       "declined participant row precisely so the block is not confirmed to " +
@@ -433,6 +434,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           return {
             canMessage: verdict.canMessage,
             reason: verdict.reason,
+            recipientSetting: verdict.reason === "recipient_setting" ? rel.subjectWhoCanMessage : null,
             conversationId: existing && !existing.hasLeft ? existing.id : null,
             isRequest: existing && !existing.hasLeft ? existing.isRequest : null,
             leftConversationId: existing?.hasLeft ? existing.id : null,
@@ -1025,7 +1027,9 @@ function profilePatch(body: z.infer<typeof UpdateMeBodySchema>): authRepo.Profil
   if ("coverUploadId" in body) patch.coverImageId = body.coverUploadId ?? null;
   if ("baseLocation" in body) patch.baseLocation = body.baseLocation ?? null;
   if (body.links !== undefined) patch.links = body.links;
-  if (body.dmSharedGroupsOnly !== undefined) patch.dmSharedGroupsOnly = body.dmSharedGroupsOnly;
+  if (body.whoCanMessage !== undefined) patch.whoCanMessage = body.whoCanMessage;
+  // An installed app's two levels: `true` never turns Kun kontakter into the middle level.
+  else if (body.dmSharedGroupsOnly !== undefined) patch.whoCanMessage = body.dmSharedGroupsOnly ? "restrict" : "everyone";
   return patch;
 }
 

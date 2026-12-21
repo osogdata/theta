@@ -47,8 +47,10 @@ export type Me = {
   groupActivity?: string | null;
   /** False for an account with no password (OSO-1081: an event sign-up's); older servers omit it, read as true. */
   hasPassword?: boolean;
-  /** "Hvem kan skrive til dig" (OSO-1341): true = only people I share a group with (optional: older servers omit it). */
+  /** "Hvem kan skrive til dig" as two levels (OSO-1341): true = anything but Alle (optional: older servers omit it). */
   dmSharedGroupsOnly?: boolean;
+  /** "Hvem kan skrive til dig", three levels (Kontakter R13); optional: older servers omit it. */
+  whoCanMessage?: "everyone" | "contacts_and_groups" | "contacts";
   /** The experiments granted to this person on /admin (optional: older servers omit it). */
   experiments?: string[];
   /** Granted AND switched on by the person, on every device (OSO-1075; optional: older servers omit it). */
