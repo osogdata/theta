@@ -16,20 +16,6 @@ export interface StoredResponse {
   location: string | null;
 }
 
-/** A newline cannot occur in an HTTP Idempotency-Key. Keep server receipts
- * outside that namespace, even if somebody supplies a matching fingerprint. */
-const MITID_PREFIX = "mitid\n";
-export const mitidKey = (fingerprint: string) => MITID_PREFIX + fingerprint;
-
-/** The verification sweep runs every ten minutes. Replay itself checks the
- * original state's age, not this physical retention cutoff (including skew). */
-export async function purgeMitidReceipts(ctx: DataContext): Promise<void> {
-  await ctx.tx.execute(sql`
-    DELETE FROM idempotency_keys
-    WHERE created_at < now() - interval '16 minutes'
-      AND starts_with(key, ${MITID_PREFIX})`);
-}
-
 /** Kept in step with drizzle/0014's comment: §1.8 says 24 hours. */
 const RETENTION = sql`interval '24 hours'`;
 

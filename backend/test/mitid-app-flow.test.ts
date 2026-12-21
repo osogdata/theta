@@ -10,7 +10,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_LIMITS, resetAuthRateLimits } from "../src/auth/rate-limit.ts";
 import { config, resetConfig } from "../src/config.ts";
-import { authRepo, identityVerificationRepo, idempotencyRepo } from "../src/data/index.ts";
+import { authRepo, identityVerificationRepo, mitidCompletionsRepo, withData } from "../src/data/index.ts";
 import { runCompleteHeldJob } from "../src/modules/notifications/held-sweep.ts";
 import * as held from "../src/routes/v1/verification-completion.ts";
 import { resetAuthEnv } from "../src/modules/auth/env.ts";
@@ -392,7 +392,8 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
     expect(overlapping.json().data).toEqual(data);
     expect((await send()).json().data).toEqual(data);
     if (operation !== "verify") expect((name ? data : data.nameOffer).words).toEqual(["Test", "Person"]);
-    const receipts = await admin`SELECT * FROM idempotency_keys WHERE user_id = ${id}`;
+    expect(await admin`SELECT * FROM idempotency_keys WHERE user_id = ${id}`).toHaveLength(0);
+    const receipts = await admin`SELECT * FROM mitid_app_flow_completions WHERE user_id = ${id}`;
     expect(receipts).toHaveLength(name ? 2 : 1);
     for (const secret of [code, state, "Test Person", "id_token", "words"]) expect(JSON.stringify(receipts)).not.toContain(secret);
     expect((await complete(cookie, { state, code: "different" }, name)).statusCode).toBe(422);
@@ -407,22 +408,29 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
     expect((await send()).statusCode).toBe(422);
     clock.mockRestore();
     expect(tokenRequests).toHaveLength(1);
-    expect((await complete((await member()).cookie, payload, name)).statusCode).toBe(422);
+    const other = await member();
+    expect((await complete(other.cookie, payload, name)).statusCode).toBe(422);
+    // Even an explicit lookup of the owner's row under another viewer is hidden by RLS.
+    expect(await withData({ id: other.id, isStaff: false }, (ctx) =>
+      mitidCompletionsRepo.lockAndFind(ctx, id, receipts[0]!.state_hash),
+    )).toBeUndefined();
     for (const action of [bind, close, drain]) expect(action).toHaveBeenCalledTimes(name ? 0 : 1);
     expect(await boundHash(id)).toBe(cprHashOf(sub));
-    await admin`UPDATE idempotency_keys SET created_at = now() - interval '17 minutes' WHERE user_id = ${id}`;
     await runCompleteHeldJob();
-    expect(await admin`SELECT * FROM idempotency_keys WHERE user_id = ${id}`).toHaveLength(0);
+    expect(await admin`SELECT * FROM mitid_app_flow_completions WHERE user_id = ${id}`).toHaveLength(receipts.length);
+    await admin`UPDATE mitid_app_flow_completions SET created_at = now() - interval '17 minutes' WHERE user_id = ${id}`;
+    await runCompleteHeldJob();
+    expect(await admin`SELECT * FROM mitid_app_flow_completions WHERE user_id = ${id}`).toHaveLength(0);
   });
 
   it("rolls back the binding if recording the receipt fails", async () => {
     const { id, cookie } = await member();
     const { state, url } = await startFlow(cookie);
-    vi.spyOn(idempotencyRepo, "record").mockRejectedValueOnce(new Error("receipt failed"));
+    vi.spyOn(mitidCompletionsRepo, "record").mockRejectedValueOnce(new Error("receipt failed"));
     const res = await complete(cookie, { code: mitidIssuesCode(url, uniq("rollback")), state });
     expect(res.statusCode).toBe(500);
     expect(await boundHash(id)).toBeNull();
-    expect(await admin`SELECT * FROM idempotency_keys WHERE user_id = ${id}`).toHaveLength(0);
+    expect(await admin`SELECT * FROM mitid_app_flow_completions WHERE user_id = ${id}`).toHaveLength(0);
   });
 
   it("tells Sentry what Idura said, on one line and cut at 200 characters, for an unverified member", async () => {

@@ -7,7 +7,7 @@ import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { bodyToken, startSession } from "../../auth/session.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { expandInviteToken, isCopiedInviteToken } from "../../modules/auth/tokens.ts";
-import { authRepo, bannedIdentitiesRepo, idempotencyRepo, identityVerificationRepo, organisationsRepo, personalInvitesRepo, sessionsRepo, supportActionsRepo, usersRepo, verifiedNamesRepo, type DataContext } from "../../data/index.ts";
+import { authRepo, bannedIdentitiesRepo, identityVerificationRepo, mitidCompletionsRepo, organisationsRepo, personalInvitesRepo, sessionsRepo, supportActionsRepo, usersRepo, verifiedNamesRepo, type DataContext } from "../../data/index.ts";
 import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import {
   completeHeld,
@@ -83,33 +83,36 @@ async function completeAppFlow(
   requireFreshState(request, body.state);
   const fingerprint = (...parts: string[]) => createHmac("sha256", cfg.cprHmacSecret)
     .update(JSON.stringify(["mitid-receipt-v1", userId, body.state, ...parts])).digest("hex");
-  const key = idempotencyRepo.mitidKey(fingerprint());
+  const stateHash = fingerprint();
   const requestHash = fingerprint(operation, body.code);
   return request.data(async (ctx) => {
-    // The unique insert waits for a concurrent call, including on another replica.
-    // Keep exchange, binding and receipt in this one transaction, without nested pool checkouts.
-    const existing = await idempotencyRepo.claim(ctx, { userId, key, requestHash });
+    const existing = await mitidCompletionsRepo.lockAndFind(ctx, userId, stateHash);
     if (existing) {
       requireFreshState(request, body.state);
-      if (existing.status !== 201 || existing.requestHash !== requestHash) {
+      if (existing.requestHash !== requestHash) {
         throw new Problem("validationFailed", { message: t(authMessages).mitidUnverifiable, expected: true });
       }
-      const { token, sameLegalName, verifiedAt, nameProtected } = existing.body as {
-        token?: string; sameLegalName?: boolean; verifiedAt?: string; nameProtected?: true;
-      };
+      const { offerToken: token, sameLegalName, verifiedAt, nameProtected } = existing;
       const claim = token && openVerifiedName(cfg.cprHmacSecret, token);
       const nameOffer = token && claim && claim.userId === userId
-        ? { token, words: legalNameWords(claim.legalName), sameLegalName: sameLegalName === true } : null;
-      return { replay: true, ...(verifiedAt && { verifiedAt }), ...(nameProtected && { nameProtected }), nameOffer };
+        ? { token, words: legalNameWords(claim.legalName), sameLegalName } : null;
+      return {
+        replay: true, nameOffer,
+        ...(verifiedAt && { verifiedAt: verifiedAt.toISOString() }),
+        ...(nameProtected && { nameProtected: true as const }),
+      };
     }
     const { idToken, nonce } = await appFlowIdToken(request, cfg, userId, body, "verify");
     const result: Completion = operation === "name"
       ? { nameOffer: await verifiedNameOffer(request, userId, cfg, idToken, nonce, ctx) }
       : await verifyAndBind(request, userId, cfg, idToken, { nonce, withName: operation === "verifyWithName", ctx });
     const { verifiedAt, nameProtected, nameOffer } = result;
-    await idempotencyRepo.record(ctx, {
-      userId, key, status: 201, location: null,
-      body: { verifiedAt, nameProtected, token: nameOffer?.token, sameLegalName: nameOffer?.sameLegalName },
+    await mitidCompletionsRepo.record(ctx, {
+      userId, stateHash, requestHash,
+      verifiedAt: verifiedAt ? new Date(verifiedAt) : null,
+      nameProtected: nameProtected === true,
+      offerToken: nameOffer?.token ?? null,
+      sameLegalName: nameOffer?.sameLegalName ?? false,
     });
     return { ...result, replay: false };
   });
