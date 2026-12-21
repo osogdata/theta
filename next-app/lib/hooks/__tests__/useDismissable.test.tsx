@@ -23,6 +23,39 @@ describe("useDismissable", () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
+  function dismissBeforeClick() {
+    const dismiss = vi.fn();
+    const { result, unmount } = renderHook(() => useDismissable<HTMLDivElement>(true, dismiss, { swallowOutside: true }));
+    result.current.current = document.createElement("div");
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+    expect(dismiss).toHaveBeenCalledOnce();
+    unmount();
+  }
+
+  function clickBody() {
+    return document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  }
+
+  it("swallows only the matching click after unmount", () => {
+    dismissBeforeClick();
+    expect(document.documentElement.dispatchEvent(new MouseEvent("click", { cancelable: true }))).toBe(true);
+    expect(clickBody()).toBe(false);
+    expect(clickBody()).toBe(true);
+  });
+
+  it("expires the listener on the original document even after DOM teardown", () => {
+    vi.useFakeTimers();
+    try {
+      dismissBeforeClick();
+      vi.stubGlobal("document", undefined);
+      vi.advanceTimersByTime(600);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+    expect(clickBody()).toBe(true);
+  });
+
   it("does not dismiss on a mousedown inside the ref'd element", () => {
     const onDismiss = vi.fn();
     const { result } = renderHook(() => useDismissable<HTMLDivElement>(true, onDismiss));
