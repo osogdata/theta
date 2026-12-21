@@ -590,6 +590,8 @@ describe("Kontakter", () => {
       notificationType: "contact_request",
       isRead: false,
       unreadCount: 1,
+      // A single request's row (R17: a rolled-up one is read again instead).
+      uniqueActorCount: 1,
       template: { key: "contact_request", params: { contactRequestId } },
       can: { markRead: true, delete: true },
     });
