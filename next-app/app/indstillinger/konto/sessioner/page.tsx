@@ -12,7 +12,7 @@ import { formatDate } from "@/lib/dates";
 import { deviceOf } from "@/lib/deviceName";
 import { useLogout } from "@/lib/hooks/useLogout";
 import { useTitle } from "@/lib/hooks/useTitle";
-import { focusSoon, useOneAtATime, useRevokeOtherSessions, useRevokeSession, useSessions } from "@/lib/hooks/useTwoStep";
+import { useOneAtATime, useRevokeOtherSessions, useRevokeSession, useSessions } from "@/lib/hooks/useTwoStep";
 import { showNotice } from "@/lib/notice";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/twoStepSettings";
@@ -22,6 +22,11 @@ import nav from "@/lib/i18n/messages/cSettingsSidebar";
 const CARD = "bg-surface rounded-2xl border border-border p-6 shadow-sm";
 /** Where the focus goes once what had it is gone (a row, "Log ud alle andre steder"). */
 const HEADING_ID = "sessions-heading";
+
+function focusHeading() {
+  // The heading stays mounted across the refetch. Move focus before the control disappears.
+  document.getElementById(HEADING_ID)?.focus();
+}
 
 /**
  * `/indstillinger/konto/sessioner` (OSO-2225, spec D11): every place the
@@ -96,7 +101,7 @@ export default function SessionsPage() {
               onSuccess: () => {
                 setAsking(false);
                 showNotice(t.signedOutOthers);
-                focusSoon(HEADING_ID);
+                focusHeading();
               },
               onSettled: done,
             }),
@@ -174,8 +179,7 @@ function SessionRow({ session }: { session: Session }) {
               revoke.mutate(session.id, {
                 onSuccess: () => {
                   showNotice(t.signedOutOne);
-                  // Its row is gone.
-                  focusSoon(HEADING_ID);
+                  focusHeading();
                 },
                 onSettled: done,
               }),
