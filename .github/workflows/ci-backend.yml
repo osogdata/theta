@@ -117,41 +117,18 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # The GitHub `ubuntu-latest` image ships imagemagick and mediainfo but NOT
-      # ffmpeg, and `test/transcode-ffmpeg.test.ts` skips itself when the binary
-      # is absent. Without this step that file would go quietly green while
-      # asserting nothing about the codec flags — the one part of the transcode
-      # job (media pipeline §3) a stub genuinely cannot check.
-      #
-      # A pinned static build from the Actions cache, not apt: `apt-get update`
-      # + install cost ~20 s per shard on every run, and up to 12 minutes when
-      # the Ubuntu mirrors were slow (2026-10-22). 5.1.1 is the major prod runs
-      # (bookworm's ffmpeg, backend/Containerfile). The download only happens on
-      # a cache miss, and is checked against its sha256.
-      - name: Cache ffmpeg
-        id: ffmpeg-cache
+      # Cache only the archive. The image installer verifies it on every run
+      # and checks both tools before the transcode suite can skip itself.
+      - name: Cache FFmpeg archive
         uses: actions/cache@v6
         with:
-          path: ~/ffmpeg
-          key: ffmpeg-5.1.1-amd64-static
+          path: ~/.cache/ffmpeg
+          key: ffmpeg-${{ runner.arch }}-${{ hashFiles('backend/scripts/install-ffmpeg.sh') }}
 
-      - name: Fetch ffmpeg
-        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+      - name: Install backend FFmpeg tools
         run: |
-          curl -sSfL --retry 3 -o "$RUNNER_TEMP/ffmpeg.tar.xz" https://johnvansickle.com/ffmpeg/old-releases/ffmpeg-5.1.1-amd64-static.tar.xz
-          echo "2d848c37f7f276be0262d9123a84fbfe72bb159921ffcce3bd7106f143d29f42  $RUNNER_TEMP/ffmpeg.tar.xz" | sha256sum -c -
-          mkdir -p ~/ffmpeg
-          tar -xJf "$RUNNER_TEMP/ffmpeg.tar.xz" -C ~/ffmpeg --strip-components=1 --wildcards '*/ffmpeg' '*/ffprobe'
-
-      # Fails the job if the binary is missing, rather than letting the
-      # transcode test skip itself green. `shell: bash` is what gives
-      # `-o pipefail`: the default `bash -e` would let `| head -1` hide it.
-      - name: Put ffmpeg on PATH
-        shell: bash
-        run: |
-          echo "$HOME/ffmpeg" >> "$GITHUB_PATH"
-          ~/ffmpeg/ffmpeg -hide_banner -version | head -1
-          ~/ffmpeg/ffprobe -hide_banner -version | head -1
+          sh scripts/install-ffmpeg.sh "$RUNNER_TEMP/ffmpeg" "$HOME/.cache/ffmpeg"
+          echo "$RUNNER_TEMP/ffmpeg" >> "$GITHUB_PATH"
 
       - name: Typecheck
         if: matrix.shard == 1

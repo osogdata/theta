@@ -33,10 +33,8 @@ import {
  *      number — a probe that answered `null` for every real file would put
  *      every poster back on the black first frame, silently.
  *
- * WHERE THEY RUN. ffmpeg 6.1.1 is on the development host this slice was built
- * on; CI uses a cached static 5.1.1, prod's major (see
- * `.github/workflows/ci-backend.yml`; the GitHub `ubuntu-latest` image does
- * not carry it). A machine without it
+ * CI and the backend image use the same FFmpeg 9.1 build pinned in
+ * `scripts/install-ffmpeg.sh`. A development machine without FFmpeg
  * skips this file LOUDLY, with the reason in the suite name and a warning on
  * stderr: a silent skip is indistinguishable from a pass, and this is the part
  * that would otherwise be unproven.
@@ -184,7 +182,7 @@ suite("ffmpeg, for real (skipped when the binary is absent)", () => {
   it("keeps a portrait clip's rotation through the remux", async () => {
     const plain = await makeSource("upright.mp4", ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]);
     const source = join(dir, "portrait.mp4");
-    // ffmpeg 6 sets it with -display_rotation; 5.1 (CI, prod) has only the tag.
+    // Older local builds (5.1) only support the metadata tag.
     await run("ffmpeg", ["-nostdin", "-y", "-display_rotation", "90", "-i", plain, "-c", "copy", source]).catch(
       () => run("ffmpeg", ["-nostdin", "-y", "-i", plain, "-c", "copy", "-metadata:s:v", "rotate=90", source]),
     );
@@ -407,8 +405,8 @@ suite("ffmpeg, for real (skipped when the binary is absent)", () => {
  * HDR, FOR REAL (OSO-1450, decision 9). Separate from the suite above because
  * it needs two more things than ffmpeg itself: the `zscale` filter (libzimg)
  * the tone-map recipe uses, and an HEVC encoder to make a 10-bit HLG source.
- * Debian bookworm's ffmpeg (the backend image), the CI static build and
- * Ubuntu's all have both; a build without them skips this, loudly.
+ * The shared CI and runtime build must have both. Local builds without
+ * them skip this suite with a warning.
  */
 let hdrReady = false;
 if (available) {
@@ -435,6 +433,11 @@ if (available) {
     tags: { trc: string; primaries?: string; matrix?: string },
   ): Promise<string> {
     const path = join(dir, name);
+    // Tag frames after format conversion. FFmpeg 9 treats output color flags
+    // as conversion requests, which cannot synthesize e.g. bt2020c here.
+    const params = [`color_trc=${tags.trc}`];
+    if (tags.primaries) params.push(`color_primaries=${tags.primaries}`);
+    if (tags.matrix) params.push(`colorspace=${tags.matrix}`);
     await run("ffmpeg", [
       "-nostdin",
       "-y",
@@ -445,15 +448,11 @@ if (available) {
       "-t",
       "1",
       "-vf",
-      "format=yuv420p10le",
+      `format=yuv420p10le,setparams=${params.join(":")}`,
       "-c:v",
       "libx265",
       "-x265-params",
       "log-level=error",
-      ...(tags.primaries ? ["-color_primaries", tags.primaries] : []),
-      "-color_trc",
-      tags.trc,
-      ...(tags.matrix ? ["-colorspace", tags.matrix] : []),
       path,
     ]);
     return path;
