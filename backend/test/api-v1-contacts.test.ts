@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { contactsRepo, notificationsRepo } from "../src/data/index.ts";
 import { MAX_OUTSTANDING_REQUESTS } from "../src/routes/v1/contacts.ts";
 import { buildServer } from "../src/server.ts";
 import {
@@ -26,6 +27,7 @@ import { jobQueue, QUEUES, RecordingQueue, setJobQueue } from "../src/modules/no
  *  6. Contacts count for the DM gate and rank first in the pickers.
  *  7. A personal link makes no contact: only an accepted request does.
  *  8. Nobody else can read anybody's contacts.
+ *  9. A request not accepted in 90 days goes, for both sides, as if withdrawn.
  */
 
 let app: FastifyInstance;
@@ -39,6 +41,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close();
+  await notificationsRepo.closeSystemData();
   await closeFactories();
 });
 
@@ -535,5 +538,117 @@ describe("8. nobody else's", () => {
       await appDb.end();
     }
     expect((await stateOf(eve, ada)).state).toBe("none");
+  });
+});
+
+describe("9. a request not accepted in 90 days goes (Niels, 2026-12-21)", () => {
+  /** The nightly purge's step (runPurgeExpiredDataJob), on its own clock. */
+  const sweep = () =>
+    notificationsRepo.withSystemData((ctx) =>
+      contactsRepo.withdrawExpiredRequestsForJob(
+        ctx,
+        new Date(Date.now() - contactsRepo.REQUEST_EXPIRY_DAYS * 86_400_000),
+        1000,
+      ),
+    );
+  const age = (id: number, days: number) =>
+    admin`UPDATE contact_requests SET created_at = now() - make_interval(days => ${days}) WHERE id = ${id}`;
+  const ids = (list: { id: number }[]) => list.map((r) => r.id);
+
+  it("takes a pending and a declined one from both sides, as a withdraw would, and leaves an 89-day one", async () => {
+    const tag = uniq("Udloeb").replace(/[^A-Za-z]/g, "");
+    const [ada, bo, cy, dan] = [
+      await person(`Ada ${tag}`), await person(`Bo ${tag}`), await person(`Cy ${tag}`), await person(`Dan ${tag}`),
+    ];
+    const pending = dataOf(await add(ada, bo)).requestId as number;
+    const declined = dataOf(await add(cy, bo)).requestId as number;
+    expect((await req("POST", `/me/contact-requests/${declined}/decline`, bo)).statusCode).toBe(204);
+    const young = dataOf(await add(dan, bo)).requestId as number;
+    await age(pending, 91);
+    await age(declined, 91);
+    await age(young, 89);
+
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      expect(await sweep()).toBeGreaterThanOrEqual(2);
+      // Withdrawing tells nobody and moves no badge: neither does this (no job at all).
+      expect(queue.jobs).toEqual([]);
+    } finally {
+      setJobQueue(before);
+    }
+    expect(await sweep()).toBe(0);
+
+    // The senders: back to "Tilføj som kontakt", nothing in Sendt.
+    expect(await stateOf(ada, bo)).toEqual({ state: "none", requestId: null });
+    expect(await stateOf(cy, bo)).toEqual({ state: "none", requestId: null });
+    expect(dataOf(await req("GET", "/me/contacts", ada)).outgoing).toEqual([]);
+    expect(dataOf(await req("GET", "/me/contacts", cy)).outgoing).toEqual([]);
+    // The recipient: only the young one waits, on Kontakter and the profile.
+    expect(ids(dataOf(await req("GET", "/me/contacts", bo)).incoming)).toEqual([young]);
+    expect(await stateOf(bo, ada)).toEqual({ state: "none", requestId: null });
+    expect(await stateOf(bo, dan)).toEqual({ state: "incoming", requestId: young });
+    expect(await stateOf(dan, bo)).toEqual({ state: "outgoing", requestId: young });
+    // The bell row stays, as after a withdraw, but its Accepter/Afvis (shown only while
+    // Kontakter lists the request as waiting) has nothing left to answer.
+    const bell = dataOf(await req("GET", "/notifications", bo));
+    const row = bell.find(
+      (n: { notificationType: string; template: { params: { contactRequestId?: number } } }) =>
+        n.notificationType === "contact_request" && n.template.params.contactRequestId === pending,
+    );
+    expect(row).toBeDefined();
+    expect((await req("POST", `/me/contact-requests/${pending}/accept`, bo)).statusCode).toBe(404);
+    expect((await req("POST", `/me/contact-requests/${pending}/decline`, bo)).statusCode).toBe(404);
+    expect((await req("DELETE", `/me/contact-requests/${pending}`, ada)).statusCode).toBe(404);
+  });
+
+  it(`stops counting toward the ${MAX_OUTSTANDING_REQUESTS} cap`, async () => {
+    const ada = await person("Ada Fuld Kvote");
+    const seeded = await admin<{ id: string }[]>`
+      WITH fill AS (
+        INSERT INTO users (first_name, last_name, email)
+        SELECT 'Fyld', n::text, ${uniq("fyld")} || '-' || n || '@example.org'
+          FROM generate_series(1, ${MAX_OUTSTANDING_REQUESTS}) AS n
+        RETURNING id)
+      INSERT INTO contact_requests (from_user_id, to_user_id) SELECT ${ada.id}, id FROM fill
+      RETURNING id`;
+    const bo = await person("Bo Efter Udloeb");
+    expect((await add(ada, bo)).statusCode).toBe(422);
+
+    await age(Number(seeded[0]!.id), 91);
+    expect(await sweep()).toBeGreaterThanOrEqual(1);
+    const sent = await add(ada, bo);
+    expect(sent.statusCode).toBe(200);
+    expect(dataOf(sent).state).toBe("outgoing");
+  });
+
+  it("asking again afterwards is a fresh request, and they hear of it; a recent decline still holds", async () => {
+    const tag = uniq("Igen").replace(/[^A-Za-z]/g, "");
+    const [ada, bo, cy] = [await person(`Ada ${tag}`), await person(`Bo ${tag}`), await person(`Cy ${tag}`)];
+    const pending = dataOf(await add(ada, bo)).requestId as number;
+    const declined = dataOf(await add(cy, bo)).requestId as number;
+    expect((await req("POST", `/me/contact-requests/${declined}/decline`, bo)).statusCode).toBe(204);
+    await age(pending, 91);
+    // Declined on day 85 of its 91: within 30 days, so asking again still goes nowhere.
+    await admin`UPDATE contact_requests SET created_at = now() - interval '91 days',
+                declined_at = now() - interval '6 days' WHERE id = ${declined}`;
+    await sweep();
+    expect(await told(bo.id, REQUEST)).toBe(2);
+
+    expect(dataOf(await add(ada, bo))).toEqual({ state: "outgoing", requestId: pending });
+    expect(await told(bo.id, REQUEST)).toBe(3);
+    expect(await stateOf(bo, ada)).toEqual({ state: "incoming", requestId: pending });
+
+    expect(dataOf(await add(cy, bo)).state).toBe("outgoing");
+    expect(await told(bo.id, REQUEST)).toBe(3);
+    expect(await stateOf(bo, cy)).toEqual({ state: "none", requestId: null });
+    // Its decline long past, asking again reaches them.
+    await admin`UPDATE contact_requests SET created_at = now() - interval '91 days',
+                declined_at = now() - interval '61 days' WHERE id = ${declined}`;
+    await sweep();
+    expect(dataOf(await add(cy, bo)).state).toBe("outgoing");
+    expect(await told(bo.id, REQUEST)).toBe(4);
+    expect(await stateOf(bo, cy)).toEqual({ state: "incoming", requestId: declined });
   });
 });

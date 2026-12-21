@@ -11,7 +11,9 @@
 -- declined (silent: the sender keeps seeing it as sent) or withdrawn. The
 -- unique pair key serves the 30-day cooldown lookup and the sender's
 -- 200-outstanding count; the `to_user_id` index serves the recipient's list
--- and the cascade.
+-- and the cascade. A request not accepted goes 90 days after `created_at`
+-- (Niels, 2026-12-21): the nightly purge stamps `withdrawn_at` on it, and the
+-- partial `created_at` index over the rows not withdrawn is what it walks.
 --
 -- RLS: only the two people in a row can see or change it. A request is
 -- written by its sender alone. Both tables cascade with either account, so
@@ -44,6 +46,7 @@ ALTER TABLE "contacts" ADD CONSTRAINT "contacts_user_a_id_users_id_fk" FOREIGN K
 ALTER TABLE "contacts" ADD CONSTRAINT "contacts_user_b_id_users_id_fk" FOREIGN KEY ("user_b_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "contact_requests_from_user_id_to_user_id_key" ON "contact_requests" USING btree ("from_user_id","to_user_id");--> statement-breakpoint
 CREATE INDEX "contact_requests_to_user_id_idx" ON "contact_requests" USING btree ("to_user_id");--> statement-breakpoint
+CREATE INDEX "contact_requests_live_created_at_idx" ON "contact_requests" USING btree ("created_at") WHERE "contact_requests"."withdrawn_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "contacts_user_b_id_idx" ON "contacts" USING btree ("user_b_id");
 --> statement-breakpoint
 

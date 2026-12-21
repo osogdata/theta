@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { contactRequests, contacts, dmBlocks } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
 
@@ -167,7 +167,8 @@ export async function findRequest(ctx: DataContext, id: number): Promise<Request
 /**
  * What the sender sees as outstanding: every request of theirs not withdrawn,
  * a silently declined one included. The 200 cap counts THIS, so reaching it
- * tells nobody which of theirs were declined.
+ * tells nobody which of theirs were declined. One not accepted in
+ * `REQUEST_EXPIRY_DAYS` is withdrawn by the nightly purge, so stops counting.
  */
 export async function outstandingCount(ctx: DataContext, fromId: number): Promise<number> {
   const rows = await ctx.tx
@@ -233,6 +234,40 @@ export async function withdrawRequest(ctx: DataContext, fromId: number, id: numb
     )
     .returning({ id: contactRequests.id });
   return rows.length > 0;
+}
+
+/**
+ * A REQUEST NOT ACCEPTED GOES BY ITSELF (Niels, 2026-12-21): this many days
+ * after its `created_at` (when the recipient was last told), pending or
+ * declined alike, so its going says nothing about a decline.
+ */
+export const REQUEST_EXPIRY_DAYS = 90;
+
+/**
+ * The nightly purge's half of `REQUEST_EXPIRY_DAYS`: up to `limit` requests
+ * sent before `cutoff` and not withdrawn are withdrawn, exactly as the sender
+ * taking them back would (`withdrawRequest`), so every read here already
+ * treats them as gone and a decline still holds its 30 days. Nobody is told.
+ * The outer conditions are repeated so a resend that rewrote the row
+ * meanwhile is left alone. `contact_requests_live_created_at_idx` serves the
+ * pick, and the stamp takes the row out of that index.
+ */
+export async function withdrawExpiredRequestsForJob(ctx: DataContext, cutoff: Date, limit: number): Promise<number> {
+  const due = and(isNull(contactRequests.withdrawnAt), lt(contactRequests.createdAt, cutoff));
+  const rows = await ctx.tx
+    .update(contactRequests)
+    .set({ withdrawnAt: new Date() })
+    .where(
+      and(
+        due,
+        inArray(
+          contactRequests.id,
+          ctx.tx.select({ id: contactRequests.id }).from(contactRequests).where(due).limit(limit),
+        ),
+      ),
+    )
+    .returning({ id: contactRequests.id });
+  return rows.length;
 }
 
 /**

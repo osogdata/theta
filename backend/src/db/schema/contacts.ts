@@ -43,6 +43,10 @@ export const contacts = pgTable(
  * One row per pair is what bounds it: a send, withdraw, send loop rewrites the
  * same row and cannot fill the table or keep notifying (`createdAt` is when
  * the recipient was last told). Accepting deletes the pair's rows.
+ *
+ * NOT ACCEPTED IN 90 DAYS, IT GOES (Niels, 2026-12-21): the nightly purge
+ * stamps `withdrawn_at` on a request whose `created_at` is older, pending or
+ * declined alike, through `contact_requests_live_created_at_idx`.
  */
 export const contactRequests = pgTable(
   "contact_requests",
@@ -61,6 +65,7 @@ export const contactRequests = pgTable(
   (t) => [
     uniqueIndex("contact_requests_from_user_id_to_user_id_key").on(t.fromUserId, t.toUserId),
     index("contact_requests_to_user_id_idx").on(t.toUserId),
+    index("contact_requests_live_created_at_idx").on(t.createdAt).where(sql`${t.withdrawnAt} IS NULL`),
     check("contact_requests_not_self", sql`${t.fromUserId} <> ${t.toUserId}`),
   ],
 );

@@ -38,9 +38,9 @@ export const MyContactsSchema = z
   .object({
     /** A-Å by name. */
     contacts: z.array(ContactSchema),
-    /** Waiting on the caller, newest first. */
+    /** Waiting on the caller, newest first; one not accepted in 90 days is gone. */
     incoming: z.array(ContactRequestSchema),
-    /** "Sendt": the caller's own, not withdrawn, newest first. */
+    /** "Sendt": the caller's own, not withdrawn (nor 90 days old unaccepted), newest first. */
     outgoing: z.array(ContactRequestSchema),
   })
   .meta({ id: "MyContacts" });

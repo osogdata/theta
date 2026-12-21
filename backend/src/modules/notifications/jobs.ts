@@ -13,6 +13,7 @@ import {
   bannedIdentitiesRepo,
   botTracesRepo,
   supportActionsRepo,
+  contactsRepo,
   contentRepo,
   dailyStatsRepo,
   discoveryRepo,
@@ -2231,6 +2232,8 @@ const PURGE_BATCH_SIZE = 1000;
  * event ended, or at once when it was deleted. And bot reply transcripts
  * older than `BOT_TRACE_RETENTION_DAYS`. And email bundles
  * (`notification_email_batches`) older than `EMAIL_BATCH_RETENTION_DAYS`.
+ * And contact requests not accepted within `REQUEST_EXPIRY_DAYS`, withdrawn
+ * rather than deleted (data/contacts.ts).
  *
  * In batches, each in its own transaction, so a first run over a year of
  * sessions holds no lock for long and a failure keeps what it had already
@@ -2263,6 +2266,7 @@ export async function runPurgeExpiredDataJob(
   carriedBans: number;
   suspensionBans: number;
   twoStepChallenges: number;
+  contactRequests: number;
 }> {
   const inviteeCutoff = new Date(now.getTime() - EVENT_INVITEE_RETENTION_DAYS * 86_400_000);
   const cutoff = new Date(now.getTime() - LOGIN_DATA_RETENTION_DAYS * 86_400_000);
@@ -2272,6 +2276,7 @@ export async function runPurgeExpiredDataJob(
   );
   const feedbackCutoff = new Date(now.getTime() - FEEDBACK_RETENTION_DAYS * 86_400_000);
   const botTraceCutoff = new Date(now.getTime() - BOT_TRACE_RETENTION_DAYS * 86_400_000);
+  const contactRequestCutoff = new Date(now.getTime() - contactsRepo.REQUEST_EXPIRY_DAYS * 86_400_000);
   const drain = async (
     step: (ctx: DataContext) => Promise<number>,
   ): Promise<number> => {
@@ -2364,6 +2369,10 @@ export async function runPurgeExpiredDataJob(
     twoStepChallenges: await drain((ctx) =>
       twoStepRepo.deleteExpiredChallengesForJob(ctx, now, batchSize),
     ),
+    // Kontakter: a request not accepted in 90 days goes, for both sides.
+    contactRequests: await drain((ctx) =>
+      contactsRepo.withdrawExpiredRequestsForJob(ctx, contactRequestCutoff, batchSize),
+    ),
   };
 
   // One JSON line a night, the shape and the `silent` rule `logBunny` in
@@ -2383,6 +2392,7 @@ export async function runPurgeExpiredDataJob(
         eventCutoff: eventCutoff.toISOString(),
         inviteeCutoff: inviteeCutoff.toISOString(),
         botTraceCutoff: botTraceCutoff.toISOString(),
+        contactRequestCutoff: contactRequestCutoff.toISOString(),
         ...result,
       }),
     );

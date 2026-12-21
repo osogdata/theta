@@ -1684,6 +1684,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "contact_requests_live_created_at_idx": {
+          "name": "contact_requests_live_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"contact_requests\".\"withdrawn_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {

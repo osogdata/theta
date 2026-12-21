@@ -37,6 +37,7 @@ beforeEach(async () => {
   await admin`DELETE FROM content_reports`;
   await admin`DELETE FROM processed_events`;
   await admin`DELETE FROM banned_identities`;
+  await admin`DELETE FROM contact_requests`;
 });
 
 async function session(
@@ -153,6 +154,7 @@ describe("expired data purge", () => {
       carriedBans: 0,
       suspensionBans: 0,
       twoStepChallenges: 0,
+      contactRequests: 0,
     });
     expect(await remaining("sessions")).toEqual([live]);
     expect(await remaining("email_tokens")).toEqual([]);
@@ -523,5 +525,43 @@ describe("expired data purge", () => {
     expect(result.signupRequests).toBe(2);
     const left = await admin<{ id: number }[]>`SELECT id FROM signup_requests`;
     expect(left.map((r) => Number(r.id))).toEqual([live]);
+  });
+
+  it("withdraws contact requests not accepted in 90 days, declined ones too, in batches, once", async () => {
+    const ada = await createUser();
+    // Each to somebody new: one row per directed pair.
+    const request = async (age: string, state: { declined?: boolean; withdrawn?: boolean } = {}) => {
+      const to = (await createUser()).id;
+      const rows = await admin<{ id: number }[]>`
+        INSERT INTO contact_requests (from_user_id, to_user_id, created_at, declined_at, withdrawn_at)
+        VALUES (${ada.id}, ${to}, now() - ${age}::interval,
+                ${state.declined ? admin`now() - interval '80 days'` : null},
+                ${state.withdrawn ? admin`now() - interval '1 day'` : null})
+        RETURNING id`;
+      return Number(rows[0]!.id);
+    };
+    const pending = await request("91 days");
+    const declined = await request("120 days", { declined: true });
+    const pendingToo = await request("90 days 1 hour");
+    const young = await request("89 days");
+    const withdrawnEarlier = await request("200 days", { withdrawn: true });
+    const stamps = async () =>
+      new Map(
+        (
+          await admin<{ id: number; withdrawn_at: Date | null }[]>`SELECT id, withdrawn_at FROM contact_requests`
+        ).map((r) => [Number(r.id), r.withdrawn_at?.getTime() ?? null]),
+      );
+    const before = await stamps();
+
+    // Three due, in batches of two: the drain takes a second batch, and a third finds none.
+    expect((await runPurgeExpiredDataJob(new Date(), 2)).contactRequests).toBe(3);
+    const after = await stamps();
+    for (const id of [pending, declined, pendingToo]) expect(after.get(id)).not.toBeNull();
+    expect(after.get(young)).toBeNull();
+    expect(after.get(withdrawnEarlier)).toBe(before.get(withdrawnEarlier));
+
+    // Idempotent: nothing more to do, and nothing re-stamped.
+    expect((await runPurgeExpiredDataJob(new Date(), 2)).contactRequests).toBe(0);
+    expect(await stamps()).toEqual(after);
   });
 });

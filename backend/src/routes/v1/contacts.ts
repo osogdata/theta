@@ -34,6 +34,11 @@ import userMessages from "../../messages/users.ts";
  * nobody; the 200 cap counts what the sender sees as sent, declined ones
  * included. `DELETE /me/contacts/{userId}` answers `204` for any id.
  *
+ * A REQUEST NOT ACCEPTED IN 90 DAYS GOES (Niels, 2026-12-21), pending or
+ * declined alike, so its going tells nothing either: the nightly purge
+ * withdraws it, and from then on it is exactly a withdrawn one
+ * (`contactsRepo.withdrawExpiredRequestsForJob`).
+ *
  * An accepted request is the only way two people become contacts: a personal
  * invite link makes none (spec revision R1).
  *
@@ -47,7 +52,10 @@ import userMessages from "../../messages/users.ts";
  * (`can.contact`), so the `404` tells nothing.
  */
 
-/** D6: what the sender may have outstanding at once. */
+/**
+ * D6: what the sender may have outstanding at once. Each one counts until it
+ * is accepted, withdrawn, or `contactsRepo.REQUEST_EXPIRY_DAYS` (90) old.
+ */
 export const MAX_OUTSTANDING_REQUESTS = 200;
 /** D6: how long a decline holds off the same sender. */
 const COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
@@ -66,7 +74,9 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
       "(\"Sendt\"), newest first. Not paged: a list nobody else sees and " +
       "nobody is added to without saying yes. A request the caller declined " +
       "is gone from `incoming`; one of theirs that was declined is still in " +
-      "`outgoing`, as it always reads to them.",
+      "`outgoing`, as it always reads to them. A request not accepted within " +
+      "90 days of its `createdAt` is gone from both, declined or not, as if " +
+      "its sender had withdrawn it (swept nightly).",
     response: { data: MyContactsSchema },
     handler: async (request) => {
       const viewer = viewerOf(request);
@@ -115,7 +125,9 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
       "answer and tells nobody again. A request to or from somebody either " +
       "of the two has blocked, and one within 30 days of the person " +
       "declining the caller's last, answers `outgoing` too and goes nowhere. " +
-      "`422` past 200 of the caller's own not withdrawn. `404` for an id that " +
+      "`422` past 200 of the caller's own not withdrawn; one not accepted " +
+      "within 90 days is withdrawn by itself and stops counting, and asking " +
+      "again after that is a new request. `404` for an id that " +
       "names nobody who can be a contact: a bot, an organisation's account, " +
       "somebody verified only by an organisation's vouch (`can.contact`). " +
       "`403` for an organisation's account.",
