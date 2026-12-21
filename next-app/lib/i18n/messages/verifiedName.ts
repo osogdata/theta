@@ -76,6 +76,7 @@ export default defineMessages({
     skip: "Spring over",
     pickAfterVerify: "Vælg nu, hvilke dele af dit navn fra MitID der skal vises. Du kan også springe over; så gemmer vi ikke dit navn.",
     noNameOffer: "Du er verificeret, men vi kunne ikke hente dit navn fra MitID. Du kan prøve igen under Indstillinger.",
+    noNameOfferProtected: "Du er verificeret. Du har navne- og adressebeskyttelse, så MitID sender ikke dit navn, og Bekræftet navn kan ikke slås til med MitID.",
   },
   en: {
     verifiedPerson: "Confirmed person",
@@ -136,6 +137,7 @@ export default defineMessages({
     skip: "Skip",
     pickAfterVerify: "Now choose which parts of your name from MitID to show. You can also skip; then we don't keep your name.",
     noNameOffer: "You're verified, but we couldn't get your name from MitID. You can try again under Settings.",
+    noNameOfferProtected: "You're verified. You have name and address protection, so MitID doesn't send your name, and Confirmed name can't be turned on with MitID.",
   },
   kl: {
     verifiedPerson: "Bekræftet person",
@@ -197,6 +199,7 @@ export default defineMessages({
     skip: "Spring over",
     pickAfterVerify: "Vælg nu, hvilke dele af dit navn fra MitID der skal vises. Du kan også springe over; så gemmer vi ikke dit navn.",
     noNameOffer: "Du er verificeret, men vi kunne ikke hente dit navn fra MitID. Du kan prøve igen under Indstillinger.",
+    noNameOfferProtected: "Du er verificeret. Du har navne- og adressebeskyttelse, så MitID sender ikke dit navn, og Bekræftet navn kan ikke slås til med MitID.",
   },
   klPending: [
     "onHeadingMitid", "usedTitle", "usedBody",
@@ -205,7 +208,7 @@ export default defineMessages({
     "heading", "offIntro", "turnOn", "thetaOff", "pickerIntro", "pickerWords", "pickerRemove", "pickerAdd", "pickerMinimum", "pickerLastName", "pickerPreview",
     "save", "saving", "cancel", "onIntro", "legalName", "shownName", "change", "turnOff", "turningOff",
     "turnOffTitle", "turnOffBody", "failed", "saved", "fetching", "backToSettings", "nameLockedVerified",
-    "nameLockedVerifiedLink", "skip", "pickAfterVerify", "noNameOffer",
+    "nameLockedVerifiedLink", "skip", "pickAfterVerify", "noNameOffer", "noNameOfferProtected",
     "reverify", "sameLegalName", "newLegalName", "nameChangeOnce", "nameChangeUsed",
   ],
 });

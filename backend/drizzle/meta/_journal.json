@@ -1569,6 +1569,13 @@
       "when": 1797520000000,
       "tag": "0223_event_ids_placed",
       "breakpoints": true
+    },
+    {
+      "idx": 224,
+      "version": "7",
+      "when": 1797560000000,
+      "tag": "0224_extra_name_change",
+      "breakpoints": true
     }
   ]
 }
