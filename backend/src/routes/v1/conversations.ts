@@ -2011,10 +2011,11 @@ function requireUser(request: {
  * A 403 unless the viewer may write to every one of `people` — `messagingVerdict`
  * for each, as a 1:1 is decided (OSO-1576: a group conversation and the people
  * added to one, too). A 1:1's one recipient keeps the 1:1's own sentences;
- * otherwise whoever refuses is named. "Must share a group" (`no_shared_group`: staff took this
- * sender's stranger messages away, a review account) is said before "takes
- * messages only from contacts and shared groups" and that before "only from
- * contacts" (`recipient_setting`'s two levels).
+ * otherwise everyone who refuses is named, in one refusal: a sentence per
+ * reason, "must share a group" (`no_shared_group`: staff took this sender's
+ * stranger messages away, a review account) first, then "takes messages only
+ * from contacts and shared groups", then "only from contacts"
+ * (`recipient_setting`'s two levels).
  *
  * NOT A BLOCK ORACLE. A block is never read here: whoever blocked the viewer is
  * seated `declined` in silence by the caller. `recipient_setting` is the
@@ -2043,7 +2044,7 @@ async function refuseUnwritable(
   const names = (rows: typeof refused) => rows.map((r) => displayName(r.person));
   const noShared = refused.filter((r) => r.reason !== "recipient_setting");
   const setting = refused.filter((r) => r.reason === "recipient_setting");
-  // "Hvem kan skrive til dig" has two restricted levels (Kontakter R13); the middle one is said first.
+  // "Hvem kan skrive til dig" has two restricted levels (Kontakter R13).
   const middle = setting.filter((r) => !r.contactsOnly);
   if (!named) {
     throw new Problem("forbidden", {
@@ -2051,14 +2052,14 @@ async function refuseUnwritable(
         setting.length === 0 ? m.noSharedGroup : middle.length > 0 ? m.recipientSharedGroupsOnly : m.recipientContactsOnly,
     });
   }
-  throw new Problem("forbidden", {
-    message:
-      noShared.length > 0
-        ? m.noSharedGroupWith(names(noShared))
-        : middle.length > 0
-          ? m.recipientsSharedGroupsOnly(names(middle))
-          : m.recipientsContactsOnly(names(setting)),
-  });
+  // Every refuser in one refusal, a sentence per reason, so nobody turns up only on the retry.
+  const contactsOnly = setting.filter((r) => r.contactsOnly);
+  const sentences = [
+    noShared.length > 0 ? m.noSharedGroupWith(names(noShared)) : null,
+    middle.length > 0 ? m.recipientsSharedGroupsOnly(names(middle)) : null,
+    contactsOnly.length > 0 ? m.recipientsContactsOnly(names(contactsOnly)) : null,
+  ].filter((s): s is string => s !== null);
+  throw new Problem("forbidden", { message: sentences.join(". ") });
 }
 
 async function requireSeat(ctx: DataContext, conversationId: number) {

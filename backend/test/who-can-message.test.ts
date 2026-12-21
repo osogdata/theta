@@ -158,6 +158,26 @@ describe("GET /users/{id}/messaging and POST /conversations", () => {
     expect(ok.statusCode).toBe(201);
   });
 
+  it("names every refuser at once: one at the middle level, one at Kun kontakter", async () => {
+    await setLevel("contacts");
+    const memberLevel = await call("PATCH", "/api/v1/me", member, { whoCanMessage: "contacts_and_groups" });
+    expect(memberLevel.statusCode).toBe(200);
+    try {
+      const res = await call("POST", "/api/v1/conversations", stranger, {
+        recipientUserIds: [subject.id, member.id],
+        bodyMarkdown: "Hej jer",
+      });
+      expect(res.statusCode).toBe(403);
+      const memberName = (await call("GET", `/api/v1/users/${member.id}`, stranger)).json().data.name as string;
+      expect(res.json().error.message).toBe(
+        `${memberName} modtager kun beskeder fra sine kontakter og folk i fælles grupper. ` +
+          `${subjectName} modtager kun beskeder fra sine kontakter`,
+      );
+    } finally {
+      await call("PATCH", "/api/v1/me", member, { whoCanMessage: "everyone" });
+    }
+  });
+
   it("keeps a conversation that exists open at Kun kontakter", async () => {
     await setLevel("everyone");
     const started = await call("POST", "/api/v1/conversations", member, {

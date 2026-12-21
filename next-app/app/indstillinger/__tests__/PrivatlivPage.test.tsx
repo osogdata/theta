@@ -5,7 +5,10 @@ import PrivatlivPage from "../privatliv/page";
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 vi.mock("@/components/DataExportRow", () => ({ DataExportRow: () => <p>Download dine data</p> }));
 
-const me = vi.hoisted(() => ({ whoCanMessage: "everyone" as string }));
+const me = vi.hoisted(() => ({
+  whoCanMessage: "everyone" as string | undefined,
+  dmSharedGroupsOnly: undefined as boolean | undefined,
+}));
 const mutateAsync = vi.hoisted(() => vi.fn<(body: unknown) => Promise<unknown>>(async () => ({})));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({ useMe: () => ({ data: me }) }));
 vi.mock("@/lib/hooks/useProfile", () => ({
@@ -14,6 +17,7 @@ vi.mock("@/lib/hooks/useProfile", () => ({
 
 afterEach(() => {
   me.whoCanMessage = "everyone";
+  me.dmSharedGroupsOnly = undefined;
   mutateAsync.mockClear();
 });
 
@@ -64,7 +68,7 @@ describe("Privatliv settings", () => {
       "Kontakter og folk, jeg deler en gruppe med",
       "Kun kontakter",
     ]);
-    expect(screen.getByText(/kan kun dine kontakter starte en samtale med dig/)).toBeInTheDocument();
+    expect(screen.getByText(/kan andre end dine kontakter ikke starte en samtale med dig/)).toBeInTheDocument();
     expect(screen.getByText(/Samtaler, du allerede har, fortsætter som før/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Kun kontakter" }));
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ whoCanMessage: "contacts" }));
@@ -78,6 +82,16 @@ describe("Privatliv settings", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: "Alle" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Noget gik galt. Prøv igen.");
+  });
+
+  it.each([
+    [true, "Kontakter og folk, jeg deler en gruppe med"],
+    [false, "Alle"],
+  ])("on an older backend without whoCanMessage, dmSharedGroupsOnly %s chooses %s", (only, chosen) => {
+    me.whoCanMessage = undefined;
+    me.dmSharedGroupsOnly = only;
+    render(<PrivatlivPage />);
+    expect(screen.getByRole("radio", { name: chosen })).toHaveAttribute("aria-checked", "true");
   });
 
   it("links to the privacy policy", () => {

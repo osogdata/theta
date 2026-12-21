@@ -14,7 +14,7 @@ export default defineMessages({
     whoCanMessageContactsAndGroups: "Kontakter og folk, jeg deler en gruppe med",
     whoCanMessageContacts: "Kun kontakter",
     whoCanMessageHelp:
-      "Den første besked fra en, du ikke har skrevet med før, lander som en anmodning, som du kan acceptere eller afvise, uden at afsenderen får at vide, hvad du vælger. Fra dine kontakter kommer den direkte frem. Vælger du „Kontakter og folk, jeg deler en gruppe med“, kan andre hverken starte en samtale med dig eller finde dig i søgningen. Vælger du „Kun kontakter“, kan kun dine kontakter starte en samtale med dig, men folk, du deler en gruppe med, kan stadig finde dig og bede om at blive din kontakt. Samtaler, du allerede har, fortsætter som før.",
+      "Den første besked fra en, du ikke har skrevet med før, lander som en anmodning, som du kan acceptere eller afvise, uden at afsenderen får at vide, hvad du vælger. Fra dine kontakter kommer den direkte frem. Vælger du „Kontakter og folk, jeg deler en gruppe med“, kan andre end dine kontakter og folk, du deler en gruppe med, hverken starte en samtale med dig eller finde dig i søgningen. Vælger du „Kun kontakter“, kan andre end dine kontakter ikke starte en samtale med dig. Folk, du deler en gruppe med, kan stadig finde dig og bede om at blive din kontakt. Samtaler, du allerede har, fortsætter som før.",
     /**
      * Under a disabled "Send besked", and on "Ny besked" when that is why it
      * cannot be sent: the level that refused (`UserMessaging.recipientSetting`).
@@ -36,7 +36,7 @@ export default defineMessages({
     whoCanMessageContactsAndGroups: "Contacts and people I share a group with",
     whoCanMessageContacts: "Only contacts",
     whoCanMessageHelp:
-      "A first message from someone you haven't written with before arrives as a request you can accept or decline, without them being told which you chose. From your contacts it arrives directly. Choose “Contacts and people I share a group with”, and nobody else can start a conversation with you or find you in search. Choose “Only contacts”, and only your contacts can start a conversation with you, but people you share a group with can still find you and ask to be your contact. Conversations you already have carry on as before.",
+      "A first message from someone you haven't written with before arrives as a request you can accept or decline, without them being told which you chose. From your contacts it arrives directly. Choose “Contacts and people I share a group with”, and nobody other than your contacts and people you share a group with can start a conversation with you or find you in search. Choose “Only contacts”, and nobody other than your contacts can start a conversation with you. People you share a group with can still find you and ask to be your contact. Conversations you already have carry on as before.",
     refusedBySetting: (name, level) =>
       level === "contacts"
         ? `${name} only takes messages from their contacts.`

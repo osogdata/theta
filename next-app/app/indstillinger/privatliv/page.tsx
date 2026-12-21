@@ -33,7 +33,10 @@ function WhoCanMessageCard() {
   if (!me) return null;
 
   const pending = updateMe.isPending ? updateMe.variables?.whoCanMessage : undefined;
-  const value: WhoCanMessage = pending ?? me.whoCanMessage;
+  // An older backend sends only the boolean: a radio is chosen all the same.
+  const stored: WhoCanMessage =
+    me.whoCanMessage ?? (me.dmSharedGroupsOnly ? "contacts_and_groups" : "everyone");
+  const value: WhoCanMessage = pending ?? stored;
 
   async function choose(next: WhoCanMessage) {
     setFailed(false);
