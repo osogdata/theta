@@ -54,14 +54,16 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  *
  * A CODE GOES TO THE SERVER ONCE (THETA-MOBILE-1K, THETA-APP-24, 2026-12-21).
  * Idura refuses a code the second time, and the server then says 422 though
- * the first exchange may have verified the member. The app sent one twice in
- * two ways: `exchangeOnceMore`'s retry, after a first call that died on the
- * phone but had reached the server; and a link handed to the app once more,
- * minutes later, when memory no longer knew of the exchange (a new process:
- * the link that cold-started the app, or the task's intent on Android). So the
- * spent states are on disk too (`taken`, logic.ts `mitidSpent`), and a 422 of
- * the exchange is checked against `/me/verification` before the member is
- * told it failed (`verifiedDespite`).
+ * the first exchange verified the member. The app sent one twice through
+ * `exchangeOnceMore`'s retry, after a first call that died on the phone but
+ * had reached the server (also minutes later: iOS holds the timer while Theta
+ * is in the background, so the retry goes with the foreground's burst). So a
+ * 422 of the exchange is checked against `/me/verification` before the member
+ * is told it failed (`verifiedDespite`). And the spent states are on disk too
+ * (`taken`, logic.ts `mitidSpent`): a link handed to a new process by Linking
+ * found no record (it is written null on taking) and was dropped already, but
+ * an older tab answering the session in a new process (`mitidOlderLink`) would
+ * have had its spent code exchanged once more.
  *
  * The shell owns the flow (`useMitidFlow`) and hands `start` to the buttons; a
  * page's own MitID button is taken over (routes.ts `takeOverPattern`,
@@ -141,10 +143,15 @@ let record: Flow | null | undefined; // undefined: not read from disk yet
 /**
  * The states whose code went to the server, newest last: their links again are
  * spent (logic.ts `mitidSpent`). On disk, and not emptied with the record: the
- * record goes when its link is taken, the spent state must outlive it.
+ * record goes when its link is taken, the spent state must outlive it for the
+ * older tab's link that a new process's session may bring (`mitidOlderLink`).
  */
 let taken: string[] | undefined; // undefined: not read from disk yet
-const getTaken = () => taken ?? (taken = readStored<string[]>(MITID_TAKEN) ?? []);
+const getTaken = () => {
+  if (taken) return taken;
+  const stored = readStored<unknown>(MITID_TAKEN);
+  return (taken = Array.isArray(stored) ? stored.filter((s): s is string => typeof s === "string") : []);
+};
 const spend = (state: string) => {
   const t = getTaken();
   if (t.push(state) > 10) t.shift();
@@ -201,6 +208,7 @@ export function useMitidFlow(
   useEffect(
     () => () => {
       record = undefined;
+      taken = undefined;
       setNameOffer(null);
     },
     [],
@@ -520,8 +528,11 @@ function offerOf(o: { token: string; words: string[]; sameLegalName?: boolean } 
  * so it is tried again once the app is in front, within Idura's few minutes.
  * Sometimes it WAS used: the call reached the server, which verified the
  * member, and only its answer was lost; the retry then gets a 422, which
- * `verifiedDespite` reads against `/me/verification`. The retry stays: when the
- * first call really died, it is the only way the code gets through.
+ * `verifiedDespite` reads against `/me/verification`. That retry may come
+ * minutes later: iOS holds the timer and `inFront` while Theta is in the
+ * background, so it goes with the foreground's burst of requests (the second
+ * exchange 3-4 minutes after the first, THETA-APP-24). The retry stays: when
+ * the first call really died, it is the only way the code gets through.
  */
 async function exchangeOnceMore<T>(call: () => Promise<T>): Promise<T> {
   try {

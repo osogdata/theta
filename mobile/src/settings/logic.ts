@@ -327,13 +327,15 @@ export function mitidOlderLink(rec: MitidFlowRecord, back: ReturnType<typeof mit
 
 /**
  * A CODE GOES TO THE SERVER ONCE (THETA-MOBILE-1K, THETA-APP-24, 2026-12-21).
- * `taken` is the states whose code was sent (mitid.ts keeps it on disk too: the
- * link that cold-started the app, or the task's intent on Android, can hand
- * the same link to a new process, whose memory knows nothing of the exchange).
- * Sent again, Idura refuses the used code and the server says 422, though the
- * first call verified the member. So a link whose state is spent is never
- * exchanged, from any path: the session's is an older tab's (`mitidOlderLink`),
- * MitID once more; any other is dropped, with nothing said.
+ * `taken` is the states whose code was sent (mitid.ts keeps it on disk too: an
+ * older tab can answer a new process's session with a link whose code the
+ * old process sent, and that process's memory is gone). Sent again, Idura
+ * refuses the used code and the server says 422, though the first call
+ * verified the member. So a link whose state is spent is never exchanged,
+ * from any path: the session's is an older tab's (`mitidOlderLink`), MitID
+ * once more; any other is dropped, with nothing said (a Linking link in a new
+ * process found no record and was dropped before too: it is written null on
+ * taking).
  */
 export function mitidSpent(back: ReturnType<typeof mitidReturn>, taken: readonly string[]): boolean {
   return "code" in back && taken.includes(back.state);
