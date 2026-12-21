@@ -1,23 +1,29 @@
 #!/bin/sh
-# Shared by the backend image and Linux CI. Pin a retained month-end build
-# (daily snapshots expire). Refresh both release asset digests on upgrades.
+# Bookworm only. Trust Jellyfin's key for this repository, not Debian's.
 set -eu
-out=${1:?expected destination directory}
-release=autobuild-2026-11-30-12-45
-version=n9.1-7-gb19b76de55
-case $(uname -m) in
-  x86_64) platform=linux64; sha=1baa4ab43583a6c9882e7c7e61ed3bf16f8f09254c9a4265d616c30fe1fdf173 ;;
-  aarch64) platform=linuxarm64; sha=4d1269102e02fc809d6564c8c914b955e8210c7cda4a0ae6abaa8601a6388c0f ;;
-  *) echo 'Unsupported FFmpeg architecture' >&2; exit 1 ;;
-esac
-name=ffmpeg-$version-$platform-gpl-9.1
-archive=${2:-${TMPDIR:-/tmp}}/$name.tar.xz
-mkdir -p "$out" "$(dirname "$archive")"
-if [ ! -f "$archive" ]; then
-  curl -fsSL --retry 3 -o "$archive" \
-    "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$release/$name.tar.xz"
-fi
-echo "$sha  $archive" | sha256sum -c -
-tar -xJf "$archive" -C "$out" --strip-components=2 "$name/bin/ffmpeg" "$name/bin/ffprobe"
-"$out/ffmpeg" -version
-"$out/ffprobe" -version
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -o APT::Update::Error-Mode=any
+apt-get install -y --no-install-recommends ca-certificates curl
+
+# Jellyfin Team: 4918 AABC 486C A052 358D 778D 4902 3CD0 1DE2 1A7B
+key=/etc/apt/keyrings/jellyfin.asc
+curl -fsSL --retry 3 https://repo.jellyfin.org/jellyfin_team.gpg.key -o "$key"
+echo "a0cde241ae297fa6f0265c0bf15ce9eb9ee97c008904a59ab367a67d59532839  $key" | sha256sum -c -
+echo "deb [signed-by=$key] https://repo.jellyfin.org/debian bookworm main" > /etc/apt/sources.list.d/jellyfin.list
+cat > /etc/apt/preferences.d/jellyfin <<'EOF'
+Package: jellyfin-ffmpeg8
+Pin: origin repo.jellyfin.org
+Pin-Priority: 500
+
+Package: *
+Pin: origin repo.jellyfin.org
+Pin-Priority: -1
+EOF
+
+apt-get update -o APT::Update::Error-Mode=any
+apt-get install -y --no-install-recommends jellyfin-ffmpeg8
+dpkg --compare-versions "$(dpkg-query -W -f='${Version}' jellyfin-ffmpeg8)" ge 8.1.3-2-bookworm
+ffmpeg -version
+ffprobe -version
+apt-get purge -y --auto-remove curl
+rm -rf /var/lib/apt/lists/*

@@ -117,18 +117,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # Cache only the archive. The image installer verifies it on every run
-      # and checks both tools before the transcode suite can skip itself.
-      - name: Cache FFmpeg archive
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ffmpeg
-          key: ffmpeg-${{ runner.arch }}-${{ hashFiles('backend/scripts/install-ffmpeg.sh') }}
-
-      - name: Install backend FFmpeg tools
-        run: |
-          sh scripts/install-ffmpeg.sh "$RUNNER_TEMP/ffmpeg" "$HOME/.cache/ffmpeg"
-          echo "$RUNNER_TEMP/ffmpeg" >> "$GITHUB_PATH"
+      # Keep the Bookworm APT source off the Ubuntu runner.
+      - name: Build backend media environment
+        run: docker build --target media -f Containerfile -t theta-media:ci .
 
       - name: Typecheck
         if: matrix.shard == 1
@@ -162,7 +153,13 @@ jobs:
       # is also the migration test: a migration that cannot apply to an empty
       # database fails the suite rather than the next deploy.
       - name: Tests
-        run: pnpm test --shard=${{ matrix.shard }}/4
+        # Host networking keeps the existing Postgres and OpenBao endpoints.
+        run: |
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$PWD" -e HOME=/tmp -e CI -e NODE_OPTIONS \
+            -e TEST_PG_HOST -e TEST_PG_PORT -e TEST_PG_ADMIN_USER -e TEST_PG_ADMIN_PASSWORD \
+            -e OPENBAO_TEST_ADDR -e OPENBAO_TEST_ROOT_TOKEN \
+            theta-media:ci node_modules/.bin/vitest run --shard=${{ matrix.shard }}/4
         env:
           # The suite runs every file in ONE worker (vitest.config.ts,
           # singleFork), and its heap peaks around 2.3-2.6 GB (measured with

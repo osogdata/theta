@@ -33,8 +33,8 @@ import {
  *      number — a probe that answered `null` for every real file would put
  *      every poster back on the black first frame, silently.
  *
- * CI and the backend image use the same FFmpeg 9.1 build pinned in
- * `scripts/install-ffmpeg.sh`. A development machine without FFmpeg
+ * CI and the backend image share the Bookworm media stage with Jellyfin's
+ * FFmpeg 8 package. A development machine without FFmpeg
  * skips this file LOUDLY, with the reason in the suite name and a warning on
  * stderr: a silent skip is indistinguishable from a pass, and this is the part
  * that would otherwise be unproven.
@@ -433,7 +433,7 @@ if (available) {
     tags: { trc: string; primaries?: string; matrix?: string },
   ): Promise<string> {
     const path = join(dir, name);
-    // Tag frames after format conversion. FFmpeg 9 treats output color flags
+    // Tag frames after format conversion. FFmpeg 8.1 treats output color flags
     // as conversion requests, which cannot synthesize e.g. bt2020c here.
     const params = [`color_trc=${tags.trc}`];
     if (tags.primaries) params.push(`color_primaries=${tags.primaries}`);

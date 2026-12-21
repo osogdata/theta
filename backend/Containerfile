@@ -45,16 +45,15 @@ COPY . .
 # unless it believes it is in CI — which, in a container build, it is.
 RUN CI=true pnpm prune --prod
 
-# Fetch the same pinned tools as CI without shipping the archive or downloader.
-FROM docker.io/library/debian:bookworm-slim AS media
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils
+# CI runs the tests in this same Bookworm environment, not on Ubuntu's FFmpeg.
+FROM docker.io/library/node:22-bookworm-slim AS media
+ENV PATH="/usr/lib/jellyfin-ffmpeg:${PATH}"
 COPY scripts/install-ffmpeg.sh /install-ffmpeg.sh
-RUN sh /install-ffmpeg.sh /media
+RUN sh /install-ffmpeg.sh
 
 # One runtime image for both the API and the worker.
-FROM docker.io/library/node:22-bookworm-slim AS runner
+FROM media AS runner
 WORKDIR /app
-COPY --from=media /media/ /usr/local/bin/
 
 # HOST=0.0.0.0 because config.ts defaults it to 127.0.0.1 — right for a dev
 # box, wrong in a container: the process boots, the in-container HEALTHCHECK
