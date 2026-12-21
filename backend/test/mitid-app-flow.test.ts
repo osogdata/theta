@@ -305,6 +305,11 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
     expect(res.json().error.message).toMatch(/udløbet/);
     expect(tokenRequests).toHaveLength(0);
     expect(reported).not.toHaveBeenCalled();
+
+    // A verified member too: only a refused exchange is forgiven, never a state error.
+    const fresh = await startFlow(cookie);
+    expect((await complete(cookie, { code: mitidIssuesCode(fresh.url, uniq("expired-subject")), state: fresh.state })).statusCode).toBe(201);
+    expect((await complete(cookie, { code: "any-code", state })).statusCode).toBe(422);
   });
 
   it("rejects and REPORTS a malformed or future state, without calling Idura", async () => {
@@ -480,17 +485,22 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
       // Starting flows reaches no one and costs nothing.
       for (let i = 0; i < limit + 1; i += 1) await startFlow(cookie);
 
-      const { state } = await startFlow(cookie);
       tokenOverride = () => Response.json({ error: "invalid_grant" }, { status: 400 });
-      tokenRequests = [];
-      const statuses: number[] = [];
-      for (let i = 0; i < limit + 1; i += 1) {
-        statuses.push((await complete(cookie, { code: `c${i}`, state })).statusCode);
-      }
+      const loop = async (cookie: string) => {
+        const { state } = await startFlow(cookie);
+        tokenRequests = [];
+        const statuses: number[] = [];
+        for (let i = 0; i < limit + 1; i += 1) {
+          statuses.push((await complete(cookie, { code: `c${i}`, state })).statusCode);
+        }
+        expect(statuses.at(-1)).toBe(429);
+        expect(tokenRequests).toHaveLength(limit);
+        return statuses.slice(0, -1);
+      };
       // Verified by now, so each refused code is answered 201 (above), but charged: the loop still ends.
-      expect(statuses.slice(0, -1).every((s) => s === 201)).toBe(true);
-      expect(statuses.at(-1)).toBe(429);
-      expect(tokenRequests).toHaveLength(limit);
+      expect((await loop(cookie)).every((s) => s === 201)).toBe(true);
+      // And an unverified member's: refused, every one.
+      expect((await loop((await member()).cookie)).every((s) => s === 422)).toBe(true);
     } finally {
       delete process.env.RATE_LIMIT_ENABLED;
       resetConfig();
