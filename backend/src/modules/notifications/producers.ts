@@ -1413,10 +1413,11 @@ export async function withdrawContactRequestNotification(pair: {
  * (no sync, as nothing it counts moved) nor lifts the row to the top. Opens
  * its own system context, as the route may not, and never fails the request.
  */
-export async function retellContactRequestQuietly(pair: {
-  fromUserId: number;
-  toUserId: number;
-}): Promise<void> {
+export async function retellContactRequestQuietly(
+  pair: { fromUserId: number; toUserId: number },
+  opts: { seen: boolean },
+): Promise<void> {
+  let moved = false;
   try {
     await notificationsRepo.withSystemData(async (ctx) => {
       const requestId = await notificationsRepo.liveContactRequestWithoutNotificationForJob(ctx, pair);
@@ -1430,8 +1431,12 @@ export async function retellContactRequestQuietly(pair: {
         data: { display_name: display(sender), user_id: sender.id, contact_request_id: requestId },
         bellOnly: true,
       });
-      if (row) await notificationsRepo.backdateContactRequestNotificationForJob(ctx, row.id, requestId);
+      if (!row) return;
+      // Told before (see addContact): read, at the first notice's date. Never told: unread, and the badge follows.
+      if (opts.seen) await notificationsRepo.backdateContactRequestNotificationForJob(ctx, row.id, requestId);
+      else moved = true;
     });
+    if (moved) await syncBadge(pair.toUserId);
   } catch (error) {
     reportError(error, { where: "contact-request-retell-notification" });
   }
@@ -1455,9 +1460,16 @@ export async function retellContactRequestQuietly(pair: {
  * the rows as before this existed, nothing worse. Badges follow.
  */
 export async function forgetContactRequestsOfDeletedAccount(ctx: DataContext, userId: number): Promise<void> {
-  const recipients = await notificationsRepo.withSystemData((sys) =>
-    notificationsRepo.contactRequestRecipientsForJob(sys, userId),
-  );
+  // Best effort, as the rest is: a failed read never stops the deletion.
+  let recipients: Awaited<ReturnType<typeof notificationsRepo.contactRequestRecipientsForJob>>;
+  try {
+    recipients = await notificationsRepo.withSystemData((sys) =>
+      notificationsRepo.contactRequestRecipientsForJob(sys, userId),
+    );
+  } catch (error) {
+    reportError(error, { where: "contact-request-account-deletion" });
+    return;
+  }
   if (recipients.length === 0) return;
   const run = async (): Promise<void> => {
     const moved = await notificationsRepo.withSystemData((sys) =>

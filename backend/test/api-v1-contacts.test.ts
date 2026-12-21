@@ -362,6 +362,35 @@ describe("3. a decline is silent", () => {
     expect(dataOf(await req("GET", "/me/contacts", bo)).incoming).toHaveLength(1);
   });
 
+  it("puts a request they were never told of back UNREAD, and the badge follows", async () => {
+    const [ada, bo] = [await person("Ada Aldrig Fortalt"), await person("Bo Ved Intet")];
+    const { requestId } = dataOf(await add(ada, bo));
+    // The current createdAt came from a silent send (declined 40 days ago, resent 10 days ago while still
+    // declined), then withdrawn: past the cooldown now, inside the no-ping window, and Bo was never told.
+    await admin`UPDATE contact_requests SET declined_at = now() - interval '40 days',
+                created_at = now() - interval '10 days', withdrawn_at = now() WHERE id = ${requestId}`;
+    await admin`DELETE FROM notifications WHERE user_id = ${bo.id} AND notification_type = ${REQUEST}`;
+    expect(await badge(bo)).toBe(0);
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      expect(dataOf(await add(ada, bo))).toEqual({ state: "outgoing", requestId });
+      // Still no push or e-mail, but the badge is told about the new unread row.
+      for (const delivery of [QUEUES.push, QUEUES.pushSummary, QUEUES.emailFlush, QUEUES.mail]) {
+        expect(queue.for(delivery), delivery).toEqual([]);
+      }
+      expect(queue.for(QUEUES.badgeSync)).toEqual([{ userId: bo.id }]);
+    } finally {
+      setJobQueue(before);
+    }
+    const [row, ...rest] = await requestRows(bo);
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({ isRead: false, href: `/profil/${ada.id}`, template: { params: { contactRequestId: requestId } } });
+    expect(await badge(bo)).toBe(1);
+    expect(await firstNotice(bo, ada)).toBe(false);
+  });
+
   it("takes the recipient's bell row with a withdraw, and their badge follows", async () => {
     const tag = uniq("Tilbage").replace(/[^A-Za-z]/g, "");
     const [ada, bo, cy] = [await person(`Ada ${tag}`), await person(`Bo ${tag}`), await person(`Cy ${tag}`)];

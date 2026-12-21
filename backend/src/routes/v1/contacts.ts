@@ -152,7 +152,7 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
       // Accepting their waiting request read its bell rows: the phones' badge follows.
       if (out.state === "contact") await syncBadge(viewer);
       // A withdraw took the row; the quiet resend puts it back, unpinged.
-      if (retell) await retellContactRequestQuietly({ fromUserId: viewer, toUserId: targetId });
+      if (retell) await retellContactRequestQuietly({ fromUserId: viewer, toUserId: targetId }, { seen: retell === "seen" });
       return ok(out);
     },
   });
@@ -298,7 +298,7 @@ async function addContact(
   ctx: DataContext,
   viewerId: number,
   targetId: number,
-): Promise<{ state: "contact" | "outgoing" | "none"; requestId: number | null; retell?: boolean }> {
+): Promise<{ state: "contact" | "outgoing" | "none"; requestId: number | null; retell?: "seen" | "unseen" }> {
   if (!(await isContactable(ctx, targetId))) throw new Problem("notFound");
   await contactsRepo.lockPair(ctx, viewerId, targetId);
   if (await contactsRepo.areContacts(ctx, viewerId, targetId)) return { state: "contact" as const, requestId: null };
@@ -330,6 +330,11 @@ async function addContact(
   if (renotify && !silent) await notifyContactRequest(ctx, { fromId: viewerId, toId: targetId, requestId: id });
   // Not renotified, it still waits in their bell: the withdraw took its row,
   // so the route writes it back after the commit, without a push or e-mail.
-  // Its `createdAt` stays, and with it R12's 90-day clock.
-  return { state: "outgoing" as const, requestId: id, retell: !renotify && !silent };
+  // Its `createdAt` stays, and with it R12's 90-day clock. "seen": the last
+  // send was a real notice (never declined), so the row comes back read at that
+  // date and the badge does not move. "unseen": the current `createdAt` came
+  // from a silent send (a block, or a resend after their decline), so they were
+  // never told of this request: an unread row, and the badge follows.
+  const retell = !renotify && !silent ? (mine?.declinedAt == null ? "seen" : "unseen") : undefined;
+  return { state: "outgoing" as const, requestId: id, ...(retell ? { retell } : {}) };
 }
