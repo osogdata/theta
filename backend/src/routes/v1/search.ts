@@ -1,5 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { config } from "../../config.ts";
+import { shadowSearch } from "../../modules/discovery/shadow.ts";
 import { discoveryRepo, eventsRepo, usersRepo } from "../../data/index.ts";
 import {
   cursorFingerprint,
@@ -18,7 +20,7 @@ import {
   snippetSource,
 } from "../../modules/discovery/serialize.ts";
 import { publicTierSet } from "../../modules/media/tier.ts";
-import { toPrefixTsQuery } from "../../modules/discovery/tsquery.ts";
+import { foldedSnippet, toPrefixTsQuery } from "../../modules/discovery/tsquery.ts";
 import { SearchResultSchema } from "../../schemas/search.ts";
 import { SHARED_GROUPS_NAMED } from "../../schemas/user.ts";
 import { t } from "../../lib/i18n.ts";
@@ -235,10 +237,13 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
        * while `?types=posts` does not.
        */
       const inGroup = query.inGroup;
+      const provider = config().THETA_SEARCH_PROVIDER;
+      const corpus = provider === "corpus";
       const fingerprint = cursorFingerprint(
         "search",
         term,
         [...types].sort().join(","),
+        ...(corpus ? ["corpus:1"] : []),
         // Only when scoped, so a cursor minted before `inGroup` still pages.
         ...(inGroup != null ? [`group:${inGroup}`] : []),
       );
@@ -268,7 +273,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
         };
       }
 
-      const tsQuery = toPrefixTsQuery(term);
+      const tsQuery = toPrefixTsQuery(corpus ? term.normalize("NFC") : term);
 
       /**
        * THE READER TYPED PAST IT (OSO-1117): the browser hangs up, and the
@@ -287,18 +292,12 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
        * it is logged as a hang-up rather than as a 5xx, and answered into a
        * closed connection.
        */
+      const options = { term, tsQuery, types, limit, after,
+        ...(perType != null && { perType }), ...(inGroup != null && { inGroup }) };
+      const start = performance.now();
       const result = await request.data(async (ctx) => {
         const page = await discoveryRepo
-          .searchRanked(ctx, {
-            term,
-            tsQuery,
-            types,
-            limit,
-            after,
-            ...(perType != null && { perType }),
-            ...(inGroup != null && { inGroup }),
-            signal: abandoned.signal,
-          })
+          .searchRanked(ctx, { ...options, corpus, signal: abandoned.signal })
           .catch((error: unknown) => {
             // Cut off by the 30-second ceiling, or cancelled above. Either way
             // the answer is unknown, not empty — and a caller who left reads
@@ -307,6 +306,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
             throw error;
           });
 
+        const elapsed = Math.round(performance.now() - start);
         /**
          * WHAT A ROW SHOWS BEYOND ITS LABEL (OSO-499), batched for the page
          * and computed for its rows only — `ts_headline` in particular, which
@@ -332,7 +332,8 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
         const snippets = new Map(
           posts.map((doc) => {
             const headline = headlines.get(doc.id);
-            return [doc.id, headline == null ? null : snippetFromHeadline(headline, doc.text)];
+            const snippet = headline == null ? null : snippetFromHeadline(headline, doc.text);
+            return [doc.id, corpus && !snippet?.highlights.length ? foldedSnippet(doc.text, term) ?? snippet : snippet];
           }),
         );
         // `groupsForEvents` answers in link order; the first is the event's
@@ -340,7 +341,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
         const firstGroup = new Map<number, { id: number; name: string }>();
         for (const g of eventGroups) if (!firstGroup.has(g.eventId)) firstGroup.set(g.eventId, g);
 
-        return { page, extras: { snippets, eventGroups: firstGroup, publicUploads, sharedGroups } };
+        return { page, elapsed, extras: { snippets, eventGroups: firstGroup, publicUploads, sharedGroups } };
       }).catch((error: unknown) => {
         if (!abandoned.signal.aborted) throw error;
         return null;
@@ -350,6 +351,16 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(499).send();
       }
       const { page, extras } = result;
+      if (provider === "shadow" && !cursor && Math.random() < 0.05) {
+        void shadowSearch(
+          () => request.data((ctx) => discoveryRepo.searchRanked(ctx, {
+            ...options, tsQuery: toPrefixTsQuery(term.normalize("NFC")), corpus: true, shadow: true,
+          })), page,
+          (fields) => request.log.info({ ...fields, legacyMs: result.elapsed, types,
+            scope: inGroup == null ? "global" : "group" }, "search comparison"),
+          (error) => error instanceof discoveryRepo.SearchCancelledError,
+        );
+      }
 
       return okPage(
         page.rows.map((row) => serializeSearchHit(row, extras)),

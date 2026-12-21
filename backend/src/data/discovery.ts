@@ -1231,6 +1231,8 @@ export interface SearchPage {
 }
 
 interface SearchOptions {
+  corpus?: boolean;
+  shadow?: boolean;
   /** Already trimmed. The caller answers an empty page for a term too short. */
   term: string;
   /** `toPrefixTsQuery(term)`, or null when the term has no lexemes. */
@@ -1321,9 +1323,17 @@ export async function searchRanked(
   const wanted = new Set(opts.types);
   const inGroup = opts.inGroup;
   if (inGroup != null) wanted.delete("groups");
+  const corpus = opts.corpus === true;
   const escaped = escapeLike(opts.term);
-  const prefix = `${escaped}%`;
-  const contains = `%${escaped}%`;
+  const pattern = (value: string) => corpus ? sql`search_fold(${value})` : sql`${value}`;
+  const prefix = pattern(`${escaped}%`);
+  const contains = pattern(`%${escaped}%`);
+  // EXISTS never multiplies a multi-group event. Keep live source checks below.
+  const document = (kind: string, id: SQL, scope?: SQL) => !corpus ? sql`` : sql`
+    JOIN search_documents sd ON sd.kind=${kind} AND sd.source_id=${id} AND sd.version=1
+      AND EXISTS (SELECT FROM search_document_groups sg
+        WHERE sg.kind=sd.kind AND sg.source_id=sd.source_id
+          AND ${scope ?? (inGroup == null ? sql`TRUE` : sql`sg.group_id=${inGroup}`)})`;
   const full = opts.term.length >= FULL_SEARCH_MIN_LENGTH;
   const viewer = ctx.viewer.id;
   const perType = opts.perType;
@@ -1332,7 +1342,8 @@ export async function searchRanked(
   /** The most rows one arm can put on the page, plus the one that says there is more. */
   const cap = perType == null ? opts.limit + 1 : perType + 1;
 
-  await ctx.tx.execute(sql.raw(`SET LOCAL statement_timeout = '${SEARCH_STATEMENT_TIMEOUT}'`));
+  await ctx.tx.execute(opts.shadow ? sql`SET LOCAL statement_timeout = '2s'`
+    : sql.raw(`SET LOCAL statement_timeout = '${SEARCH_STATEMENT_TIMEOUT}'`));
   // `prefixQuery`'s Danish half is empty for a stop word, and Postgres says so
   // in a NOTICE on every such keystroke; the `simple` half answers it.
   await ctx.tx.execute(sql`SET LOCAL client_min_messages = warning`);
@@ -1441,8 +1452,12 @@ export async function searchRanked(
                to_tsvector('danish', p.body_raw),
                ${prefixQuery(opts.tsQuery)}
              ))::numeric, 6)`;
-    const rank = full ? tsRank : SHORT_POST_RANK;
-    const match = sql`to_tsvector('danish', p.body_raw) @@ ${prefixQuery(opts.tsQuery)}`;
+    const query = corpus ? sql`(to_tsquery('danish',search_fold(${opts.tsQuery})) || to_tsquery('simple',search_fold(${opts.tsQuery})))`
+      : prefixQuery(opts.tsQuery);
+    const rank = !full ? SHORT_POST_RANK : !corpus ? tsRank : sql`round((CASE
+      WHEN sd.title = search_fold(${opts.term}) THEN 1.1 WHEN sd.title LIKE ${prefix} THEN 1.0
+      WHEN sd.title LIKE ${contains} THEN 0.6 ELSE 0.3 + 0.2 * ts_rank(sd.words,${query},32) END)::numeric,6)`;
+    const match = corpus ? sql`sd.words @@ ${query}` : sql`to_tsvector('danish', p.body_raw) @@ ${query}`;
     /** The rows this viewer may find, from the cursor on — every arm's base. */
     const findable = sql`p.deleted_at IS NULL
          AND p.hidden_at IS NULL
@@ -1502,6 +1517,7 @@ export async function searchRanked(
              ${comments ? sql`rp.body_html` : sql`NULL::text`} AS root_body_html
         FROM posts p
         ${thread}
+        ${document(comments ? "comment" : "post", sql`p.id`, comments ? sql`sg.group_id=rp.group_id` : sql`sg.group_id=p.group_id`)}
         JOIN groups pg ON pg.id = ${comments ? sql`rp.group_id` : sql`p.group_id`}
         LEFT JOIN users au ON au.id = p.author_id
        WHERE ${gate}
@@ -1569,6 +1585,7 @@ export async function searchRanked(
              NULL::bigint AS root_id,
              NULL::text AS root_body_html
         FROM groups gr
+        ${document("group", sql`gr.id`, sql`sg.group_id=gr.id`)}
        WHERE ${gate}
          AND gr.deleted_at IS NULL
          AND ${match}
@@ -1615,6 +1632,7 @@ export async function searchRanked(
              NULL::bigint AS root_id,
              NULL::text AS root_body_html
         FROM events e
+        ${document("event", sql`e.id`)}
        WHERE ${gate}
          AND e.deleted_at IS NULL
          AND ${match}
@@ -1636,6 +1654,14 @@ export async function searchRanked(
     column: SQL,
     build: (rank: number | SQL, match: SQL, gate?: SQL) => SQL,
   ) => {
+    if (corpus) {
+      column = sql`sd.title`;
+      if (full) {
+        arms.push(build(sql`CASE WHEN sd.title=search_fold(${opts.term}) THEN 1.1
+          WHEN sd.title LIKE ${prefix} THEN 1.0 ELSE 0.6 END`, sql`sd.title LIKE ${contains}`));
+        return;
+      }
+    }
     if (full) {
       arms.push(build(
         sql`round((CASE WHEN ${column} ILIKE ${prefix} THEN 1.0 ELSE 0.6 END)::numeric, 6)`,
@@ -1704,10 +1730,12 @@ export async function searchRanked(
          -- Off: no shared groups, every weight 0, names alone (THETA_PEOPLE_YOU_KNOW).
          AND ${config().THETA_PEOPLE_YOU_KNOW ? sql`true` : sql`false`}
          AND ${groupVisible(sql`shared_g.id`, viewer)})`);
+    const personName = corpus ? sql`sd.title` : sql`u.name`;
     ctes.push(sql`people_candidates AS MATERIALIZED (
-      SELECT u.id
+      SELECT u.id, ${personName} AS match_name
         FROM users u
-       WHERE u.name ILIKE ${contains}
+        ${document("user", sql`u.id`, sql`sg.group_id IS NULL`)}
+       WHERE ${personName} ILIKE ${contains}
          AND u.id <> ${viewer}
          AND u.deleted_at IS NULL AND u.active AND NOT u.staged AND NOT u.is_bot AND NOT u.is_organisation
          AND (u.suspended_till IS NULL OR u.suspended_till < now()))`);
@@ -1719,8 +1747,9 @@ export async function searchRanked(
          AND p.user_id IN (SELECT pc.id FROM people_candidates pc)
        GROUP BY p.user_id)`);
     const weight = sql`coalesce(pp.weight, 0)`;
-    const rank = sql`round((CASE WHEN u.name ILIKE ${prefix} THEN 1.0
-                                 WHEN u.name ILIKE ${`% ${escaped}%`} THEN 0.7
+    const rank = sql`round((CASE ${corpus ? sql`WHEN pc.match_name=search_fold(${opts.term}) THEN 1.1` : sql``}
+                                 WHEN pc.match_name ILIKE ${prefix} THEN 1.0
+                                 WHEN pc.match_name ILIKE ${pattern(`% ${escaped}%`)} THEN 0.7
                                  ELSE 0.6 END
                             + 0.1 * ${weight} / (1 + ${weight}))::numeric, 12)`;
     arms.push(arm(sql`

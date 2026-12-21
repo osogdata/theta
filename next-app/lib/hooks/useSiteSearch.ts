@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import type { components, Page } from "@theta/api-client";
 import { thetaApi, pageOf } from "@/lib/api/theta";
 import { useDebounced } from "./useDebounced";
 import { retrySearch } from "./queryRetry";
-import { searchTypesParam, searchWithoutCommentsIfRefused, type SearchType } from "@/lib/searchTypes";
+import { searchCursorMismatch, searchTypesParam, searchWithoutCommentsIfRefused, type SearchType } from "@/lib/searchTypes";
 
 export type { SearchType };
 
@@ -85,8 +85,10 @@ export function useSiteSearch(
   const trimmed = useDebounced(term.trim(), 300);
   const enabled = trimmed.length >= MIN_TERM;
 
+  const client = useQueryClient();
+  const queryKey = ["v1", "search", trimmed, type ?? "all", perType ?? "ranked", inGroup ?? "everywhere", !!people];
   const query = useInfiniteQuery({
-    queryKey: ["v1", "search", trimmed, type ?? "all", perType ?? "ranked", inGroup ?? "everywhere", !!people],
+    queryKey,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) =>
       searchWithoutCommentsIfRefused(searchTypesParam(type, !!people), (types) =>
@@ -152,6 +154,11 @@ export function useSiteSearch(
     /** The server's own answer to "is there more of this". */
     hasMore: enabled && query.hasNextPage,
     isLoadingMore: query.isFetchingNextPage,
-    loadMore: () => void query.fetchNextPage(),
+    loadMore: () => void query.fetchNextPage().then((next) => {
+      // Reset, not refetch: refetch would replay all previously loaded pages.
+      if (next.isFetchNextPageError && searchCursorMismatch(next.error)) {
+        return client.resetQueries({ queryKey, exact: true });
+      }
+    }),
   };
 }

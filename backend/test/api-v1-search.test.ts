@@ -6,6 +6,7 @@ import { discoveryRepo } from "../src/data/index.ts";
 import { toPrefixTsQuery } from "../src/modules/discovery/tsquery.ts";
 import { serializeSearchHit } from "../src/modules/discovery/serialize.ts";
 import { buildServer } from "../src/server.ts";
+import { config } from "../src/config.ts";
 import {
   admin,
   closeFactories,
@@ -197,6 +198,55 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await closeFactories();
+});
+
+describe("search providers", () => {
+  it("keeps legacy cursors in shadow, rejects cross-provider cursors in both directions", async () => {
+    const cfg = config(), original = cfg.THETA_SEARCH_PROVIDER;
+    const url = `/api/v1/search?q=${TERM}&limit=1`;
+    try {
+      cfg.THETA_SEARCH_PROVIDER = "legacy";
+      const legacy = (await get(url, member)).json().page.nextCursor;
+      cfg.THETA_SEARCH_PROVIDER = "shadow";
+      expect((await get(`${url}&cursor=${legacy}`, member)).statusCode).toBe(200);
+      cfg.THETA_SEARCH_PROVIDER = "corpus";
+      expect((await get(`${url}&cursor=${legacy}`, member)).json().error.code).toBe("cursorMismatch");
+      const next = (await get(url, member)).json().page.nextCursor;
+      cfg.THETA_SEARCH_PROVIDER = "legacy";
+      expect((await get(`${url}&cursor=${next}`, member)).json().error.code).toBe("cursorMismatch");
+    } finally { cfg.THETA_SEARCH_PROVIDER = original; }
+  });
+
+  it("pages five kinds and highlights original accents without exposing HTML metadata", async () => {
+    const cfg = config(), original = cfg.THETA_SEARCH_PROVIDER;
+    const name = "Zébracafé";
+    const g = await createGroup({ name });
+    await createMembership(member.id, g.id);
+    const user = await createUser({ name });
+    const post = await createPost({ groupId: g.id, authorId: member.id, bodyRaw: name, bodyHtml: `<p title='zqhiddenfield'>${name}</p>` });
+    const comment = await createPost({ groupId: g.id, authorId: member.id, parentId: post, bodyRaw: name.normalize("NFD") });
+    const event = await seedEvent({ title: name, groupId: g.id, authorId: member.id, isPrivate: false });
+    try {
+      cfg.THETA_SEARCH_PROVIDER = "corpus";
+      const url = "/api/v1/search?q=ZEBRACAFE&types=posts,comments,events,users,groups";
+      const found: string[] = [];
+      let cursor = "";
+      for (let i=0; i<6; i++) {
+        const page = (await get(`${url}&limit=1${cursor}`, member)).json();
+        found.push(...ids(page));
+        if (!page.page.hasMore) break;
+        cursor = `&cursor=${encodeURIComponent(page.page.nextCursor)}`;
+      }
+      expect(found.sort()).toEqual([`group:${g.id}`,`user:${user.id}`,`event:${event}`,`post:${post}`,`comment:${comment}`].sort());
+      const hits = (await get(`${url}&inGroup=${g.id}`, member)).json();
+      expect(ids(hits).sort()).toEqual([`event:${event}`,`post:${post}`,`comment:${comment}`].sort());
+      const snippet = hits.data.find((r: { id: number }) => r.id === post).snippet;
+      expect(snippet.text.slice(snippet.highlights[0].start, snippet.highlights[0].end)).toBe(name);
+      expect(ids((await get('/api/v1/search?q=zqhiddenfield', member)).json())).toEqual([]);
+      expect(ids((await get(`/api/v1/search?q=${encodeURIComponent(name.normalize('NFD'))}&types=posts,comments`, member)).json()).sort())
+        .toEqual([`post:${post}`,`comment:${comment}`].sort());
+    } finally { cfg.THETA_SEARCH_PROVIDER = original; }
+  });
 });
 
 describe("GET /api/v1/search", () => {
