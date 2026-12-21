@@ -309,14 +309,15 @@ describe("GET /api/v1/groups", () => {
   it("?q= of several words finds a group where each word matches name, description or place", async () => {
     const tag = uniq("ord").replace(/[^a-z0-9]/g, "");
     const dogs = await createGroup({ privacyLevel: "public_group", slug: uniq("hunde"), name: `Hundeluftere ${tag}` });
-    await updateGroupRow(dogs.id, { base_location: "kommune:0101" });
+    // Fanø: a place no other test here counts (the map tests count København).
+    await updateGroupRow(dogs.id, { base_location: "kommune:0563" });
     const knit = await createGroup({ privacyLevel: "public_group", slug: uniq("strik"), name: `Garnklubben ${tag}` });
     await updateGroupRow(knit.id, { description: "Vi strikker hver torsdag" });
     const find = async (q: string) => ids(await get(`/api/v1/groups?q=${encodeURIComponent(q)}&limit=100`));
 
     // Name and place, in either order; one-letter words are left out.
-    expect(await find(`hund ${tag} københavn`)).toContain(dogs.id);
-    expect(await find(`københavn i ${tag} hund`)).toContain(dogs.id);
+    expect(await find(`hund ${tag} fanø`)).toContain(dogs.id);
+    expect(await find(`fanø i ${tag} hund`)).toContain(dogs.id);
     // Name and description.
     expect(await find(`${tag} strik`)).toContain(knit.id);
     // Every word must match: one that matches nothing finds nothing.
