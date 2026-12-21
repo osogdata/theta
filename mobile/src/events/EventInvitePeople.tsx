@@ -152,7 +152,10 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
     const at = ids.indexOf(p.user.id);
     try {
       const after = (await api.withdrawPeopleInvite(id, p.user.id)).data;
-      focusNext.current = ids[at + 1] ?? ids[at - 1] ?? "heading";
+      // The neighbour from the server's answer: another organizer may have taken it back already.
+      const left = new Set(after.people.map((x) => x.user.id));
+      const next = ids.slice(at + 1).find((x) => left.has(x)) ?? ids.slice(0, at).reverse().find((x) => left.has(x));
+      focusNext.current = next ?? "heading";
       qc.setQueryData(listKey(id), after);
       // The search left them out while invited: offered again.
       void qc.invalidateQueries({ queryKey: ["dm", "recipients"] });
