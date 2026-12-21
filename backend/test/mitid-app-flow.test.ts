@@ -7,7 +7,7 @@ import {
   type JsonWebKey,
 } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTH_LIMITS, resetAuthRateLimits } from "../src/auth/rate-limit.ts";
 import { config, resetConfig } from "../src/config.ts";
 import { identityVerificationRepo } from "../src/data/index.ts";
@@ -122,6 +122,10 @@ beforeEach(() => {
   tokenOverride = null;
   jwksDown = false;
   reported.mockClear();
+});
+afterEach(() => {
+  // The spies made with vi.spyOn; `reported` is a vi.mock and keeps its (cleared) state.
+  vi.restoreAllMocks();
 });
 
 const HEADERS = { "x-theta-client": "theta-test/1.0", "content-type": "application/json" };
@@ -411,7 +415,6 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
     const again = await complete(cookie, { code, state });
     expect(again.statusCode, again.body).toBe(201);
     expect(read).toHaveBeenCalledTimes(2);
-    read.mockRestore();
     expect(Date.now() - began).toBeGreaterThanOrEqual(1500);
     expect(reported).not.toHaveBeenCalled();
     expect(await boundHash(id)).toBe(cprHashOf(sub));
@@ -434,19 +437,25 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
 
   it("answers 422 and REPORTS when Idura fails or rejects OUR configuration", async () => {
     const { cookie } = await member();
-    for (const override of [
-      () => new Response("upstream down", { status: 503 }),
-      () => Response.json({ error: "invalid_client" }, { status: 400 }),
-      () => Response.json({ error: "invalid_request" }, { status: 400 }),
-      () => new Response("<html>bad request</html>", { status: 400 }),
-      () => {
-        throw new TypeError("fetch failed");
-      },
-    ]) {
+    // Only `invalid_request`, Idura's answer to a spent code, waits for a first call that may still be binding.
+    for (const [override, waits] of [
+      [() => new Response("upstream down", { status: 503 }), false],
+      [() => Response.json({ error: "invalid_client" }, { status: 400 }), false],
+      [() => Response.json({ error: "invalid_request" }, { status: 400 }), true],
+      [() => new Response("<html>bad request</html>", { status: 400 }), false],
+      [
+        () => {
+          throw new TypeError("fetch failed");
+        },
+        false,
+      ],
+    ] as const) {
       reported.mockClear();
       const { state } = await startFlow(cookie);
       tokenOverride = override;
+      const began = Date.now();
       const res = await complete(cookie, { code: "any-code", state });
+      expect(Date.now() - began >= 1500, String(override)).toBe(waits);
       expect(res.statusCode).toBe(422);
       expect(res.json().error.code).toBe("validationFailed");
       expect(reported).toHaveBeenCalledTimes(1);

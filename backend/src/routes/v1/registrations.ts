@@ -830,7 +830,12 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
          */
         const verifiedAtNow = () => request.data((ctx) => identityVerificationRepo.mitIdVerifiedAt(ctx, viewer.id));
         let verifiedAt = error instanceof CodeExchangeFailed ? await verifiedAtNow() : null;
-        if (verifiedAt === null && error instanceof CodeExchangeFailed && error.cause instanceof IduraRefusal) {
+        if (
+          verifiedAt === null &&
+          error instanceof CodeExchangeFailed &&
+          error.cause instanceof IduraRefusal &&
+          error.cause.reason.startsWith("invalid_request")
+        ) {
           /**
            * THE RETRY CAN OVERTAKE THE FIRST CALL: the app re-sends one or two
            * seconds after the hang-up, while the first request is still inside
@@ -838,7 +843,10 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
            * not there yet and the member would be told it failed a moment
            * before it succeeded. Idura has refused this code, so the only call
            * that can still bind it is that first one: one bounded wait for it,
-           * then the read again. Only here: an unreachable Idura is not that.
+           * then the read again. Only for `invalid_request`, which is what
+           * Idura answers a spent code with (prod, 2026-12): an unreachable
+           * Idura, or our own misconfiguration (`invalid_client`, an HTML
+           * 400), must not make every attempt wait.
            */
           await sleep(RESEND_SETTLE_MS);
           verifiedAt = await verifiedAtNow();

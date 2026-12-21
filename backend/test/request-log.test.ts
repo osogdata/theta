@@ -155,6 +155,8 @@ describe("request log", () => {
     const socket = await overSocket("GET /__test/stream HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
     await new Promise<void>((resolve) => socket.once("data", () => resolve()));
     socket.destroy();
+    // The server notices the hang-up first, with the body still unfinished; then the stream ends.
+    await settle();
     held!.end();
     await settle();
     expect(gone()).toEqual([]);
