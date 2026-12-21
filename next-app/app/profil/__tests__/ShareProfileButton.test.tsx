@@ -46,6 +46,14 @@ describe("ShareProfileButton", () => {
     expect(within(dialog).getByRole("button", { name: "Hent SVG" })).toBeTruthy();
   });
 
+  it("promises no Tilføj som kontakt for an account nobody can add (R6)", () => {
+    render(<ShareProfileButton userId={1} name="Foreningen" contactable={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Del din profil" }));
+    const dialog = screen.getByRole("dialog", { name: "Del din profil" });
+    expect(within(dialog).getByText("Send linket til din profil til dem, du kender.")).toBeTruthy();
+    expect(within(dialog).queryByText(/Tilføj som kontakt/)).toBeNull();
+  });
+
   it("offers Del only where there is a share sheet, titled with who, not an instruction", async () => {
     const first = open();
     expect(within(first.dialog).queryByRole("button", { name: "Del" })).toBeNull();

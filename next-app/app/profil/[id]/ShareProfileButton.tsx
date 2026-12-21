@@ -20,10 +20,19 @@ const QrDialog = dynamic(() => import("@/components/QrDialog").then((mod) => mod
  * DEL DIN PROFIL (R3, R8): beside Redigér on your own profile, one dialog with
  * the link to your profile, Kopiér, Del where the device has a share sheet, and
  * the QR code. A contact is made only by a request, so what you send people is
- * your profile, where they press Tilføj som kontakt. The origin is read on the
- * press, so the button renders on the server.
+ * your profile, where they press Tilføj som kontakt; not `contactable` (an
+ * organisation, a vouch-only account), the dialog does not say so. The origin
+ * is read on the press, so the button renders on the server.
  */
-export function ShareProfileButton({ userId, name }: { userId: number; name: string | null }) {
+export function ShareProfileButton({
+  userId,
+  name,
+  contactable = true,
+}: {
+  userId: number;
+  name: string | null;
+  contactable?: boolean;
+}) {
   const t = useT(m);
   const ts = useT(share);
   const { statusOf, copy } = useCopyToClipboard();
@@ -46,7 +55,7 @@ export function ShareProfileButton({ userId, name }: { userId: number; name: str
       </button>
       {open && (
         <QrDialog url={open.url} name={t.qrName} title={t.shareProfile} help={t.qrHelp} onClose={() => setOpen(null)}>
-          <p className="text-sm text-muted-foreground">{t.shareProfileIntro}</p>
+          <p className="text-sm text-muted-foreground">{contactable ? t.shareProfileIntro : t.shareProfileIntroPlain}</p>
           <div className="flex gap-2">
             <Input
               readOnly

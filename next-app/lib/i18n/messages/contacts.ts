@@ -24,6 +24,8 @@ export default defineMessages({
     /** What the share sheet sends with the link: a mail's subject, a chat's preview. */
     shareTitle: (name: string) => `${name} på Theta`,
     shareProfileIntro: "Send linket til din profil til dem, du kender. Når de åbner det, kan de trykke Tilføj som kontakt.",
+    /** The same for an account nobody can add as a contact (an organisation, a vouch-only account). */
+    shareProfileIntroPlain: "Send linket til din profil til dem, du kender.",
     profileLinkLabel: "Linket til din profil",
     share: "Del",
     /** The QR code's name for a screen reader and its files: "QR-kode til din profil". */
@@ -96,6 +98,7 @@ export default defineMessages({
     shareProfile: "Share your profile",
     shareTitle: (name: string) => `${name} on Theta`,
     shareProfileIntro: "Send the link to your profile to people you know. When they open it, they can press Add as contact.",
+    shareProfileIntroPlain: "Send the link to your profile to people you know.",
     profileLinkLabel: "The link to your profile",
     share: "Share",
     qrName: "your profile",
@@ -157,6 +160,7 @@ export default defineMessages({
     shareProfile: "Profilit siammaruk",
     shareTitle: (name) => `${name} Theta-mi`,
     shareProfileIntro: "Profilinnut linki ilisimasannut nassiuguk. Ammaappassuk Attavigisatut ilanngussiguk tooruttarsinnaavaat.",
+    shareProfileIntroPlain: "Profilinnut linki ilisimasannut nassiuguk.",
     profileLinkLabel: "Profilinnut linki",
     share: "Siammaruk",
     qrName: "profilit",
@@ -206,7 +210,7 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646). Kontakter (OSO-2340).
   klPending: [
     "title", "intro", "loadFailed", "signInToSeeWhat", "actionFailed", "summary",
-    "shareProfile", "shareTitle", "shareProfileIntro", "profileLinkLabel", "share", "qrName", "qrHelp",
+    "shareProfile", "shareTitle", "shareProfileIntro", "shareProfileIntroPlain", "profileLinkLabel", "share", "qrName", "qrHelp",
     "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined", "requestGone",
     "yourContacts", "search", "noMatch", "showAll", "contactActions", "sendMessage", "removeContact", "removeTitle", "removeBody",
     "remove", "removing", "removed",
