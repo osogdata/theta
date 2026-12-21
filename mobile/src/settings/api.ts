@@ -53,7 +53,7 @@ export function settingsCalls(call: Call) {
      * (null when MitID gave no name of two words or more). A server from before it answers none at all.
      */
     completeMitidAppFlow: (code: string, state: string, withName?: boolean) =>
-      call<{ verifiedAt: string; completed?: S["VerificationCompleted"]; nameOffer?: S["VerifiedNameOffer"] | null }>({
+      call<{ verifiedAt: string; completed?: S["VerificationCompleted"]; nameOffer?: S["VerifiedNameOffer"] | null; nameProtected?: true }>({
         method: "POST",
         path: "/me/identity-verification/app-flow/complete",
         body: { code, state, ...(withName && { withName: true }) },

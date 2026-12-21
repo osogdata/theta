@@ -22162,6 +22162,10 @@
                 "type": "null"
               }
             ]
+          },
+          "nameProtected": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [

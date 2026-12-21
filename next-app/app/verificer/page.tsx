@@ -145,7 +145,7 @@ function VerificationFlow() {
     return wanted;
   });
   const [nameOffer, setNameOffer] = useState<VerifiedNameOffer | null>(null);
-  const [nameMissing, setNameMissing] = useState(false);
+  const [nameMissing, setNameMissing] = useState<NameMissing>(false);
   const [completed, setCompleted] = useState<VerificationCompleted | null>(null);
   const [resetOutcome, setResetOutcome] = useState<ResetOutcome | null>(null);
   /** The server's own sentence, for a refused MitID Erhverv login (it says why). */
@@ -217,7 +217,7 @@ function VerificationFlow() {
     tabStorage()?.removeItem("mitid_return");
     tabStorage()?.removeItem(WITH_NAME_KEY);
     setNameOffer(verified.nameOffer ?? null);
-    setNameMissing(withName && !verified.nameOffer);
+    setNameMissing(withName && !verified.nameOffer ? (verified.nameProtected ? "protected" : "missing") : false);
     /**
      * `["v1","user"]` — the key EVERY read of `GET /users/{id}` uses:
      * `ProfileClient`, `ProfileCompletionNudge` and
@@ -440,6 +440,13 @@ function NameStep({ offer, onDone }: { offer: VerifiedNameOffer; onDone: () => v
   );
 }
 
+/**
+ * Why "Med navn" ended with no name: MitID sent none we could use (try again
+ * later), or the person has name and address protection, so MitID sends a
+ * stand-in and trying again cannot help.
+ */
+type NameMissing = false | "missing" | "protected";
+
 function SuccessState({
   returnTo,
   completed,
@@ -448,7 +455,7 @@ function SuccessState({
   returnTo: string;
   completed: VerificationCompleted | null;
   /** "Med navn" was chosen, but MitID gave no name to pick from. */
-  nameMissing?: boolean;
+  nameMissing?: NameMissing;
 }) {
   const t = useT(m);
   const tn = useT(vn);
@@ -493,7 +500,9 @@ function SuccessState({
         <p className="text-sm text-muted-foreground">
           {t.verifiedIntro}
         </p>
-        {nameMissing && <p className="text-sm text-foreground">{tn.noNameOffer}</p>}
+        {nameMissing && (
+          <p className="text-sm text-foreground">{nameMissing === "protected" ? tn.noNameOfferProtected : tn.noNameOffer}</p>
+        )}
         {outcomes.map(
           ([label, groups]) =>
             groups.length > 0 && (

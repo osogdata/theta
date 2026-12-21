@@ -4,7 +4,7 @@ import type { DataContext } from "./context.ts";
 
 /**
  * KONTAKTER (OSO-2339): the private, mutual contact list and the requests
- * that lead to it. drizzle/0224 has the model; RLS lets only the two people
+ * that lead to it. drizzle/0225 has the model; RLS lets only the two people
  * in a row see or change it, and every function here names the viewer's own
  * side as well, so a missing policy would not widen it.
  */

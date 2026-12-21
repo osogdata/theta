@@ -83,7 +83,10 @@ export type MitidPurpose = "verify" | "name";
 export type NameOffer = { token: string; words: string[]; at: number; afterVerify?: boolean; sameLegalName?: boolean };
 /** `again`: the link came from an older attempt's tab and cannot answer; `start` opens MitID once more (logic.ts `mitidOlderLink`). */
 /** `text`: the server's own words for a refusal it explains (under 18, no birthdate), shown instead of `failed`'s. */
-/** `{ verifiedWithName }`: verified, having asked for the name; null when MitID's answer had none to offer. */
+/**
+ * `{ verifiedWithName }`: verified, having asked for the name; null when MitID's answer had none to offer.
+ * `nameProtected`: none, because the person has name and address protection (trying again cannot help).
+ */
 type Outcome =
   | "verified"
   | "cancelled"
@@ -91,7 +94,7 @@ type Outcome =
   | "again"
   | { failed: MitidMessage; text?: string }
   | { name: NameOffer }
-  | { verifiedWithName: NameOffer | null };
+  | { verifiedWithName: NameOffer | null; nameProtected?: boolean };
 /** A flow started by a page's MitID button: its path (the fallback), and its WebView's reload. */
 type WebStart = { path: string; reload: () => void };
 /** `outcomeState`: the state whose link made `outcome` — the record's own, or an earlier attempt's. */
@@ -225,7 +228,9 @@ export function useMitidFlow(
               (res): Outcome => {
                 // What was kept until now (OSO-1577): the joins and the launch page's groups it just ran.
                 completed = res.data?.completed ?? null;
-                return rec!.withName ? { verifiedWithName: offerOf(res.data?.nameOffer) } : "verified";
+                return rec!.withName
+                  ? { verifiedWithName: offerOf(res.data?.nameOffer), nameProtected: res.data?.nameProtected === true }
+                  : "verified";
               },
               (err) => apiFailed("complete", err),
             ).finally(reread);
@@ -239,6 +244,7 @@ export function useMitidFlow(
     (r: Outcome, web?: WebStart) => {
       if (r === "verified" || (typeof r === "object" && "verifiedWithName" in r)) {
         const offer = r === "verified" ? undefined : r.verifiedWithName;
+        const nameProtected = r !== "verified" && r.nameProtected === true;
         const done = completed;
         completed = null;
         closeVerificationSheet();
@@ -247,7 +253,11 @@ export function useMitidFlow(
         if (done && (done.joins.length > 0 || done.createdGroups.length > 0 || chat)) void qc.invalidateQueries();
         const line = completedLine(done, tv, tdm.aGroupConversation);
         // No name came with "Verificér med navn": said in the same toast ("Du er verificeret, men ..."), as success is.
-        toast(offer === null ? [line, tn.nameNotFetched].filter(Boolean).join(" ") : line ?? tp.mitidVerified);
+        toast(
+          offer === null
+            ? [line, nameProtected ? tn.nameProtected : tn.nameNotFetched].filter(Boolean).join(" ")
+            : line ?? tp.mitidVerified,
+        );
         if (offer) {
           // "Verificér med navn": on to the picker, before anything else (the conversation is a tap away).
           const shown = nameSubs.size > 0;

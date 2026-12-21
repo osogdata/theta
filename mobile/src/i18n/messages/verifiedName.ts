@@ -55,6 +55,7 @@ export default defineMessages({
     nameChangeOnce: "Du kan skifte navn én gang. Vi sender en mail, så du kan fortryde, hvis det ikke var dig.",
     nameChangeUsed: "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
     nameNotFetched: "Du er verificeret, men vi kunne ikke hente dit navn fra MitID. Du kan prøve igen under Indstillinger.",
+    nameProtected: "Du er verificeret. Du har navne- og adressebeskyttelse, så MitID sender ikke dit navn, og Bekræftet navn kan ikke slås til med MitID.",
   },
   en: {
     badge: "Name confirmed",
@@ -100,6 +101,7 @@ export default defineMessages({
     nameChangeOnce: "You can change your name once. We send an email so you can undo it if it wasn't you.",
     nameChangeUsed: "You have used your free name change. Write to support@theta.dk if you need to change your name again.",
     nameNotFetched: "You are verified, but we could not get your name from MitID. You can try again under Settings.",
+    nameProtected: "You are verified. You have name and address protection, so MitID does not send your name, and Confirmed name cannot be turned on with MitID.",
   },
   kl: {
     badge: "Navn bekræftet",
@@ -145,6 +147,7 @@ export default defineMessages({
     nameChangeOnce: "Du kan skifte navn én gang. Vi sender en mail, så du kan fortryde, hvis det ikke var dig.",
     nameChangeUsed: "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
     nameNotFetched: "Du er verificeret, men vi kunne ikke hente dit navn fra MitID. Du kan prøve igen under Indstillinger.",
+    nameProtected: "Du er verificeret. Du har navne- og adressebeskyttelse, så MitID sender ikke dit navn, og Bekræftet navn kan ikke slås til med MitID.",
   },
   // Greenlandic not written yet: shown in Danish (OSO-1646).
   klPending: [
@@ -152,7 +155,7 @@ export default defineMessages({
     "sectionTitle", "turnOn", "pickerTitle", "pickerExplained", "removeWord", "showWordAgain", "keepTwo", "lastNameIs",
     "preview", "save", "saving", "cancel", "legalName", "shownName", "change", "turnOff", "turnOffTitle",
     "turnOffBody", "saved", "turnedOff", "failed", "expired", "tooFewWords", "lockedHint", "withNameA11y",
-    "withoutNameA11y", "skip", "nameNotFetched",
+    "withoutNameA11y", "skip", "nameNotFetched", "nameProtected",
     "pickAfterVerify",
     "reverify", "sameLegalName", "nameChangeOnce", "nameChangeUsed",
   ],

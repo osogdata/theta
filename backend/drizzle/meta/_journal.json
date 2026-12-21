@@ -1573,15 +1573,22 @@
     {
       "idx": 224,
       "version": "7",
-      "when": 1797520600000,
-      "tag": "0224_contacts",
+      "when": 1797560000000,
+      "tag": "0224_extra_name_change",
       "breakpoints": true
     },
     {
       "idx": 225,
       "version": "7",
-      "when": 1797521200000,
-      "tag": "0225_event_invitees_by_name",
+      "when": 1797560600000,
+      "tag": "0225_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 226,
+      "version": "7",
+      "when": 1797561200000,
+      "tag": "0226_event_invitees_by_name",
       "breakpoints": true
     }
   ]

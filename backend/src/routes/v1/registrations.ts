@@ -59,7 +59,13 @@ import { announceAfterSignup, joinParentChain } from "../../modules/groups/paren
 import { currentLocale, t } from "../../lib/i18n.ts";
 import userMessages from "../../messages/users.ts";
 import authMessages from "../../messages/auth.ts";
-import { isValidPick, legalNameChanged, legalNameWords, normaliseLegalName } from "../../modules/users/legal-name.ts";
+import {
+  isNameProtectionPlaceholder,
+  isValidPick,
+  legalNameChanged,
+  legalNameWords,
+  normaliseLegalName,
+} from "../../modules/users/legal-name.ts";
 import organisationMessages from "../../messages/organisations.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
@@ -724,11 +730,11 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       const cfg = requireMitidConfig(request.id);
       const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
 
-      const { verifiedAt, nameOffer } = await verifyAndBind(request, viewer.id, cfg, request.body.idToken, {
+      const { verifiedAt, nameOffer, nameProtected } = await verifyAndBind(request, viewer.id, cfg, request.body.idToken, {
         withName: request.body.withName === true,
       });
       attempt.succeeded();
-      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id), nameOffer });
+      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id), nameOffer, nameProtected });
     },
   });
 
@@ -799,12 +805,12 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       const cfg = requireMitidConfig(request.id);
       const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
       const { idToken, nonce } = await appFlowIdToken(request, cfg, viewer.id, request.body);
-      const { verifiedAt, nameOffer } = await verifyAndBind(request, viewer.id, cfg, idToken, {
+      const { verifiedAt, nameOffer, nameProtected } = await verifyAndBind(request, viewer.id, cfg, idToken, {
         nonce,
         withName: request.body.withName === true,
       });
       attempt.succeeded();
-      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id), nameOffer });
+      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id), nameOffer, nameProtected });
     },
   });
 
@@ -1038,7 +1044,11 @@ async function verifyAndBind(
   cfg: MitidConfig,
   idToken: string,
   opts: { nonce?: string; withName: boolean },
-): Promise<{ verifiedAt: string; nameOffer: { token: string; words: string[]; sameLegalName: boolean } | null }> {
+): Promise<{
+  verifiedAt: string;
+  nameOffer: { token: string; words: string[]; sameLegalName: boolean } | null;
+  nameProtected?: true;
+}> {
   const { cprHash, claims } = await verifyMitidToken(request, cfg, idToken, opts.nonce);
   /**
    * "Verificér med navn": the name is read from this same token and sealed
@@ -1047,7 +1057,11 @@ async function verifyAndBind(
    */
   const legalName = opts.withName ? usableLegalName(request, claims) : null;
   const verifiedAt = await bindMitid(request, viewerId, cprHash);
-  return { verifiedAt, nameOffer: legalName === null ? null : await nameOfferFor(request, cfg, viewerId, legalName) };
+  if (legalName === null) return { verifiedAt, nameOffer: null };
+  // Name and address protection: MitID sent a stand-in, and the client says
+  // why no name came rather than "try again", which cannot help.
+  if (isNameProtectionPlaceholder(legalName)) return { verifiedAt, nameOffer: null, nameProtected: true };
+  return { verifiedAt, nameOffer: await nameOfferFor(request, cfg, viewerId, legalName) };
 }
 
 /** MitID's `name`, normalised, when it has at least two words; otherwise `null` (a missing one reported). */
@@ -1113,6 +1127,10 @@ async function verifiedNameOffer(
       where: "mitid-name",
     });
     throw new Problem("validationFailed", { message: t(userMessages).verifiedNameNoName });
+  }
+  // Name and address protection: MitID sends a stand-in, not the name.
+  if (isNameProtectionPlaceholder(legalName)) {
+    throw new Problem("validationFailed", { message: t(userMessages).verifiedNameProtected, expected: true });
   }
   if (legalNameWords(legalName).length < 2) {
     throw new Problem("validationFailed", { message: t(userMessages).verifiedNameOneWord, expected: true });
