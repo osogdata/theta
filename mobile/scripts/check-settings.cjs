@@ -130,12 +130,17 @@ eq(L.mitidLinkDetail(null, "theta://verificer?error=server_error", undefined, at
 });
 eq(L.mitidLinkDetail(live, "theta://verificer?code=c&state=s", 2, at).flow, "otherUser");
 // Android: an older attempt's tab answers a later session (THETA-MOBILE-12).
-const older = (url, taken = [], rec = live) => L.mitidOlderLink(rec, L.mitidReturn(url), taken, at);
+const older = (url, rec = live) => L.mitidOlderLink(rec, L.mitidReturn(url), at);
 const old = `app.${t36(at - 60_000 - 10 * 60_000)}.o`; // 10 minutes before the flow, begun a minute ago
 eq(older(`theta://verificer?code=c&state=${old}`), "exchange", "a code not used yet: the server decides");
-eq(older(`theta://verificer?code=c&state=${old}`, [old]), "again", "a spent code: MitID once more");
 eq(older(`theta://verificer?code=c&state=app.${t36(at - 60_000 - 15 * 60_000)}.o`), "again", "past 15 minutes");
-eq(older(`theta://verificer?code=c&state=${old}`, [], { ...live, startedAt: at - 5 * 60_000 }), "again", "past 15 minutes by now: 10 older, the flow begun 5 ago");
+eq(older(`theta://verificer?code=c&state=${old}`, { ...live, startedAt: at - 5 * 60_000 }), "again", "past 15 minutes by now: 10 older, the flow begun 5 ago");
+// A code goes to the server once (THETA-MOBILE-1K): its link again is spent, whichever state it carries.
+eq(L.mitidSpent(L.mitidReturn(`theta://verificer?code=c&state=${old}`), [old]), true, "an older attempt's spent code");
+eq(L.mitidSpent(L.mitidReturn("theta://verificer?code=c&state=app.x.y"), ["app.x.y"]), true, "the flow's own, handed to a new process");
+eq(L.mitidSpent(L.mitidReturn("theta://verificer?code=c&state=app.x.y"), ["app.x.z"]), false, "another state's code");
+eq(L.mitidSpent(L.mitidReturn("theta://verificer?code=c&state=app.x.y"), []), false, "nothing sent yet");
+eq(L.mitidSpent(L.mitidReturn("theta://verificer?error=user_aborted&state=app.x.y"), ["app.x.y"]), false, "no code to send: Idura's error is the flow's own");
 eq(older(`theta://verificer?error=access_denied&error_description=user_aborted&state=${old}`), "asIs", "a cancel in the old tab");
 eq(older(`theta://verificer?code=c&state=app.${t36(at)}.n`), null, "a newer state");
 eq(older("theta://verificer?code=c&state=s"), null, "not a server state");
