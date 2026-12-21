@@ -309,6 +309,19 @@ describe("DELETE /admin/users/{id}", () => {
     expect(me.statusCode).toBe(401);
   });
 
+  it("takes the contact request rows the account left in other people's bells (OSO-2339)", async () => {
+    const target = await createUser({ name: "Spørger Slettet" });
+    const asker = await createUser({ name: "Spurgt Modtager" });
+    await admin`INSERT INTO user_profiles (user_id, verified_at) VALUES (${target.id}, now())`;
+    const sent = await call("POST", "/me/contact-requests", await signIn(target.id), { userId: asker.id });
+    expect(sent.statusCode, sent.body).toBe(200);
+    const rows = () => admin`SELECT 1 FROM notifications WHERE user_id = ${asker.id} AND notification_type = 1041`;
+    expect(await rows()).toHaveLength(1);
+
+    expect((await asStaff("DELETE", `/admin/users/${target.id}`)).statusCode).toBe(204);
+    expect(await rows()).toHaveLength(0);
+  });
+
   it("409s the only admin of a group, naming it, and deletes nothing", async () => {
     const target = await createUser();
     const name = uniq("Eneste Gruppe");

@@ -36330,7 +36330,7 @@
     "/me/identity-verification/app-flow/complete": {
       "post": {
         "summary": "Afslut MitID-verificering fra appen.",
-        "description": "Exchanges the code at the broker with the verifier derived for THIS caller (a code from another member's flow is refused there), then verifies and binds the id token exactly as `POST /me/identity-verification` does, plus the nonce. A malformed, expired (15 minutes) or future state, a refused exchange, an invalid token and a wrong nonce are all `422 validationFailed`; an identity bound to somebody else is `409 cprAlreadyBound`.",
+        "description": "Exchanges the code at the broker with the verifier derived for THIS caller (a code from another member's flow is refused there), then verifies and binds the id token exactly as `POST /me/identity-verification` does, plus the nonce. A malformed, expired (15 minutes) or future state, a refused exchange, an invalid token and a wrong nonce are all `422 validationFailed`; an identity bound to somebody else is `409 cprAlreadyBound`. A refused exchange for a caller who is ALREADY verified is the success it was: the same 201, with `nameOffer` null.",
         "requestBody": {
           "required": true,
           "content": {

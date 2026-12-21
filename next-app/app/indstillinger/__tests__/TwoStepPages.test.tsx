@@ -46,7 +46,7 @@ const server = setupServer(
       data: [
         { id: 1, createdAt: "2026-12-01T10:00:00Z", lastSeenAt: null, expiresAt: "2027-12-01T10:00:00Z", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", ipAddress: null, isCurrent: true, can: { revoke: true } },
         { id: 2, createdAt: "2026-11-01T10:00:00Z", lastSeenAt: null, expiresAt: "2027-11-01T10:00:00Z", userAgent: "Theta-app/1.0.15", ipAddress: "192.0.2.1", isCurrent: false, can: { revoke: true } },
-      ],
+      ].filter((session) => session.isCurrent || (!revoked.includes("others") && !revoked.includes(String(session.id)))),
       page: { nextCursor: null, prevCursor: null, hasMore: false },
       meta,
     }),
@@ -147,18 +147,31 @@ describe("Totrinsbekræftelse after an act", () => {
 });
 
 describe("Aktive sessioner", () => {
-  it("lists the logins, marks this device, and signs out one or every other", async () => {
+  it("returns focus to the heading when the signed-out device disappears", async () => {
     render(wrap(<SessionsPage />));
     expect(await screen.findByText("Safari på Mac")).toBeInTheDocument();
     expect(screen.getByText("Denne enhed")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Log ud på Theta-appen" }));
-    await waitFor(() => expect(revoked).toEqual(["2"]));
-    // Its row goes: the focus is on the heading, not the page.
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Aktive sessioner" })).toHaveFocus());
-    fireEvent.click(screen.getByRole("button", { name: "Log ud alle andre steder" }));
+    const signOut = screen.getByRole("button", { name: "Log ud på Theta-appen" });
+    signOut.focus();
+    fireEvent.click(signOut);
+    await waitFor(() => expect(signOut).not.toBeInTheDocument());
+    expect(revoked).toEqual(["2"]);
+    expect(screen.getByRole("heading", { name: "Aktive sessioner" })).toHaveFocus();
+  });
+
+  it("signs out every other device after confirmation", async () => {
+    render(wrap(<SessionsPage />));
+    await screen.findByText("Safari på Mac");
+    const signOutOthers = screen.getByRole("button", { name: "Log ud alle andre steder" });
+    signOutOthers.focus();
+    fireEvent.click(signOutOthers);
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Log ud alle andre steder" }));
-    await waitFor(() => expect(revoked).toEqual(["2", "others"]));
+    await waitFor(() => expect(screen.queryByText("Theta-appen")).not.toBeInTheDocument());
+    expect(revoked).toEqual(["others"]);
+    expect(signOutOthers).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Aktive sessioner" })).toHaveFocus();
+    expect(screen.getByText("Denne enhed")).toBeInTheDocument();
   });
 
   it("names a device from its browser and system, and falls back to the raw string", () => {

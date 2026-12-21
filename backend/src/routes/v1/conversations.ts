@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { DataContext } from "../../data/context.ts";
-import { conversationInvitesRepo, dmsRepo, groupChatRepo, organisationVouchesRepo, producersRepo, usersRepo } from "../../data/index.ts";
+import { conversationInvitesRepo, dmsRepo, groupChatRepo, organisationVouchesRepo, producersRepo } from "../../data/index.ts";
 import type { ConversationV1View, UserRef, ViewerParticipation } from "../../data/dms.ts";
 import {
   cursorFingerprint,
@@ -52,6 +52,7 @@ import {
   notifyDmReport,
   notifyParticipantsAdded,
 } from "../../modules/notifications/producers.ts";
+import { blockUser } from "../../modules/users/block.ts";
 import { publishMessage } from "../../modules/dms/publish.ts";
 import { SEARCH_HITS, oneSearchAtATime, searchMessages } from "../../modules/dms/search.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
@@ -116,7 +117,8 @@ import organisationMessages from "../../messages/organisations.ts";
  *    one. There is no page number here for the anomaly to attach to.
  *
  * 4. BLOCKS ARE THE USERS DOMAIN'S (ruling R3). `usersRepo.putBlock` is the
- *    single writer of `dm_blocks`; the report dialog's `block: true` calls it,
+ *    single writer of `dm_blocks`; the report dialog's `block: true` reaches it
+ *    through `blockUser` (modules/users/block.ts),
  *    and this file never touches that table.
  */
 
@@ -1945,20 +1947,13 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
             if (block) {
               /**
                * THE USERS DOMAIN OWNS `dm_blocks` (ruling R3):
-               * `usersRepo.putBlock` is its single writer, and this path calls
-               * it rather than writing the table. The DECLINE that follows is
-               * the same one `PUT /me/blocks/{userId}` performs — two paths to
-               * one outcome must not leave different state — plus THIS
-               * conversation, which may be a group thread that the 1:1 sweep
-               * does not reach.
+               * `usersRepo.putBlock` is its single writer, reached through
+               * `blockUser` exactly as `PUT /me/blocks/{userId}` reaches it —
+               * two paths to one outcome must not leave different state — plus
+               * a decline of THIS conversation, which may be a group thread
+               * that the 1:1 sweep does not reach.
                */
-              await usersRepo.putBlock(ctx, user.id, target.id);
-              for (const id of await usersRepo.listDirectConversationIdsWith(
-                ctx,
-                target.id,
-              )) {
-                await dmsRepo.setParticipantState(ctx, id, user.id, "declined");
-              }
+              await blockUser(ctx, user.id, target.id);
               // Not a group's chat (OSO-1017): it follows membership, and a
               // block does not take the whole group out of the inbox.
               if ((await dmsRepo.findConversationV1(ctx, conversationId))?.groupId == null) {

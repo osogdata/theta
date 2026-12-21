@@ -909,7 +909,7 @@ export function messageableSql(
 
 /**
  * WHOM THIS EVENT'S INVITES BY NAME MAY REACH, decided ONCE per event
- * (OSO-2342): `app_event_invitable`'s rule (drizzle/0226), whose answer for
+ * (OSO-2342): `app_event_invitable`'s rule (drizzle/0227), whose answer for
  * one event and one organizer is "anybody" or "the active members of these
  * groups", read in one statement so no search pays for it per person.
  * `null`: the viewer does not manage the event, and invites nobody.
@@ -1009,7 +1009,7 @@ function settingRefuses(userIdColumn: PgColumn | SQL, levels: WhoCanMessage[]): 
     )`;
 }
 
-/** Is this person one of the viewer's contacts? The `contacts` row's order: lower id first (drizzle/0225). */
+/** Is this person one of the viewer's contacts? The `contacts` row's order: lower id first (drizzle/0226). */
 export function contactOfViewerSql(ctx: DataContext, userIdColumn: PgColumn | SQL): SQL<boolean> {
   const viewer = ctx.viewer.id;
   if (viewer == null) return sql<boolean>`false`;

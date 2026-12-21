@@ -313,21 +313,32 @@ const stateMadeAt = (state: string | undefined) => {
  * `onNewIntent` finishes the proxy's task):
  * - "asIs": Idura's error, as the flow's own (a cancel is the member's choice);
  * - "exchange": a code not used yet, within the server's 15 minutes: it decides;
- * - "again": a code already used (`taken`), or past them: MitID once more, in a new tab;
+ * - "again": a code past them: MitID once more, in a new tab (a code already used is `mitidSpent`'s, before this);
  * - null: no older attempt of this flow (a newer state, another shape): refused as before.
  */
-export function mitidOlderLink(
-  rec: MitidFlowRecord,
-  back: ReturnType<typeof mitidReturn>,
-  taken: readonly string[],
-  nowMs: number,
-): "asIs" | "exchange" | "again" | null {
+export function mitidOlderLink(rec: MitidFlowRecord, back: ReturnType<typeof mitidReturn>, nowMs: number): "asIs" | "exchange" | "again" | null {
   const linkAt = stateMadeAt(back.state);
   const flowAt = stateMadeAt(rec.state);
   if (linkAt === null || flowAt === null || linkAt > flowAt) return null;
   if ("reason" in back) return "asIs";
   // Its age now: how much older than the flow's state (the server's clock), plus the flow's age (the phone's).
-  return taken.includes(back.state) || flowAt - linkAt + (nowMs - rec.startedAt) >= MITID_FLOW_MS ? "again" : "exchange";
+  return flowAt - linkAt + (nowMs - rec.startedAt) >= MITID_FLOW_MS ? "again" : "exchange";
+}
+
+/**
+ * A CODE GOES TO THE SERVER ONCE (THETA-MOBILE-1K, THETA-APP-24, 2026-12-21).
+ * `taken` is the states whose code was sent (mitid.ts keeps it on disk too: an
+ * older tab can answer a new process's session with a link whose code the
+ * old process sent, and that process's memory is gone). Sent again, Idura
+ * refuses the used code and the server says 422, though the first call
+ * verified the member. So a link whose state is spent is never exchanged,
+ * from any path: the session's is an older tab's (`mitidOlderLink`), MitID
+ * once more; any other is dropped, with nothing said (a Linking link in a new
+ * process found no record and was dropped before too: it is written null on
+ * taking).
+ */
+export function mitidSpent(back: ReturnType<typeof mitidReturn>, taken: readonly string[]): boolean {
+  return "code" in back && taken.includes(back.state);
 }
 
 /**

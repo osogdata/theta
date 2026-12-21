@@ -1404,6 +1404,106 @@ export async function withdrawContactRequestNotification(pair: {
 }
 
 /**
+ * A WITHDRAW-AND-SEND WITHIN 30 DAYS PINGS NOBODY AGAIN, BUT IS STILL IN THE
+ * BELL (OSO-2339). The withdraw took the recipient's row, so once the resend
+ * committed, a live request with no row gets one back: bell only, no push and
+ * no e-mail, so the "told once per 30 days" promise holds. They were told
+ * already, so the row comes back READ and dated at that first notice (the
+ * request's `createdAt`): a withdraw-and-send loop neither raises their badge
+ * (no sync, as nothing it counts moved) nor lifts the row to the top. Opens
+ * its own system context, as the route may not, and never fails the request.
+ */
+export async function retellContactRequestQuietly(
+  pair: { fromUserId: number; toUserId: number },
+  opts: { seen: boolean },
+): Promise<void> {
+  let moved = false;
+  try {
+    await notificationsRepo.withSystemData(async (ctx) => {
+      const requestId = await notificationsRepo.liveContactRequestWithoutNotificationForJob(ctx, pair);
+      if (requestId == null) return;
+      const sender = await producersRepo.actorRef(ctx, pair.fromUserId);
+      if (!sender) return;
+      const row = await notify(ctx, {
+        userId: pair.toUserId,
+        actorId: sender.id,
+        notificationType: NOTIFICATION_TYPES.contactRequest,
+        data: { display_name: display(sender), user_id: sender.id, contact_request_id: requestId },
+        bellOnly: true,
+      });
+      if (!row) return;
+      // Told before (see addContact): read, at the first notice's date. Never told: unread, and the badge follows.
+      if (opts.seen) await notificationsRepo.backdateContactRequestNotificationForJob(ctx, row.id, requestId);
+      else moved = true;
+    });
+    if (moved) await syncBadge(pair.toUserId);
+  } catch (error) {
+    reportError(error, { where: "contact-request-retell-notification" });
+  }
+}
+
+/**
+ * AN ACCOUNT THAT GOES TAKES ITS CONTACT REQUESTS' BELL ROWS WITH IT
+ * (OSO-2339), as a withdraw would: otherwise each recipient keeps "Ada vil
+ * gerne være din kontakt" with no actor (`notifications.actor_id` is SET NULL)
+ * for good, counted in the badge, linking to a dead profile, out of reach of
+ * the withdraw cleanup and the expiry. Call it in the deletion's transaction,
+ * BEFORE `usersRepo.deleteAccount`: every deletion path does (`DELETE /me`,
+ * `DELETE /admin/users/{id}`).
+ *
+ * NOT IN THE DELETION'S TRANSACTION, because it cannot be: the rows are the
+ * recipients' and `notifications` is owner-only under RLS, for the deleter and
+ * for staff alike. So the recipients are read now (the requests and contacts
+ * cascade with the account) and their rows go once the deletion COMMITTED,
+ * on the system context, by their NULL actor: a deletion that rolls back
+ * takes nothing from a live request. A process that dies in between leaves
+ * the rows as before this existed, nothing worse. Badges follow.
+ */
+export async function forgetContactRequestsOfDeletedAccount(ctx: DataContext, userId: number): Promise<void> {
+  // Best effort, as the rest is: a failed read never stops the deletion.
+  let recipients: Awaited<ReturnType<typeof notificationsRepo.contactRequestRecipientsForJob>>;
+  try {
+    recipients = await notificationsRepo.withSystemData((sys) =>
+      notificationsRepo.contactRequestRecipientsForJob(sys, userId),
+    );
+  } catch (error) {
+    reportError(error, { where: "contact-request-account-deletion" });
+    return;
+  }
+  if (recipients.length === 0) return;
+  const run = async (): Promise<void> => {
+    const moved = await notificationsRepo.withSystemData((sys) =>
+      notificationsRepo.deleteOrphanedContactRequestNotificationsForJob(sys, recipients),
+    );
+    for (const id of moved) await syncBadge(id);
+  };
+  // Not before: the actor is still set until the commit, so it would find nothing.
+  if (!afterCommit(ctx.tx, run)) {
+    reportError(new Error("forgetContactRequestsOfDeletedAccount: no after-commit list"), {
+      where: "contact-request-account-deletion",
+    });
+  }
+}
+
+/**
+ * A BLOCK READS LIKE A WITHDRAW AND A DECLINE (D7), in the bell too: the
+ * blocked person loses the row for the blocker's request, as a withdraw takes
+ * it, and the blocker's rows from the blocked person are read, as a decline
+ * reads them. `ctx` is the BLOCKER's request transaction (the read is theirs,
+ * and the caller syncs their badge); the delete waits for its commit, which
+ * withdrew the request, and opens its own system context.
+ */
+export async function severContactRequestNotificationsOnBlock(
+  ctx: DataContext,
+  pair: { blockerId: number; blockedId: number },
+): Promise<void> {
+  if (ctx.viewer.id !== pair.blockerId) throw new Error("severContactRequestNotificationsOnBlock: not the blocker's context");
+  await notificationsRepo.markContactRequestNotificationsRead(ctx, pair.blockedId);
+  const run = () => withdrawContactRequestNotification({ fromUserId: pair.blockerId, toUserId: pair.blockedId });
+  if (!afterCommit(ctx.tx, run)) await run();
+}
+
+/**
  * An invitation reached somebody who ALREADY HAS AN ACCOUNT — spec §2.5.
  *
  * The whole point is that this replaces a mail rather than adding to one. The

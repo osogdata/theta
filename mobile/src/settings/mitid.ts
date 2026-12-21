@@ -7,9 +7,10 @@ import { Alert, AppState, Platform } from "react-native";
 
 import { useAuthMaybe, type Me } from "../auth/AuthProvider";
 import { errorCode } from "../auth/http";
-import { MITID_FLOW, readStored, writeStored } from "../cache";
+import { MITID_FLOW, MITID_TAKEN, readStored, writeStored } from "../cache";
 import { FEED_PROMPTS_KEY } from "../cachePolicy";
 import { FIXTURES, MITID_TAB_E2E, MITID_TAB_LEGACY, THETA_URL } from "../config";
+import type { Api } from "../dm/api";
 import { useApi } from "../dm/hooks";
 import { ApiError } from "../dm/transport";
 import { useT } from "../i18n";
@@ -24,7 +25,7 @@ import { MITID_RESUME_PATH, MITID_RETURN, mitidLink } from "../shell/routes";
 import { useToast } from "../ui/Toast";
 import { serverMessage } from "../comments/hooks";
 import common from "../i18n/messages/common";
-import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefusal, mitidReturn, mitidStillOpen, type MitidFlowRecord, type MitidMessage } from "./logic";
+import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefusal, mitidReturn, mitidSpent, mitidStillOpen, type MitidFlowRecord, type MitidMessage } from "./logic";
 
 /**
  * MITID IN A NATIVE AUTH SESSION (OSO-846). MitID refuses to run in an
@@ -51,10 +52,25 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * gets the same promise; a link for no live record is ignored. ONE place shows
  * an outcome: the running `start` (its own record's), else `take`.
  *
+ * A CODE GOES TO THE SERVER ONCE (THETA-MOBILE-1K, THETA-APP-24, 2026-12-21).
+ * Idura refuses a code the second time, and the server then says 422 though
+ * the first exchange verified the member. The app sent one twice through
+ * `exchangeOnceMore`'s retry, after a first call that died on the phone but
+ * had reached the server (also minutes later: iOS holds the timer while Theta
+ * is in the background, so the retry goes with the foreground's burst). So a
+ * 422 of the exchange is checked against `/me/verification` before the member
+ * is told it failed (`verifiedDespite`). And the spent states are on disk too
+ * (`taken`, logic.ts `mitidSpent`): a link handed to a new process by Linking
+ * found no record (it is written null on taking) and was dropped already, but
+ * an older tab answering the session in a new process (`mitidOlderLink`) would
+ * have had its spent code exchanged once more.
+ *
  * The shell owns the flow (`useMitidFlow`) and hands `start` to the buttons; a
  * page's own MitID button is taken over (routes.ts `takeOverPattern`,
  * TabWebView). Closing the session, or Afbryd inside MitID, is the member's
- * own choice: no message, no report.
+ * own choice: no message, no report, a breadcrumb only (THETA-MOBILE-16: the
+ * drop-offs were invisible). The one drop-off counted as an event is Android's
+ * `promptStillOpen`, which ends an attempt that may have been approved.
  *
  * A MITID THAT VERIFIES ANOTHER ACCOUNT is refused (`409 cprAlreadyBound`):
  * a MitID never moves between accounts (drizzle/0201); the member is told to
@@ -124,8 +140,23 @@ function completedLine(done: Completed | null, tv: (typeof verificationMessages)
 }
 
 let record: Flow | null | undefined; // undefined: not read from disk yet
-/** The states whose code went to the server, newest last: their links again are spent (`mitidOlderLink`). */
-const taken: string[] = [];
+/**
+ * The states whose code went to the server, newest last: their links again are
+ * spent (logic.ts `mitidSpent`). On disk, and not emptied with the record: the
+ * record goes when its link is taken, the spent state must outlive it for the
+ * older tab's link that a new process's session may bring (`mitidOlderLink`).
+ */
+let taken: string[] | undefined; // undefined: not read from disk yet
+const getTaken = () => {
+  if (taken) return taken;
+  const stored = readStored<unknown>(MITID_TAKEN);
+  return (taken = Array.isArray(stored) ? stored.filter((s): s is string => typeof s === "string") : []);
+};
+const spend = (state: string) => {
+  const t = getTaken();
+  if (t.push(state) > 10) t.shift();
+  writeStored(MITID_TAKEN, t);
+};
 const getRecord = () => (record === undefined ? (record = readStored<Flow>(MITID_FLOW)) : record);
 /** On disk only while no link was taken: a taken flow's later links are memory's to answer. */
 const setRecord = (r: Flow | null) => {
@@ -177,6 +208,7 @@ export function useMitidFlow(
   useEffect(
     () => () => {
       record = undefined;
+      taken = undefined;
       setNameOffer(null);
     },
     [],
@@ -206,13 +238,21 @@ export function useMitidFlow(
       // Idura's error without a state belongs to the live flow — running, or Android's kept one after `dismiss`.
       const state = back.state ?? ("reason" in back ? rec?.state : undefined);
       if (rec?.outcome && (rec.outcomeState ?? rec.state) === state) return { outcome: rec.outcome, created: false, web: rec.web };
+      // A code goes to the server once: its link again, from any path or process, is spent (logic.ts `mitidSpent`).
+      if (mitidSpent(back, getTaken())) {
+        Sentry.addBreadcrumb({ category: "mitid", message: "spent link", data: seen });
+        return fromSession ? { outcome: Promise.resolve("again"), created: true } : null;
+      }
       const refused = mitidRefusal(rec, state, meId, Date.now());
       // An older attempt's tab answered this session (THETA-MOBILE-12): see what it brought before refusing it.
-      const older = refused === "stateMismatch" && fromSession ? mitidOlderLink(rec!, back, taken, Date.now()) : null;
+      const older = refused === "stateMismatch" && fromSession ? mitidOlderLink(rec!, back, Date.now()) : null;
       if (older === "again") return { outcome: Promise.resolve("again"), created: true };
-      if (refused && !older) return fromSession ? { outcome: Promise.resolve(failed(refused, undefined, undefined, seen)), created: true } : null;
-      // A code goes to the server once: its link again finds it spent.
-      if (!("reason" in back) && taken.push(back.state) > 10) taken.shift();
+      if (refused && !older) {
+        if (fromSession) return { outcome: Promise.resolve(failed(refused, undefined, undefined, seen)), created: true };
+        Sentry.addBreadcrumb({ category: "mitid", message: "link dropped", data: { refused } });
+        return null;
+      }
+      if (!("reason" in back)) spend(back.state);
       const outcome =
         "reason" in back
           ? Promise.resolve(failed(back.reason, back.detail))
@@ -232,7 +272,12 @@ export function useMitidFlow(
                   ? { verifiedWithName: offerOf(res.data?.nameOffer), nameProtected: res.data?.nameProtected === true }
                   : "verified";
               },
-              (err) => apiFailed("complete", err),
+              async (err): Promise<Outcome> => {
+                if (!(await verifiedDespite(api, err))) return apiFailed("complete", err);
+                // The first exchange's answer is gone with it: what it ran, and the name it may have offered.
+                completed = null;
+                return rec!.withName ? { verifiedWithName: null } : "verified";
+              },
             ).finally(reread);
       setRecord({ ...rec!, outcome, outcomeState: state });
       return { outcome, created: true, web: rec!.web };
@@ -248,9 +293,10 @@ export function useMitidFlow(
         const done = completed;
         completed = null;
         closeVerificationSheet();
-        // Memberships, and what every row allows, have changed.
+        // Memberships, and what every row allows, have changed: on every verified outcome, since a forgiven second
+        // exchange (backend #311) and `verifiedDespite` answer without what the first one ran. Once, so cheap.
         const chat = done?.conversationJoins?.[0]?.conversation;
-        if (done && (done.joins.length > 0 || done.createdGroups.length > 0 || chat)) void qc.invalidateQueries();
+        void qc.invalidateQueries();
         const line = completedLine(done, tv, tdm.aGroupConversation);
         // No name came with "Verificér med navn": said in the same toast ("Du er verificeret, men ..."), as success is.
         toast(
@@ -303,10 +349,26 @@ export function useMitidFlow(
   const promptStillOpen = useCallback(
     (state: string, web?: WebStart, purpose?: MitidPurpose, withName?: boolean) => {
       setTimeout(() => {
-        if (AppState.currentState !== "active" || running.current || !mitidStillOpen(getRecord(), state, Date.now())) return;
+        const rec = getRecord();
+        if (AppState.currentState !== "active" || running.current || !mitidStillOpen(rec, state, Date.now())) return;
+        // The one drop-off that is counted (an event, not only a breadcrumb): a cancel is too common for one.
+        Sentry.withScope((scope) => {
+          scope.setTag("mitid.reason", "still_open");
+          scope.setFingerprint(["mitid", "still_open", Platform.OS]);
+          scope.setLevel("info");
+          scope.setExtras({ flowAgeS: Math.round((Date.now() - rec!.startedAt) / 1000), earlier: rec!.earlier?.length ?? 0 });
+          Sentry.captureMessage("[mitid] still_open");
+        });
+        const pressed = (button: string) => Sentry.addBreadcrumb({ category: "mitid", message: `still open: ${button}` });
         Alert.alert(tm.stillOpenTitle, tm.stillOpenBody, [
-          { text: tc.close, style: "cancel" },
-          { text: tm.startOver, onPress: () => void startRef.current(web, purpose, withName) },
+          { text: tc.close, style: "cancel", onPress: () => pressed("close") },
+          {
+            text: tm.startOver,
+            onPress: () => {
+              pressed("start over");
+              void startRef.current(web, purpose, withName);
+            },
+          },
         ]);
       }, STILL_OPEN_AFTER_MS);
     },
@@ -342,12 +404,16 @@ export function useMitidFlow(
           });
         } catch (err) {
           // Android: the link may have reached `take` before the session threw.
-          if (record?.state === state && record.outcome) return record.outcome;
+          const answered = record?.state === state && !!record.outcome;
+          Sentry.addBreadcrumb({ category: "mitid", message: "browser threw", data: { answered } });
+          if (answered) return record!.outcome!;
           return failed("browser_threw", undefined, err);
         }
         if (r.type === "success") return handleReturn(r.url, true)!.outcome;
         // Android: the link may have reached `take` before the session said `dismiss`.
         if (record?.state === state && record.outcome) return record.outcome;
+        // The outcomes nobody hears of otherwise (THETA-MOBILE-16): the way the session ended, for the trail.
+        Sentry.addBreadcrumb({ category: "mitid", message: `session ${r.type}` });
         if (r.type === "dismiss" && Platform.OS === "android") return null;
         return r.type === "cancel" || r.type === "dismiss" ? "cancelled" : failed(`browser_${r.type}`);
       };
@@ -460,6 +526,13 @@ function offerOf(o: { token: string; words: string[]; sameLegalName?: boolean } 
  * call then dies on the phone (status 0) without reaching us — seen
  * 2026-11-25 on a phone that was online throughout. The code was never used,
  * so it is tried again once the app is in front, within Idura's few minutes.
+ * Sometimes it WAS used: the call reached the server, which verified the
+ * member, and only its answer was lost; the retry then gets a 422, which
+ * `verifiedDespite` reads against `/me/verification`. That retry may come
+ * minutes later: iOS holds the timer and `inFront` while Theta is in the
+ * background, so it goes with the foreground's burst of requests (the second
+ * exchange 3-4 minutes after the first, THETA-APP-24). The retry stays: when
+ * the first call really died, it is the only way the code gets through.
  */
 async function exchangeOnceMore<T>(call: () => Promise<T>): Promise<T> {
   try {
@@ -484,6 +557,41 @@ function inFront(maxMs: number): Promise<void> {
     const timer = setTimeout(done, maxMs);
     const sub = AppState.addEventListener("change", (s) => s === "active" && done());
   });
+}
+
+/**
+ * A 422 FROM THE EXCHANGE MAY BE THE SECOND EXCHANGE OF A CODE THAT ALREADY
+ * VERIFIED THE MEMBER (THETA-MOBILE-1K, THETA-APP-24): the first call reached
+ * the server but its answer never reached the phone (`exchangeOnceMore`), or
+ * the same link was handed to the app once more. Idura refuses the used code,
+ * the server says 422, and `/me` says verified. So before the member is told
+ * it failed, verification is read again: verified by MitID is the outcome,
+ * whatever the exchange said. A server from #311 on answers 201 itself; this
+ * is for the ones before it. Only a 422: any other refusal is what it says.
+ * The verify purpose's only; the name purpose stores nothing to read back.
+ * Read twice, a second apart: the retry can overtake the first call, still
+ * binding on the server (#311 waits the same way). Counted as an event (an
+ * info, not a warning: nothing is wrong for the member), once per exchange:
+ * the old 422 warning goes with it, and a breadcrumb after a success reaches
+ * nobody. Nothing about the member in it.
+ */
+async function verifiedDespite(api: Api, err: unknown): Promise<boolean> {
+  if (!(err instanceof ApiError && err.status === 422)) return false;
+  const verified = async () => {
+    const v = await api.myVerification().then((res) => res.data, () => null);
+    return !!v?.isVerified && !!v.mitIdVerifiedAt;
+  };
+  if (!(await verified())) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (!(await verified())) return false;
+  }
+  Sentry.withScope((scope) => {
+    scope.setTag("mitid.reason", "verified_despite_422");
+    scope.setFingerprint(["mitid", "verified_despite_422", Platform.OS]);
+    scope.setLevel("info");
+    Sentry.captureMessage("[mitid] verified_despite_422");
+  });
+  return true;
 }
 
 /**
@@ -515,6 +623,8 @@ function apiFailed(step: string, err: unknown): Outcome {
 /** `link`: what the refused return link was (logic.ts `mitidLinkDetail`). */
 function failed(reason: string, detail?: string, err?: unknown, link?: ReturnType<typeof mitidLinkDetail>): Outcome {
   const f = mitidFailure(reason);
+  // What is not reported still leaves a breadcrumb (THETA-MOBILE-16): the member's own cancel, or their own circumstances.
+  if (!f || !f.report) Sentry.addBreadcrumb({ category: "mitid", message: f ? "refused, theirs" : "cancelled", data: { reason } });
   if (!f) return "cancelled";
   if (f.report) {
     Sentry.withScope((scope) => {

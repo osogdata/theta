@@ -14,6 +14,7 @@ import {
   type SeededUser,
 } from "./factories.ts";
 import { signIn } from "./groups-factories.ts";
+import { createSignedInUser, PASSWORD } from "./auth-helpers.ts";
 import { jobQueue, QUEUES, RecordingQueue, setJobQueue } from "../src/modules/notifications/queue.ts";
 import { withdrawContactRequestNotifications } from "../src/modules/notifications/producers.ts";
 
@@ -30,6 +31,8 @@ import { withdrawContactRequestNotifications } from "../src/modules/notification
  *  8. Nobody else can read anybody's contacts.
  *  9. A request not accepted in 90 days goes, for both sides, as if withdrawn.
  *     A withdrawn one takes the recipient's bell row with it.
+ * 10. Waiting requests roll up into one bell row.
+ * 11. A block leaves both bells as a withdraw and a decline would.
  */
 
 let app: FastifyInstance;
@@ -84,6 +87,27 @@ async function told(userId: number, type: number) {
 
 const REQUEST = 1041;
 const ACCEPTED = 1042;
+
+type Row = {
+  notificationType: string;
+  text: string;
+  href: string;
+  isRead: boolean;
+  uniqueActorCount: number;
+  template: { key: string; params: { contactRequestId?: number } };
+};
+const requestRows = async (who: SeededUser) =>
+  (dataOf(await req("GET", "/notifications", who)) as Row[]).filter((n) => n.notificationType === "contact_request");
+const badge = async (who: SeededUser) =>
+  dataOf(await req("GET", "/me", who)).badges.unreadNotificationCount as number;
+/** True when `to`'s one row from `from` is dated exactly at the request's `created_at` (the first notice). */
+async function firstNotice(to: SeededUser, from: SeededUser) {
+  const rows = await admin<{ same: boolean }[]>`
+    SELECT n.created_at = r.created_at AS same
+      FROM notifications n JOIN contact_requests r ON r.from_user_id = n.actor_id AND r.to_user_id = n.user_id
+     WHERE n.user_id = ${to.id} AND n.actor_id = ${from.id} AND n.notification_type = ${REQUEST}`;
+  return rows.length === 1 && rows[0]!.same;
+}
 
 describe("1. sending a request", () => {
   it("refuses an unverified sender, and an id that names nobody", async () => {
@@ -275,10 +299,96 @@ describe("3. a decline is silent", () => {
     await req("DELETE", `/me/contact-requests/${requestId}`, ada);
     expect((await stateOf(bo, ada)).state).toBe("none");
     expect(await told(bo.id, REQUEST)).toBe(0);
-    expect(dataOf(await add(ada, bo))).toEqual({ state: "outgoing", requestId });
-    // Waiting on Kontakter and the profile, without a second ping.
+    // Told 10 days ago: inside the 30 days, so the resend pings nobody.
+    await admin`UPDATE contact_requests SET created_at = now() - interval '10 days' WHERE id = ${requestId}`;
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      expect(dataOf(await add(ada, bo))).toEqual({ state: "outgoing", requestId });
+      // Without a second ping: no push, no e-mail, and the badge does not move.
+      for (const delivery of [QUEUES.push, QUEUES.pushSummary, QUEUES.emailFlush, QUEUES.mail, QUEUES.badgeSync]) {
+        expect(queue.for(delivery), delivery).toEqual([]);
+      }
+    } finally {
+      setJobQueue(before);
+    }
+    // Waiting on Kontakter and the profile, and in the bell again, which the withdraw had emptied.
     expect((await stateOf(bo, ada)).state).toBe("incoming");
+    expect(await admin`
+      SELECT 1 FROM pending_notification_emails e JOIN notifications n ON n.id = e.notification_id
+       WHERE n.user_id = ${bo.id}`).toHaveLength(0);
+    const [row, ...rest] = await requestRows(bo);
+    expect(rest).toEqual([]);
+    // Told already: back READ and dated at that first notice, so the loop neither counts nor climbs.
+    expect(row).toMatchObject({ isRead: true, href: `/profil/${ada.id}`, template: { params: { contactRequestId: requestId } } });
+    expect(await badge(bo)).toBe(0);
+    expect(await firstNotice(bo, ada)).toBe(true);
+    // Sendt keeps the first date: not renotified, so R12's 90-day clock still runs from it.
+    const sentAt = dataOf(await req("GET", "/me/contacts", ada)).outgoing[0].createdAt as string;
+    expect(Date.now() - new Date(sentAt).getTime()).toBeGreaterThan(9 * 86_400_000);
+
+    // Round again: the withdraw takes the row, the resend puts back one, never two.
+    expect((await req("DELETE", `/me/contact-requests/${requestId}`, ada)).statusCode).toBe(204);
     expect(await told(bo.id, REQUEST)).toBe(0);
+    expect(dataOf(await add(ada, bo)).state).toBe("outgoing");
+    expect(dataOf(await add(ada, bo)).state).toBe("outgoing");
+    expect(await told(bo.id, REQUEST)).toBe(1);
+    expect(await badge(bo)).toBe(0);
+  });
+
+  it("puts a read row back read, at its first date, with the badge left alone", async () => {
+    const [ada, bo] = [await person("Ada Igen"), await person("Bo Har Set Den")];
+    const { requestId } = dataOf(await add(ada, bo));
+    await admin`UPDATE contact_requests SET created_at = now() - interval '5 days' WHERE id = ${requestId}`;
+    await admin`UPDATE notifications SET read = true, created_at = now() - interval '5 days'
+                 WHERE user_id = ${bo.id} AND notification_type = ${REQUEST}`;
+    expect(await badge(bo)).toBe(0);
+    await req("DELETE", `/me/contact-requests/${requestId}`, ada);
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      expect(dataOf(await add(ada, bo))).toEqual({ state: "outgoing", requestId });
+      expect(queue.for(QUEUES.badgeSync)).toEqual([]);
+      expect(queue.for(QUEUES.push)).toEqual([]);
+    } finally {
+      setJobQueue(before);
+    }
+    expect(await badge(bo)).toBe(0);
+    expect(await requestRows(bo)).toEqual([expect.objectContaining({ isRead: true, href: `/profil/${ada.id}` })]);
+    expect(await firstNotice(bo, ada)).toBe(true);
+    // Kontakter still lists it.
+    expect(dataOf(await req("GET", "/me/contacts", bo)).incoming).toHaveLength(1);
+  });
+
+  it("puts a request they were never told of back UNREAD, and the badge follows", async () => {
+    const [ada, bo] = [await person("Ada Aldrig Fortalt"), await person("Bo Ved Intet")];
+    const { requestId } = dataOf(await add(ada, bo));
+    // The current createdAt came from a silent send (declined 40 days ago, resent 10 days ago while still
+    // declined), then withdrawn: past the cooldown now, inside the no-ping window, and Bo was never told.
+    await admin`UPDATE contact_requests SET declined_at = now() - interval '40 days',
+                created_at = now() - interval '10 days', withdrawn_at = now() WHERE id = ${requestId}`;
+    await admin`DELETE FROM notifications WHERE user_id = ${bo.id} AND notification_type = ${REQUEST}`;
+    expect(await badge(bo)).toBe(0);
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      expect(dataOf(await add(ada, bo))).toEqual({ state: "outgoing", requestId });
+      // Still no push or e-mail, but the badge is told about the new unread row.
+      for (const delivery of [QUEUES.push, QUEUES.pushSummary, QUEUES.emailFlush, QUEUES.mail]) {
+        expect(queue.for(delivery), delivery).toEqual([]);
+      }
+      expect(queue.for(QUEUES.badgeSync)).toEqual([{ userId: bo.id }]);
+    } finally {
+      setJobQueue(before);
+    }
+    const [row, ...rest] = await requestRows(bo);
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({ isRead: false, href: `/profil/${ada.id}`, template: { params: { contactRequestId: requestId } } });
+    expect(await badge(bo)).toBe(1);
+    expect(await firstNotice(bo, ada)).toBe(false);
   });
 
   it("takes the recipient's bell row with a withdraw, and their badge follows", async () => {
@@ -687,19 +797,6 @@ describe("9. a request not accepted in 90 days goes (Niels, 2026-12-21)", () => 
 });
 
 describe("10. waiting requests roll up into one bell row (spec R17)", () => {
-  type Row = {
-    notificationType: string;
-    text: string;
-    href: string;
-    isRead: boolean;
-    uniqueActorCount: number;
-    template: { key: string; params: { contactRequestId?: number } };
-  };
-  const requestRows = async (who: SeededUser) =>
-    (dataOf(await req("GET", "/notifications", who)) as Row[]).filter((n) => n.notificationType === "contact_request");
-  const badge = async (who: SeededUser) =>
-    dataOf(await req("GET", "/me", who)).badges.unreadNotificationCount as number;
-
   it("shrinks as requests are accepted, declined, withdrawn and expire, and is one request again at the last", async () => {
     const tag = uniq("Boelge").replace(/[^A-Za-z]/g, "");
     const bo = await person(`Bo ${tag}`);
@@ -757,5 +854,95 @@ describe("10. waiting requests roll up into one bell row (spec R17)", () => {
       template: { key: "contact_request", params: { contactRequestId: ids.get(fie.id) } },
     });
     expect(await badge(bo)).toBe(1);
+  });
+});
+
+describe("11. in the bell, a block is a withdraw and a decline (D7)", () => {
+  /**
+   * Ada asked Bo; Cy and Dan asked Ada. Then Ada either blocks Bo and Cy, or
+   * withdraws her request to Bo and declines Cy's by hand. Each run has its
+   * own people under the same first names, so the bells compare as text.
+   */
+  async function run(answer: "block" | "byHand") {
+    const tag = uniq("Blokklokke").replace(/[^A-Za-z]/g, "");
+    const [ada, bo, cy, dan] = [
+      await person(`Ada ${tag}`), await person(`Bo ${tag}`), await person(`Cy ${tag}`), await person(`Dan ${tag}`),
+    ];
+    const adas = dataOf(await add(ada, bo)).requestId as number;
+    const cys = dataOf(await add(cy, ada)).requestId as number;
+    await add(dan, ada);
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      if (answer === "block") {
+        expect((await req("PUT", `/me/blocks/${bo.id}`, ada)).statusCode).toBe(200);
+        expect((await req("PUT", `/me/blocks/${cy.id}`, ada)).statusCode).toBe(200);
+      } else {
+        expect((await req("DELETE", `/me/contact-requests/${adas}`, ada)).statusCode).toBe(204);
+        expect((await req("POST", `/me/contact-requests/${cys}/decline`, ada)).statusCode).toBe(204);
+      }
+    } finally {
+      setJobQueue(before);
+    }
+    const names = new Map([[ada.id, "ada"], [bo.id, "bo"]]);
+    const bell = async (who: SeededUser) =>
+      (await requestRows(who)).map((n) => [n.text.replaceAll(tag, "T"), n.isRead, n.uniqueActorCount]);
+    return {
+      bo: await bell(bo),
+      ada: await bell(ada),
+      badges: [await badge(bo), await badge(ada)],
+      synced: [...new Set(queue.for(QUEUES.badgeSync).map((j) => names.get((j as { userId: number }).userId)))].sort(),
+    };
+  }
+
+  it("leaves both bells and badges as the withdraw and the decline would", async () => {
+    const blocked = await run("block");
+    const byHand = await run("byHand");
+    expect(blocked).toEqual(byHand);
+    // What that is: Bo has nothing to answer, and Ada's waiting row is Dan alone.
+    expect(blocked).toEqual({
+      bo: [],
+      ada: [
+        ["Dan T vil gerne være din kontakt", false, 1],
+        ["Cy T vil gerne være din kontakt", true, 1],
+      ],
+      badges: [0, 1],
+      synced: ["ada", "bo"],
+    });
+  });
+});
+
+describe("12. a deleted account leaves no request in anybody's bell", () => {
+  it("takes the rows its requests left, read or not, and the badges follow", async () => {
+    const tag = uniq("Slet").replace(/[^A-Za-z]/g, "");
+    const ada = await createSignedInUser({ name: `Ada ${tag}`, email: `${uniq("kontakt")}@example.org` });
+    await admin`INSERT INTO user_profiles (user_id, verified_at) VALUES (${ada.id}, now())`;
+    cookies.set(ada.id, await signIn(ada.id));
+    const [bo, cy, dan] = [await person(`Bo ${tag}`), await person(`Cy ${tag}`), await person(`Dan ${tag}`)];
+    dataOf(await add(ada, bo));
+    const accepted = dataOf(await add(ada, cy)).requestId as number;
+    expect((await req("POST", `/me/contact-requests/${accepted}/accept`, cy)).statusCode).toBe(200);
+    dataOf(await add(dan, bo));
+    expect(await badge(bo)).toBe(1);
+
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      const gone = await req("DELETE", "/me", ada, { currentPassword: PASSWORD });
+      expect(gone.statusCode, gone.body).toBe(204);
+      // Only Bo lost an unread row: Cy's was read when they accepted.
+      expect(queue.for(QUEUES.badgeSync)).toEqual([{ userId: bo.id }]);
+    } finally {
+      setJobQueue(before);
+    }
+    expect(await admin`
+      SELECT 1 FROM notifications
+       WHERE user_id IN (${bo.id}, ${cy.id}) AND notification_type = ${REQUEST} AND actor_id IS NULL`).toHaveLength(0);
+    // Dan's request is nobody's business but Bo's: it stays, still unread.
+    expect(await requestRows(bo)).toEqual([expect.objectContaining({ isRead: false, href: `/profil/${dan.id}` })]);
+    expect(await badge(bo)).toBe(1);
+    expect(await requestRows(cy)).toEqual([]);
   });
 });

@@ -122,7 +122,10 @@ function Gate() {
     };
     return (
       <LocaleProvider locale={picked ?? "da"}>
-        <SidesHost>{state.status === "signedOut" && !picked && offer && !pastFirstLaunch() ? <LanguageScreen other={offer} onChoose={choose} /> : <LoginScreen />}</SidesHost>
+        {/* FloatingHost: the app's drawer, for the login's "Jeg har glemt min adgangskode" (ui/Sheet). */}
+        <FloatingHost>
+          <SidesHost>{state.status === "signedOut" && !picked && offer && !pastFirstLaunch() ? <LanguageScreen other={offer} onChoose={choose} /> : <LoginScreen />}</SidesHost>
+        </FloatingHost>
       </LocaleProvider>
     );
   }

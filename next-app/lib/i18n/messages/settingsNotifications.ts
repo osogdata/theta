@@ -73,7 +73,7 @@ export default defineMessages({
     moderationEmail: "Email for moderering",
     /** OSO-454: "<name> kom på Theta via dit link"; Kontakter's requests and answers (OSO-2339) share the switch. */
     invites: "Invitationer",
-    invitesHint: "Kontaktanmodninger, og når nogen kommer på Theta via dit link",
+    invitesHint: "Kontaktanmodninger og nye kontakter, og når nogen kommer på Theta via dit link",
     invitesPush: "Push for invitationer",
     invitesEmail: "Email for invitationer",
 
@@ -177,7 +177,7 @@ export default defineMessages({
     moderationPush: "Push for moderation",
     moderationEmail: "Email for moderation",
     invites: "Invitations",
-    invitesHint: "Contact requests, and when somebody joins Theta through your link",
+    invitesHint: "Contact requests and new contacts, and when somebody joins Theta through your link",
     invitesPush: "Push for invitations",
     invitesEmail: "Email for invitations",
 

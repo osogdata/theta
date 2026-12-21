@@ -12,6 +12,7 @@ import {
   lte,
   max,
   ne,
+  notExists,
   notInArray,
   or,
   sql,
@@ -1260,6 +1261,115 @@ export async function deleteWithdrawnContactRequestNotificationsForJob(
               ),
             ),
         ),
+      ),
+    )
+    .returning({ userId: notifications.userId, read: notifications.read });
+  return [...new Set(rows.filter((r) => !r.read).map((r) => r.userId))];
+}
+
+/**
+ * A WAITING CONTACT REQUEST WITH NO BELL ROW (OSO-2339): the id of the
+ * request from `fromUserId` to `toUserId` when it is live (not withdrawn, not
+ * declined) and the recipient has no `contactRequest` row from the sender, or
+ * null. A withdraw takes the row (above), so a resend within the 30 days that
+ * pings nobody again leaves a live request with none; this finds it for
+ * `retellContactRequestQuietly`. System context: the rows are the recipient's.
+ *
+ * The request row is locked (`FOR SHARE`) until the caller commits, so a
+ * withdraw racing it either commits first, and this finds it withdrawn, or
+ * waits, and its delete then takes the row written meanwhile.
+ */
+export async function liveContactRequestWithoutNotificationForJob(
+  ctx: DataContext,
+  pair: { fromUserId: number; toUserId: number },
+): Promise<number | null> {
+  const rows = await ctx.tx
+    .select({ id: contactRequests.id })
+    .from(contactRequests)
+    .where(
+      and(
+        eq(contactRequests.fromUserId, pair.fromUserId),
+        eq(contactRequests.toUserId, pair.toUserId),
+        isNull(contactRequests.withdrawnAt),
+        isNull(contactRequests.declinedAt),
+        notExists(
+          ctx.tx
+            .select({ one: sql`1` })
+            .from(notifications)
+            .where(
+              and(
+                eq(notifications.userId, pair.toUserId),
+                eq(notifications.actorId, pair.fromUserId),
+                eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest),
+              ),
+            ),
+        ),
+      ),
+    )
+    .for("share");
+  return rows[0]?.id ?? null;
+}
+
+/**
+ * THE QUIET RESEND'S ROW READS AS THE FIRST NOTICE (OSO-2339): read, and
+ * dated at request `requestId`'s `created_at` (when the recipient was told;
+ * a resend inside the 30 days keeps it), so a withdraw-and-send loop neither
+ * raises their badge nor lifts the row to the top of the bell. The date is
+ * copied in SQL, not through a JS `Date`, which would drop its microseconds.
+ * System context: the row is the recipient's.
+ */
+export async function backdateContactRequestNotificationForJob(
+  ctx: DataContext,
+  notificationId: number,
+  requestId: number,
+): Promise<void> {
+  await ctx.tx
+    .update(notifications)
+    .set({
+      read: true,
+      createdAt: sql`(SELECT ${contactRequests.createdAt} FROM ${contactRequests} WHERE ${contactRequests.id} = ${requestId})`,
+    })
+    .where(and(eq(notifications.id, notificationId), eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest)));
+}
+
+/**
+ * WHO MAY HOLD A CONTACT REQUEST ROW FROM `userId` (OSO-2339), read before
+ * their account is deleted: everyone they sent a request to that is still on
+ * record (waiting or declined) and everyone it made a contact of (an accepted
+ * request leaves its read row). A withdrawn or expired one took its row
+ * already. Both tables cascade with the account, so this is the only moment
+ * to ask. System context: a staff deletion's viewer cannot read them.
+ */
+export async function contactRequestRecipientsForJob(ctx: DataContext, userId: number): Promise<number[]> {
+  const rows = await ctx.tx.execute<{ id: string | number }>(sql`
+    SELECT to_user_id AS id FROM contact_requests
+     WHERE from_user_id = ${userId} AND withdrawn_at IS NULL
+    UNION
+    SELECT CASE WHEN user_a_id = ${userId} THEN user_b_id ELSE user_a_id END
+      FROM contacts WHERE ${userId} IN (user_a_id, user_b_id)`);
+  return [...rows].map((r) => Number(r.id));
+}
+
+/**
+ * A DELETED ACCOUNT'S CONTACT REQUESTS LEAVE NO ROW (OSO-2339). Its rows'
+ * `actor_id` went NULL with the account, so they would say "vil gerne være din
+ * kontakt" forever, counted in the badge and linking to nobody, and neither a
+ * withdraw nor the expiry can find them. Every `contactRequest` row of
+ * `userIds` with no actor goes (any deleted account's: none means anything).
+ * The recipients who lost an UNREAD row, whose badge moved.
+ */
+export async function deleteOrphanedContactRequestNotificationsForJob(
+  ctx: DataContext,
+  userIds: readonly number[],
+): Promise<number[]> {
+  if (userIds.length === 0) return [];
+  const rows = await ctx.tx
+    .delete(notifications)
+    .where(
+      and(
+        inArray(notifications.userId, [...new Set(userIds)]),
+        eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest),
+        isNull(notifications.actorId),
       ),
     )
     .returning({ userId: notifications.userId, read: notifications.read });

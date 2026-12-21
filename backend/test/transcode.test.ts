@@ -441,6 +441,42 @@ describe("ffmpegArgs — the two commands, §3.1", () => {
   });
 });
 
+describe("audio ffmpeg cannot decode (iPhone spatial audio)", () => {
+  // 27 videos refused 2026-12-06..13: "Decoder (codec none) not found for
+  // input stream #0:1", an APAC track beside the picture.
+  it("maps the decodable audio stream by its index", () => {
+    const args = ffmpegArgs("/in.mov", "/out.mp4", "encode", 6, {
+      ...HEVC_MOV,
+      audioCodec: "aac",
+      audioStream: 2,
+      undecodableAudio: true,
+    });
+    const line = args.join(" ");
+    expect(line).toContain("-map 0:v:0 -map 0:2 ");
+    expect(args).not.toContain("0:a:0?");
+  });
+
+  it("keeps the picture without sound when no audio stream decodes", () => {
+    const args = ffmpegArgs("/in.mov", "/out.mp4", "encode", 6, {
+      ...HEVC_MOV,
+      audioCodec: null,
+      audioStream: null,
+      undecodableAudio: true,
+    });
+    expect(args.filter((a) => a === "-map")).toHaveLength(1);
+    expect(args).not.toContain("0:a:0?");
+  });
+
+  it("maps 0:a:0? for a probe that names no stream", () => {
+    expect(ffmpegArgs("/in.mov", "/out.mp4", "encode", 6, HEVC_MOV)).toContain("0:a:0?");
+  });
+
+  it("never remuxes a file with such a stream: a copy would keep the track nothing plays", () => {
+    expect(planFor({ ...ALREADY_FINE, undecodableAudio: true })).toBe("encode");
+    expect(planFor({ ...ALREADY_FINE, undecodableAudio: false })).toBe("remux");
+  });
+});
+
 describe("planFor — HDR is never remuxed (OSO-1450, decision 9)", () => {
   it("tone-maps HLG, even in an otherwise remuxable 8-bit H.264 MP4", () => {
     // The HLG-on-8-bit file Bunny served washed out (OSO-1157): a remux would

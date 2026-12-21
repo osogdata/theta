@@ -61,6 +61,8 @@ export const queryClient = new QueryClient({
 const CACHE = "query-cache";
 /** The MitID flow under way (src/settings/mitid.ts): it must survive a cold start, and not a sign-out. */
 export const MITID_FLOW = "mitid-flow";
+/** The MitID states whose code went to the server (src/settings/mitid.ts `taken`): a cold start must not send one again. */
+export const MITID_TAKEN = "mitid-taken";
 /** Each member's recent searches (src/search/SearchScreen.tsx) are `${RECENT_SEARCHES}{id}`. */
 export const RECENT_SEARCHES = "recent-searches-";
 /** The signed-in member's last `/me`: what a launch without a network opens with. */
@@ -235,6 +237,7 @@ export function forgetEverything() {
   removeStored(CACHE);
   removeStored("drafts");
   removeStored(MITID_FLOW);
+  removeStored(MITID_TAKEN);
   removeStored(ME);
   // Recent searches (src/search/SearchScreen.tsx), every member's on this phone, and the kept conversations.
   try {

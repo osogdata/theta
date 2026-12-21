@@ -346,7 +346,7 @@ export async function replaceInvitees(
  *                     from the caller (`dmRefusedSql`). No block is asked here:
  *                     a block must not change who lands on the list.
  *   removed           taken off this (groupless) event by its organizers
- *   a closed group    `app_event_invitable`'s rule (drizzle/0226), read once
+ *   a closed group    `app_event_invitable`'s rule (drizzle/0227), read once
  *                     (`eventInviteGate`): never past one, nor past a
  *                     members-only event
  *
@@ -391,7 +391,7 @@ export async function addNamedInvitees(
  * TAKE BACK A NAMED INVITE (OSO-2342, R14): the person is off the list, and
  * on an invite-only event the invite no longer lets them in. The row stays,
  * stamped, so the organizer's caps are not refunded and a re-invite tells
- * nobody again (drizzle/0228). Their RSVP and their notification are left
+ * nobody again (drizzle/0229). Their RSVP and their notification are left
  * alone. Somebody not on the list, or already taken back, is a no-op.
  */
 export async function withdrawNamedInvitee(ctx: DataContext, eventId: number, userId: number): Promise<void> {

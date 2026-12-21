@@ -51,6 +51,8 @@ export default defineMessages({
     // /login, as drawn in Figma "Theta — Opslagskort" (Login, 2026-11-27)
     signInHeading: "Log ind på Theta",
     sendCode: "Få tilsendt engangskode",
+    /** Under "Få tilsendt engangskode" in "Jeg har glemt min adgangskode"'s dialog (2026-12-18). */
+    codeChoiceIntro: "Hvis du har en profil, kan vi sende dig en kode, du kan bruge til at logge ind med.",
     // The code asked for with no address typed: a step of its own (Figma "Get one time key").
     askCodeHeading: "Få tilsendt engangskode",
     askCodeIntro: "Angiv din email, så sender vi en kode du kan bruge til at logge ind med.",
@@ -234,6 +236,7 @@ export default defineMessages({
 
     signInHeading: "Sign in to Theta",
     sendCode: "Email me a one-time code",
+    codeChoiceIntro: "If you have an account, we can send you a code to sign in with.",
     askCodeHeading: "Get a one-time code",
     askCodeIntro: "Enter your email and we'll send you a code you can sign in with.",
     sendCodeButton: "Send the code",
@@ -486,6 +489,8 @@ export default defineMessages({
     // pisussat); the pitch lines are machine-assisted and want a reviewer.
     signInHeading: "Theta-mut iserit",
     sendCode: "Kodimik ataasiaannartakkamik nassitigit",
+    // Not translated yet (2026-12-18): the Danish, for the translator; shown in Danish meanwhile (klPending).
+    codeChoiceIntro: "Hvis du har en profil, kan vi sende dig en kode, du kan bruge til at logge ind med.",
     askCodeHeading: "Kodimik e-mailikkut nassiussititsigit",
     askCodeIntro: "E-mailit nalunaarutigiuk, taava kodimik isissutissannik nassissavatsigit.",
     sendCodeButton: "Kodimik ataasiaannartakkamik nassiussigit",
@@ -513,6 +518,6 @@ export default defineMessages({
   klPending: [
     "signupCodeWrong", "signupCodeExpired", "signupCodeTooManyTries", "signupNewCodeSent",
     "signupPasswordAgain", "signupCodeHelp",
-    "askCodeIntro",
+    "askCodeIntro", "codeChoiceIntro",
   ],
 });

@@ -51,7 +51,7 @@ export default defineMessages({
         moderering: "Indrapporteringer og afviste opslag",
       })[c],
     /** Invitationer's own, so its reworded Greenlandic can wait in klPending alone (OSO-2341). */
-    invitesHelp: "Kontaktanmodninger, og når nogen kommer på Theta via dit link",
+    invitesHelp: "Kontaktanmodninger og nye kontakter, og når nogen kommer på Theta via dit link",
     pushFor: (category: string) => `Push for ${category.toLowerCase()}`,
     emailFor: (category: string) => `E-mail for ${category.toLowerCase()}`,
     /** OSO-1298: the bell and its badge. */
@@ -134,7 +134,7 @@ export default defineMessages({
           "they're in your notifications and in the daily summary. If you set “Always on” for a group below, you'll get them there too.",
         moderering: "Reports and rejected posts",
       })[c],
-    invitesHelp: "Contact requests, and when somebody joins Theta through your link",
+    invitesHelp: "Contact requests and new contacts, and when somebody joins Theta through your link",
     pushFor: (category) => `Push for ${category.toLowerCase()}`,
     emailFor: (category) => `Email for ${category.toLowerCase()}`,
     inAppFor: (category) => `The bell and its number for ${category.toLowerCase()}`,

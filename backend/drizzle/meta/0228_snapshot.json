@@ -1,6 +1,6 @@
 {
-  "id": "6e909e4a-0034-477f-9ce6-cfbe00f68bbb",
-  "prevId": "40607c69-6ca4-4ac6-bb99-ca6c3fb2a783",
+  "id": "40607c69-6ca4-4ac6-bb99-ca6c3fb2a783",
+  "prevId": "a1601586-53a4-46f0-94f4-99b99467e82f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4631,12 +4631,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "withdrawn_at": {
-          "name": "withdrawn_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",

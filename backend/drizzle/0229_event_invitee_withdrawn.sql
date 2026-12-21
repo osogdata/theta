@@ -15,9 +15,13 @@
 --               clears the stamp on the same row: no new cap row, no message.
 --
 --   THE ARM     `app_viewer_is_invited`, `app_user_is_invited` and Mine's set
---               `app_user_mine_event_ids` (all as 0226 left them) read the
---               named row only while it is not withdrawn. Same signatures,
---               same RETURNS; only narrower. The e-mail arm is untouched.
+--               `app_user_mine_event_ids` (each redefined from its latest
+--               version, in 0227_event_invitees_by_name) read the named row
+--               only while it is not withdrawn. Same signatures, same
+--               RETURNS; only narrower. The e-mail arm is untouched.
+--
+-- SAFE TO RUN TWICE (stage re-runs it: it was 0228 before the base's renumber):
+-- ADD COLUMN IF NOT EXISTS and CREATE OR REPLACE throughout.
 --
 --   UNCHANGED   `app_event_invitable` (reads no invite row), the e-mail list's
 --               replace (touches no named row), the cap count (keeps counting

@@ -44,6 +44,7 @@ export default defineMessages({
     recipientReadOnly: (name: string) => `${name} er ikke verificeret endnu og kan først svare, når det er sket.`,
     dmReadOnly: "Du skal være verificeret, før du kan svare.",
     dmReadOnlyCta: "Bliv verificeret",
+    confirmWithMitid: "Bekræft, at du er dig, med MitID",
     thetaHeading: "Verificeret af Theta",
     thetaVerified: "Verificeret af Theta",
     thetaVerifiedHint: (date: string) => `Bekræftet i et møde med Theta den ${date}`,
@@ -104,6 +105,7 @@ export default defineMessages({
     recipientReadOnly: (name: string) => `${name} isn't verified yet and can't reply until they are.`,
     dmReadOnly: "You need to be verified before you can reply.",
     dmReadOnlyCta: "Get verified",
+    confirmWithMitid: "Confirm it's really you with MitID",
     // Indstillinger → Verificering.
     thetaHeading: "Verified by Theta",
     thetaVerified: "Verified by Theta",
@@ -167,6 +169,7 @@ export default defineMessages({
     recipientReadOnly: (name: string) => `${name} suli uppernarsarneqanngilaq, uppernarsarneqareeruni aatsaat akisinnaassaaq.`,
     dmReadOnly: "Akisinnaajumallutit uppernarsarneqaqqaartariaqarputit.",
     dmReadOnlyCta: "Kinaassutsit uppernarsaruk",
+    confirmWithMitid: "Illiunerit MitID atorlugu uppernarsaruk",
     // Indstillinger → Verificering.
     thetaHeading: "Theta-mit uppernarsagaq",
     thetaVerified: "Theta-mit uppernarsagaq",
@@ -198,5 +201,5 @@ export default defineMessages({
     joinedConversationToast: (name: string) => `Maanna ${klToChat(name)} peqataavutit.`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["consentLabel"],
+  klPending: ["confirmWithMitid", "consentLabel"],
 });

@@ -319,6 +319,36 @@ describe("the restrictions", () => {
 });
 
 describe("a group asks an organisation in", () => {
+  it("accepts into a private group too, and a refusal leaves the invitation standing", async () => {
+    const owner = await person();
+    const org = await createOrganisation(owner);
+    const orgCookie = await activate(org.userId);
+    const groupAdmin = await person({ granted: true });
+    const group = await createGroup({ privacyLevel: "private_group" });
+    await createMembership(groupAdmin.id, group.id, { role: "admin" });
+
+    const invite = await call("POST", `/groups/${group.id}/organisation-invites`, groupAdmin.cookie, {
+      organisationUserId: org.userId,
+    });
+    expect(invite.statusCode, invite.body).toBe(201);
+    const mine = dataOf<{ id: number }[]>(await call("GET", "/me/organisation-invites", orgCookie));
+    expect(mine).toHaveLength(1);
+
+    // Banned meanwhile: refused, and the invitation is not spent by the refusal.
+    await admin`INSERT INTO memberships (user_id, group_id, role, status) VALUES (${org.userId}, ${group.id}, 'member', 'banned')`;
+    expect((await call("POST", `/me/organisation-invites/${mine[0]!.id}/accept`, orgCookie)).statusCode).toBe(403);
+    expect(dataOf<unknown[]>(await call("GET", "/me/organisation-invites", orgCookie))).toHaveLength(1);
+
+    // The ban lifted: the same invitation works, in a private group.
+    await admin`DELETE FROM memberships WHERE user_id = ${org.userId} AND group_id = ${group.id}`;
+    const accept = await call("POST", `/me/organisation-invites/${mine[0]!.id}/accept`, orgCookie);
+    expect(accept.statusCode, accept.body).toBe(204);
+    const [m] = await admin<{ role: string; status: string }[]>`
+      SELECT role, status FROM memberships WHERE user_id = ${org.userId} AND group_id = ${group.id}`;
+    expect(m).toMatchObject({ role: "admin", status: "active" });
+    expect(dataOf<unknown[]>(await call("GET", "/me/organisation-invites", orgCookie))).toHaveLength(0);
+  });
+
   it("invite, accept, and the group shows Drevet af", async () => {
     const owner = await person();
     const org = await createOrganisation(owner);

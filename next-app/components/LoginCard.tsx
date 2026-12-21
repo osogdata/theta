@@ -19,13 +19,13 @@ import { Input } from "@/components/ui/Input";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Field } from "@/components/ui/Field";
 import { cn } from "@/components/ui/cn";
+import { Dialog, DialogBody, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
 import {
   AUTH_HEADING,
   AUTH_INTRO,
   AuthBack,
   buttonClass,
   errorClass,
-  ghostButtonClass,
   linkClass,
   secondaryButtonClass,
 } from "@/app/login/AuthCard";
@@ -45,15 +45,17 @@ const SAVED_LOGIN_SETTLE_MS = 150;
 
 /**
  * THE LOGIN FORM (Figma "Theta — Opslagskort", Login, Get one time key and
- * Check email, 2026-11-27). Three steps:
+ * Check email, 2026-11-27; "Login screen tweaks", 2026-12-18). Three steps:
  *
- *   start    the address and the password, both in sight: "Log ind" signs in
- *            with the password (what Enter does), "Få tilsendt engangskode"
- *            mails a code to the address instead;
- *   askCode  that button with no address typed: a step that asks for it alone;
+ *   start    the address and the password: "Log ind" signs in with the
+ *            password (what Enter does). "Jeg har glemt min adgangskode"
+ *            opens a dialog with the two ways in without it: "Nulstil
+ *            adgangskode" (its own page) and "Få tilsendt engangskode",
+ *            which mails a code to the address instead;
+ *   askCode  that choice with no address typed: a step that asks for it alone;
  *   sent     "Tjek din mail": the code in six boxes, "Fortsæt", and "Send igen".
  *
- * Under them both, "Ny på Theta? Opret konto".
+ * Under the start, "Ny på Theta? Opret konto", in the brand's outline.
  *
  * One definition for the login page (`/login`, which draws the frame around
  * it and follows `onStepChange`) and the login modal over a private event a
@@ -79,7 +81,7 @@ export function LoginCard({
   heading: string;
   /** The start's heading: the split page's "Heading/Section" by default. */
   headingClassName?: string;
-  /** Extra classes for "Ny på Theta? Opret konto" — /login leaves it out on a phone, whose pitch already offers it. */
+  /** Extra classes for "Ny på Theta? Opret konto" — /login draws it without its edge on a phone. */
   newHereClassName?: string;
   /** Where "Ny på Theta? Opret konto" goes: an invitation's own sign-up, from `/login/log-ind` on one. */
   newHereHref?: string;
@@ -112,6 +114,8 @@ export function LoginCard({
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sentAgain, setSentAgain] = useState(false);
+  /** "Jeg har glemt min adgangskode" pressed: its dialog's two choices. */
+  const [forgotOpen, setForgotOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   /** A code is being mailed: "Log ind" and "Fortsæt" keep their words meanwhile (not "Logger ind…"). */
   const [sendingCode, setSendingCode] = useState(false);
@@ -478,12 +482,13 @@ export function LoginCard({
                   }}
                   required
                 />
-                <Link
-                  href="/login/forgot-password"
-                  className="mt-1.5 inline-block text-xs text-primary hover:text-primary-hover transition-colors"
+                <button
+                  type="button"
+                  onClick={() => setForgotOpen(true)}
+                  className="mt-4 block text-xs font-medium text-primary hover:text-primary-hover transition-colors"
                 >
                   {t.forgotPassword}
-                </Link>
+                </button>
               </>
             )}
           </Field>
@@ -491,11 +496,16 @@ export function LoginCard({
           <button type="submit" disabled={loading} className={buttonClass}>
             {loading && !sendingCode ? t.signingIn : t.signIn}
           </button>
-          {/* No password, or none to hand: the code by mail, to the address above. */}
-          <button type="button" onClick={() => void sendCode()} disabled={loading} className={ghostButtonClass}>
-            {t.sendCode}
-          </button>
         </form>
+        <ForgotPasswordDialog
+          open={forgotOpen}
+          onClose={() => setForgotOpen(false)}
+          onCode={() => {
+            setForgotOpen(false);
+            // No password, or none to hand: the code by mail, to the address typed.
+            void sendCode();
+          }}
+        />
       </>
     );
   }
@@ -505,7 +515,7 @@ export function LoginCard({
       {notice}
       {body}
       {step === "start" && (
-        <Link href={newHereHref} className={cn(secondaryButtonClass, "mt-[62px]", newHereClassName)}>
+        <Link href={newHereHref} className={cn(secondaryButtonClass, "mt-4", newHereClassName)}>
           {t.newHere}
         </Link>
       )}
@@ -522,5 +532,58 @@ export function LoginCard({
       {brand}
       {content}
     </div>
+  );
+}
+
+/**
+ * "JEG HAR GLEMT MIN ADGANGSKODE" (Figma "Reset code modal", 2026-12-18): the
+ * two ways in without the password, each a violet card with a ›. The one-time
+ * code lived on the login itself before, as a button of its own beside "Log
+ * ind", and members did not know what it was for. Inside the event page's
+ * login dialog it is that dialog's next step (ui/Dialog).
+ */
+function ForgotPasswordDialog({ open, onClose, onCode }: { open: boolean; onClose: () => void; onCode: () => void }) {
+  const t = useT(m);
+  return (
+    // One size up from a dialog's default (max-w-md): the frame is 500 wide, and the cards' words need the room.
+    <Dialog open={open} onClose={onClose} className="max-w-lg">
+      <DialogHeader onClose={onClose}>
+        <DialogTitle>{t.forgotPassword}</DialogTitle>
+      </DialogHeader>
+      <DialogBody>
+        <ul className="space-y-2">
+          <li>
+            <Link href="/login/forgot-password" className={FORGOT_CHOICE}>
+              <ForgotChoiceWords title={t.resetPasswordHeading} text={t.resetIntro} />
+            </Link>
+          </li>
+          <li>
+            <button type="button" onClick={onCode} className={FORGOT_CHOICE}>
+              <ForgotChoiceWords title={t.sendCode} text={t.codeChoiceIntro} />
+            </button>
+          </li>
+        </ul>
+      </DialogBody>
+    </Dialog>
+  );
+}
+
+/** A choice of the dialog: the pale violet card, its words and a ›. Edged in both high-contrast looks, where the fill goes or fades. */
+const FORGOT_CHOICE =
+  "group flex w-full items-center gap-4 rounded-xl border border-transparent bg-primary-muted py-5 pl-5 pr-2 text-left transition-colors hover:bg-primary-solid/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hc-edge forced-colors:border-[color:ButtonText]";
+
+function ForgotChoiceWords({ title, text }: { title: string; text: string }) {
+  return (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-base font-semibold leading-6 text-foreground">{title}</span>
+        <span className="block text-sm leading-5 text-subtle-foreground">{text}</span>
+      </span>
+      <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center text-foreground">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      </span>
+    </>
   );
 }
