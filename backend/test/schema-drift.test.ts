@@ -60,7 +60,7 @@ const HAND_WRITTEN_ONLY = {
   views: ["broadcast_admin_details", "effective_memberships_source"],
   // CONSTRAINT TRIGGERS live in pg_constraint (contype 't'), and drizzle's DSL
   // has no triggers. Migration 0166's deferred feed-version bumps.
-  constraintTriggers: ["group_feed_version", "search_scope_required", "search_scope_changed"],
+  constraintTriggers: ["group_feed_version"],
   indexes: [
     "feedbacks_linear_issue_unrecorded_idx",
     "feedbacks_voice_upload_id_idx",

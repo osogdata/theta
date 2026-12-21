@@ -9,8 +9,11 @@ import type { SearchPage } from "../src/data/discovery.ts";
 const app = postgres(process.env.DATABASE_URL!, { max: 1 });
 afterAll(async () => { await app.end(); await closeFactories(); });
 const audit = () => maintain(admin, "audit", 20, () => {});
-const scopes = async (kind: string, id: number) => (await admin`SELECT group_id FROM search_document_groups
-  WHERE kind=${kind} AND source_id=${id} ORDER BY group_id`).map((r) => r.group_id == null ? null : Number(r.group_id));
+async function scopes(kind: string, id: number) {
+  const [doc] = await admin<{group_ids: string[] | null}[]>`SELECT group_ids FROM search_documents
+    WHERE kind=${kind} AND source_id=${id}`;
+  return doc ? doc.group_ids?.map(Number) ?? null : [];
+}
 
 describe("search projection", () => {
   it("preserves Danish letters, canonical accents and only rendered content", async () => {
@@ -23,9 +26,9 @@ describe("search projection", () => {
     const { id } = await createUser({ name: "Corpus Person" });
     const group = await createGroup({ name: uniq("club") });
     await createMembership(id, group.id);
-    expect(await scopes("user", id)).toEqual([null]);
-    await expect(admin`INSERT INTO search_document_groups VALUES ('user',${id},${group.id})`).rejects.toMatchObject({ code: "23514" });
-    await expect(admin`DELETE FROM search_document_groups WHERE kind='user' AND source_id=${id}`).rejects.toMatchObject({ code: "23514" });
+    expect(await scopes("user", id)).toBeNull();
+    await expect(admin`UPDATE search_documents SET group_ids=ARRAY[${group.id}::bigint] WHERE kind='user' AND source_id=${id}`).rejects.toMatchObject({ code: "23514" });
+    await expect(admin`UPDATE search_documents SET group_ids=NULL WHERE kind='group' AND source_id=${group.id}`).rejects.toMatchObject({ code: "23514" });
     await expect(admin.begin(async (tx) => {
       await tx`UPDATE users SET first_name='Café' WHERE id=${id}`;
       expect((await tx`SELECT title FROM search_documents WHERE kind='user' AND source_id=${id}`)[0]?.title).toMatch(/^cafe/);
@@ -35,7 +38,7 @@ describe("search projection", () => {
     await admin`UPDATE users SET active=false WHERE id=${id}`;
     expect(await scopes("user", id)).toEqual([]);
     await admin`UPDATE users SET active=true WHERE id=${id}`;
-    expect(await scopes("user", id)).toEqual([null]);
+    expect(await scopes("user", id)).toBeNull();
     expect(await app`SELECT source_id FROM search_documents WHERE kind='user' AND source_id=${id}`).toHaveLength(0);
     await expect(app`SELECT refresh_search_document('user',${id})`).rejects.toMatchObject({ code: "42501" });
     await expect(app`DELETE FROM search_documents`).rejects.toMatchObject({ code: "42501" });
@@ -47,14 +50,18 @@ describe("search projection", () => {
     const id = Number(event!.id);
     await admin`INSERT INTO event_groups(event_id,group_id) VALUES (${id},${a.id}),(${id},${b.id})`;
     expect(await scopes("event", id)).toEqual([a.id,b.id].sort((x,y) => x-y));
+    await expect(app`SELECT group_ids FROM search_documents WHERE source_id=${id}`).rejects.toMatchObject({ code: "42501" });
+    for (const invalid of ["{}", "{NULL}", "{1,NULL}"]) {
+      await expect(admin`UPDATE search_documents SET group_ids=${invalid}::bigint[] WHERE kind='event' AND source_id=${id}`).rejects.toMatchObject({ code: "23514" });
+    }
     await admin`DELETE FROM event_groups WHERE event_id=${id}`;
     expect(await scopes("event", id)).toEqual([]);
     await admin`UPDATE events SET groupless=true, is_public=true, open_signup=true, listed=true WHERE id=${id}`;
-    expect(await scopes("event", id)).toEqual([null]);
+    expect(await scopes("event", id)).toBeNull();
     await admin`INSERT INTO event_groups(event_id,group_id) VALUES (${id},${a.id})`;
     expect(await scopes("event", id)).toEqual([a.id]);
     await admin`DELETE FROM event_groups WHERE event_id=${id}`;
-    expect(await scopes("event", id)).toEqual([null]);
+    expect(await scopes("event", id)).toBeNull();
     await admin`DELETE FROM events WHERE id=${id}`;
     expect(await scopes("event", id)).toEqual([]);
   });
@@ -67,7 +74,7 @@ describe("search projection", () => {
     const child = await createPost({ groupId: a.id, authorId: id, bodyRaw: "aften", parentId: post });
     await admin`UPDATE posts SET group_id=${b.id},container_id=${b.id} WHERE id=${post}`;
     expect(await scopes("comment", child)).toEqual([b.id]);
-    expect(await app`SELECT * FROM search_documents WHERE source_id IN (${post},${child})`).toHaveLength(0);
+    expect(await app`SELECT source_id FROM search_documents WHERE source_id IN (${post},${child})`).toHaveLength(0);
     await admin`UPDATE posts SET hidden_at=now() WHERE id=${child}`;
     expect(await scopes("comment", child)).toEqual([]);
     await admin`UPDATE posts SET hidden_at=null WHERE id=${child}`;

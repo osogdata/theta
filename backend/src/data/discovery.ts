@@ -1328,12 +1328,10 @@ export async function searchRanked(
   const pattern = (value: string) => corpus ? sql`search_fold(${value})` : sql`${value}`;
   const prefix = pattern(`${escaped}%`);
   const contains = pattern(`%${escaped}%`);
-  // EXISTS never multiplies a multi-group event. Keep live source checks below.
-  const document = (kind: string, id: SQL, scope?: SQL) => !corpus ? sql`` : sql`
-    JOIN search_documents sd ON sd.kind=${kind} AND sd.source_id=${id} AND sd.version=1
-      AND EXISTS (SELECT FROM search_document_groups sg
-        WHERE sg.kind=sd.kind AND sg.source_id=sd.source_id
-          AND ${scope ?? (inGroup == null ? sql`TRUE` : sql`sg.group_id=${inGroup}`)})`;
+  // One row per entity, even for events shared across groups. The app role
+  // never reads the full array: scoped event membership is checked below.
+  const document = (kind: string, id: SQL) => !corpus ? sql`` : sql`
+    JOIN search_documents sd ON sd.kind=${kind} AND sd.source_id=${id} AND sd.version=1`;
   const full = opts.term.length >= FULL_SEARCH_MIN_LENGTH;
   const viewer = ctx.viewer.id;
   const perType = opts.perType;
@@ -1517,7 +1515,7 @@ export async function searchRanked(
              ${comments ? sql`rp.body_html` : sql`NULL::text`} AS root_body_html
         FROM posts p
         ${thread}
-        ${document(comments ? "comment" : "post", sql`p.id`, comments ? sql`sg.group_id=rp.group_id` : sql`sg.group_id=p.group_id`)}
+        ${document(comments ? "comment" : "post", sql`p.id`)}
         JOIN groups pg ON pg.id = ${comments ? sql`rp.group_id` : sql`p.group_id`}
         LEFT JOIN users au ON au.id = p.author_id
        WHERE ${gate}
@@ -1585,7 +1583,7 @@ export async function searchRanked(
              NULL::bigint AS root_id,
              NULL::text AS root_body_html
         FROM groups gr
-        ${document("group", sql`gr.id`, sql`sg.group_id=gr.id`)}
+        ${document("group", sql`gr.id`)}
        WHERE ${gate}
          AND gr.deleted_at IS NULL
          AND ${match}
@@ -1734,7 +1732,7 @@ export async function searchRanked(
     ctes.push(sql`people_candidates AS MATERIALIZED (
       SELECT u.id, ${personName} AS match_name
         FROM users u
-        ${document("user", sql`u.id`, sql`sg.group_id IS NULL`)}
+        ${document("user", sql`u.id`)}
        WHERE ${personName} ILIKE ${contains}
          AND u.id <> ${viewer}
          AND u.deleted_at IS NULL AND u.active AND NOT u.staged AND NOT u.is_bot AND NOT u.is_organisation
