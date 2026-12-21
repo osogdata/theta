@@ -95,8 +95,10 @@ eq(routes.nativeRouteFor(every[0].href), "/grupper/faelleshaven/opslag/3000");
 // OSO-1643: a groupless event's new post opens the post itself, natively, and never a group.
 eq(routes.nativeRouteFor(every.find((x) => x.notificationType === "event_post").href), "/opslag/3035");
 eq(routes.nativeRouteFor("/begivenheder/510/opslag/3035#kommentar-5001"), "/opslag/3035?kommentar=5001");
-// OSO-2341: a contact request opens the Kontakter sheet (app/kontakter.tsx, spec R10), an acceptance the accepter's profile, both native.
-eq(routes.hrefFor(every.find((x) => x.notificationType === "contact_request").href), "/kontakter");
+// OSO-2341: a contact request opens the asker's profile (which answers it too; 19394619a), an acceptance the accepter's profile, both native.
+eq(routes.nativeRouteFor(every.find((x) => x.notificationType === "contact_request").href), "/profil/6");
+// A request rolled up with others still links Kontakter: the sheet (app/kontakter.tsx, spec R10).
+eq(routes.hrefFor("/kontakter"), "/kontakter");
 eq(routes.nativeRouteFor(every.find((x) => x.notificationType === "contact_accepted").href), "/profil/3");
 
 // --- the fixture server: ifChanged, and per-id results on a mark ---
