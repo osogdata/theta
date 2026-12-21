@@ -1340,8 +1340,8 @@ export async function searchRanked(
   /** The most rows one arm can put on the page, plus the one that says there is more. */
   const cap = perType == null ? opts.limit + 1 : perType + 1;
 
-  await ctx.tx.execute(opts.mode === "shadow" ? sql`SET LOCAL statement_timeout = '2s'`
-    : sql.raw(`SET LOCAL statement_timeout = '${SEARCH_STATEMENT_TIMEOUT}'`));
+  const timeout = opts.mode === "shadow" ? "2s" : SEARCH_STATEMENT_TIMEOUT;
+  await ctx.tx.execute(sql`SELECT set_config('statement_timeout', ${timeout}, true)`);
   // `prefixQuery`'s Danish half is empty for a stop word, and Postgres says so
   // in a NOTICE on every such keystroke; the `simple` half answers it.
   await ctx.tx.execute(sql`SET LOCAL client_min_messages = warning`);
