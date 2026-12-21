@@ -268,8 +268,8 @@ export function rootPageTab(path: string, ownProfile?: string): StackTab | undef
  * the conversation, so back is the conversation (Shell `open`): someone's
  * profile, a post (OSO-1150: back from a poll a chat linked to landed on
  * the Grupper list), a group with everything under it (its tabs, documents,
- * admin) and an event with its Diskussion, Redigér, Anmodninger and
- * Anmod (OSO-1163: a message's cards, and back from what they lead to), the
+ * admin) and an event with its Diskussion, Redigér, Anmodninger,
+ * Inviter personer and Anmod (OSO-1163: a message's cards, and back from what they lead to), the
  * map pin a form there picks, and "Send link til opslag" from a post's Del. `route` is a native route; null for the rest, which open on the
  * tab they belong to. app/(tabs)/beskeder/ has a route file for each
  * (scripts/check-routes.cjs keeps them in step).
@@ -278,7 +278,7 @@ export function beskederStackRoute(route: string): string | null {
   return BESKEDER_STACK.test(route) ? `/beskeder${route}` : null;
 }
 const BESKEDER_STACK =
-  /^\/(?:profil\/\d+|opslag\/\d+|grupper\/(?!(?:mine|opret)(?:[/?]|$))[^/?]+(?:\/[^?]+)?|begivenheder\/\d+(?:\/(?:diskussion|rediger|anmodninger|anmod|afvis))?|kort\/naal|send-link)(?:\?|$)/;
+  /^\/(?:profil\/\d+|opslag\/\d+|grupper\/(?!(?:mine|opret)(?:[/?]|$))[^/?]+(?:\/[^?]+)?|begivenheder\/\d+(?:\/(?:diskussion|rediger|anmodninger|anmod|afvis|inviter))?|kort\/naal|send-link)(?:\?|$)/;
 
 /** Where a web path opens — the one decision `open()` (Shell.tsx) and a cold link (`hrefFor`) share. */
 type Target =

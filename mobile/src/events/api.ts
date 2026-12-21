@@ -11,6 +11,7 @@ export type RsvpState = S["RsvpState"];
 export type RsvpStatus = Rsvp["status"];
 export type AttendanceRequest = S["AttendanceRequest"];
 export type AttendanceRequestStatus = AttendanceRequest["status"];
+export type NamedInvitee = S["NamedInvitee"];
 
 /** OSO-1283: a change to a date of a series, for it alone or for it and every later date. */
 export type SeriesScope = "one" | "following";
@@ -125,6 +126,18 @@ export function eventCalls(call: Call) {
     eventRemovals: (id: number) => call<S["EventRemoval"][]>({ method: "GET", path: `/events/${id}/removals` }),
     /** OSO-1643 (D10): whom a groupless event's discussion can @-mention; a 404 for a group event. */
     eventMentionCandidates: (id: number) => call<S["UserSummary"][]>({ method: "GET", path: `/events/${id}/mention-candidates` }),
+    /** Inviter personer (OSO-2342): who the organizers (`can.edit`) invited by name, A-Å, with each one's status. */
+    peopleInvites: (id: number) => call<S["NamedInviteeList"]>({ method: "GET", path: `/events/${id}/people-invites` }),
+    /**
+     * ≤ 50 at a time. Anybody the server will not invite is left out without a
+     * word, so `added` may be fewer than sent; over a daily cap a 429 or 422
+     * with a Danish message to show as it is.
+     */
+    invitePeople: (id: number, userIds: number[]) =>
+      call<S["InvitePeopleResult"]>({ method: "POST", path: `/events/${id}/people-invites`, body: { userIds } }),
+    /** Takes a named invite back; the person is not told. Answers the list. */
+    withdrawPeopleInvite: (id: number, userId: number) =>
+      call<S["NamedInviteeList"]>({ method: "DELETE", path: `/events/${id}/people-invites/${userId}` }),
     /** An invite-only event's list of invited e-mails (`can.manageAttendance`). */
     eventInvitees: (id: number) => call<S["InviteeList"]>({ method: "GET", path: `/events/${id}/invitees` }),
     /** REPLACES the list; adding an address approves that person's pending request. */

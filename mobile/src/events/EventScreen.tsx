@@ -44,6 +44,7 @@ import { EventAttendanceRequest } from "./EventAttendanceRequest";
 import { RemoveAttendeeButton, useOpenRemoveAttendee } from "./EventRequestsScreen";
 import { RemovedPeople, useRemoveFromEvent } from "./EventRemovals";
 import grouplessMessages from "../i18n/messages/groupless";
+import invitePeopleMessages from "../i18n/messages/eventInvite";
 import { attendeesHidden, attendeesRefused, rsvpArea, showInvitedHint } from "./attendance";
 import attendanceMessages from "../../../next-app/lib/i18n/messages/eventAttendance";
 import attendanceAdminMessages from "../../../next-app/lib/i18n/messages/eventAttendanceAdmin";
@@ -85,6 +86,7 @@ export function EventScreen({ id }: { id: number }) {
   const tad = useT(attendanceAdminMessages);
   const tse = useT(seriesMessages);
   const tg = useT(grouplessMessages);
+  const ti = useT(invitePeopleMessages);
   const locale = useLocale();
   const { sayFailed } = useConfirm();
   const sheet = useActionSheet();
@@ -133,6 +135,8 @@ export function EventScreen({ id }: { id: number }) {
   useOnReturn(() => void qc.invalidateQueries({ queryKey: eventKey(id) }));
   // Anmodninger (OSO-1269) is a screen of its own, pushed over this one.
   const openRequests = () => router.push(stackHref(stackTab, `/begivenheder/${id}/anmodninger`) as never);
+  // Inviter personer (OSO-2342) is one too.
+  const openInvitePeople = () => router.push(stackHref(stackTab, `/begivenheder/${id}/inviter`) as never);
   // Opened on the web's tab (`?fane=anmodninger`, where a request's
   // notification leads): the requests come in over the event, once, so back
   // is the event, where the web lands. Not an editor (any more): the event alone, as there.
@@ -460,6 +464,18 @@ export function EventScreen({ id }: { id: number }) {
               <Ionicons name="chevron-forward" size={16} color={t.primary} />
             </Pressable>
           )}
+          {/* The organizers', on any event until it is over (OSO-2342): people on Theta invited by name. */}
+          {e.can.edit && new Date(e.endsAt ?? e.startsAt).getTime() > Date.now() && (
+            <Pressable
+              onPress={openInvitePeople}
+              accessibilityRole="link"
+              style={({ pressed }) => [styles.requests, { backgroundColor: pressed ? t.fill : t.primaryMuted }]}
+            >
+              <Ionicons name="person-add-outline" size={18} color={t.primary} />
+              <Text style={{ color: t.primary, fontSize: 15, fontWeight: "600", flex: 1 }}>{ti.title}</Text>
+              <Ionicons name="chevron-forward" size={16} color={t.primary} />
+            </Pressable>
+          )}
           {peopleHidden && (
             <Text style={[styles.muted, { color: t.subtle, paddingVertical: 12 }]}>{ta.attendeesForInvited}</Text>
           )}
@@ -604,7 +620,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   signupPage: { marginTop: 12, padding: 12, borderRadius: 10, gap: 6 },
   chip: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 36, paddingHorizontal: 12, borderRadius: 10 },
-  requests: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingHorizontal: 12, borderRadius: 10, marginTop: 10 },
+  requests: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, paddingHorizontal: 12, borderRadius: 10, marginTop: 10 },
   personRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   person: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 },
   discussion: { flexDirection: "row", alignItems: "center", minHeight: 56, paddingHorizontal: 16 },
