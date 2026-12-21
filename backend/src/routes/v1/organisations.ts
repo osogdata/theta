@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { AuthUser } from "../../auth/session.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import {
-  ANONYMOUS,
   authRepo,
   organisationsRepo,
   organisationVouchesRepo,
@@ -11,7 +10,6 @@ import {
   twoStepRepo,
   userFeaturesRepo,
   usersRepo,
-  withData,
   type DataContext,
 } from "../../data/index.ts";
 import type { OrganisationRow } from "../../data/organisations.ts";
@@ -531,21 +529,22 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
     response: { noContent: true },
     handler: async (request) => {
       const user = requireOrganisationSession(request);
+      /**
+       * ONE TRANSACTION, AS THE ORGANISATION ITSELF. The invitation, spent by
+       * its addressee, is the authority; the membership row is the
+       * organisation's own, which the memberships policies let it write and
+       * read back (`user_id = app_current_user_id()`). Run with no viewer, as
+       * this once was, the upsert's RETURNING needed `app_can_see_memberships`,
+       * which a private group refuses to nobody: every accept into a private
+       * group failed with 403, after the invitation was already spent. Now a
+       * refusal rolls the spend back too.
+       */
       await request.data(async (ctx) => {
         const invite = await organisationsRepo.takeGroupInvite(ctx, request.params.id, { organisationUserId: user.id });
         if (!invite) throw new Problem("notFound");
-        return invite;
-      }).then((invite) =>
-        /**
-         * WITH NO VIEWER: the invitation, spent above by its addressee, is
-         * the authority. An organisation may not make itself a group's admin
-         * under the membership policies, and should not need to.
-         */
-        withData(ANONYMOUS, async (ctx) => {
-          // A ban holds: an invitation from before it does not lift it.
-          if (!(await organisationsRepo.makeGroupAdmin(ctx, invite.groupId, user.id))) throw new Problem("forbidden");
-        }),
-      );
+        // A ban holds: an invitation from before it does not lift it.
+        if (!(await organisationsRepo.makeGroupAdmin(ctx, invite.groupId, user.id))) throw new Problem("forbidden");
+      });
     },
   });
 
