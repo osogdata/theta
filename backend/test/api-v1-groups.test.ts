@@ -318,6 +318,8 @@ describe("GET /api/v1/groups", () => {
     // Name and place, in either order; one-letter words are left out.
     expect(await find(`hund ${tag} fanø`)).toContain(dogs.id);
     expect(await find(`fanø i ${tag} hund`)).toContain(dogs.id);
+    // Punctuation between words is not part of them.
+    expect(await find(`hund, ${tag}; fanø`)).toContain(dogs.id);
     // Name and description.
     expect(await find(`${tag} strik`)).toContain(knit.id);
     // Every word must match: one that matches nothing finds nothing.

@@ -1880,9 +1880,11 @@ function termMatch(term: string): SQL | null {
  * is left out while longer words remain.
  */
 function searchWords(term: string): string[] {
-  const words = term.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+  // Split on anything that is not a letter or digit, so "strik, aarhus" is
+  // "strik" and "aarhus", not a word that needs its comma.
+  const words = term.split(/[^\p{L}\p{N}]+/u).filter((w) => w !== "");
   if (words.length < 2) return [];
-  const long = words.filter((w) => w.replace(/[^\p{L}\p{N}]/gu, "").length >= 2);
+  const long = words.filter((w) => w.length >= 2);
   return long.length > 0 ? long : words;
 }
 
