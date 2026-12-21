@@ -269,8 +269,7 @@ const ZSCALE_MATRICES = new Set(["bt709", "bt2020nc"]);
  * reference white), to BT.709 primaries in float, `tonemap=hable` with
  * `desat=0` (hable keeps highlights, and desaturating them greys out skin),
  * then back to BT.709 transfer and matrix in TV range. zscale needs libzimg:
- * Debian bookworm's ffmpeg 5.1 (backend/Containerfile) has it, as do the CI
- * static build and Ubuntu's 6.1.
+ * the Jellyfin FFmpeg package shared by CI and the backend image includes it.
  */
 function tonemapFilter(probe: VideoProbe | undefined): string {
   const tin = probe && isHdr(probe) ? `tin=${probe.colorTransfer}:` : "";
@@ -342,7 +341,12 @@ export function ffmpegArgs(
   if (plan === "remux") {
     return [...common, ...noLocation, "-c", "copy", "-movflags", "+faststart", output];
   }
-  const scale = `scale='trunc(min(${MAX_WIDTH},iw)/2)*2':-2:flags=lanczos`;
+  // FFmpeg 8.1 rejects bt2020c at scale, before zscale can apply our
+  // existing bt2020nc fallback. Set the same matrix before resizing.
+  const matrix = plan === "tonemap" && probe?.colorSpace === "bt2020c"
+    ? "setparams=colorspace=bt2020nc,"
+    : "";
+  const scale = `${matrix}scale='trunc(min(${MAX_WIDTH},iw)/2)*2':-2:flags=lanczos`;
   return [
     // The same core budget for every stage, not just the encoder. Left alone,
     // the DECODER sizes its threads by the cores it can see, and in a pod that
