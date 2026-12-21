@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resetConfig } from "../src/config.ts";
 import { resetAuthEnv } from "../src/modules/auth/env.ts";
 import { clearJwksCache } from "../src/modules/auth/jwt.ts";
-import { defaultPick, isValidPick, legalNameWords, namesOfPick } from "../src/modules/users/legal-name.ts";
+import { defaultPick, isNameProtectionPlaceholder, isValidPick, legalNameWords, namesOfPick } from "../src/modules/users/legal-name.ts";
 import { openVerifiedName, sealVerifiedName } from "../src/modules/auth/verified-name-token.ts";
 import { buildServer } from "../src/server.ts";
 import { admin, closeFactories, createUser, type SeededUser } from "./factories.ts";
@@ -164,6 +164,13 @@ describe("words and picks", () => {
     expect(defaultPick(["Madonna"])).toBeNull();
   });
 
+  it("knows MitID's name protection stand-in, however it is spelled", () => {
+    expect(isNameProtectionPlaceholder("NAVNE- OG ADRESSEBESKYTTELSE")).toBe(true);
+    expect(isNameProtectionPlaceholder("NAVNE & ADRESSEBESKYTTELSE")).toBe(true);
+    expect(isNameProtectionPlaceholder("Navne og adressebeskyttelse")).toBe(true);
+    expect(isNameProtectionPlaceholder("Anne-Marie Ib Hansen")).toBe(false);
+  });
+
   it("opens only its own sealed token, untampered and in time", () => {
     const token = sealVerifiedName("s", { userId: 7, legalName: "A B" });
     expect(openVerifiedName("s", token)).toEqual({ userId: 7, legalName: "A B" });
@@ -208,6 +215,15 @@ describe("turning a confirmed name on with MitID", () => {
     expect((await put(other.id, { token, keep: [0, 2] })).statusCode).toBe(422);
     expect(await legalNameOf(other.id)).toBeNull();
   });
+
+  it("refuses MitID's stand-in for a person with name and address protection", async () => {
+    const user = await createUser();
+    const sub = `vn-${randomUUID()}`;
+    expect((await verify(user.id, sub)).statusCode).toBe(201);
+    const got = await offer(user.id, sub, { birthdate: "1980-01-01", name: "NAVNE- OG ADRESSEBESKYTTELSE" });
+    expect(got.statusCode, got.body).toBe(422);
+    expect(got.body).toContain("adressebeskyttelse");
+  });
 });
 
 describe("\"Verificér med navn\": one MitID for both", () => {
@@ -228,7 +244,7 @@ describe("\"Verificér med navn\": one MitID for both", () => {
     expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev", last_name: "Testesen", name_verified: true, name_changes_left: 1 });
   });
 
-  it("offers nothing without withName, and still verifies when the name is missing or one word", async () => {
+  it("offers nothing without withName, and still verifies when the name is missing, one word or name protection's stand-in", async () => {
     const plain = await createUser();
     const without = await verify(plain.id, `vn-${randomUUID()}`);
     expect(without.statusCode).toBe(201);
@@ -243,6 +259,14 @@ describe("\"Verificér med navn\": one MitID for both", () => {
     const missing = await verifyWithName(nameless.id, `vn-${randomUUID()}`, { birthdate: "1980-01-01" });
     expect(missing.statusCode, missing.body).toBe(201);
     expect(JSON.parse(missing.body).data.nameOffer).toBeNull();
+
+    const protectedName = await createUser();
+    const placeholder = await verifyWithName(protectedName.id, `vn-${randomUUID()}`, {
+      birthdate: "1980-01-01",
+      name: "NAVNE & ADRESSEBESKYTTELSE",
+    });
+    expect(placeholder.statusCode, placeholder.body).toBe(201);
+    expect(JSON.parse(placeholder.body).data.nameOffer).toBeNull();
   });
 
   it("offers no name for a MitID bound to another account, and binds nothing", async () => {

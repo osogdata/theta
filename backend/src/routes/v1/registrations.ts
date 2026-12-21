@@ -59,7 +59,13 @@ import { announceAfterSignup, joinParentChain } from "../../modules/groups/paren
 import { currentLocale, t } from "../../lib/i18n.ts";
 import userMessages from "../../messages/users.ts";
 import authMessages from "../../messages/auth.ts";
-import { isValidPick, legalNameChanged, legalNameWords, normaliseLegalName } from "../../modules/users/legal-name.ts";
+import {
+  isNameProtectionPlaceholder,
+  isValidPick,
+  legalNameChanged,
+  legalNameWords,
+  normaliseLegalName,
+} from "../../modules/users/legal-name.ts";
 import organisationMessages from "../../messages/organisations.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
@@ -1061,6 +1067,7 @@ function usableLegalName(request: FastifyRequest, claims: Record<string, unknown
     });
     return null;
   }
+  if (isNameProtectionPlaceholder(legalName)) return null;
   return legalNameWords(legalName).length >= 2 ? legalName : null;
 }
 
@@ -1113,6 +1120,10 @@ async function verifiedNameOffer(
       where: "mitid-name",
     });
     throw new Problem("validationFailed", { message: t(userMessages).verifiedNameNoName });
+  }
+  // Name and address protection: MitID sends a stand-in, not the name.
+  if (isNameProtectionPlaceholder(legalName)) {
+    throw new Problem("validationFailed", { message: t(userMessages).verifiedNameProtected, expected: true });
   }
   if (legalNameWords(legalName).length < 2) {
     throw new Problem("validationFailed", { message: t(userMessages).verifiedNameOneWord, expected: true });

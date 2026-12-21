@@ -40,6 +40,8 @@ export default defineMessages({
     verifiedNameExpired: "Det tog for lang tid. Bekræft med MitID igen.",
     verifiedNameOtherMitid: "Brug den MitID, din konto er verificeret med.",
     verifiedNameNotMitidVerified: "Din konto skal være verificeret med MitID først.",
+    verifiedNameProtected:
+      "Du har navne- og adressebeskyttelse, så MitID sender ikke dit navn. Du kan ikke slå Bekræftet navn til med MitID.",
     verifiedNameNoName: "MitID sendte ikke dit navn. Prøv igen om lidt.",
     verifiedNameNotThetaVerified: "Kontoen er ikke verificeret af Theta. Et navn fra MitID slår personen selv til.",
     verifiedNameLegalNameInvalid: "Skriv det fulde navn, som det står på legitimationen, med mindst to ord.",
@@ -85,6 +87,8 @@ export default defineMessages({
     verifiedNameExpired: "That took too long. Confirm with MitID again.",
     verifiedNameOtherMitid: "Use the MitID your account is verified with.",
     verifiedNameNotMitidVerified: "Your account must be verified with MitID first.",
+    verifiedNameProtected:
+      "You have name and address protection, so MitID does not send your name. You can't turn on Confirmed name with MitID.",
     verifiedNameNoName: "MitID did not send your name. Try again in a moment.",
     verifiedNameNotThetaVerified: "The account is not verified by Theta. A name from MitID is turned on by the person themself.",
     verifiedNameLegalNameInvalid: "Enter the full name as it is on the ID, with at least two words.",
@@ -130,6 +134,8 @@ export default defineMessages({
     verifiedNameExpired: "Det tog for lang tid. Bekræft med MitID igen.",
     verifiedNameOtherMitid: "Brug den MitID, din konto er verificeret med.",
     verifiedNameNotMitidVerified: "Din konto skal være verificeret med MitID først.",
+    verifiedNameProtected:
+      "Du har navne- og adressebeskyttelse, så MitID sender ikke dit navn. Du kan ikke slå Bekræftet navn til med MitID.",
     verifiedNameNoName: "MitID sendte ikke dit navn. Prøv igen om lidt.",
     verifiedNameNotThetaVerified: "Kontoen er ikke verificeret af Theta. Et navn fra MitID slår personen selv til.",
     verifiedNameLegalNameInvalid: "Skriv det fulde navn, som det står på legitimationen, med mindst to ord.",
@@ -139,6 +145,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
-    "nameIsVerified", "verifiedNameNotOn", "verifiedNameBadPick", "verifiedNameOneWord", "verifiedNameExpired", "verifiedNameOtherMitid", "verifiedNameNotMitidVerified", "verifiedNameNoName", "verifiedNameNotThetaVerified", "verifiedNameLegalNameInvalid",
+    "nameIsVerified", "verifiedNameNotOn", "verifiedNameBadPick", "verifiedNameOneWord", "verifiedNameExpired", "verifiedNameOtherMitid", "verifiedNameNotMitidVerified", "verifiedNameNoName", "verifiedNameProtected", "verifiedNameNotThetaVerified", "verifiedNameLegalNameInvalid",
     "nameChangeUsed", "soleGroupAdmin", "soleAdminGroupHasSubGroups", "nameUndoGone", "nameUndoNotConfirmedWords"],
 });

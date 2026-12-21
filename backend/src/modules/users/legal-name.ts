@@ -65,3 +65,13 @@ export function legalNameChanged(current: { legalName: string } | null, legalNam
   if (!current) return false;
   return legalNameWords(current.legalName).join(" ") !== legalNameWords(legalName).join(" ");
 }
+
+/**
+ * Is `legalName` MitID's stand-in for a person with name and address
+ * protection ("NAVNE- OG ADRESSEBESKYTTELSE" or similar) rather than a name?
+ * Such a person's real name is not sent, so a confirmed name cannot be made
+ * from it: picked words of it would become their shown name.
+ */
+export function isNameProtectionPlaceholder(legalName: string): boolean {
+  return /ADRESSEBESKYTTELSE/i.test(legalName);
+}
