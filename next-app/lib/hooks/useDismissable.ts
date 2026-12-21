@@ -141,14 +141,17 @@ export function useDismissable<T extends HTMLElement>(
         // The click after the closing pointerdown comes after this cleanup: keep catching it once.
         const target = pressed;
         if (target) {
+          // The timeout can outlive the global document.
+          const doc = document;
           const late = (e: MouseEvent) => {
             if (e.target !== target) return;
             e.preventDefault();
             e.stopPropagation();
-            document.removeEventListener("click", late, true);
+            clearTimeout(expiry);
+            doc.removeEventListener("click", late, true);
           };
-          document.addEventListener("click", late, true);
-          setTimeout(() => document.removeEventListener("click", late, true), 600);
+          doc.addEventListener("click", late, true);
+          const expiry = setTimeout(() => doc.removeEventListener("click", late, true), 600);
         }
         document.removeEventListener("click", handleClick, true);
       } else if (outside) document.removeEventListener("mousedown", handleMouseDown);

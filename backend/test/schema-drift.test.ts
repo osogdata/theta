@@ -64,7 +64,9 @@ const HAND_WRITTEN_ONLY = {
   indexes: [
     "feedbacks_linear_issue_unrecorded_idx",
     "feedbacks_voice_upload_id_idx",
+    "groups_description_trgm_idx",
     "groups_name_lower_idx",
+    "groups_name_trgm_idx",
     "memberships_group_joined_idx",
     "memberships_group_role_joined_idx",
     "memberships_group_roster_idx",

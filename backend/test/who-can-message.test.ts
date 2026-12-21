@@ -10,7 +10,7 @@ import { admin, closeFactories, createGroup, createMembership, createUser, uniq,
 import { signIn } from "./groups-factories.ts";
 
 /**
- * "HVEM KAN SKRIVE TIL DIG" IN THREE LEVELS (Kontakter R13, drizzle/0227).
+ * "HVEM KAN SKRIVE TIL DIG" IN THREE LEVELS (Kontakter R13, drizzle/0228).
  *
  *  1. THE VERDICT: Alle as before; the middle level lets contacts and group
  *     members start a conversation; Kun kontakter lets only contacts.
@@ -255,7 +255,7 @@ describe("installed apps: dmSharedGroupsOnly", () => {
     await setLevel("everyone");
   });
 
-  it("keeps the old boolean and the level in step whichever the previous build writes (drizzle/0227)", async () => {
+  it("keeps the old boolean and the level in step whichever the previous build writes (drizzle/0228)", async () => {
     const someone = await createUser({ name: uniq("Gammel") });
     await admin`INSERT INTO user_profiles (user_id, dm_shared_groups_only) VALUES (${someone.id}, true)`;
     expect(await stored(someone.id)).toEqual({ who_can_message: "contacts_and_groups", dm_shared_groups_only: true });
@@ -271,7 +271,7 @@ describe("installed apps: dmSharedGroupsOnly", () => {
 
   it("moves everyone on the old `true` to the middle level (the backfill)", async () => {
     const someone = await createUser({ name: uniq("Fra før") });
-    const migration = readFileSync(new URL("../drizzle/0227_who_can_message.sql", import.meta.url), "utf8");
+    const migration = readFileSync(new URL("../drizzle/0228_who_can_message.sql", import.meta.url), "utf8");
     const backfill = migration.split("--> statement-breakpoint").find((s) => s.includes("UPDATE user_profiles"))!;
     await admin.begin(async (tx) => {
       // A row as 0130 left it: `true`, written before the level existed.

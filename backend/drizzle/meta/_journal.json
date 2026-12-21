@@ -1580,22 +1580,29 @@
     {
       "idx": 225,
       "version": "7",
-      "when": 1797560600000,
-      "tag": "0225_contacts",
+      "when": 1797660000000,
+      "tag": "0225_groups_search_trgm",
       "breakpoints": true
     },
     {
       "idx": 226,
       "version": "7",
-      "when": 1797561200000,
-      "tag": "0226_event_invitees_by_name",
+      "when": 1797660600000,
+      "tag": "0226_contacts",
       "breakpoints": true
     },
     {
       "idx": 227,
       "version": "7",
-      "when": 1797561800000,
-      "tag": "0227_who_can_message",
+      "when": 1797661200000,
+      "tag": "0227_event_invitees_by_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 228,
+      "version": "7",
+      "when": 1797661800000,
+      "tag": "0228_who_can_message",
       "breakpoints": true
     }
   ]

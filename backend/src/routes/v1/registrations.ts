@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { hashPassword } from "../../auth/password.ts";
@@ -21,10 +22,11 @@ import { requireMitidConfig } from "../../modules/auth/env.ts";
 import { verifiedMitidToken } from "../../modules/auth/mitid-subject.ts";
 import {
   appAuthorizeUrl,
+  appFlowIdToken,
   appSwitchPlatform,
-  checkAppState,
+  CodeExchangeFailed,
   deriveAppSecret,
-  exchangeAppCode,
+  IduraRefusal,
   MITID_RESUME_PATH,
   newAppState,
 } from "../../modules/auth/mitid-app-flow.ts";
@@ -69,6 +71,9 @@ import {
 import organisationMessages from "../../messages/organisations.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
+
+/** How long a re-sent, refused MitID code waits for the first call to commit; see the route. */
+const RESEND_SETTLE_MS = 1500;
 
 /**
  * THE MITID BINDING HAS COMMITTED (OSO-1577): the request for a meeting is
@@ -796,7 +801,9 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       "`POST /me/identity-verification` does, plus the nonce. A malformed, " +
       "expired (15 minutes) or future state, a refused exchange, an invalid " +
       "token and a wrong nonce are all `422 validationFailed`; an identity " +
-      "bound to somebody else is `409 cprAlreadyBound`.",
+      "bound to somebody else is `409 cprAlreadyBound`. A refused exchange " +
+      "for a caller who is ALREADY verified is the success it was: the same " +
+      "201, with `nameOffer` null.",
     schema: { body: VerifyIdentityAppFlowCompleteBodySchema },
     response: { data: IdentityVerificationSchema },
     handler: async (request) => {
@@ -804,7 +811,56 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       if (!viewer) throw new Problem("unauthenticated");
       const cfg = requireMitidConfig(request.id);
       const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
-      const { idToken, nonce } = await appFlowIdToken(request, cfg, viewer.id, request.body);
+      let flow: Awaited<ReturnType<typeof appFlowIdToken>>;
+      try {
+        flow = await appFlowIdToken(request, cfg, viewer.id, request.body, "verify", false);
+      } catch (error) {
+        /**
+         * THE SUCCESS THE PHONE NEVER SAW (THETA-APP-24). The app sends the
+         * code, the binding commits, and the 201 goes out to an app suspended
+         * behind the MitID app; brought to the front a second or some minutes
+         * later, it sends the same code again, Idura refuses the spent code,
+         * and the member is told it failed although they are verified. So a
+         * refused exchange for a member who IS verified is answered as that
+         * success: the stamp they hold, what was kept run again
+         * (`afterVerified` finds nothing left to do), no name offer because no
+         * token came. Only the exchange's refusal, and only once it has been
+         * tried: a fresh code is exchanged whether or not the member is
+         * verified, so another person's MitID is still refused.
+         */
+        const verifiedAtNow = () => request.data((ctx) => identityVerificationRepo.mitIdVerifiedAt(ctx, viewer.id));
+        let verifiedAt = error instanceof CodeExchangeFailed ? await verifiedAtNow() : null;
+        if (
+          verifiedAt === null &&
+          error instanceof CodeExchangeFailed &&
+          error.cause instanceof IduraRefusal &&
+          error.cause.reason.startsWith("invalid_request")
+        ) {
+          /**
+           * THE RETRY CAN OVERTAKE THE FIRST CALL: the app re-sends one or two
+           * seconds after the hang-up, while the first request is still inside
+           * `verifyAndBind` (the JWKS fetch, the transaction), so the stamp is
+           * not there yet and the member would be told it failed a moment
+           * before it succeeded. Idura has refused this code, so the only call
+           * that can still bind it is that first one: one bounded wait for it,
+           * then the read again. Only for `invalid_request`, which is what
+           * Idura answers a spent code with (prod, 2026-12): an unreachable
+           * Idura, or our own misconfiguration (`invalid_client`, an HTML
+           * 400), must not make every attempt wait.
+           */
+          await sleep(RESEND_SETTLE_MS);
+          verifiedAt = await verifiedAtNow();
+        }
+        if (!verifiedAt) {
+          if (error instanceof CodeExchangeFailed) error.report(request);
+          throw error;
+        }
+        request.log.info({ err: error }, "MitID app flow: a refused code from a verified member, answered as verified");
+        // Charged, not refunded as a success is: a phone re-sends once or
+        // twice, and the allowance is what keeps a signed-in loop off Idura.
+        return ok({ verifiedAt: verifiedAt.toISOString(), completed: await afterVerified(request, viewer.id), nameOffer: null });
+      }
+      const { idToken, nonce } = flow;
       const { verifiedAt, nameOffer, nameProtected } = await verifyAndBind(request, viewer.id, cfg, idToken, {
         nonce,
         withName: request.body.withName === true,
@@ -859,7 +915,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       if (!viewer) throw new Problem("unauthenticated");
       const cfg = requireMitidConfig(request.id);
       const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
-      const { idToken, nonce } = await appFlowIdToken(request, cfg, viewer.id, request.body);
+      const { idToken, nonce } = await appFlowIdToken(request, cfg, viewer.id, request.body, "verify");
       const offer = await verifiedNameOffer(request, viewer.id, cfg, idToken, nonce);
       attempt.succeeded();
       return ok(offer);
@@ -1136,60 +1192,6 @@ async function verifiedNameOffer(
     throw new Problem("validationFailed", { message: t(userMessages).verifiedNameOneWord, expected: true });
   }
   return nameOfferFor(request, cfg, viewerId, legalName);
-}
-
-/**
- * The app flow's code, exchanged for an id token (OSO-846): the state's age
- * checked, the PKCE verifier and the nonce derived for THIS caller. Shared by
- * binding an identity and by turning on a confirmed name, which start the
- * same flow (`POST /me/identity-verification/app-flow`).
- */
-async function appFlowIdToken(
-  request: FastifyRequest,
-  cfg: MitidConfig,
-  viewerId: number,
-  input: { code: string; state: string },
-): Promise<{ idToken: string; nonce: string }> {
-  const { code, state } = input;
-  const freshness = checkAppState(state);
-  if (freshness === "expired") {
-    throw new Problem("validationFailed", {
-      message: t(authMessages).mitidFlowExpired,
-    });
-  }
-  if (freshness === "unrecognised") {
-    // We never mint a state like this: an app or contract bug.
-    reportError(new Error("MitID app flow: unrecognised state"), {
-      requestId: request.id,
-      where: "mitid-app-state",
-    });
-    throw new Problem("validationFailed", {
-      message: t(authMessages).mitidFlowUnrecognised,
-    });
-  }
-
-  const derive = (kind: "verifier" | "nonce") =>
-    deriveAppSecret(cfg.cprHmacSecret, kind, viewerId, state);
-  let idToken: string | null = null;
-  try {
-    idToken = await exchangeAppCode({
-      domain: cfg.domain,
-      clientId: cfg.clientId,
-      redirectUri: appUrl("/verificer"),
-      code,
-      verifier: derive("verifier"),
-    });
-  } catch (error) {
-    // Idura unreachable or broken, not the member's doing: reported, and
-    // still the member's "try again" rather than a 500.
-    reportError(error, { requestId: request.id, where: "mitid-token-exchange" });
-  }
-  if (!idToken) {
-    throw new Problem("validationFailed", {
-      message: t(authMessages).mitidUnverifiable,
-    });
-  }
-  return { idToken, nonce: derive("nonce") };
 }
 
 /**

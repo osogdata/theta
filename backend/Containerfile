@@ -4,8 +4,8 @@
 # TypeScript straight from source with `node --experimental-strip-types`, so the
 # artefact is `src/` plus `node_modules` rather than a compiled `dist/`. That is
 # a deliberate property of the port — what runs in production is what you read
-# in the repo — and it means the two stages below exist to DROP dev
-# dependencies, not to compile anything.
+# in the repo — and it means the builder and runner stages separate dev
+# dependencies from the runtime.
 #
 # Migrations are NOT run here. `pnpm db:migrate` is a separate step at deploy
 # (an initContainer or a Job), because a migration racing N replicas starting at
@@ -45,29 +45,15 @@ COPY . .
 # unless it believes it is in CI — which, in a container build, it is.
 RUN CI=true pnpm prune --prod
 
-FROM docker.io/library/node:22-bookworm-slim AS runner
-WORKDIR /app
+# CI runs the tests in this same Bookworm environment, not on Ubuntu's FFmpeg.
+FROM docker.io/library/node:22-bookworm-slim AS media
+ENV PATH="/usr/lib/jellyfin-ffmpeg:${PATH}"
+COPY scripts/install-ffmpeg.sh /install-ffmpeg.sh
+RUN sh /install-ffmpeg.sh
 
-# ffmpeg, IN THE RUNNER STAGE ONLY.
-#
-# The builder installs dependencies and typechecks; it has no use for a codec
-# library, and installing it there would pay for it twice. Video transcoding
-# (theta-internal/port/media-pipeline.md §4) shells out to ffmpeg file-to-file — nothing
-# in Node links against it, so this is a plain apt package and not a native
-# module.
-#
-# ONE IMAGE, TWO ENTRYPOINTS, and that is what this line costs. The web pod
-# carries an ffmpeg it never executes (Debian's package pulls the whole libav*
-# family plus x264/x265; budget 150-250 MB). That is pull time and registry
-# storage, not runtime, and it buys the guarantee that the web pod and the
-# worker pod are provably the same code — they share HANDLERS and the migration
-# chain, so they must never be two artefacts that can drift. Do NOT split the
-# image to save it: two images means two Jenkins jobs and two tags. If the size
-# ever actually matters, a single static ffmpeg binary is ~80 MB and needs no
-# apt at all — but measure before reaching for it.
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg \
- && rm -rf /var/lib/apt/lists/*
+# One runtime image for both the API and the worker.
+FROM media AS runner
+WORKDIR /app
 
 # HOST=0.0.0.0 because config.ts defaults it to 127.0.0.1 — right for a dev
 # box, wrong in a container: the process boots, the in-container HEALTHCHECK

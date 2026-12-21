@@ -242,7 +242,7 @@ export const eventMutes = pgTable(
  * is purged about 30 days after the event ends. Read by e-mail on every
  * visibility check (`eventInvited`), hence the second index.
  *
- * OSO-2342 (drizzle/0226): or a Theta user invited BY NAME ("Inviter
+ * OSO-2342 (drizzle/0227): or a Theta user invited BY NAME ("Inviter
  * personer"), on any event. Each row is one or the other (`user_id` or
  * `email`). A named row opens an invite-only event exactly as an e-mail row
  * does, is never touched by `PUT …/invitees`, and goes with the account.

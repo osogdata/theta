@@ -1,6 +1,6 @@
 {
-  "id": "40607c69-6ca4-4ac6-bb99-ca6c3fb2a783",
-  "prevId": "a1601586-53a4-46f0-94f4-99b99467e82f",
+  "id": "a1601586-53a4-46f0-94f4-99b99467e82f",
+  "prevId": "ba060174-cb2a-4143-85d7-4917f13f52d8",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -17221,13 +17221,6 @@
           "notNull": true,
           "default": false
         },
-        "who_can_message": {
-          "name": "who_can_message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'everyone'"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -17324,10 +17317,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "user_profiles_who_can_message_known": {
-          "name": "user_profiles_who_can_message_known",
-          "value": "\"user_profiles\".\"who_can_message\" IN ('everyone', 'contacts_and_groups', 'contacts')"
-        },
         "user_profiles_base_location_format": {
           "name": "user_profiles_base_location_format",
           "value": "\"user_profiles\".\"base_location\" IS NULL OR \"user_profiles\".\"base_location\" ~ '^(land|region|kommune|postnummer):[a-z0-9]+$'"

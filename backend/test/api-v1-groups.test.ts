@@ -306,6 +306,32 @@ describe("GET /api/v1/groups", () => {
     expect(north).not.toContain(locatedSecret.id);
   });
 
+  it("?q= of several words finds a group where each word matches name, description or place", async () => {
+    const tag = uniq("ord").replace(/[^a-z0-9]/g, "");
+    const dogs = await createGroup({ privacyLevel: "public_group", slug: uniq("hunde"), name: `Hundeluftere ${tag}` });
+    // Fanø: a place no other test here counts (the map tests count København).
+    await updateGroupRow(dogs.id, { base_location: "kommune:0563" });
+    const knit = await createGroup({ privacyLevel: "public_group", slug: uniq("strik"), name: `Garnklubben ${tag}` });
+    await updateGroupRow(knit.id, { description: "Vi strikker hver torsdag" });
+    const find = async (q: string) => ids(await get(`/api/v1/groups?q=${encodeURIComponent(q)}&limit=100`));
+
+    // Name and place, in either order; one-letter words are left out.
+    expect(await find(`hund ${tag} fanø`)).toContain(dogs.id);
+    expect(await find(`fanø i ${tag} hund`)).toContain(dogs.id);
+    // Punctuation at a word's edges is not part of it...
+    expect(await find(`hund, ${tag}; fanø`)).toContain(dogs.id);
+    // ...but punctuation inside a word is: "hund_<tag>" is not "hund" and "<tag>".
+    expect(await find(`hund_${tag} fanø`)).not.toContain(dogs.id);
+    // Name and description.
+    expect(await find(`${tag} strik`)).toContain(knit.id);
+    // Every word must match: one that matches nothing finds nothing.
+    expect(await find(`${tag} strik zyxwvu`)).not.toContain(knit.id);
+    expect(await find(`hund ${tag} strik`)).toEqual([]);
+    // The count agrees with the list.
+    const count = await get(`/api/v1/group-count?q=${encodeURIComponent(`${tag} hund`)}`);
+    expect(count.json<{ data: { total: number } }>().data.total).toBe(1);
+  });
+
   it("?q= follows the header search: a short term starts a word, and % and _ are literal", async () => {
     const named = await createGroup({ privacyLevel: "public_group", slug: uniq("sq"), name: "Squashklubben" });
     // Under three letters a name matches from the start of a word only.

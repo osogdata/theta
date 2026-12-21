@@ -148,7 +148,7 @@ function LoginForm() {
             <button type="button" onClick={openForm} className={cn(buttonClass, "h-[clamp(44px,calc(44px_+_(100svh_-_700px)_*_0.0333),48px)] text-base")}>
               {t.signIn}
             </button>
-            <Link href={signUp} onClick={slideIntoNextStep} className={cn(secondaryButtonClass, "h-[clamp(44px,calc(44px_+_(100svh_-_700px)_*_0.0333),48px)] bg-surface-2 text-base")}>
+            <Link href={signUp} onClick={slideIntoNextStep} className={cn(secondaryButtonClass, "h-[clamp(44px,calc(44px_+_(100svh_-_700px)_*_0.0333),48px)] bg-background text-base")}>
               {t.newHere}
             </Link>
           </div>
@@ -177,8 +177,8 @@ function LoginForm() {
           <LoginCard
             heading={app ? c.signInHeading : t.signInHeading}
             headingClassName={cn(AUTH_HEADING, "lg:text-xl lg:font-semibold")}
-            // A phone's form (Figma "Login - mobile") has no "Opret konto": the pitch before it does.
-            newHereClassName="hidden lg:inline-flex"
+            // A phone's form (Figma "Login screen tweaks", "Login -mobile") has "Opret konto" lower down, without the edge.
+            newHereClassName="mt-12 border-transparent lg:mt-4 lg:border-primary"
             newHereHref={signUp}
             notice={app && <ConnectingAppNotice app={app} />}
             onStepChange={setStep}
