@@ -1583,6 +1583,13 @@
       "when": 1797660000000,
       "tag": "0225_groups_search_trgm",
       "breakpoints": true
+    },
+    {
+      "idx": 226,
+      "version": "7",
+      "when": 1797859800000,
+      "tag": "0226_search_corpus",
+      "breakpoints": true
     }
   ]
 }
