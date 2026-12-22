@@ -746,6 +746,17 @@ describe("ConversationMenu — adding a group's members", () => {
     expect(screen.getByRole("button", { name: "Tilføj" })).toBeDisabled();
   });
 
+  it("does not ask to add anybody while a group is being read", async () => {
+    let finish: (v: unknown) => void = () => {};
+    searchRecipientsMock.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    openAdd([group(10, "haven", "Haven", [bo, carla]), group(12, "by", "Byen", [bo, carla])]);
+    fireEvent.click(await screen.findByRole("button", { name: "Vælg alle fra Haven" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Vælg alle fra Byen" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Tilføj" })).toBeDisabled();
+    finish({ items: [bo, carla, user(4, "Dina Dahl")], hasMore: false, nextCursor: null });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tilføj" })).toBeEnabled());
+  });
+
   it("says the server's refusal when the members cannot be read", async () => {
     searchRecipientsMock.mockRejectedValue(new ThetaError({ code: "rateLimited", message: "Prøv igen i morgen.", status: 429 }));
     openAdd([group(10, "haven", "Haven", [bo, carla])]);

@@ -12,41 +12,48 @@ vi.mock("@/lib/api/theta", () => ({
 
 import { useUserSearch } from "../useUserSearch";
 
-const people = (...names: string[]) => ({ items: names.map((name, i) => ({ id: i + 1, name })), hasMore: false });
+const people = (names: string[], hasMore = false) => ({ items: names.map((name, i) => ({ id: i + 1, name })), hasMore });
 
-function run(group = 1) {
+function run() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
-  return renderHook(({ t, g }) => useUserSearch(t, g).map((u) => u.name), { wrapper, initialProps: { t: "a", g: group } });
+  return renderHook(({ t, g }) => useUserSearch(t, g).map((u) => u.name), { wrapper, initialProps: { t: "an", g: 1 } });
 }
 
-/** The group's members are asked for as typed (the day's allowance), so the list must hold between letters. */
 describe("useUserSearch in a group", () => {
   beforeEach(() => {
     getMock.mockReset();
-    getMock.mockResolvedValueOnce(people("Anna Holm", "Asger Lund"));
   });
 
-  it("keeps the last answer, narrowed to what is typed, until the next one", async () => {
+  it("narrows a complete answer at once, and does not ask again", async () => {
+    getMock.mockResolvedValue(people(["Anna Holm", "Annika Friis", "Zita Andersen"]));
     const { result, rerender } = run();
-    await waitFor(() => expect(result.current).toEqual(["Anna Holm", "Asger Lund"]));
-    let finish: (v: unknown) => void = () => {};
-    getMock.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
-
-    rerender({ t: "ann", g: 1 });
+    await waitFor(() => expect(result.current).toHaveLength(3));
+    rerender({ t: "anna", g: 1 });
     expect(result.current).toEqual(["Anna Holm"]);
-    await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 300));
     expect(result.current).toEqual(["Anna Holm"]);
-
-    finish(people("Anna Holm", "Annika Friis"));
-    await waitFor(() => expect(result.current).toEqual(["Anna Holm", "Annika Friis"]));
+    expect(getMock).toHaveBeenCalledTimes(1);
   });
 
-  it("never shows one group's people in another", async () => {
+  it("shows nobody from an answer with more behind it until the typed name is answered", async () => {
+    getMock.mockResolvedValueOnce(people(["Anders Bo", "Anna Holm"], true));
     const { result, rerender } = run();
     await waitFor(() => expect(result.current).toHaveLength(2));
+    getMock.mockResolvedValueOnce(people(["Anna Aa", "Anna Holm"]));
+    rerender({ t: "anna", g: 1 });
+    expect(result.current).toEqual([]);
+    await waitFor(() => expect(result.current).toEqual(["Anna Aa", "Anna Holm"]));
+  });
+
+  it("never offers an earlier mention's people, or another group's", async () => {
+    getMock.mockResolvedValueOnce(people(["Anna Bohr"]));
+    const { result, rerender } = run();
+    await waitFor(() => expect(result.current).toHaveLength(1));
     getMock.mockReturnValue(new Promise(() => {}));
-    rerender({ t: "a", g: 2 });
+    rerender({ t: "bo", g: 1 });
+    expect(result.current).toEqual([]);
+    rerender({ t: "an", g: 2 });
     expect(result.current).toEqual([]);
   });
 });

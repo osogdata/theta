@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ThetaError } from "@theta/api-client";
 import { searchRecipients, type UserSearchResult } from "../api/messages";
 import { errorText } from "../errors";
@@ -98,19 +98,26 @@ function noAnswer(error: unknown): boolean {
 /**
  * Every member of a group the viewer may write to (`hasMore` once it passes
  * the route's 100) — what "Vælg alle" picks from (OSO-890, OSO-910). Leaves
- * out the viewer and every deleted, deactivated or staged account.
+ * out the viewer and every deleted, deactivated or staged account. Kept ten minutes, and not read again when
+ * the window is: up to 100 people a time count against the day's allowance.
  */
-export function useGroupRecipients(groupSlug: string | undefined, enabled = true) {
-  return useGroupRecipientsQuery(groupSlug, enabled).data;
-}
-
-/** The same, with its state: a caller drawing a place for the list while it loads must know when it failed. */
 export function useGroupRecipientsQuery(groupSlug: string | undefined, enabled = true) {
   return useQuery({
-    queryKey: ["v1", "recipients", "", groupSlug ?? ""],
-    queryFn: () => searchRecipients("", groupSlug),
+    ...groupRecipients(groupSlug ?? ""),
     enabled: enabled && !!groupSlug,
-    staleTime: 60 * 1000,
+    staleTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
     retry: retryUnlessRefused,
   });
 }
+
+/** The same, read when it is asked for (a press), and at most a minute old. Rejects as the query does. */
+export function useReadGroupRecipients() {
+  const qc = useQueryClient();
+  return (groupSlug: string) => qc.fetchQuery({ ...groupRecipients(groupSlug), staleTime: 60 * 1000 });
+}
+
+const groupRecipients = (groupSlug: string) => ({
+  queryKey: ["v1", "recipients", "", groupSlug],
+  queryFn: () => searchRecipients("", groupSlug),
+});

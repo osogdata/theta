@@ -11,7 +11,7 @@ import { Composer, type ComposerHandle } from "./Composer";
 import { firstName } from "./format";
 import { conversationsKey, useApi } from "./hooks";
 import { StickyComposer } from "./keyboard";
-import { MAX_PARTICIPANTS, PersonRow, RecipientField, TypeMore, useGroupRecipients, useRecentPeople, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
+import { MAX_PARTICIPANTS, PersonRow, RecipientField, TypeMore, useGroupRecipientsQuery, useRecentPeople, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
 import { useTheme } from "../ui/theme";
 import { Button } from "../ui/Button";
 import { ButtonRow } from "../ui/List";
@@ -153,7 +153,8 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
     me && !group && !within ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar as UserSummary["avatar"], isBot: false, nameVerified: !!me.verifiedName } : null;
   const { debounced, results, hasMore, isFetching, failed } = useRecipientSearch(query, among, !!self);
   const tp = useT(peopleSearch);
-  const members = useGroupRecipients(among)?.items;
+  const { data: everyone, error: membersFailed } = useGroupRecipientsQuery(among);
+  const members = everyone?.items;
   const [picked, setPicked] = useState<UserSummary[]>([]);
   // A draft per post or group, otherwise per the people PICKED (the web's keys) —
   // a shared link's per link AND people: one shared draft, or one per `toUserId`
@@ -595,6 +596,9 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
               <Text style={[styles.empty, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : tm.noRecipients(debounced)}</Text>
             ) : isFetching ? (
               <Loader />
+            ) : among && !members && membersFailed ? (
+              // The day's allowance of people, say: never a blank page under the group's heading.
+              <Text style={[styles.empty, { color: t.muted }]}>{serverMessage(membersFailed, tp.failed("theta"))}</Text>
             ) : null
           }
           ListFooterComponent={debounced && hasMore ? <TypeMore /> : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Page, UserSummary } from "@theta/api-client";
 import { thetaApi, dataOf, pageOf } from "@/lib/api/theta";
 import { retryUnlessRefused } from "./queryRetry";
@@ -32,9 +32,11 @@ import { useDebounced } from "./useDebounced";
  */
 
 const MAX_SUGGESTIONS = 8;
+/** More than are shown, so that a letter or two gives the whole answer in most groups (`complete` below). */
+const ASK = 20;
 const EMPTY: UserSummary[] = [];
 
-/** Rank an event's people, or the last answer while the next is on its way, the way a person expects their own typing to rank. */
+/** Rank people already here (an event's, or a complete answer) the way a person expects their own typing to rank. */
 function filterLocally(users: UserSummary[], term: string): UserSummary[] {
   const q = term.toLowerCase();
   const scored: { user: UserSummary; rank: number }[] = [];
@@ -54,7 +56,7 @@ function filterLocally(users: UserSummary[], term: string): UserSummary[] {
 
 function searchUsers(inGroup: string, q: string): Promise<Page<UserSummary>> {
   return thetaApi.http
-    .GET("/users", { params: { query: { inGroup, q, limit: MAX_SUGGESTIONS } } })
+    .GET("/users", { params: { query: { inGroup, q, limit: ASK } } })
     .then(pageOf<UserSummary>);
 }
 
@@ -94,24 +96,25 @@ export function useUserSearch(
     [eventPeople, term],
   );
 
-  // The first letter at once: its answer is what the next letters narrow.
-  const settled = useDebounced(term, 200);
-  const debounced = term.length === 1 ? term : settled;
-  const { data: remote, isPlaceholderData } = useQuery({
-    queryKey: ["v1", "user-search", ref, debounced],
+  const debounced = useDebounced(term, 200);
+  // Everybody a shorter term matches is known ("an" gave all of them), so
+  // "ann" is among them: narrowed here at once, and not asked for or counted
+  // again. An answer with more behind it is NOT narrowed: Enter would pick, and
+  // notify, whoever of its people happened to match.
+  const qc = useQueryClient();
+  const key = (t: string) => ["v1", "user-search", ref, t];
+  const complete = Array.from({ length: term.length }, (_, i) => qc.getQueryData<Page<UserSummary>>(key(term.slice(0, i + 1))))
+    .find((page) => page && !page.hasMore);
+  const { data: remote } = useQuery({
+    queryKey: key(debounced),
     queryFn: () => searchUsers(ref, debounced),
-    enabled: active && ref.length > 0 && debounced.length >= 1,
+    enabled: active && ref.length > 0 && debounced.length >= 1 && !complete,
     staleTime: 60 * 1000,
     retry: retryUnlessRefused,
-    // The last answer in this group stays while the next is on its way, so the
-    // list does not shut between letters and Enter still picks (not a new line).
-    placeholderData: (last, query) => (query?.queryKey[2] === ref ? last : undefined),
   });
 
-  const results = useMemo(() => {
-    if (!remote || term.length < 1) return EMPTY;
-    return debounced === term && !isPlaceholderData ? remote.items : filterLocally(remote.items, term);
-  }, [remote, term, debounced, isPlaceholderData]);
-
-  return eventId != null ? localResults : results;
+  if (eventId != null) return localResults;
+  if (term.length < 1) return EMPTY;
+  if (complete) return filterLocally(complete.items, term);
+  return debounced === term ? (remote?.items.slice(0, MAX_SUGGESTIONS) ?? EMPTY) : EMPTY;
 }

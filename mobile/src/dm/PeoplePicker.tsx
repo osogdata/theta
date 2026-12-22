@@ -1,4 +1,4 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -47,6 +47,9 @@ function failureOf(error: unknown, inGroup: string | undefined): SearchFailure {
   return "theta";
 }
 
+/** As the web's search: a refusal says the same again, and the person is waiting. */
+const retrySearch = (n: number, e: unknown) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2;
+
 /**
  * `query` as typed; the search runs on it debounced. `inGroup` (a slug) narrows it to that group's members.
  * A typed name finds anybody the reader may write to, shared groups first (OSO-1576); `sharedGroupsOnly`
@@ -62,8 +65,7 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
       return { items: r.data, hasMore: !!r.page?.hasMore };
     },
     enabled: debounced.length > 0,
-    // As the web's search: a refusal says the same again, and the person is waiting.
-    retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2,
+    retry: retrySearch,
   });
   const results = data?.items;
   /** Why the search failed, or cannot go out (offline) — never "nobody" (OSO-1172). */
@@ -99,23 +101,27 @@ export function useRequestedOf(users: readonly UserSummary[]): UserSummary[] {
  * Every member of a group the reader may write to, in one page of ≤ 100
  * (`hasMore` past that) — what "Vælg alle" picks from (OSO-890, OSO-917).
  * Leaves out the reader and every deleted, deactivated or staged account.
+ * Kept ten minutes: they count against the day's allowance of people.
  */
-export function useGroupRecipients(slug: string | undefined) {
-  return useGroupRecipientsQuery(slug).data;
+export function useGroupRecipientsQuery(slug: string | undefined) {
+  const api = useApi();
+  return useQuery({ ...groupRecipients(api, slug), enabled: !!slug, staleTime: 10 * 60_000, retry: retrySearch });
 }
 
-/** The same with its state; `enabled` false reads them only on `refetch`. */
-export function useGroupRecipientsQuery(slug: string | undefined, enabled = true) {
+/** The same, read when it is asked for (a press), and at most a minute old. Rejects as the query does. */
+export function useReadGroupRecipients() {
   const api = useApi();
-  return useQuery({
-    queryKey: ["dm", "recipients", "", slug],
-    queryFn: async () => {
-      const r = await api.searchRecipients("", slug);
-      return { items: r.data, hasMore: !!r.page?.hasMore };
-    },
-    enabled: enabled && !!slug,
-  });
+  const qc = useQueryClient();
+  return (slug: string) => qc.fetchQuery({ ...groupRecipients(api, slug), staleTime: 60_000 });
 }
+
+const groupRecipients = (api: ReturnType<typeof useApi>, slug: string | undefined) => ({
+  queryKey: ["dm", "recipients", "", slug],
+  queryFn: async () => {
+    const r = await api.searchRecipients("", slug);
+    return { items: r.data, hasMore: !!r.page?.hasMore };
+  },
+});
 
 /** Under a full list of matches: the person may be further down than the server shows. */
 export function TypeMore() {
