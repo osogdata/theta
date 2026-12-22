@@ -11,7 +11,7 @@ import { Composer, type ComposerHandle } from "./Composer";
 import { firstName } from "./format";
 import { conversationsKey, useApi } from "./hooks";
 import { StickyComposer } from "./keyboard";
-import { MAX_PARTICIPANTS, PersonRow, RecipientField, TypeMore, useGroupRecipientsQuery, useRecentPeople, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
+import { MAX_PARTICIPANTS, PersonRow, RecipientField, TypeMore, useContactSuggestions, useGroupRecipientsQuery, useRecentPeople, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
 import { useTheme } from "../ui/theme";
 import { Button } from "../ui/Button";
 import { ButtonRow } from "../ui/List";
@@ -33,12 +33,17 @@ import { useToast } from "../ui/Toast";
 import { ThreadScreen } from "./ThreadScreen";
 import { useLocale, useT } from "../i18n";
 import m from "../i18n/messages/dm";
+import contactMessages from "../i18n/messages/contacts";
 import peopleSearch from "../i18n/messages/peopleSearch";
 import common from "../i18n/messages/common";
 import verificationMessages from "../i18n/messages/verification";
 import { usePageColor } from "../shell/sides";
 
 const MAX_OTHERS = MAX_PARTICIPANTS - 1;
+
+/** A row of the people list: a person, or a heading over the suggestions' two parts. */
+type PickerItem = UserSummary | { heading: string };
+const withHeading = (heading: string, people: UserSummary[]): PickerItem[] => (people.length ? [{ heading }, ...people] : []);
 
 /**
  * "Ny besked" (Messenger's compose): a "Til:" field that turns picks into
@@ -120,6 +125,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
   // A white page: the side strips sideways are white too (src/shell/sides.tsx).
   usePageColor(t.bg);
   const tm = useT(m);
+  const tk = useT(contactMessages);
   const tc = useT(common);
   const tv = useT(verificationMessages);
   const locale = useLocale();
@@ -237,12 +243,23 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
   // People you have 1:1 threads with, most recent first — the likely next message.
   // Your notes to yourself count as one, in their own place, when there is a you to offer.
   const suggestions = useRecentPeople(!!self);
+  // KONTAKTER FIRST with nothing typed (OSO-2341, D9), then those you wrote to last, nobody twice.
+  const contacts = useContactSuggestions(!among);
+  const contactIds = new Set(contacts.map((u) => u.id));
+  const recent = suggestions.filter((u) => !contactIds.has(u.id));
 
   const pickedIds = new Set(picked.map((u) => u.id));
   // You stay in the list until somebody else is picked: a note to yourself is with nobody else.
-  const list = (debounced ? (results ?? []) : among ? (members ?? []) : suggestions).filter(
-    (u) => !pickedIds.has(u.id) && (u.id !== self?.id || picked.length === 0),
-  );
+  const offered = (u: UserSummary) => !pickedIds.has(u.id) && (u.id !== self?.id || picked.length === 0);
+  const list = (debounced ? (results ?? []) : among ? (members ?? []) : [...contacts, ...recent]).filter(offered);
+  /** The list as drawn: the suggestions under their two headings, Kontakter and Senest skrevet til. */
+  const rows: PickerItem[] =
+    debounced || among
+      ? list
+      : [
+          ...withHeading(tk.title, contacts.filter(offered)),
+          ...withHeading(tm.recent, recent.filter(offered)),
+        ];
   // "Vælg alle" never seats the group's AI bots — nobody tapping it means them.
   const allOthers = scope && scope.memberCount <= MAX_PARTICIPANTS ? list.filter((u) => !u.isBot) : [];
   const allPicked =
@@ -572,23 +589,25 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
         )
       ) : (
         <FlatList
-          data={list}
-          keyExtractor={(u) => String(u.id)}
+          data={rows}
+          keyExtractor={(u) => ("heading" in u ? `h-${u.heading}` : String(u.id))}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <>
             {offerGroupChat && <ButtonRow icon="people-outline" label={tm.newGroupChat} accessibilityHint={tm.newGroupChatHint} onPress={() => setNaming(true)} />}
-            <View style={styles.sectionRow}>
-              {/* The list's heading (WCAG 1.3.1); none while it says nothing. */}
-              <Text accessibilityRole={debounced || active || suggestions.length ? "header" : undefined} style={[styles.section, { color: t.muted }]}>
-                {debounced ? tm.peopleHeader : active ? tm.groupMembers(active.name) : suggestions.length ? tm.recent : ""}
-              </Text>
-              {!debounced && allOthers.length > 0 && picked.length < MAX_OTHERS && (
-                <Pressable onPress={pickAll} accessibilityRole="button" hitSlop={8} style={styles.pickAll}>
-                  <Text style={{ color: t.primary, fontWeight: "600" }}>{tm.selectAll}</Text>
-                </Pressable>
-              )}
-            </View>
+            {/* The list's heading (WCAG 1.3.1). The suggestions' two are rows of the list (`rows`). */}
+            {(debounced || active) && (
+              <View style={styles.sectionRow}>
+                <Text accessibilityRole="header" style={[styles.section, { color: t.muted }]}>
+                  {debounced ? tm.peopleHeader : tm.groupMembers(active!.name)}
+                </Text>
+                {!debounced && allOthers.length > 0 && picked.length < MAX_OTHERS && (
+                  <Pressable onPress={pickAll} accessibilityRole="button" hitSlop={8} style={styles.pickAll}>
+                    <Text style={{ color: t.primary, fontWeight: "600" }}>{tm.selectAll}</Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
             </>
           }
           ListEmptyComponent={
@@ -602,7 +621,15 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
             ) : null
           }
           ListFooterComponent={debounced && hasMore ? <TypeMore /> : null}
-          renderItem={({ item }) => <PersonRow user={item} onPress={() => pick(item)} selfId={self?.id} />}
+          renderItem={({ item }) =>
+            "heading" in item ? (
+              <Text accessibilityRole="header" style={[styles.section, { color: t.muted }]}>
+                {item.heading}
+              </Text>
+            ) : (
+              <PersonRow user={item} onPress={() => pick(item)} selfId={self?.id} />
+            )
+          }
         />
       )}
 

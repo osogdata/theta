@@ -201,4 +201,24 @@ describe("repository chokepoint", () => {
         "That is what makes 'forgetting the viewer' unrepresentable.",
     ).toEqual([]);
   });
+
+  /**
+   * ONE BLOCK, HOWEVER IT IS ASKED FOR (OSO-2339, D7). `putBlock` ends the
+   * contact and the requests, but their bell rows are the notifications
+   * module's, so a caller of `putBlock` alone would leave the blocked person
+   * a row for a request that is gone. `blockUser` does both.
+   */
+  it("reaches usersRepo.putBlock only through blockUser", async () => {
+    const ALLOWED = ["src/data/", "src/modules/users/block.ts"];
+    const callers: string[] = [];
+    for await (const file of walk("src")) {
+      const rel = relative(".", file).replaceAll("\\", "/");
+      if (ALLOWED.some((p) => rel.startsWith(p))) continue;
+      const source = await readFile(file, "utf8");
+      for (const [i, line] of source.split("\n").entries()) {
+        if (/\bputBlock\s*\(/.test(line)) callers.push(`${rel}:${i + 1} ${line.trim()}`);
+      }
+    }
+    expect(callers, "Block through blockUser (src/modules/users/block.ts), not usersRepo.putBlock.").toEqual([]);
+  });
 });

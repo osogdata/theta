@@ -10,9 +10,11 @@ import { t } from "../../lib/i18n.ts";
 import eventMessages from "../../messages/events.ts";
 import {
   decideAttendance,
+  inviteByName,
   replaceInviteList,
   requestAttendance,
 } from "../../modules/events/attendance.ts";
+import { requireCan } from "../../modules/events/organizers.ts";
 import { eventCapabilities } from "../../modules/events/capabilities.ts";
 import { withdrawEventAttendanceRequested } from "../../modules/notifications/producers.ts";
 import { eventSubject, serializeViewerRequest } from "../../modules/events/serialize.ts";
@@ -27,6 +29,9 @@ import {
   AttendanceRequestSchema,
   AttendanceRequestStateSchema,
   InviteeListSchema,
+  InvitePeopleBodySchema,
+  InvitePeopleResultSchema,
+  NamedInviteeListSchema,
   ReplaceInviteesBodySchema,
   ReplaceInviteesResultSchema,
   SeriesScopeQuery,
@@ -43,6 +48,7 @@ import { requireVisibleEvent, rsvpState } from "./events.ts";
  *
  *   the requester   PUT/DELETE /events/{id}/attendance-request
  *   the editors     GET/PUT    /events/{id}/invitees
+ *                   GET/POST   /events/{id}/people-invites   (by name, any event; OSO-2342)
  *                   GET        /events/{id}/attendance-requests
  *                   POST       /events/{id}/attendance-requests/decisions
  *
@@ -102,6 +108,23 @@ async function inviteeList(ctx: DataContext, id: number) {
       declined: count("declined"),
       notResponded: count("not_responded"),
     },
+  };
+}
+
+/** Visible, then `can.edit` — the organizers — or the right refusal. */
+async function requireOrganizer(ctx: DataContext, id: number) {
+  await requireVisibleEvent(ctx, id);
+  await requireCan(ctx, id, "canEdit");
+}
+
+async function namedInviteeList(ctx: DataContext, id: number) {
+  const people = await eventAttendanceRepo.listNamedInvitees(ctx, id);
+  return {
+    people: people.map((p) => ({
+      user: userSummary(p.user),
+      status: p.status,
+      invitedAt: p.invitedAt.toISOString(),
+    })),
   };
 }
 
@@ -250,6 +273,77 @@ export async function eventAttendanceRoutes(app: FastifyInstance): Promise<void>
           emails: request.body.emails,
         });
         return { ...(await inviteeList(ctx, id)), ...changed };
+      });
+      return ok(result);
+    },
+  });
+
+  /* the organizers: people invited by name (OSO-2342, Kontakter D10) */
+
+  defineRoute(app, {
+    method: "GET",
+    url: "/events/:id/people-invites",
+    visibility: AUTHENTICATED,
+    summary: "De personer, der er inviteret ved navn.",
+    description:
+      "The event's organizers only (`can.edit`; `403` otherwise, `404` for an " +
+      "event the caller may not see), on any event. A-Å, not paginated. " +
+      "`status` as on `GET /events/{id}/invitees`: `attending` = going or " +
+      "interested, `declined` = declined by the organizers, anything else " +
+      "`not_responded`.",
+    schema: { params: EventIdParams },
+    response: { data: NamedInviteeListSchema },
+    handler: async (request) => {
+      const id = request.params.id;
+      const list = await request.data(async (ctx) => {
+        await requireOrganizer(ctx, id);
+        return namedInviteeList(ctx, id);
+      });
+      return ok(list);
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/events/:id/people-invites",
+    visibility: AUTHENTICATED,
+    vouched: "organiser",
+    summary: "Inviter personer på Theta til en begivenhed.",
+    description:
+      "\"Inviter personer\": the event's organizers only (`can.edit`), on any " +
+      "event. At most 50 `userIds` per call (`422` above). Adds them to the " +
+      "event's invite list, which on an invite-only event lets them in " +
+      "exactly as an invited e-mail address does, and approves a pending " +
+      "request of theirs while seats last (`autoApproved`). Each person new " +
+      "on the list is told once (`event_invitation`, bell and push): never " +
+      "again on a re-invite, never across a block either way, and not if " +
+      "they already said yes or were declined. Left out WITHOUT A WORD: the " +
+      "caller, an account that is gone, anybody the caller could not find in " +
+      "the people picker (`GET /users?messageableBy=me`), somebody the " +
+      "organizers removed, and — unless the event is groupless, or a " +
+      "stranger could open it through its groups (members-only counts as " +
+      "open only when it is invite-only) — anybody who is not an active " +
+      "member of one of its groups that the caller is also in. A block never " +
+      "changes who is added, so neither `added` nor the list says who " +
+      "blocked whom. Two caps per caller per rolling day: 30 people who " +
+      "share no group with them and are not their contacts, and 200 named " +
+      "invites in all. A send that takes the caller past one is refused " +
+      "whole: `429` with `Retry-After` when it would fit later, `422` when " +
+      "it never could (send fewer). Answers the list as `GET` does.",
+    schema: { params: EventIdParams, body: InvitePeopleBodySchema },
+    response: { data: InvitePeopleResultSchema },
+    handler: async (request) => {
+      const user = request.optionalUser();
+      if (!user) throw new Problem("unauthenticated");
+      const id = request.params.id;
+      const result = await request.data(async (ctx) => {
+        await requireOrganizer(ctx, id);
+        const changed = await inviteByName(ctx, {
+          eventId: id,
+          organizerId: user.id,
+          userIds: request.body.userIds,
+        });
+        return { ...(await namedInviteeList(ctx, id)), ...changed };
       });
       return ok(result);
     },

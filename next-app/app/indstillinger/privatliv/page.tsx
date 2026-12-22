@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { components } from "@theta/api-client";
 import Link from "next/link";
 import { DataExportRow } from "@/components/DataExportRow";
 import { Segmented } from "@/components/ui/Segmented";
@@ -14,14 +15,14 @@ import common from "@/lib/i18n/messages/common";
 import sm from "@/lib/i18n/messages/strangerDms";
 import { SettingsPage } from "@/components/SettingsSidebar";
 
-type WhoCanMessage = "everyone" | "sharedGroups";
+type WhoCanMessage = components["schemas"]["WhoCanMessage"];
 
 /**
- * "Hvem kan skrive til dig" (OSO-1341): `Me.dmSharedGroupsOnly`, written by
+ * "Hvem kan skrive til dig" (OSO-1341): `Me.whoCanMessage`, written by
  * `PATCH /me`. Since OSO-1341 anybody may start a 1:1 with anybody, as a
- * request; this is the recipient's way back to the old rule. The chosen option
- * follows the write while it is in flight, and falls back to the account (with
- * a message) if the write fails.
+ * request; this is the recipient's way to narrow that, in three levels since
+ * Kontakter R13. The chosen option follows the write while it is in flight,
+ * and falls back to the account (with a message) if the write fails.
  */
 function WhoCanMessageCard() {
   const t = useT(sm);
@@ -31,13 +32,16 @@ function WhoCanMessageCard() {
   const [failed, setFailed] = useState(false);
   if (!me) return null;
 
-  const pending = updateMe.isPending ? updateMe.variables?.dmSharedGroupsOnly : undefined;
-  const value: WhoCanMessage = (pending ?? me.dmSharedGroupsOnly) ? "sharedGroups" : "everyone";
+  const pending = updateMe.isPending ? updateMe.variables?.whoCanMessage : undefined;
+  // An older backend sends only the boolean: a radio is chosen all the same.
+  const stored: WhoCanMessage =
+    me.whoCanMessage ?? (me.dmSharedGroupsOnly ? "contacts_and_groups" : "everyone");
+  const value: WhoCanMessage = pending ?? stored;
 
   async function choose(next: WhoCanMessage) {
     setFailed(false);
     try {
-      await updateMe.mutateAsync({ dmSharedGroupsOnly: next === "sharedGroups" });
+      await updateMe.mutateAsync({ whoCanMessage: next });
     } catch {
       setFailed(true);
     }
@@ -56,7 +60,8 @@ function WhoCanMessageCard() {
         label={t.whoCanMessageHeading}
         options={[
           { value: "everyone", label: t.whoCanMessageEveryone },
-          { value: "sharedGroups", label: t.whoCanMessageSharedGroups },
+          { value: "contacts_and_groups", label: t.whoCanMessageContactsAndGroups },
+          { value: "contacts", label: t.whoCanMessageContacts },
         ]}
         value={value}
         onChange={(next) => void choose(next)}

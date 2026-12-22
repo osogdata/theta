@@ -82,7 +82,8 @@ export function SheetRow({ icon, label, destructive, onPress }: { icon: SheetIco
   const t = useTheme();
   const c = destructive ? t.danger : t.text;
   return (
-    <DrawerPressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface }]}>
+    // Named by its words alone: TalkBack read the Ionicons glyph's text as an empty word first (", Fjern som kontakt").
+    <DrawerPressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface }]}>
       {icon === "messages" ? <MessagesIcon size={22} color={c} /> : icon === "faq" ? <FaqIcon size={22} color={c} /> : <Ionicons name={icon} size={22} color={c} />}
       <Text style={{ color: c, fontSize: 16, fontWeight: "400" }}>{label}</Text>
     </DrawerPressable>

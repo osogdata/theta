@@ -483,7 +483,7 @@ export function ProfileHoverCardPanel({
                     {t.sendMessage}
                   </button>
                   <p id={`hovercard-dm-refused-${userId}`} className="text-xs text-muted-foreground mt-1">
-                    {ts.onlySharedGroups(profile?.name ?? "")}
+                    {ts.refusedBySetting(profile?.name ?? "", messagingRefusal?.recipientSetting)}
                   </p>
                 </div>
               )}

@@ -61,6 +61,10 @@ export default defineMessages({
     messageOnlyOnDecline: "En besked kan kun sendes med et afslag.",
     inviteeEmailInvalid: "Ugyldig e-mailadresse.",
     tooManyInvitees: (n: number) => `Listen kan højst have ${n} e-mailadresser.`,
+    /** OSO-2342: invites by name to people you share no group with and have not as a contact. */
+    strangerInvitesPerDay: (n: number) =>
+      `Du kan højst invitere ${n} personer om dagen, som du ikke er i gruppe med eller har som kontakt. Prøv igen senere, eller invitér færre.`,
+    namedInvitesPerDay: (n: number) => `Du kan højst invitere ${n} personer om dagen. Prøv igen senere, eller invitér færre.`,
     /** OSO-2357: the place filter on `GET /events`. */
     placeOutsideDenmark: "Stedet skal ligge i Danmark.",
     placeTwice: "Angiv enten `lat` og `lng` eller `near`, ikke begge.",
@@ -126,6 +130,9 @@ export default defineMessages({
     messageOnlyOnDecline: "A message can only be sent with a decline.",
     inviteeEmailInvalid: "Invalid email address.",
     tooManyInvitees: (n) => `The list can have at most ${n} email addresses.`,
+    strangerInvitesPerDay: (n) =>
+      `You can invite at most ${n} people a day whom you share no group with and who are not your contacts. Try again later, or invite fewer.`,
+    namedInvitesPerDay: (n) => `You can invite at most ${n} people a day. Try again later, or invite fewer.`,
     placeOutsideDenmark: "The place must be in Denmark.",
     placeTwice: "Give either `lat` and `lng` or `near`, not both.",
     nearestNeedsPlace: "Sorting by distance needs a place: `lat` and `lng`, or `near`.",
@@ -192,6 +199,10 @@ export default defineMessages({
     messageOnlyOnDecline: "Taamaallaat itigartitsinermi oqariartuut nassiunneqarsinnaavoq.",
     inviteeEmailInvalid: "E-mailip allassimanera atorsinnaanngilaq.",
     tooManyInvitees: (n) => `Allattorsimaffimmi e-mailit allassimaffii annerpaamik ${klNum(n, "-t", "-it")} ilaasinnaapput.`,
+    // OSO-2342: unreviewed draft, shown in Danish (klPending).
+    strangerInvitesPerDay: (n) =>
+      `Ullormut annerpaamik inuit ${n} qaaqqusinnaavatit, eqimattami ataatsimiinngisatit attaveqarfiginngisatillu. Kingusinnerusukkut misileeqqikkit.`,
+    namedInvitesPerDay: (n) => `Ullormut annerpaamik inuit ${n} qaaqqusinnaavatit. Kingusinnerusukkut misileeqqikkit.`,
     // OSO-2357, not yet through a kl review round: klPending, so readers get the Danish.
     placeOutsideDenmark: "Stedet skal ligge i Danmark.",
     placeTwice: "Angiv enten `lat` og `lng` eller `near`, ikke begge.",
@@ -200,6 +211,9 @@ export default defineMessages({
     // The web's `municipality` (next-app/lib/i18n/messages/format.ts), word for word.
     municipality: (name) => (name === "København" ? "Københavnip kommunia" : `${name} Kommune`),
   },
-  // OSO-2357, not yet through a kl review round: shown in Danish (OSO-1646).
-  klPending: ["placeOutsideDenmark", "placeTwice", "nearestNeedsPlace", "unplacedWithPlace"],
+  // Not yet through a kl review round: shown in Danish (OSO-1646).
+  klPending: [
+    "placeOutsideDenmark", "placeTwice", "nearestNeedsPlace", "unplacedWithPlace",
+    "strangerInvitesPerDay", "namedInvitesPerDay",
+  ],
 });

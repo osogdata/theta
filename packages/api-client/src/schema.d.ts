@@ -13932,6 +13932,857 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mine kontakter og kontaktanmodninger.
+         * @description The caller's contacts A-Å, the requests waiting on them and their own ("Sendt"), newest first. Not paged: a list nobody else sees and nobody is added to without saying yes. A request the caller declined is gone from `incoming`; one of theirs that was declined is still in `outgoing`, as it always reads to them. A request not accepted within 90 days of its `createdAt` is gone from both, declined or not, as if its sender had withdrawn it (swept nightly).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["MyContacts"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contact-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tilføj som kontakt.
+         * @description VERIFIED CALLERS ONLY (D6), whatever the date of mandatory verification: `403 identityVerificationRequired` otherwise. Answers where the two now stand. If the person has a request to the caller waiting, this accepts it (`contact`). Otherwise it is a request (`outgoing`), and the person is told once. Sending again is the same answer and tells nobody again. A request to or from somebody either of the two has blocked, and one within 30 days of the person declining the caller's last, answers `outgoing` too and goes nowhere. `422` past 200 of the caller's own not withdrawn; one not accepted within 90 days is withdrawn by itself and stops counting, and asking again after that is a new request. `404` for an id that names nobody who can be a contact: a bot, an organisation's account, somebody verified only by an organisation's vouch (`can.contact`). `403` for an organisation's account.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        userId: EntityId<"user">;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ContactRelation"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contact-requests/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accepter en kontaktanmodning.
+         * @description A request waiting on the caller: the two become contacts and the sender is told. Answers `contact`. From a sender who can no longer be a contact (as for `POST /me/contact-requests`) it is declined instead, as the decline route does, and answers `none`. `404` for anything else (not theirs, answered, withdrawn).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ContactRelation"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contact-requests/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Afvis en kontaktanmodning.
+         * @description 204. SILENT: the sender is not told and keeps seeing it as sent, and cannot ask again for 30 days. `404` for a request not waiting on the caller.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contact-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Træk en kontaktanmodning tilbage.
+         * @description 204: the caller's own request is gone from the person's list, and their notification of it with it. A decline still holds its 30 days. `404` for a request that is not the caller's, or is already withdrawn.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/contacts/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Fjern som kontakt.
+         * @description 204 for EVERY id, a contact or not, so it probes nothing. Removed for both, told to neither.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations/{id}/invite-link": {
         parameters: {
             query?: never;
@@ -20051,7 +20902,7 @@ export interface paths {
         put?: never;
         /**
          * Inviter en person ind i gruppen — ved e-mail eller ved navn.
-         * @description EXACTLY ONE OF `email` AND `userId`. `userId` names somebody the inviter already shares an active group with — the same `sharesGroup` fact `GET /users?messageableBy=me&sharedGroupsOnly=true` filters the picker on — and anybody else is a `404`, byte-identical to a user id that names nobody, so the parameter is not a probe of the user id space. The resolved address is NOT echoed back: `Invite.email` is `null` whenever `Invite.user` is not (see the schema). `Idempotency-Key` REQUIRED (D13 names invitations): a retried form submission must not send the invitee two emails, and the replay returns the first invitation. ONE response shape — the legacy route answered `{success, existing_user, invite}` and the caller had to branch on it; `Invite.user` says whether the address already has an account. The email is queued by the SAME transaction as the invitation, so neither exists without the other.
+         * @description EXACTLY ONE OF `email` AND `userId`. `userId` names somebody the inviter already shares an active group with, or is a contact of (OSO-2339) — the same facts `GET /users?messageableBy=me&sharedGroupsOnly=true` filters the picker on — and anybody else is a `404`, byte-identical to a user id that names nobody, so the parameter is not a probe of the user id space. The resolved address is NOT echoed back: `Invite.email` is `null` whenever `Invite.user` is not (see the schema). `Idempotency-Key` REQUIRED (D13 names invitations): a retried form submission must not send the invitee two emails, and the replay returns the first invitation. ONE response shape — the legacy route answered `{success, existing_user, invite}` and the caller had to branch on it; `Invite.user` says whether the address already has an account. The email is queued by the SAME transaction as the invitation, so neither exists without the other.
          */
         post: {
             parameters: {
@@ -34828,7 +35679,7 @@ export interface paths {
         };
         /**
          * Søg efter personer — omtaler, gruppens medlemmer, modtagere til en besked.
-         * @description SCOPE IS REQUIRED (§1.4): without `inGroup` or `messageableBy` this is 400 `scopeRequired`. An unscoped list of everybody a viewer may see is never a screen and always an accident. `page.hasMore=false` is the 'complete, filter locally' signal that replaces the old bespoke `complete` flag and its 300-row cutoff. Staged and deactivated accounts are excluded (DS13). `messageableBy=me` leaves the viewer out unless `includeSelf=true`, which ranks them like anyone else, and fills each row's `sharedGroups` (OSO-1232); every other scope answers it `null`. `messageableBy=me` is `GET /users/{id}/messaging`'s rule (OSO-1576): the people you share an active group with, and — only when `q` is non-empty, so the list cannot be browsed — anybody else you may write to (they take messages from strangers, and you may write to strangers). Those you share a group with rank first, then the start of a name, of a later name, and a substring. `sharedGroupsOnly=true` keeps it to shared groups, as before OSO-1341: a group invitation by name accepts nobody else. NOT A DIRECTORY: one page and no next one (`hasMore` says there was more, `nextCursor` is null, a `cursor` is `404`), of at most 20 people; 100 for a member listing their group without `q`. Strangers are found from two letters, which match the start of a name. The people served count against the 5,000 a day an account is shown, `429` past it. A group's moderators and platform staff page `inGroup` as before, uncounted.
+         * @description SCOPE IS REQUIRED (§1.4): without `inGroup` or `messageableBy` this is 400 `scopeRequired`. An unscoped list of everybody a viewer may see is never a screen and always an accident. `page.hasMore=false` is the 'complete, filter locally' signal that replaces the old bespoke `complete` flag and its 300-row cutoff. Staged and deactivated accounts are excluded (DS13). `messageableBy=me` leaves the viewer out unless `includeSelf=true`, which ranks them like anyone else, and fills each row's `sharedGroups` (OSO-1232); every other scope answers it `null`. `messageableBy=me` is `GET /users/{id}/messaging`'s rule (OSO-1576): the people you share an active group with, and — only when `q` is non-empty, so the list cannot be browsed — anybody else you may write to (they take messages from strangers, and you may write to strangers). Your CONTACTS are in it too, even with no `q`, when you may write to them (OSO-2339). Contacts rank first, then those you share a group with, then the rest; inside each, the start of a name, of a later name, then a substring. `sharedGroupsOnly=true` keeps it to shared groups and contacts: a group invitation by name accepts nobody else. `isContact` is the viewer's own relation to each row, in every scope. `notInGroup` leaves out that group's active members (OSO-2343), by `inGroup`'s rule: a 404 for a group the viewer may not read. For somebody who may invite there it also leaves out whoever an invitation would refuse: invited, asked to join, banned. NOT A DIRECTORY: one page and no next one (`hasMore` says there was more, `nextCursor` is null, a `cursor` is `404`), of at most 20 people; 100 for a member listing their group without `q`. Strangers are found from two letters, which match the start of a name. The people served count against the 5,000 a day an account is shown, `429` past it. A group's moderators and platform staff page `inGroup` as before, uncounted.
          */
         get: {
             parameters: {
@@ -34838,6 +35689,7 @@ export interface paths {
                     messageableBy?: "me";
                     includeSelf?: "true" | "false";
                     sharedGroupsOnly?: "true" | "false";
+                    notInGroup?: string;
                     cursor?: string;
                     limit?: number;
                 };
@@ -35123,7 +35975,7 @@ export interface paths {
         };
         /**
          * Må jeg skrive til denne person, og findes tråden allerede?
-         * @description YOURSELF IS `canMessage: true` — a note-to-self conversation — and `conversationId` is then the one you already have with yourself. `reason` is `recipient_setting` (the person only takes 1:1s from people they share a group with, OSO-1341), `no_shared_group` or `null`, and it is NEVER `blocked`: a blocked sender gets a 201 and a silently declined participant row precisely so the block is not confirmed to the person it was placed against; reporting it here would undo that.
+         * @description YOURSELF IS `canMessage: true` — a note-to-self conversation — and `conversationId` is then the one you already have with yourself. `reason` is `recipient_setting` (the person's "Hvem kan skrive til dig" refuses you, OSO-1341; `recipientSetting` says which level), `no_shared_group` or `null`, and it is NEVER `blocked`: a blocked sender gets a 201 and a silently declined participant row precisely so the block is not confirmed to the person it was placed against; reporting it here would undo that.
          */
         get: {
             parameters: {
@@ -40460,7 +41312,7 @@ export interface paths {
         put?: never;
         /**
          * Start en samtale med en eller flere personer.
-         * @description `recipientUserIds`, not usernames (D8). Requires an `Idempotency-Key` (D13). `recipientUserIds` naming ONLY YOURSELF starts a note-to-self conversation (`isSelfConversation`); it is not de-duplicated here, as a 1:1 is not — `GET /users/{id}/messaging` finds the existing one. WITH `name` (OSO-1713) it is a GROUP conversation from the start (`isGroup`), and then, and only then, `recipientUserIds` may be empty and `bodyMarkdown` left out: a chat with nobody in it yet and nothing said, made for its invite link to fill. It is never a note to yourself. WITH `startAsGroup` it is a group conversation whatever else is sent: no name needed, any number of recipients from none, and no first message needed (then nothing is written and nobody is pushed). WITHOUT a first message every recipient must be somebody the caller already has contact with (an accepted 1:1; a shared group conversation is not contact): `403` otherwise, naming them, because a request carries a message. With one, a recipient without prior contact gets a request as always. With one recipient it is a NEW group beside the pair's 1:1, which is how a link is shared from a 1:1 without opening its history. ASKED AGAIN the same way (one recipient, no name, no message) it answers the group the first call made, still `201`, while that one is untouched: only ever those two seats, neither left nor removed, no name and nothing in the thread. Otherwise a new one is made. A block or a decline by the other changes nothing here. RATE LIMITED at 30 a day (quirk D6) — the cap the old system had and this backend replaced with nothing. NO SHARED GROUP is needed — for a 1:1 since OSO-1341, for two or more recipients since OSO-1576 (the OSO-361 rule that everyone share ONE group is gone). Every recipient is decided as `GET /users/{id}/messaging` decides them: one without prior contact is seated `pending` (a request), and the create is refused (403, naming them when there are several) when any of them takes messages only from people in a shared group (`recipient_setting`) or the sender may not write to strangers (`no_shared_group`). The roster is capped at 100 (422). A RECIPIENT WHO HAS BLOCKED YOU STILL GETS A 201 and is seated `declined`: a 403 would confirm to a spammer that the target is a live account.
+         * @description `recipientUserIds`, not usernames (D8). Requires an `Idempotency-Key` (D13). `recipientUserIds` naming ONLY YOURSELF starts a note-to-self conversation (`isSelfConversation`); it is not de-duplicated here, as a 1:1 is not — `GET /users/{id}/messaging` finds the existing one. WITH `name` (OSO-1713) it is a GROUP conversation from the start (`isGroup`), and then, and only then, `recipientUserIds` may be empty and `bodyMarkdown` left out: a chat with nobody in it yet and nothing said, made for its invite link to fill. It is never a note to yourself. WITH `startAsGroup` it is a group conversation whatever else is sent: no name needed, any number of recipients from none, and no first message needed (then nothing is written and nobody is pushed). WITHOUT a first message every recipient must be somebody the caller already has contact with (an accepted 1:1; a shared group conversation is not contact): `403` otherwise, naming them, because a request carries a message. With one, a recipient without prior contact gets a request as always. With one recipient it is a NEW group beside the pair's 1:1, which is how a link is shared from a 1:1 without opening its history. ASKED AGAIN the same way (one recipient, no name, no message) it answers the group the first call made, still `201`, while that one is untouched: only ever those two seats, neither left nor removed, no name and nothing in the thread. Otherwise a new one is made. A block or a decline by the other changes nothing here. RATE LIMITED at 30 a day (quirk D6) — the cap the old system had and this backend replaced with nothing. NO SHARED GROUP is needed — for a 1:1 since OSO-1341, for two or more recipients since OSO-1576 (the OSO-361 rule that everyone share ONE group is gone). Every recipient is decided as `GET /users/{id}/messaging` decides them: one without prior contact is seated `pending` (a request), and the create is refused (403, naming them when there are several) when any of them refuses the sender in "Hvem kan skrive til dig" (`recipient_setting`) or the sender may not write to strangers (`no_shared_group`). The roster is capped at 100 (422). A RECIPIENT WHO HAS BLOCKED YOU STILL GETS A 201 and is seated `declined`: a 403 would confirm to a spammer that the target is a live account.
          */
         post: {
             parameters: {
@@ -52834,6 +53686,280 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events/{id}/people-invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * De personer, der er inviteret ved navn.
+         * @description The event's organizers only (`can.edit`; `403` otherwise, `404` for an event the caller may not see), on any event. A-Å, not paginated. `status` as on `GET /events/{id}/invitees`: `attending` = going or interested, `declined` = declined by the organizers, anything else `not_responded`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["NamedInviteeList"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Inviter personer på Theta til en begivenhed.
+         * @description "Inviter personer": the event's organizers only (`can.edit`), on any event. At most 50 `userIds` per call (`422` above). Adds them to the event's invite list, which on an invite-only event lets them in exactly as an invited e-mail address does, and approves a pending request of theirs while seats last (`autoApproved`). Each person new on the list is told once (`event_invitation`, bell and push): never again on a re-invite, never across a block either way, and not if they already said yes or were declined. Left out WITHOUT A WORD: the caller, an account that is gone, anybody the caller could not find in the people picker (`GET /users?messageableBy=me`), somebody the organizers removed, and — unless the event is groupless, or a stranger could open it through its groups (members-only counts as open only when it is invite-only) — anybody who is not an active member of one of its groups that the caller is also in. A block never changes who is added, so neither `added` nor the list says who blocked whom. Two caps per caller per rolling day: 30 people who share no group with them and are not their contacts, and 200 named invites in all. A send that takes the caller past one is refused whole: `429` with `Retry-After` when it would fit later, `422` when it never could (send fewer). Answers the list as `GET` does.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["InvitePeopleBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["InvitePeopleResult"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events/{id}/attendance-requests": {
         parameters: {
             query?: never;
@@ -60036,6 +61162,8 @@ export interface components {
         /** @enum {string} */
         ThemeInput: "light" | "dark" | "system";
         /** @enum {string} */
+        WhoCanMessageInput: "everyone" | "contacts_and_groups" | "contacts";
+        /** @enum {string} */
         TextSizeInput: "small" | "normal" | "large" | "larger";
         CreateDataExportBodyInput: {
             include?: {
@@ -60058,6 +61186,7 @@ export interface components {
             baseLocation?: string | null;
             links?: components["schemas"]["ProfileLinkBodyInput"][];
             dmSharedGroupsOnly?: boolean;
+            whoCanMessage?: components["schemas"]["WhoCanMessageInput"];
             locale?: components["schemas"]["LocaleInput"] | null;
             theme?: components["schemas"]["ThemeInput"] | null;
             textSize?: components["schemas"]["TextSizeInput"] | null;
@@ -60448,6 +61577,9 @@ export interface components {
         };
         ReplaceInviteesBodyInput: {
             emails: string[];
+        };
+        InvitePeopleBodyInput: {
+            userIds: EntityId<"user">[];
         };
         AttendanceDecisionBodyInput: {
             userIds: EntityId<"user">[];
@@ -61574,6 +62706,7 @@ export interface components {
                 groups: components["schemas"]["GroupSummary"][];
                 total: number;
             } | null;
+            isContact: boolean;
         };
         BadgeCounts: {
             unreadNotificationCount: number;
@@ -61591,6 +62724,8 @@ export interface components {
         Locale: "da" | "en" | "kl";
         /** @enum {string} */
         Theme: "light" | "dark" | "system";
+        /** @enum {string} */
+        WhoCanMessage: "everyone" | "contacts_and_groups" | "contacts";
         /** @enum {string} */
         TextSize: "small" | "normal" | "large" | "larger";
         /** @enum {string} */
@@ -61617,6 +62752,7 @@ export interface components {
             boldText: boolean | null;
             highContrast: boolean | null;
             dmSharedGroupsOnly: boolean;
+            whoCanMessage: components["schemas"]["WhoCanMessage"];
             experiments: components["schemas"]["UserFeature"][];
             enabledExperiments: components["schemas"]["UserFeature"][];
             welcome: boolean;
@@ -61660,11 +62796,14 @@ export interface components {
             message: boolean;
             block: boolean;
             unblock: boolean;
+            contact?: boolean;
         };
         ProfileLink: {
             url: string;
             label: string | null;
         };
+        /** @enum {string} */
+        ContactState: "none" | "outgoing" | "incoming" | "contact";
         /** @enum {string} */
         OrganisationMethod: "mitidErhverv" | "theta";
         OrganisationFacts: {
@@ -61697,12 +62836,15 @@ export interface components {
             affiliation: components["schemas"]["GroupSummary"] | null;
             can: components["schemas"]["UserProfileCapabilities"];
             isBot: boolean;
+            contactState?: components["schemas"]["ContactState"];
+            contactRequestId?: EntityId<"contactRequest"> | null;
             organisation?: components["schemas"]["OrganisationFacts"] | null;
             vouchedBy?: components["schemas"]["VouchedBy"][];
         };
         UserMessaging: {
             canMessage: boolean;
             reason: ("no_shared_group" | "recipient_setting") | null;
+            recipientSetting: components["schemas"]["WhoCanMessage"] | null;
             conversationId: EntityId<"conversation"> | null;
             isRequest: boolean | null;
             leftConversationId: EntityId<"conversation"> | null;
@@ -62432,7 +63574,7 @@ export interface components {
             documentCount: number;
         };
         /** @enum {string} */
-        NotificationType: "unknown" | "reaction" | "membership_approved" | "membership_request" | "group_mention" | "reply" | "invite_accepted" | "event_created" | "event_reminder" | "event_updated" | "event_cancelled" | "event_rsvp" | "event_full" | "content_flagged" | "post_rejected" | "co_comment" | "direct_message" | "dm_report" | "post_created" | "group_comment" | "invite_received" | "media_failed" | "pending_approval" | "event_mention" | "invitee_joined" | "membership_suspended" | "membership_suspension_ended" | "app_notification" | "event_editor_added" | "event_attendance_requested" | "event_attendance_approved" | "event_attendance_declined" | "joined_via_sub_group" | "group_report_resolved" | "event_post" | "content_removed_by_theta" | "group_content_removed_by_theta" | "content_report_resolved" | "theta_message" | "group_chat_opt_in" | "theta_news";
+        NotificationType: "unknown" | "reaction" | "membership_approved" | "membership_request" | "group_mention" | "reply" | "invite_accepted" | "event_created" | "event_reminder" | "event_updated" | "event_cancelled" | "event_rsvp" | "event_full" | "content_flagged" | "post_rejected" | "co_comment" | "direct_message" | "dm_report" | "post_created" | "group_comment" | "invite_received" | "media_failed" | "pending_approval" | "event_mention" | "invitee_joined" | "membership_suspended" | "membership_suspension_ended" | "app_notification" | "event_editor_added" | "event_attendance_requested" | "event_attendance_approved" | "event_attendance_declined" | "joined_via_sub_group" | "group_report_resolved" | "event_post" | "content_removed_by_theta" | "group_content_removed_by_theta" | "content_report_resolved" | "theta_message" | "group_chat_opt_in" | "theta_news" | "contact_request" | "contact_accepted" | "event_invitation";
         NotificationTemplate: {
             key: string;
             params: {
@@ -62787,6 +63929,21 @@ export interface components {
             counts: components["schemas"]["InviteeCounts"];
             added: number;
             removed: number;
+            autoApproved: number;
+        };
+        NamedInvitee: {
+            user: components["schemas"]["UserSummary"];
+            /** @enum {string} */
+            status: "attending" | "declined" | "not_responded";
+            /** Format: date-time */
+            invitedAt: string;
+        };
+        NamedInviteeList: {
+            people: components["schemas"]["NamedInvitee"][];
+        };
+        InvitePeopleResult: {
+            people: components["schemas"]["NamedInvitee"][];
+            added: number;
             autoApproved: number;
         };
         AttendanceRequestCapabilities: {
@@ -64090,6 +65247,26 @@ export interface components {
             permalink: string;
         };
         SearchResult: components["schemas"]["SearchPostHit"] | components["schemas"]["SearchGroupHit"] | components["schemas"]["SearchEventHit"] | components["schemas"]["SearchUserHit"] | components["schemas"]["SearchCommentHit"];
+        ContactRelation: {
+            state: components["schemas"]["ContactState"];
+            requestId: EntityId<"contactRequest"> | null;
+        };
+        Contact: {
+            user: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            since: string;
+        };
+        ContactRequest: {
+            id: EntityId<"contactRequest">;
+            user: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MyContacts: {
+            contacts: components["schemas"]["Contact"][];
+            incoming: components["schemas"]["ContactRequest"][];
+            outgoing: components["schemas"]["ContactRequest"][];
+        };
         TwoStepFactor: {
             id: EntityId<"twoStepFactor">;
             /** @enum {string} */

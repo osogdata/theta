@@ -27,6 +27,7 @@ import {
 } from "../modules/discovery/tsquery.ts";
 import type { Block } from "../lib/body-blocks.ts";
 import { cancellable, type DataContext } from "./context.ts";
+import { contactOfViewerSql } from "./users.ts";
 import type { Locale } from "../lib/i18n.ts";
 
 /**
@@ -1697,8 +1698,10 @@ export async function searchRanked(
    *
    * WHO CAN BE FOUND: everybody who can be reached (DS13: not deleted,
    * deactivated or staged; not suspended; not a bot), EXCEPT somebody who
-   * chose "Kun folk jeg deler en gruppe med" (`dm_shared_groups_only`,
-   * OSO-1341): they are found only by people they share a group with. The
+   * restricted "Hvem kan skrive til dig" (`who_can_message`, OSO-1341): they
+   * are found only by their contacts and people they share a group with, at
+   * both restricted levels (Kontakter R13: at Kun kontakter a group member
+   * still finds them, to send Tilføj som kontakt). The
    * app-store review account stays inside its own groups here as everywhere
    * (`messagingVerdict`), as the one searched for and as the one searching. A
    * block, either way round, hides the person outright. Never the viewer.
@@ -1792,7 +1795,7 @@ export async function searchRanked(
         LEFT JOIN user_profiles up ON up.user_id = u.id
        WHERE (
                pp.user_id IS NOT NULL
-               OR (NOT coalesce(up.dm_shared_groups_only, false)
+               OR ((coalesce(up.who_can_message, 'everyone') = 'everyone' OR ${contactOfViewerSql(ctx, sql`u.id`)})
                    AND NOT u.review_account
                    AND NOT EXISTS (SELECT 1 FROM users me WHERE me.id = ${viewer} AND me.review_account))
              )

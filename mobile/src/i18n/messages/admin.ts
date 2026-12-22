@@ -82,7 +82,7 @@ export default defineMessages({
     linkAlreadyDeleted: "Linket er allerede slettet.",
     couldNotDeleteLink: "Kunne ikke slette linket. Prøv igen.",
     invitePerson: "Inviter en person",
-    inviteHelp: "Søg efter en person, du deler en gruppe med — eller skriv en e-mailadresse for at invitere nogen udefra.",
+    inviteHelp: "Søg efter en af dine kontakter eller en person, du deler en gruppe med. Eller skriv en e-mailadresse for at invitere nogen udefra.",
     namePlaceholder: "Navn eller e-mailadresse…",
     nameLabel: "Navn eller e-mailadresse",
     sendInvitationTo: (email: string) => `Send invitation til ${email}`,
@@ -205,7 +205,7 @@ export default defineMessages({
     linkAlreadyDeleted: "The link has already been deleted.",
     couldNotDeleteLink: "Couldn't delete the link. Please try again.",
     invitePerson: "Invite someone",
-    inviteHelp: "Search for someone you share a group with, or type an email address to invite someone from outside.",
+    inviteHelp: "Search for one of your contacts or someone you share a group with. Or type an email address to invite someone from outside.",
     namePlaceholder: "Name or email address…",
     nameLabel: "Name or email address",
     sendInvitationTo: (email) => `Send an invitation to ${email}`,
@@ -386,5 +386,7 @@ export default defineMessages({
     "adminPage", "adminPageHelp", "adminSection", "alreadyAnswered", "approveAll", "approveAllAsk",
     "approveAllFailed", "approveAllNo", "approveAllYes", "approvedAll", "noteLabel",
     "requestsHeading", "seeAllRequests", "sentA11y",
+    // Contacts count since OSO-2341 (D9): the Greenlandic says shared groups only.
+    "inviteHelp",
   ],
 });

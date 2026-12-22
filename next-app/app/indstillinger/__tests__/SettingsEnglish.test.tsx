@@ -8,7 +8,7 @@ vi.mock("@/components/DataExportRow", () => ({ DataExportRow: () => null }));
 vi.mock("@/lib/hooks/useTwoStep", () => ({ useTwoStep: () => ({ data: undefined }) }));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
   useMe: () => ({
-    data: { id: 4711, name: "Ida", email: "ida@example.com", dmSharedGroupsOnly: false },
+    data: { id: 4711, name: "Ida", email: "ida@example.com", dmSharedGroupsOnly: false, whoCanMessage: "everyone" },
     isLoading: false,
   }),
 }));
@@ -47,6 +47,7 @@ describe("settings in English", () => {
     );
     expect(screen.queryByText("Coming soon")).toBeNull();
     expect(screen.getByRole("radiogroup", { name: "Who can message you" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Only people I share a group with" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Contacts and people I share a group with" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Only contacts" })).toBeInTheDocument();
   });
 });

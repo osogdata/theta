@@ -283,6 +283,10 @@ describe("the write gate", () => {
     "PUT /api/v1/me/group-order",
     "PUT /api/v1/me/blocks/:userId",
     "DELETE /api/v1/me/blocks/:userId",
+    // Kontakter (OSO-2339): saying no, taking back and removing; never adding.
+    "POST /api/v1/me/contact-requests/:id/decline",
+    "DELETE /api/v1/me/contact-requests/:id",
+    "DELETE /api/v1/me/contacts/:userId",
     "DELETE /api/v1/me/verifications/:slug",
     "DELETE /api/v1/me/connected-apps/:slug",
     "POST /api/v1/uploads",

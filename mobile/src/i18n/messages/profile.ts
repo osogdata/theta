@@ -19,6 +19,8 @@ export default defineMessages({
     /** `name` is null for a profile with no name. */
     blockTitle: (name: string | null) => `Bloker ${name ?? "Personen"}?`,
     blockBody: (name: string | null) => `${name ?? "Personen"} kan ikke længere sende dig beskeder. Du kan fjerne blokeringen igen herfra.`,
+    /** After `blockBody` when the two are contacts: a block ends that (OSO-2341, D7). */
+    blockEndsContact: "I bliver også fjernet fra hinandens kontakter.",
     blockFailed: "Personen kunne ikke blokeres. Prøv igen.",
     blocked: (name: string | null) => `${name ?? "Personen"} er blokeret`,
     unblock: "Fjern blokering",
@@ -88,6 +90,7 @@ export default defineMessages({
     block: "Block",
     blockTitle: (name) => `Block ${name ?? "this person"}?`,
     blockBody: (name) => `${name ?? "They"} will no longer be able to send you messages. You can unblock them again here.`,
+    blockEndsContact: "You are also removed from each other's contacts.",
     blockFailed: "Couldn't block this person. Please try again.",
     blocked: (name) => `${name ?? "This person"} is blocked`,
     unblock: "Unblock",
@@ -157,6 +160,8 @@ export default defineMessages({
     block: "Assersoruk",
     blockTitle: (name) => `${name ?? "Inuk"} assersorniarpiuk?`,
     blockBody: (name) => `${name ?? "Inuk"} ilinnut oqariartuutinik nassiussisinnaajunnaassaaq. Assersisimanera ugguuna atorunnaarsissinnaavat.`,
+    // Not yet reviewed (klPending): readers see the Danish.
+    blockEndsContact: "You are also removed from each other's contacts.",
     blockFailed: "Inuk assersorneqarsinnaanngilaq. Misileeqqigit.",
     blocked: (name) => `${name ?? "Inuk"} assersorneqarpoq`,
     unblock: "Assersimajunnaarsiguk",
@@ -213,5 +218,5 @@ export default defineMessages({
     clear: "Peeruk",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["nameChangeOnce", "nameChangeUsed", "verifiedWithMitid"],
+  klPending: ["blockEndsContact", "nameChangeOnce", "nameChangeUsed", "verifiedWithMitid"],
 });

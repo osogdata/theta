@@ -1328,6 +1328,24 @@ describe("push hold", () => {
     expect((await stampsOf(cille)).pushed_at).toEqual(at(60));
   });
 
+  // OSO-2339 (R17): a wave of contact requests buzzes once, then once more, as the bell rolls them up.
+  it("contact requests: the first opens the asker, the summary opens Kontakter", async () => {
+    const request = (name: string, userId: number, stamps?: Parameters<typeof row>[2]) =>
+      row(NOTIFICATION_TYPES.contactRequest, { display_name: name, user_id: userId, contact_request_id: userId }, stamps);
+    const anne = await request("Anne", 101);
+    expect((await push(anne, T0)).expoSent).toBe(1);
+    const bent = await request("Bent", 102);
+    expect((await push(bent, at(5))).skipped).toBe("held");
+    await request("Cille", 103, { heldAt: at(10) });
+    const key = { userId: alice.id, notificationType: NOTIFICATION_TYPES.contactRequest, eventId: null };
+    expect(queue.for(QUEUES.pushSummary)).toEqual([key]);
+    expect(await summarize(key, at(60))).toMatchObject({ covered: 2, expoSent: 1 });
+    expect(expoMessages().map((m) => [m.title, m.data.url])).toEqual([
+      ["Anne vil gerne være din kontakt", "/profil/101"],
+      ["Cille og Bent vil gerne være din kontakt", "/kontakter"],
+    ]);
+  });
+
   it("the summary sends nothing when the held rows were read", async () => {
     await signup("Bent", { heldAt: at(5), read: true });
     const result = await runPushSummaryJob(inviteKey(), at(60));
@@ -1620,6 +1638,9 @@ describe("push hold", () => {
       `theta-hold-${NOTIFICATION_TYPES.eventRsvp}-7`,
     );
     expect(like(NOTIFICATION_TYPES.eventRsvp, {})).toBe("theta-notif-5");
+    expect(like(NOTIFICATION_TYPES.contactRequest, {})).toBe(
+      `theta-hold-${NOTIFICATION_TYPES.contactRequest}-all`,
+    );
   });
 
   it("a non-grouped type is unaffected", async () => {

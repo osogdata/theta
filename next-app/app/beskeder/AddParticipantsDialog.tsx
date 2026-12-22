@@ -270,6 +270,7 @@ export function AddParticipantsDialog({
               excludeIds={conversation.participants.map((p) => p.user.id)}
               maxOthers={Math.max(0, MAX_PARTICIPANTS - conversation.participantCount)}
               autoFocus={!hasLinkPart}
+              browse="everyone"
             />
             {addError && (
               <p role="alert" className="mt-2 text-sm text-destructive">

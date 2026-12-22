@@ -178,7 +178,7 @@ describe("EventAttendanceRequests", () => {
     server.use(
       http.get("*/api/v1/users/:id/messaging", () =>
         HttpResponse.json({
-          data: { canMessage: false, reason: "recipient_setting", conversationId: null, leftConversationId: null, isRequest: false },
+          data: { canMessage: false, reason: "recipient_setting", recipientSetting: "contacts", conversationId: null, leftConversationId: null, isRequest: false },
           meta: { requestId: "r" },
         }),
       ),
@@ -187,7 +187,7 @@ describe("EventAttendanceRequests", () => {
     const anna = (await screen.findByText("Anna")).closest("li")!;
     fireEvent.click(within(anna).getByRole("button", { name: "Skriv til Anna" }));
     expect(await within(anna).findByRole("alert")).toHaveTextContent(
-      "Anna modtager kun beskeder fra folk i fælles grupper.",
+      "Anna modtager kun beskeder fra sine kontakter.",
     );
   });
 

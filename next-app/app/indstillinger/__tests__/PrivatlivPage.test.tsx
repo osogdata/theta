@@ -5,7 +5,10 @@ import PrivatlivPage from "../privatliv/page";
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 vi.mock("@/components/DataExportRow", () => ({ DataExportRow: () => <p>Download dine data</p> }));
 
-const me = vi.hoisted(() => ({ dmSharedGroupsOnly: false }));
+const me = vi.hoisted(() => ({
+  whoCanMessage: "everyone" as string | undefined,
+  dmSharedGroupsOnly: undefined as boolean | undefined,
+}));
 const mutateAsync = vi.hoisted(() => vi.fn<(body: unknown) => Promise<unknown>>(async () => ({})));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({ useMe: () => ({ data: me }) }));
 vi.mock("@/lib/hooks/useProfile", () => ({
@@ -13,7 +16,8 @@ vi.mock("@/lib/hooks/useProfile", () => ({
 }));
 
 afterEach(() => {
-  me.dmSharedGroupsOnly = false;
+  me.whoCanMessage = "everyone";
+  me.dmSharedGroupsOnly = undefined;
   mutateAsync.mockClear();
 });
 
@@ -52,21 +56,42 @@ describe("Privatliv settings", () => {
     expect(screen.getByRole("radio", { name: "Alle" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText(/lander som en anmodning/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("radio", { name: "Kun folk jeg deler en gruppe med" }));
-    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ dmSharedGroupsOnly: true }));
+    fireEvent.click(screen.getByRole("radio", { name: "Kontakter og folk, jeg deler en gruppe med" }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ whoCanMessage: "contacts_and_groups" }));
+  });
+
+  /** Kontakter R13: three levels, most open first, and the help says what each one does. */
+  it("offers Kun kontakter as the third level, and explains all three", async () => {
+    render(<PrivatlivPage />);
+    expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual([
+      "Alle",
+      "Kontakter og folk, jeg deler en gruppe med",
+      "Kun kontakter",
+    ]);
+    expect(screen.getByText(/kan andre end dine kontakter ikke starte en samtale med dig/)).toBeInTheDocument();
+    expect(screen.getByText(/Samtaler, du allerede har, fortsætter som før/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Kun kontakter" }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ whoCanMessage: "contacts" }));
   });
 
   it("shows the stored choice, and says so when a save fails", async () => {
-    me.dmSharedGroupsOnly = true;
+    me.whoCanMessage = "contacts";
     mutateAsync.mockRejectedValueOnce(new Error("nej"));
     render(<PrivatlivPage />);
-    expect(screen.getByRole("radio", { name: "Kun folk jeg deler en gruppe med" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(screen.getByRole("radio", { name: "Kun kontakter" })).toHaveAttribute("aria-checked", "true");
 
     fireEvent.click(screen.getByRole("radio", { name: "Alle" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Noget gik galt. Prøv igen.");
+  });
+
+  it.each([
+    [true, "Kontakter og folk, jeg deler en gruppe med"],
+    [false, "Alle"],
+  ])("on an older backend without whoCanMessage, dmSharedGroupsOnly %s chooses %s", (only, chosen) => {
+    me.whoCanMessage = undefined;
+    me.dmSharedGroupsOnly = only;
+    render(<PrivatlivPage />);
+    expect(screen.getByRole("radio", { name: chosen })).toHaveAttribute("aria-checked", "true");
   });
 
   it("links to the privacy policy", () => {

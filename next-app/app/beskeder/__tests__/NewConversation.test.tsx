@@ -138,6 +138,7 @@ type Answer = Partial<{
   leftConversationId: number | null;
   canMessage: boolean;
   reason: "no_shared_group" | "recipient_setting" | null;
+  recipientSetting: "contacts_and_groups" | "contacts" | null;
   firstMessageIsRequest: boolean;
   recipientReadOnly: boolean;
 }>;
@@ -264,7 +265,7 @@ describe("Ny besked — the inbox's own, a To field in the middle pane (OSO-1563
   it("finds you too, for a note to yourself, and opens the notes you have", async () => {
     renderDraft();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "t" } });
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("t", undefined, true, false);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("t", undefined, true, false, false, undefined);
 
     useRecipientSearchMock.mockReturnValue({ results: [ME], truncated: false });
     messagingAnswers({ conversationId: 55 });
@@ -567,9 +568,15 @@ describe("Ny besked — to one person (?til-id=, a profile's Send besked)", () =
   });
 
   it("names the person's own setting when that is the reason (OSO-1341)", async () => {
-    messagingAnswers({ canMessage: false, reason: "recipient_setting" });
+    messagingAnswers({ canMessage: false, reason: "recipient_setting", recipientSetting: "contacts_and_groups" });
     renderTo(IDA);
-    expect(await screen.findByText("Ida modtager kun beskeder fra folk i fælles grupper.")).toBeInTheDocument();
+    expect(await screen.findByText("Ida modtager kun beskeder fra sine kontakter og folk i fælles grupper.")).toBeInTheDocument();
+  });
+
+  it("says contacts only when that is the person's level (Kontakter R13)", async () => {
+    messagingAnswers({ canMessage: false, reason: "recipient_setting", recipientSetting: "contacts" });
+    renderTo(IDA);
+    expect(await screen.findByText("Ida modtager kun beskeder fra sine kontakter.")).toBeInTheDocument();
   });
 
   it("writes to yourself with no request said, and opens the notes you already have", async () => {
@@ -772,7 +779,7 @@ describe("Ny besked — limited to one group (?gruppe=)", () => {
 
     expect(useV1GroupMock).toHaveBeenCalledWith("haven");
     // A group's members: you are not offered there.
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", "haven", false, false);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", "haven", false, false, false, undefined);
     expect(screen.getByText("Medlemmer af Haven")).toBeInTheDocument();
   });
 
@@ -830,7 +837,7 @@ describe("Ny besked — limited to one group (?gruppe=)", () => {
   ])("is the plain search for %s", (_, arrange) => {
     arrange();
     renderDraft("gruppe=findes-ikke");
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, true, false);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, true, false, false, undefined);
     expect(screen.queryByText(/Medlemmer af/)).not.toBeInTheDocument();
     expect(selectAll()).not.toBeInTheDocument();
   });

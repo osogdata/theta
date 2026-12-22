@@ -72,7 +72,12 @@ export function Button({
       hitSlop={hitSlop}
       disabled={busy || disabled}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      // Always a name of its own, never the children's: Android keeps the last
+      // contentDescription it was given when the label goes from set to unset,
+      // so a button named by its words was read as "busy" after its spinner, or
+      // by its previous label after a state change (OSO-2341 QA). The icon's
+      // glyph stays out of the name too.
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
       accessibilityLanguage={lang}
       accessibilityState={{ busy, disabled: busy || disabled || waiting }}

@@ -690,7 +690,7 @@ describe("ConversationMenu — adding a group's members", () => {
       hasMore: false,
       nextCursor: null,
     });
-    const refusal = "Dina Dahl modtager kun beskeder fra folk i fælles grupper";
+    const refusal = "Dina Dahl modtager kun beskeder fra sine kontakter og folk i fælles grupper";
     addParticipantsMock.mockRejectedValueOnce(new ThetaError({ code: "forbidden", message: refusal, status: 403 }));
     openAdd([group(10, "haven", "Haven", [bo, carla])]);
 
@@ -736,13 +736,15 @@ describe("ConversationMenu — adding a group's members", () => {
     );
     openAdd([group(10, "haven", "Haven", [bo, carla]), group(12, "by", "Byen", [bo, carla])]);
     const haven = await screen.findByRole("button", { name: "Vælg alle fra Haven" });
-    expect(searchRecipientsMock).not.toHaveBeenCalled();
+    // Not the picker's own empty-field list (OSO-2340), which names no group.
+    const groupReads = () => searchRecipientsMock.mock.calls.filter(([, slug]) => slug);
+    expect(groupReads()).toHaveLength(0);
 
     fireEvent.click(haven);
     expect(await screen.findByText("Der er ingen nye at tilføje fra Haven")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Vælg alle fra Byen" }));
     expect(await screen.findByText("Du kan højst have 100 deltagere i en samtale")).toBeInTheDocument();
-    expect(searchRecipientsMock).toHaveBeenCalledTimes(2);
+    expect(groupReads()).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Tilføj" })).toBeDisabled();
   });
 

@@ -5,9 +5,19 @@ import { clearSessionCache } from "../src/auth/session-cache.ts";
 import { resetConfig } from "../src/config.ts";
 import { buildServer } from "../src/server.ts";
 import { hashToken, mintToken } from "../src/auth/tokens.ts";
+import { jobQueue, QUEUES, RecordingQueue, setJobQueue } from "../src/modules/notifications/queue.ts";
 import { NOTIFICATION_TYPES } from "../src/modules/notifications/types.ts";
 import { createInvite } from "./auth-helpers.ts";
-import { admin, closeFactories, createGroup, createMembership, createPost, createUser, uniq } from "./factories.ts";
+import {
+  admin,
+  closeFactories,
+  createGroup,
+  createMembership,
+  createPost,
+  createUser,
+  ensureEventHostGroup,
+  uniq,
+} from "./factories.ts";
 import { api, signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
 
@@ -1021,6 +1031,133 @@ describe("review round 3 (OSO-2344)", () => {
   });
 });
 
+describe("Kontakter (OSO-2339)", () => {
+  type Profile = { contactState?: string; can: { contact?: boolean } };
+  const profileOf = async (id: number, cookie: string) => dataOf<Profile>(await call("GET", `/users/${id}`, cookie));
+  const request = (cookie: string, userId: number) => call("POST", "/me/contact-requests", cookie, { userId });
+
+  it("an organisation's account neither sends nor receives a request, and shows no button", async () => {
+    const org = await organisation();
+    const ada = await person({ verified: true });
+    expect((await request(ada.cookie, org.accountId)).statusCode).toBe(404);
+    const orgCookie = await signIn(org.accountId);
+    await admin`UPDATE sessions SET two_step_at = now() WHERE user_id = ${org.accountId}`;
+    const fromOrg = await request(orgCookie, ada.id);
+    expect(fromOrg.statusCode, fromOrg.body).toBe(403);
+    expect(code(fromOrg)).toBe("forbidden");
+    expect(await profileOf(org.accountId, ada.cookie)).toMatchObject({ contactState: "none", can: { contact: false } });
+    expect(await profileOf(ada.id, orgCookie)).toMatchObject({ contactState: "none", can: { contact: false } });
+    expect((await profileOf(org.voucher.id, ada.cookie)).can.contact).toBe(true);
+  });
+
+  it("a vouched-only account is sent no request, in the organisation's group or not, and sends none", async () => {
+    const org = await organisation();
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    const neighbour = await person({ verified: true });
+    await createMembership(neighbour.id, org.groups[0]!.id);
+    const stranger = await person({ verified: true });
+    for (const who of [neighbour, stranger]) {
+      expect((await request(who.cookie, bo.id)).statusCode).toBe(404);
+      expect(await profileOf(bo.id, who.cookie)).toMatchObject({ contactState: "none", can: { contact: false } });
+    }
+    const out = await request(bo.cookie, neighbour.id);
+    expect(code(out)).toBe("organisationScopeOnly");
+    expect((await profileOf(neighbour.id, bo.cookie)).can.contact).toBe(false);
+    expect(await admin`SELECT 1 FROM contact_requests WHERE to_user_id = ${bo.id} OR from_user_id = ${bo.id}`).toHaveLength(0);
+  });
+
+  it("a request that reached somebody before the vouch is not offered to them", async () => {
+    const org = await organisation();
+    const email = `${uniq("bo")}@example.test`;
+    const bo = await person({ email });
+    const ada = await person({ verified: true });
+    expect((await request(ada.cookie, bo.id)).statusCode).toBe(200);
+    const { token } = await invite(org, email);
+    expect((await call("POST", `/organisation-vouches/token/${token}/accept`, bo.cookie)).statusCode).toBe(200);
+    clearSessionCache();
+    const mine = dataOf<{ incoming: unknown[] }>(await call("GET", "/me/contacts", bo.cookie));
+    expect(mine.incoming).toEqual([]);
+  });
+
+  /** A verified person who loses that and is left with only an organisation's vouch. */
+  const becomeVouchedOnly = async (who: { id: number; cookie: string }, email: string) => {
+    const org = await organisation();
+    await admin`UPDATE user_profiles SET verified_at = NULL WHERE user_id = ${who.id}`;
+    const { token } = await invite(org, email);
+    expect((await call("POST", `/organisation-vouches/token/${token}/accept`, who.cookie)).statusCode).toBe(200);
+    clearSessionCache();
+  };
+
+  it("contacts from before a vouch stay contacts on the profile, and can be removed", async () => {
+    const email = `${uniq("bo")}@example.test`;
+    const bo = await person({ verified: true, email });
+    const ada = await person({ verified: true });
+    expect((await request(ada.cookie, bo.id)).statusCode).toBe(200);
+    expect(dataOf<{ state: string }>(await request(bo.cookie, ada.id)).state).toBe("contact");
+    await becomeVouchedOnly(bo, email);
+    expect(await profileOf(bo.id, ada.cookie)).toMatchObject({ contactState: "contact", can: { contact: false } });
+    expect((await call("DELETE", `/me/contacts/${bo.id}`, ada.cookie)).statusCode).toBe(204);
+    expect((await profileOf(bo.id, ada.cookie)).contactState).toBe("none");
+  });
+
+  it("accepting a request from somebody who since became vouched-only declines it", async () => {
+    const email = `${uniq("bo")}@example.test`;
+    const bo = await person({ verified: true, email });
+    const ada = await person({ verified: true });
+    const sent = dataOf<{ requestId: number }>(await request(bo.cookie, ada.id));
+    await becomeVouchedOnly(bo, email);
+    expect(await profileOf(bo.id, ada.cookie)).toMatchObject({ contactState: "incoming", can: { contact: false } });
+    const before = jobQueue();
+    const queue = new RecordingQueue();
+    setJobQueue(queue);
+    try {
+      const res = await call("POST", `/me/contact-requests/${sent.requestId}/accept`, ada.cookie);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(dataOf<{ state: string }>(res).state).toBe("none");
+      expect(queue.for(QUEUES.badgeSync)).toEqual([{ userId: ada.id }]);
+    } finally {
+      setJobQueue(before);
+    }
+    expect(await admin`SELECT 1 FROM contacts WHERE user_a_id IN (${ada.id}, ${bo.id})`).toHaveLength(0);
+    expect(dataOf<{ incoming: unknown[] }>(await call("GET", "/me/contacts", ada.cookie)).incoming).toEqual([]);
+    expect(await admin`
+      SELECT 1 FROM notifications
+       WHERE user_id = ${ada.id} AND actor_id = ${bo.id}
+         AND notification_type = ${NOTIFICATION_TYPES.contactRequest} AND NOT read`).toHaveLength(0);
+    expect((await profileOf(bo.id, ada.cookie)).contactState).toBe("none");
+    // Answered: accepting or declining it again is a 404.
+    expect((await call("POST", `/me/contact-requests/${sent.requestId}/accept`, ada.cookie)).statusCode).toBe(404);
+    expect((await call("POST", `/me/contact-requests/${sent.requestId}/decline`, ada.cookie)).statusCode).toBe(404);
+  });
+
+  it("an event's people invites leave out an organisation's account and a vouched-apart person", async () => {
+    const org = await organisation(2);
+    // In a group with the host from before the vouch, which the organisation does not run.
+    const email = `${uniq("bo")}@example.test`;
+    const bo = await person({ email });
+    const host = await person({ verified: true });
+    const elsewhere = await createGroup({ privacyLevel: "public_group" });
+    for (const id of [host.id, bo.id]) await createMembership(id, elsewhere.id);
+    // The host shares a group with the organisation's account, not the one Bo is vouched into.
+    await createMembership(host.id, org.groups[1]!.id);
+    await ensureEventHostGroup();
+    const { token } = await invite(org, email);
+    expect((await call("POST", `/organisation-vouches/token/${token}/accept`, bo.cookie)).statusCode).toBe(200);
+    expect(await isMember(bo.id, elsewhere.id)).toBe(true);
+    const made = await call("POST", "/events", host.cookie, {
+      title: "Fællesspisning",
+      startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      groupless: true,
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = dataOf<{ id: number }>(made).id;
+    const res = await call("POST", `/events/${id}/people-invites`, host.cookie, { userIds: [bo.id, org.accountId] });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(dataOf<{ people: unknown[] }>(res).people).toEqual([]);
+  });
+});
+
 describe("every write route has a rule for a vouched-only account", () => {
   /** Confined by the handler: the group is in a token or the body. */
   const HANDLER = [
@@ -1046,6 +1183,7 @@ describe("every write route has a rule for a vouched-only account", () => {
     "DELETE /api/v1/events/:id/removals/:userId",
     "PATCH /api/v1/events/:id",
     "POST /api/v1/events/:id/attendance-requests/decisions",
+    "POST /api/v1/events/:id/people-invites",
     "PUT /api/v1/events/:id/editors/:userId",
     "PUT /api/v1/events/:id/invitees",
     "PUT /api/v1/events/:id/removals/:userId",

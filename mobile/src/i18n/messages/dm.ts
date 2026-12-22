@@ -270,7 +270,7 @@ export default defineMessages({
       leftOut > 0
         ? `Opslagets forfatter og dem, der har kommenteret — de første 99. ${leftOut} mere fik ikke plads, for en samtale kan højst have 100 deltagere.`
         : "Opslagets forfatter og dem, der har kommenteret.",
-    noRecipients: (q: string) => `Ingen du kan skrive til hedder «${q}». Du kan skrive til folk, du er i gruppe med.`,
+    noRecipients: (q: string) => `Ingen du kan skrive til hedder «${q}». Du kan skrive til folk, du er i gruppe med, og dine kontakter.`,
     emojiResults: (q: string) => `Resultater for «${q}»`,
     frequentlyUsed: "Ofte brugt",
     groupsOwn: "Gruppernes egne",
@@ -547,7 +547,7 @@ export default defineMessages({
       leftOut > 0
         ? `The post's author and everyone who commented — the first 99. ${leftOut} more didn't fit, as a conversation can have at most 100 participants.`
         : "The post's author and everyone who commented.",
-    noRecipients: (q) => `No one you can write to is called “${q}”. You can write to people you share a group with.`,
+    noRecipients: (q) => `No one you can write to is called “${q}”. You can write to people you share a group with, and your contacts.`,
     emojiResults: (q) => `Results for “${q}”`,
     frequentlyUsed: "Frequently used",
     groupsOwn: "The groups' own",
@@ -820,7 +820,8 @@ export default defineMessages({
       leftOut > 0
         ? `Allagarsiussap allattua oqaaseqarsimasullu — siulliit 99. ${leftOut} ilanngunneqarsinnaanngillat, oqaloqatigiinnermi peqataasut 100-t sinnersinnaanngimmata.`
         : "Allagarsiussap allattua oqaaseqarsimasullu.",
-    noRecipients: (q) => `Allaffigisinnaasanni «${klCase(q, "-mik", "-imik")}» ateqartoqanngilaq. Inuit eqimattameeqatigisatit allaffigisinnaavatit.`,
+    // OSO-2341: reworded (contacts too), an unreviewed draft in klPending.
+    noRecipients: (q) => `Allaffigisinnaasanni «${klCase(q, "-mik", "-imik")}» ateqartoqanngilaq. Inuit eqimattameeqatigisatit attavigisatillu allaffigisinnaavatit.`,
     emojiResults: (q) => `«${q}»: inernerit`,
     frequentlyUsed: "Akulikitsumik atugaasut",
     groupsOwn: "Eqimattat emojii",
@@ -891,5 +892,6 @@ export default defineMessages({
     "startGroup", "startGroupIntro", "startGroupNext", "groupChatFor", "inviteShareTitle",
     "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "leaveGroupChat",
     "chatNotifications", "postCardPush", "postCardPushNotInEffect",
+    "noRecipients",
   ],
 });

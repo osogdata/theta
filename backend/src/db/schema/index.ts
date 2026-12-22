@@ -34,5 +34,6 @@ export * from "./feedback-faq.ts";
 export * from "./people-reads.ts";
 export * from "./theta-news.ts";
 export * from "./two-step.ts";
+export * from "./contacts.ts";
 export * from "./organisations.ts";
 export * from "./search.ts";

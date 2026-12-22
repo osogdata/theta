@@ -218,6 +218,8 @@ function RootStack() {
       <Stack.Screen name="skriv" options={{ presentation: "modal", animation: "default", contentStyle: modalSides, headerShown: true, headerShadowVisible: false, headerTitleStyle: HEADER_TITLE, headerTitleAlign: "center", headerTitle }} />
       {/* Del i Theta (app/del.tsx): where pictures shared from another app go (OSO-1585). */}
       <Stack.Screen name="del" options={{ presentation: "modal", animation: "default", contentStyle: modalSides, headerShown: true, headerShadowVisible: false, headerTitleStyle: HEADER_TITLE, headerTitleAlign: "center", headerTitle }} />
+      {/* Kontakter (app/kontakter.tsx): the list as a sheet over your profile, or wherever a notification is tapped. */}
+      <Stack.Screen name="kontakter" options={{ presentation: "modal", animation: "default", contentStyle: modalSides, headerShown: true, headerShadowVisible: false, headerTitleStyle: HEADER_TITLE, headerTitleAlign: "center", headerTitle }} />
       {/* Anmeld (app/rapporter.tsx): a page pushed over the tabs, with "‹" as every page. */}
       <Stack.Screen name="rapporter" options={{ animation: "default", headerShown: true, headerShadowVisible: false, headerTitleStyle: HEADER_TITLE, headerTitleAlign: "center", headerTitle }} />
       {/* Giv feedback: a dialog over whatever is showing (app/feedback.tsx). */}

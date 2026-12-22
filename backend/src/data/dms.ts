@@ -3,6 +3,7 @@ import { thetaVerifiedAtOf } from "../db/verified.ts";
 import { mutedNow, mutedUntilNow } from "../db/seat-mute.ts";
 import { alias, type PgColumn } from "drizzle-orm/pg-core";
 import {
+  contacts,
   conversationParticipants,
   conversations,
   dmBlocks,
@@ -1758,6 +1759,8 @@ export async function addParticipants(
  * make a blocker's re-seated `declined` seat contact where a non-blocker's
  * `pending` one is none: the block, told.
  *
+ * A CONTACT COUNTS TOO (OSO-2339), whatever their seats.
+ *
  * This is the ONE surviving piece of the plugin's four-clause request
  * predicate, and it now runs once — when a participant row is written — rather
  * than on every inbox render. See quirk Q19.
@@ -1792,8 +1795,26 @@ export async function usersWithPriorContact(
       ),
     );
 
+  /**
+   * AND THE SENDER'S CONTACTS (OSO-2339, D8): a contact's first message lands
+   * in the inbox, and a contact adding you to a group seats you accepted. A
+   * block still wins: it is read by the callers, and it also ends the contact.
+   */
+  const contactRows = await ctx.tx
+    .select({ a: contacts.userAId, b: contacts.userBId })
+    .from(contacts)
+    .where(
+      or(
+        and(eq(contacts.userAId, senderId), inArray(contacts.userBId, unique)),
+        and(eq(contacts.userBId, senderId), inArray(contacts.userAId, unique)),
+      ),
+    );
+
   // `inArray` matched every row, so none is a deleted account's nameless seat.
-  return new Set(rows.map((r) => r.userId!));
+  return new Set([
+    ...rows.map((r) => r.userId!),
+    ...contactRows.map((r) => (r.a === senderId ? r.b : r.a)),
+  ]);
 }
 
 // Blocks

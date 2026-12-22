@@ -38,6 +38,13 @@ export function useRecipientSearch(
   includeSelf = false,
   /** Shared groups only (OSO-1576) — a group invitation by name. */
   sharedGroupsOnly = false,
+  /**
+   * Asked with nothing typed too (Kontakter, OSO-2340): the server then lists
+   * your contacts first, so a picker shows them as it opens.
+   */
+  browse = false,
+  /** A group's id: leave its members out (OSO-2343), for its invitation picker. */
+  notInGroup?: string,
 ): {
   results: UserSearchResult[];
   truncated: boolean;
@@ -49,13 +56,14 @@ export function useRecipientSearch(
   const typed = term.trim();
   const trimmed = useDebounced(typed, 200);
   const { data, error, isError, isFetching, isPaused } = useQuery({
-    queryKey: ["v1", "recipients", trimmed, inGroup ?? "", includeSelf, sharedGroupsOnly],
-    queryFn: () => searchRecipients(trimmed, inGroup, includeSelf, sharedGroupsOnly),
-    enabled: trimmed.length > 0,
+    // The group goes in the key: one group's invite list is not another's, nor Ny besked's.
+    queryKey: ["v1", "recipients", trimmed, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? ""],
+    queryFn: () => searchRecipients(trimmed, inGroup, includeSelf, sharedGroupsOnly, notInGroup),
+    enabled: trimmed.length > 0 || browse,
     staleTime: 60 * 1000,
     retry: retrySearch,
   });
-  const current = typed === trimmed && trimmed.length > 0;
+  const current = typed === trimmed && (trimmed.length > 0 || browse);
   const answered = current && data !== undefined;
   // Asked again (the term typed anew), it is searching, not failed, until the
   // answer; offline, the question cannot go out at all.

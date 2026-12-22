@@ -383,7 +383,7 @@ describe("ProfileHoverCardPanel", () => {
     userMessaging.mockResolvedValueOnce({ canMessage: false, reason: "recipient_setting", conversationId: null, isRequest: null });
     renderPanel(181);
 
-    const reason = await screen.findByText("Asger modtager kun beskeder fra folk i fælles grupper.");
+    const reason = await screen.findByText("Asger modtager kun beskeder fra sine kontakter og folk i fælles grupper.");
     const button = screen.getByRole("button", { name: "Send besked" }) as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     expect(button.getAttribute("aria-disabled")).toBe("true");

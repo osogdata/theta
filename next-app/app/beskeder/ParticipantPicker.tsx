@@ -12,6 +12,7 @@ import { personNameIn, yourselfLabel } from "./participants";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/dmsCompose";
 import searchMessages from "@/lib/i18n/messages/cSearch";
+import contactsMessages from "@/lib/i18n/messages/contacts";
 import { OverlayScrollArea, PANEL_INSET } from "@/components/ui/OverlayScrollArea";
 
 /** The server's cap on one conversation, counting the sender (`MAX_PARTICIPANTS` in backend/src/data/dms.ts). */
@@ -55,6 +56,8 @@ export function ParticipantPicker({
   inGroup,
   self,
   sharedGroupsOnly = false,
+  notInGroup,
+  browse,
   onTerm,
   onAdd,
 }: {
@@ -83,6 +86,17 @@ export function ParticipantPicker({
    * a group invitation by name does not, and asks for this.
    */
   sharedGroupsOnly?: boolean;
+  /** A group's id: its members are not offered (OSO-2343), in its own invitation picker. */
+  notInGroup?: string;
+  /**
+   * WITH NOTHING TYPED, A LIST TO PICK FROM (Kontakter, OSO-2340, spec D9):
+   * the field opens on your contacts, first by the server's ranking, and
+   * `"everyone"` goes on with whoever else the search offers (the people you
+   * share a group with). `"contacts"` is for a picker where those would be
+   * noise: a group's invitation, whose shared groups include the group
+   * itself. Omit it for a caller with its own list for an empty field.
+   */
+  browse?: "everyone" | "contacts";
   /** What is typed, as it is typed: a caller with its own list hides it meanwhile. */
   onTerm?: (term: string) => void;
   /** A "+" after the picked people, which brings the caller's list back to add more (Native's Til field). */
@@ -90,6 +104,7 @@ export function ParticipantPicker({
 }) {
   const t = useT(m);
   const tSearch = useT(searchMessages);
+  const tContacts = useT(contactsMessages);
   const locale = useLocale();
   const personName = personNameIn(locale);
   /** A chip or a row: you are "<name> (dig)", everybody else their name. */
@@ -106,19 +121,34 @@ export function ParticipantPicker({
   useEffect(() => onTerm?.(term), [term, onTerm]);
   const [limitHit, setLimitHit] = useState(false);
   const [open, setOpen] = useState(false);
-  /** Whether the listbox is on screen — the input's ARIA state depends on it. Drawn only once something is typed. */
-  const listOpen = open && term.trim().length > 0;
-  // Escape closes the suggestions, and only while they are on screen — an
-  // Escape with nothing showing is the dialog's. The caret stays in the field.
-  const containerRef = useDismissable<HTMLDivElement>(listOpen, () => setOpen(false));
-  const { results, truncated, answered, failed } = useRecipientSearch(term, inGroup, self != null, sharedGroupsOnly);
+  /** The `autoFocus` focus, still to come: see the field's `onFocus`. */
+  const arrivalFocus = useRef(autoFocus);
+  const blank = term.trim().length === 0;
+  /**
+   * ASKED FOR THE EMPTY-FIELD LIST ONLY ONCE IT IS WANTED: a click, ↓ or a
+   * focus that is not the page's own on arrival. Somebody who types at once
+   * never sends the empty search (a page of 100 and their shared groups).
+   */
+  const [wanted, setWanted] = useState(false);
+  const { results, truncated, answered, failed } = useRecipientSearch(
+    term,
+    inGroup,
+    self != null,
+    sharedGroupsOnly,
+    !!browse && wanted,
+    notInGroup,
+  );
 
   // BY ID, not by handle: `username` is off the wire (O-21), and ten accounts
   // carried a numeric username equal to a different user's id (O-21a), so a
   // case-folded string compare was never an identity test.
   const excluded = new Set([...excludeIds, ...value.map((v) => v.id)]);
   const visible = results.filter(
-    (u) => !excluded.has(u.id) && (u.id !== self?.id || value.length === 0),
+    (u) =>
+      !excluded.has(u.id) &&
+      (u.id !== self?.id || value.length === 0) &&
+      // Nothing typed, a "contacts" picker lists only them.
+      !(blank && browse === "contacts" && !u.isContact),
   );
 
   // The address arm, when the caller wants one and the term looks like one.
@@ -177,6 +207,17 @@ export function ParticipantPicker({
    */
   const shownKey = activeOption ? keyOf(activeOption) : null;
 
+  /**
+   * Whether the listbox is on screen — the input's ARIA state depends on it.
+   * Drawn once something is typed, or with nothing typed for a picker that
+   * browses and has somebody to offer: an empty list under an empty field
+   * says nothing worth saying.
+   */
+  const listOpen = open && (!blank || (!!browse && options.length > 0));
+  // Escape closes the suggestions, and only while they are on screen — an
+  // Escape with nothing showing is the dialog's. The caret stays in the field.
+  const containerRef = useDismissable<HTMLDivElement>(listOpen, () => setOpen(false));
+
   const listboxId = useId();
   const optionId = (index: number) => `${listboxId}-${index}`;
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -230,8 +271,9 @@ export function ParticipantPicker({
   function choose() {
     // Resolved from the key against the list as it is in THIS render, so Enter
     // takes the row the highlight is drawn on and not the one that index held
-    // when the key was pressed.
-    if (!activeOption) return;
+    // when the key was pressed. Not from a list that is shut: a second Enter
+    // after a pick took whoever was on top of it, unseen.
+    if (!listOpen || !activeOption) return;
     if (activeOption.kind === "user") add(activeOption.user);
     else pickEmail(activeOption.email);
   }
@@ -253,6 +295,8 @@ export function ParticipantPicker({
     // makes it their conversation (you are seated in every one you start).
     onChange([...value.filter((v) => v.id !== self?.id), user]);
     setTerm("");
+    // Shut after a pick, everywhere: what is under the field comes next (Ny besked's name,
+    // the group invitation's answer). A click in the field brings the list back.
     setOpen(false);
   }
 
@@ -260,6 +304,153 @@ export function ParticipantPicker({
     setLimitHit(false);
     onChange(value.filter((v) => v.id !== userId));
   }
+
+  /**
+   * WITH NOTHING TYPED, YOUR CONTACTS ARE A GROUP named "Kontakter", seen and
+   * read out (OSO-2340): the server ranks them first, and whoever else the
+   * field offers follows outside it.
+   * Inside the group a row says no "Kontakt" of its own: the group says it.
+   */
+  const firstOther = options.findIndex((o) => o.kind !== "user" || !o.user.isContact);
+  const contactRows = blank && browse ? (firstOther < 0 ? options.length : firstOther) : 0;
+
+  /** One row of the list: a person, or the typed address under them. */
+  const optionRow = (option: (typeof options)[number], index: number) =>
+    option.kind === "user" ? (
+      <button
+        key={`u${option.user.id}`}
+        type="button"
+        role="option"
+        id={optionId(index)}
+        aria-selected={index === active}
+        /**
+         * NOT A TAB STOP. `aria-activedescendant` is a promise that
+         * focus STAYS in the field — it has to, or the next letter
+         * lands somewhere else — and a real `<button>` in the tab
+         * order breaks it from the other side: Tab out of the field
+         * walked every suggestion, each announced as an option
+         * belonging to a listbox nothing was focused inside.
+         * `ActionMenuItem` makes the same move for the same reason.
+         */
+        tabIndex={-1}
+        /**
+         * ON A REAL MOVEMENT, never on `mouseenter`. The list opens
+         * directly under the input, so a pointer left where somebody
+         * clicked the field — the ordinary case — is over the list
+         * the instant it appears, and `mouseenter` would hand the
+         * highlight to whatever row happened to be under it. Someone
+         * who typed a full name and pressed Enter would then add a
+         * different person. `mousemove` only fires once the pointer
+         * actually moves, which is the moment the reader is steering
+         * with it.
+         */
+        onMouseMove={() => {
+          byKeyboard.current = false;
+          setActiveKey(keyOf(option));
+        }}
+        onClick={() => add(option.user)}
+        className={cn(
+          "flex items-center gap-3 w-full px-3 py-2 text-left transition-colors",
+          index === active && "bg-surface-2",
+        )}
+      >
+        {/* `alt=""`: the name is beside it, and the face would
+            say it twice in the option's name. */}
+        <Avatar
+          url={option.user.avatar.small}
+          name={personName(option.user)}
+          alt=""
+          size="sm"
+        />
+        {/* The second line is inside the option, so it is part
+            of its name: "Arne Kristensen, 2 fælles grupper · Os &
+            Data", as the search's people say it (OSO-1427, OSO-1310).
+            On both lines only the long part truncates: what goes
+            before or after it ("2 fælles grupper", "(dig)") does
+            not shrink, so a narrow screen still shows it. */}
+        <span className="min-w-0">
+          <TruncatedWithTail
+            className="text-sm text-foreground"
+            {...nameAndMarker(option.user)}
+            mark={<NameBadgeMark nameVerified={option.user.nameVerified} className="ml-1" />}
+          />
+          {option.user.sharedGroups ? (
+            <TruncatedWithTail
+              className="text-xs text-muted-foreground"
+              lead={
+                <span className="shrink-0 whitespace-pre">
+                  <span className="sr-only">, </span>
+                  {option.user.isContact && index >= contactRows && `${tContacts.contactMark} · `}
+                  {`${tSearch.sharedGroups(option.user.sharedGroups.total)} · `}
+                </span>
+              }
+              text={option.user.sharedGroups.groups.map((g) => g.name).join(", ")}
+              tail=""
+            />
+          ) : (
+            // One of your contacts (OSO-2340): said where the shared groups would be.
+            option.user.isContact && index >= contactRows && (
+              <span className="block text-xs text-muted-foreground">
+                <span className="sr-only">, </span>
+                {tContacts.contactMark}
+              </span>
+            )
+          )}
+        </span>
+      </button>
+    ) : (
+      /* UNDER the people, never above them: the search is scoped to
+         the groups you share, so a name match is the better answer
+         whenever there is one, and the address is what you fall back
+         to for somebody the platform does not know yet. */
+      <button
+        key="email"
+        type="button"
+        role="option"
+        id={optionId(index)}
+        aria-selected={index === active}
+        /**
+         * NOT A TAB STOP. `aria-activedescendant` is a promise that
+         * focus STAYS in the field — it has to, or the next letter
+         * lands somewhere else — and a real `<button>` in the tab
+         * order breaks it from the other side: Tab out of the field
+         * walked every suggestion, each announced as an option
+         * belonging to a listbox nothing was focused inside.
+         * `ActionMenuItem` makes the same move for the same reason.
+         */
+        tabIndex={-1}
+        onMouseMove={() => {
+          byKeyboard.current = false;
+          setActiveKey(keyOf(option));
+        }}
+        onClick={() => pickEmail(option.email)}
+        className={cn(
+          "flex items-center gap-3 w-full px-3 py-2 text-left transition-colors",
+          index > 0 && "border-t border-border",
+          index === active && "bg-surface-2",
+        )}
+      >
+        <span className="w-7 h-7 rounded-full bg-muted flex items-center justify-center text-subtle-foreground shrink-0">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="2" y="4" width="20" height="16" rx="2" />
+            <path d="m22 7-10 6L2 7" />
+          </svg>
+        </span>
+        <span className="min-w-0 text-sm text-foreground truncate">
+          {option.label}
+        </span>
+      </button>
+    );
 
   return (
     <div ref={containerRef} className="group/picker">
@@ -351,7 +542,22 @@ export function ParticipantPicker({
             // it rather than following a person out of the old one.
             setActiveKey(null);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            // The page's own focus on arrival does not open the contacts over it
+            // (Ny besked's "Giv samtalen et navn" is under the field); a typed
+            // letter, a click or ↓ does.
+            if (arrivalFocus.current) {
+              arrivalFocus.current = false;
+              if (blank) return;
+            }
+            setWanted(true);
+            setOpen(true);
+          }}
+          // A click in the field it already has the caret in brings a dismissed or picked-from list back.
+          onClick={() => {
+            setWanted(true);
+            setOpen(true);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Backspace" && term === "" && value.length > 0) {
               remove(value[value.length - 1].id);
@@ -374,7 +580,8 @@ export function ParticipantPicker({
                * with no rows in it yet, because the term survived the
                * dismissal — so that case reads the term, not the rows.
                */
-              const canReopen = !listOpen && term.trim().length > 0;
+              // Never asked yet, ↓ is the asking.
+              const canReopen = !listOpen && (!blank || (!!browse && (options.length > 0 || !wanted)));
               const canMove = listOpen && options.length > 0;
               if (!canReopen && !canMove) return;
 
@@ -386,6 +593,7 @@ export function ParticipantPicker({
                 // highlight at the same time would spend the press on a list
                 // nobody could see, so the first row would be skipped before
                 // it was ever shown.
+                setWanted(true);
                 setOpen(true);
                 return;
               }
@@ -429,134 +637,15 @@ export function ParticipantPicker({
               whose children are not all `option`s is one a screen reader
               reads wrong. */}
           <div role="listbox" id={listboxId} aria-label={t.suggestions}>
-            {options.map((option, index) =>
-              option.kind === "user" ? (
-                <button
-                  key={`u${option.user.id}`}
-                  type="button"
-                  role="option"
-                  id={optionId(index)}
-                  aria-selected={index === active}
-                  /**
-                   * NOT A TAB STOP. `aria-activedescendant` is a promise that
-                   * focus STAYS in the field — it has to, or the next letter
-                   * lands somewhere else — and a real `<button>` in the tab
-                   * order breaks it from the other side: Tab out of the field
-                   * walked every suggestion, each announced as an option
-                   * belonging to a listbox nothing was focused inside.
-                   * `ActionMenuItem` makes the same move for the same reason.
-                   */
-                  tabIndex={-1}
-                  /**
-                   * ON A REAL MOVEMENT, never on `mouseenter`. The list opens
-                   * directly under the input, so a pointer left where somebody
-                   * clicked the field — the ordinary case — is over the list
-                   * the instant it appears, and `mouseenter` would hand the
-                   * highlight to whatever row happened to be under it. Someone
-                   * who typed a full name and pressed Enter would then add a
-                   * different person. `mousemove` only fires once the pointer
-                   * actually moves, which is the moment the reader is steering
-                   * with it.
-                   */
-                  onMouseMove={() => {
-                    byKeyboard.current = false;
-                    setActiveKey(keyOf(option));
-                  }}
-                  onClick={() => add(option.user)}
-                  className={cn(
-                    "flex items-center gap-3 w-full px-3 py-2 text-left transition-colors",
-                    index === active && "bg-surface-2",
-                  )}
-                >
-                  {/* `alt=""`: the name is beside it, and the face would
-                      say it twice in the option's name. */}
-                  <Avatar
-                    url={option.user.avatar.small}
-                    name={personName(option.user)}
-                    alt=""
-                    size="sm"
-                  />
-                  {/* The second line is inside the option, so it is part
-                      of its name: "Arne Kristensen, 2 fælles grupper · Os &
-                      Data", as the search's people say it (OSO-1427, OSO-1310).
-                      On both lines only the long part truncates: what goes
-                      before or after it ("2 fælles grupper", "(dig)") does
-                      not shrink, so a narrow screen still shows it. */}
-                  <span className="min-w-0">
-                    <TruncatedWithTail
-                      className="text-sm text-foreground"
-                      {...nameAndMarker(option.user)}
-                      mark={<NameBadgeMark nameVerified={option.user.nameVerified} className="ml-1" />}
-                    />
-                    {option.user.sharedGroups && (
-                      <TruncatedWithTail
-                        className="text-xs text-muted-foreground"
-                        lead={
-                          <span className="shrink-0 whitespace-pre">
-                            <span className="sr-only">, </span>
-                            {`${tSearch.sharedGroups(option.user.sharedGroups.total)} · `}
-                          </span>
-                        }
-                        text={option.user.sharedGroups.groups.map((g) => g.name).join(", ")}
-                        tail=""
-                      />
-                    )}
-                  </span>
-                </button>
-              ) : (
-                /* UNDER the people, never above them: the search is scoped to
-                   the groups you share, so a name match is the better answer
-                   whenever there is one, and the address is what you fall back
-                   to for somebody the platform does not know yet. */
-                <button
-                  key="email"
-                  type="button"
-                  role="option"
-                  id={optionId(index)}
-                  aria-selected={index === active}
-                  /**
-                   * NOT A TAB STOP. `aria-activedescendant` is a promise that
-                   * focus STAYS in the field — it has to, or the next letter
-                   * lands somewhere else — and a real `<button>` in the tab
-                   * order breaks it from the other side: Tab out of the field
-                   * walked every suggestion, each announced as an option
-                   * belonging to a listbox nothing was focused inside.
-                   * `ActionMenuItem` makes the same move for the same reason.
-                   */
-                  tabIndex={-1}
-                  onMouseMove={() => {
-                    byKeyboard.current = false;
-                    setActiveKey(keyOf(option));
-                  }}
-                  onClick={() => pickEmail(option.email)}
-                  className={cn(
-                    "flex items-center gap-3 w-full px-3 py-2 text-left transition-colors",
-                    index > 0 && "border-t border-border",
-                    index === active && "bg-surface-2",
-                  )}
-                >
-                  <span className="w-7 h-7 rounded-full bg-muted flex items-center justify-center text-subtle-foreground shrink-0">
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect x="2" y="4" width="20" height="16" rx="2" />
-                      <path d="m22 7-10 6L2 7" />
-                    </svg>
-                  </span>
-                  <span className="min-w-0 text-sm text-foreground truncate">
-                    {option.label}
-                  </span>
-                </button>
-              ),
+            {contactRows > 0 && (
+              <div role="group" aria-labelledby={`${listboxId}-contacts`}>
+                <div id={`${listboxId}-contacts`} role="presentation" className="px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground">
+                  {tContacts.title}
+                </div>
+                {options.slice(0, contactRows).map(optionRow)}
+              </div>
             )}
+            {options.slice(contactRows).map((option, i) => optionRow(option, i + contactRows))}
           </div>
 
           {/* "Nobody" only once the server has answered what is in the field
@@ -582,7 +671,7 @@ export function ParticipantPicker({
               further. Saying so is the difference between "they are not in
               here" and "keep typing" — without it the person simply is not on
               the list and there is no way to reach them. */}
-          {truncated && (
+          {truncated && !(blank && browse === "contacts") && (
             <p className="px-4 py-2 text-xs text-subtle-foreground text-center border-t border-border">
               {t.typeMore}
             </p>

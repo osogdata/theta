@@ -7,6 +7,7 @@ import { VerificationBadgeSchema } from "./verification-refs.ts";
 import { httpUrl } from "../lib/http-url.ts";
 import { LOCALES, t } from "../lib/i18n.ts";
 import { TEXT_SIZES, THEMES } from "../lib/theme.ts";
+import { WHO_CAN_MESSAGE } from "../lib/who-can-message.ts";
 import { USER_FEATURES } from "../data/user-features.ts";
 import userMessages from "../messages/users.ts";
 
@@ -139,8 +140,8 @@ export const SHARED_GROUPS_NAMED = 2;
  * above asks for, in the one operation that pays for it.
  *
  * `sharedGroups` is `null` outside `?messageableBy=me` (a mention or member
- * search does not compute it) and for the viewer themself. Inside it, every
- * other row shares at least one group, because that is the scope's rule.
+ * search does not compute it), for the viewer themself, and for anybody who
+ * shares no group with the viewer (a stranger found by name, a contact).
  */
 export const UserSearchResultSchema = UserSummarySchema.extend({
   sharedGroups: z
@@ -156,6 +157,8 @@ export const UserSearchResultSchema = UserSummarySchema.extend({
       total: z.number().int().positive(),
     })
     .nullable(),
+  /** One of the VIEWER's contacts (OSO-2339): their own relation, so it says nothing about anybody else's. */
+  isContact: z.boolean(),
 }).meta({ id: "UserSearchResult" });
 
 /** `usersRepo.sharedGroupsPreview` on the wire — also an "Anmodninger" row's (OSO-1340). */
@@ -270,6 +273,9 @@ export const LocaleSchema = z.enum(LOCALES).meta({ id: "Locale" });
 /** A colour theme (`lib/theme.ts`). `system` follows the device's own setting. */
 export const ThemeSchema = z.enum(THEMES).meta({ id: "Theme" });
 
+/** "Hvem kan skrive til dig" (`lib/who-can-message.ts`). */
+export const WhoCanMessageSchema = z.enum(WHO_CAN_MESSAGE).meta({ id: "WhoCanMessage" });
+
 /** Udseende's Tekststørrelse (`lib/theme.ts`): 90 / 100 / 115 / 130 %. */
 export const TextSizeSchema = z.enum(TEXT_SIZES).meta({ id: "TextSize" });
 
@@ -348,11 +354,18 @@ export const MeSchema = z
     boldText: z.boolean().nullable(),
     highContrast: z.boolean().nullable(),
     /**
-     * "Hvem kan skrive til dig" (OSO-1341): `false` = Alle (the default),
-     * `true` = only people I share a group with may start a 1:1 with me.
-     * Written by `PATCH /me`.
+     * "Hvem kan skrive til dig" as two levels (OSO-1341), for installed apps
+     * that predate `whoCanMessage`: `false` = Alle (the default), `true` =
+     * either restricted level.
      */
     dmSharedGroupsOnly: z.boolean(),
+    /**
+     * "Hvem kan skrive til dig", three levels (Kontakter R13): `everyone`
+     * (Alle, the default), `contacts_and_groups` (contacts and people I share
+     * a group with), `contacts` (contacts only) may START a conversation with
+     * me; one that exists stays open. Written by `PATCH /me`.
+     */
+    whoCanMessage: WhoCanMessageSchema,
     /**
      * The experiments a site admin has granted this person (OSO-856) —
      * granted, not switched on. Empty for almost everybody. The person's own
@@ -569,6 +582,14 @@ export const UserProfileCapabilitiesSchema = z
     block: z.boolean(),
     /** `DELETE /me/blocks/{userId}`: signed in, not yourself, currently blocked. */
     unblock: z.boolean(),
+    /**
+     * Kontakter (OSO-2339): draw "Tilføj som kontakt". Not yourself, a bot,
+     * somebody the viewer blocked, nor when either side is an organisation's
+     * account or verified only by an organisation's vouch (`POST
+     * /me/contact-requests` answers `404` for such a person). OPTIONAL on
+     * the wire so a profile an older app build kept on disk still matches.
+     */
+    contact: z.boolean().optional(),
   })
   .meta({ id: "UserProfileCapabilities" });
 
@@ -589,6 +610,15 @@ export const ProfileLinkSchema = z
     label: z.string().nullable(),
   })
   .meta({ id: "ProfileLink" });
+
+/**
+ * The caller and one person (Kontakter, OSO-2339, D12): `contact`, a request
+ * of the caller's `outgoing` (a silently declined one too: it still reads
+ * "Anmodning sendt"), a pending one from the person `incoming`, or `none`.
+ */
+export const ContactStateSchema = z
+  .enum(["none", "outgoing", "incoming", "contact"])
+  .meta({ id: "ContactState" });
 
 export const OrganisationMethodSchema = z.enum(["mitidErhverv", "theta"]).meta({ id: "OrganisationMethod" });
 
@@ -685,6 +715,14 @@ export const UserProfileSchema = z
     /** A group's bot, not a person — `users.is_bot`. Drives the AI badge here too (see `UserSummarySchema`). */
     isBot: z.boolean(),
     /**
+     * Kontakter (OSO-2339): the VIEWER's own relation to this person, never
+     * anybody else's. `none` on your own profile. Always sent; optional on the
+     * wire so a profile an older app build kept on disk still matches.
+     */
+    contactState: ContactStateSchema.optional(),
+    /** The request `outgoing`/`incoming` is about, to withdraw, accept or decline; `null` otherwise. */
+    contactRequestId: entityId("contactRequest").nullable().optional(),
+    /**
      * The organisation behind the account (drizzle/0216), or null for a
      * person. OPTIONAL on the wire so fixtures that predate it still match.
      */
@@ -709,8 +747,8 @@ export type UserProfile = z.infer<typeof UserProfileSchema>;
  * a 201"). An extra `reason: "blocked"` here would undo that in one field.
  *
  * `reason` is a lower_snake OPEN enum (D15). `recipient_setting` (OSO-1341):
- * the subject only takes 1:1s from people they share a group with, and the
- * viewer is not one — the subject's own published choice, so it may be named.
+ * the subject's "Hvem kan skrive til dig" refuses the viewer (which level is
+ * `recipientSetting`) — the subject's own published choice, so it may be named.
  * `no_shared_group` is kept for a refusal that is about the sender.
  */
 export const MESSAGING_REFUSAL_REASONS = ["no_shared_group", "recipient_setting"] as const;
@@ -720,6 +758,12 @@ export const UserMessagingSchema = z
     canMessage: z.boolean(),
     /** `null` when `canMessage`. */
     reason: z.enum(MESSAGING_REFUSAL_REASONS).nullable(),
+    /**
+     * With `recipient_setting`, the level that refused (Kontakter R13), so the
+     * client can say it: `contacts_and_groups` ("kontakter og folk i fælles
+     * grupper") or `contacts` ("kun sine kontakter"). `null` otherwise.
+     */
+    recipientSetting: WhoCanMessageSchema.nullable(),
     /** The 1:1 thread these two have, the viewer's seat pending or accepted. `null` for none. */
     conversationId: entityId("conversation").nullable(),
     /** True when that thread is still a REQUEST the viewer has not accepted. */
@@ -924,8 +968,15 @@ export const UpdateMeBodySchema = z
       )
       .max(MAX_PROFILE_LINKS, { error: () => t(userMessages).tooManyLinks(MAX_PROFILE_LINKS) })
       .optional(),
-    /** "Hvem kan skrive til dig" (OSO-1341): `true` = only people I share a group with. */
+    /**
+     * "Hvem kan skrive til dig" as two levels, for installed apps (OSO-1341):
+     * `false` sets Alle; `true` sets `contacts_and_groups` from Alle and
+     * leaves either restricted level as it is. `whoCanMessage` wins when both
+     * are sent.
+     */
     dmSharedGroupsOnly: z.boolean().optional(),
+    /** "Hvem kan skrive til dig", three levels (Kontakter R13; `Me.whoCanMessage`). */
+    whoCanMessage: WhoCanMessageSchema.optional(),
     /** The UI language. `null` clears the choice (back to Danish). */
     locale: LocaleSchema.nullable().optional(),
     /** The colour theme. `null` clears the choice (back to `system`). */
