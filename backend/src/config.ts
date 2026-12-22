@@ -267,6 +267,7 @@ const schema = z.object({
    */
   THETA_PEOPLE_YOU_KNOW: booleanish.default(true),
   THETA_SEARCH_PROVIDER: z.enum(["legacy", "shadow", "corpus"]).default("legacy"),
+  THETA_SEARCH_SHADOW_TIMEOUT_MS: z.coerce.number().int().min(100).max(5000).default(2000),
   /** Lifetime of a `_t` session cookie. Discourse used a year; so do we. */
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(365),
   /**
