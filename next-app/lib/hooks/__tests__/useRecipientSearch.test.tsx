@@ -4,8 +4,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ThetaError } from "@theta/api-client";
 
-const { searchRecipientsMock } = vi.hoisted(() => ({ searchRecipientsMock: vi.fn() }));
+const { searchRecipientsMock, book } = vi.hoisted(() => ({ searchRecipientsMock: vi.fn(), book: { current: [] as unknown[] } }));
 vi.mock("@/lib/api/messages", () => ({ searchRecipients: searchRecipientsMock }));
+vi.mock("../useContacts", () => ({ useContactBook: () => book.current }));
 
 import { useRecipientSearch } from "../useRecipientSearch";
 
@@ -71,5 +72,57 @@ describe("useRecipientSearch", () => {
     const browsing = renderHook(() => useRecipientSearch("", undefined, false, true, true), { wrapper });
     await waitFor(() => expect(browsing.result.current.answered).toBe(true));
     expect(searchRecipientsMock.mock.calls).toEqual([["", undefined, false, true, undefined, undefined]]);
+  });
+
+  /**
+   * OSO-2363 (Kontakter R15): the contacts the term matches show at once, the
+   * server's answer fills in below, once each, and a list with its own rules
+   * drops a contact its answer left out.
+   */
+  describe("your contacts first", () => {
+    const row = (id: number, name: string, isContact: boolean, sharedGroups: unknown = null) => ({
+      id,
+      name,
+      avatar: { small: "", medium: "", large: "" },
+      nameVerified: false,
+      sharedGroups,
+      isContact,
+    });
+    const niels = row(1, "Niels Ørbæk Chemnitz", true);
+    const lisa = row(2, "Lisa Jensen", true);
+    const chemo = row(9, "Chemo Nissen", false);
+    const shared = { groups: [], total: 1 };
+
+    function picker(term: string, sharedGroupsOnly = false) {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      );
+      return renderHook(() => useRecipientSearch(term, undefined, false, sharedGroupsOnly), { wrapper });
+    }
+
+    it("shows a matching contact before the answer, and the answer below it, once each", async () => {
+      book.current = [niels, lisa];
+      let finish: (v: unknown) => void = () => {};
+      searchRecipientsMock.mockReset().mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      const { result } = picker("chem ni");
+      expect(result.current.results.map((u) => u.id)).toEqual([1]);
+      finish({ items: [{ ...niels, sharedGroups: shared }, chemo], hasMore: false });
+      await waitFor(() => expect(result.current.results.map((u) => u.id)).toEqual([1, 9]));
+      // The server's row, with what only it knows.
+      expect(result.current.results[0]!.sharedGroups).toEqual(shared);
+    });
+
+    it("drops a contact a group invitation's answer left out, and keeps it in Ny besked", async () => {
+      book.current = [niels, lisa];
+      searchRecipientsMock.mockReset().mockResolvedValue({ items: [chemo], hasMore: false });
+      const invite = picker("chem", true);
+      await waitFor(() => expect(invite.result.current.answered).toBe(true));
+      expect(invite.result.current.results.map((u) => u.id)).toEqual([9]);
+      const message = picker("chem");
+      await waitFor(() => expect(message.result.current.answered).toBe(true));
+      expect(message.result.current.results.map((u) => u.id)).toEqual([1, 9]);
+      book.current = [];
+    });
   });
 });

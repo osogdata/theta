@@ -1,11 +1,14 @@
 "use client";
 
+import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ThetaError } from "@theta/api-client";
 import { searchRecipients, type UserSearchResult } from "../api/messages";
 import { errorText } from "../errors";
 import { useDebounced } from "./useDebounced";
 import { retrySearch, retryUnlessRefused } from "./queryRetry";
+import { useContactBook } from "./useContacts";
+import { contactsFirst, matchPeople } from "../peopleMatch";
 
 const EMPTY: UserSearchResult[] = [];
 
@@ -57,6 +60,7 @@ export function useRecipientSearch(
 } {
   const typed = term.trim();
   const trimmed = useDebounced(typed, 200);
+  const book = useContactBook();
   const { data, error, isError, isFetching, isPaused } = useQuery({
     // The group and the event go in the key: one invite list is not another's, nor Ny besked's.
     queryKey: ["v1", "recipients", trimmed, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0],
@@ -75,8 +79,43 @@ export function useRecipientSearch(
         ? "offline"
         : failureOf(error, inGroup)
       : null;
-  if (!data) return { results: EMPTY, truncated: false, answered, failed };
-  return { results: data.items, truncated: data.hasMore, answered, failed };
+  /**
+   * YOUR CONTACTS AT ONCE, THE SERVER'S ANSWER BELOW (OSO-2363, Kontakter
+   * R15). The contacts the term matches, by the server's own matcher
+   * (`lib/peopleMatch.ts`), show at the keystroke; with nothing typed in a
+   * picker that browses, all of them. The answer fills in under them, once
+   * each (`contactsFirst`).
+   *
+   * A list with rules of its own (a group's members, a group's invitation,
+   * an event's) drops a contact its answer leaves out, so somebody the send
+   * would refuse is only ever on screen until the server has said so.
+   *
+   * An answer to a shorter term, shown while the debounce runs, keeps only
+   * the people the term in the field still matches, in its order: otherwise
+   * a row the reader has typed past sits under their contacts for 200 ms.
+   * It drops nobody: only the answer to the term in the field may.
+   */
+  const restricted = !!inGroup || sharedGroupsOnly || !!notInGroup || invitableToEvent !== undefined;
+  const local = useMemo(
+    () => (typed ? matchPeople(book, typed) : browse ? book : EMPTY),
+    [book, typed, browse],
+  );
+  const remote = useMemo(() => {
+    if (!data) return undefined;
+    if (current) return data.items;
+    const still = new Set(matchPeople(data.items, typed).map((u) => u.id));
+    return data.items.filter((u) => still.has(u.id));
+  }, [data, current, typed]);
+  const results = useMemo(
+    () =>
+      contactsFirst(local, remote, {
+        restricted: restricted && current,
+        hasMore: data?.hasMore,
+        isContact: (u) => u.isContact,
+      }),
+    [local, remote, restricted, current, data?.hasMore],
+  );
+  return { results: results.length ? results : EMPTY, truncated: current && !!data?.hasMore, answered, failed };
 }
 
 /** Why a people search failed, as the person can act on it (OSO-1172). */

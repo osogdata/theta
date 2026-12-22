@@ -6,6 +6,8 @@ import type { Page, UserSummary } from "@theta/api-client";
 import { thetaApi, dataOf, pageOf } from "@/lib/api/theta";
 import { retryUnlessRefused } from "./queryRetry";
 import { useDebounced } from "./useDebounced";
+import { useContactBook } from "./useContacts";
+import { contactsFirst, matchPeople } from "../peopleMatch";
 
 /**
  * @-MENTION SUGGESTIONS — `GET /users?inGroup={ref}`
@@ -36,22 +38,14 @@ const MAX_SUGGESTIONS = 8;
 const ASK = 20;
 const EMPTY: UserSummary[] = [];
 
-/** Rank people already here (an event's, or a complete answer) the way a person expects their own typing to rank. */
-function filterLocally(users: UserSummary[], term: string): UserSummary[] {
-  const q = term.toLowerCase();
-  const scored: { user: UserSummary; rank: number }[] = [];
-  for (const user of users) {
-    const name = (user.name ?? "").toLowerCase();
-    if (!name) continue;
-    let rank: number;
-    if (name.startsWith(q)) rank = 0;
-    else if (name.split(/\s+/).some((word) => word.startsWith(q))) rank = 1;
-    else if (name.includes(q)) rank = 2;
-    else continue;
-    scored.push({ user, rank });
-  }
-  scored.sort((a, b) => a.rank - b.rank);
-  return scored.slice(0, MAX_SUGGESTIONS).map((s) => s.user);
+/**
+ * People already here (an event's, or a complete answer), matched as the
+ * server matches (`lib/peopleMatch.ts`, OSO-2363), your contacts first among
+ * them, the first `MAX_SUGGESTIONS`.
+ */
+function filterLocally(users: UserSummary[], term: string, contacts: ReadonlySet<number>): UserSummary[] {
+  const found = matchPeople(users, term);
+  return [...found.filter((u) => contacts.has(u.id)), ...found.filter((u) => !contacts.has(u.id))].slice(0, MAX_SUGGESTIONS);
 }
 
 function searchUsers(inGroup: string, q: string): Promise<Page<UserSummary>> {
@@ -78,6 +72,21 @@ export function useUserSearch(
   active = true,
   eventId?: number | null,
 ): UserSummary[] {
+  return useUserSearchState(term, groupRef, active, eventId).users;
+}
+
+/**
+ * `useUserSearch`, and whether the list is the answer to `term` (`settled`):
+ * false while a group's answer to it is still to come. @-tagging needs it to
+ * tell "nobody matched" from "not answered yet" when a space is typed
+ * (`RichTextInput`, OSO-2363).
+ */
+export function useUserSearchState(
+  term: string,
+  groupRef?: string | number,
+  active = true,
+  eventId?: number | null,
+): { users: UserSummary[]; settled: boolean } {
   const ref = groupRef === undefined || eventId != null ? "" : String(groupRef);
 
   const { data: eventPeople } = useQuery({
@@ -91,9 +100,20 @@ export function useUserSearch(
     retry: retryUnlessRefused,
   });
 
+  /**
+   * YOUR CONTACTS FIRST AMONG THE PEOPLE YOU COULD TAG ANYWAY (OSO-2363,
+   * Kontakter R15), and NEVER A CONTACT WHO IS NOT ONE OF THEM: a tag is for
+   * the group's members or the event's people, and a contact outside them
+   * must not be offered, not even until the server has answered. So a
+   * contact shows at the keystroke only once an earlier answer for THIS
+   * group has listed them (`known`), or the event's people do; otherwise the
+   * server's answer brings them, first, as it ranks contacts first.
+   */
+  const book = useContactBook();
+  const contacts = useMemo(() => new Set(book.map((u) => u.id)), [book]);
   const localResults = useMemo(
-    () => (eventPeople && term.length >= 1 ? filterLocally(eventPeople, term) : EMPTY),
-    [eventPeople, term],
+    () => (eventPeople && term.length >= 1 ? filterLocally(eventPeople, term, contacts) : EMPTY),
+    [eventPeople, term, contacts],
   );
 
   const debounced = useDebounced(term, 200);
@@ -113,8 +133,19 @@ export function useUserSearch(
     retry: retryUnlessRefused,
   });
 
-  if (eventId != null) return localResults;
-  if (term.length < 1) return EMPTY;
-  if (complete) return filterLocally(complete.items, term);
-  return debounced === term ? (remote?.items.slice(0, MAX_SUGGESTIONS) ?? EMPTY) : EMPTY;
+  if (eventId != null) return { users: localResults, settled: eventPeople !== undefined };
+  if (term.length < 1) return { users: EMPTY, settled: true };
+  if (complete) return { users: filterLocally(complete.items, term, contacts), settled: true };
+  const known = new Set(
+    qc.getQueriesData<Page<UserSummary>>({ queryKey: ["v1", "user-search", ref] }).flatMap(([, page]) => page?.items.map((u) => u.id) ?? []),
+  );
+  const mine = matchPeople(book.filter((u) => known.has(u.id)), term);
+  const answer = debounced === term ? remote : undefined;
+  const users = contactsFirst<UserSummary>(mine, answer?.items, {
+    restricted: true,
+    hasMore: answer?.hasMore,
+    isContact: (u) => contacts.has(u.id),
+  }).slice(0, MAX_SUGGESTIONS);
+  // No group, nothing to ask: settled on nobody (`GET /users` needs a scope).
+  return { users, settled: answer !== undefined || ref.length === 0 };
 }

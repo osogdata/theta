@@ -4,7 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
+import { vi } from "vitest";
 import { useSiteSearch } from "../useSiteSearch";
+
+const { book } = vi.hoisted(() => ({ book: { current: [] as unknown[] } }));
+vi.mock("../useContacts", () => ({ useContactBook: () => book.current }));
 
 /**
  * `GET /search` IS CURSOR-PAGED AND /soeg HAD NO PAGE TWO.
@@ -262,5 +266,45 @@ describe("useSiteSearch", () => {
     expect(requests).toHaveLength(0);
     expect(result.current.results).toEqual([]);
     expect(result.current.hasMore).toBe(false);
+  });
+});
+
+/**
+ * OSO-2363 (Kontakter R15): your contacts the term matches show at once, at
+ * the top, wherever people are searched; the server's hits follow, a contact
+ * it found too in that contact's place, nobody twice.
+ */
+describe("useSiteSearch with contacts", () => {
+  const avatar = { small: "", medium: "", large: "" };
+  const niels = { id: 5, name: "Niels Ørbæk Chemnitz", avatar, nameVerified: false, sharedGroups: null, isContact: true };
+  afterEach(() => {
+    book.current = [];
+  });
+
+  it("shows a matching contact before the answer, and the server's row for them after it", async () => {
+    book.current = [niels];
+    server.use(
+      http.get("*/api/v1/search", () =>
+        HttpResponse.json({
+          data: [
+            { resultType: "user", id: 5, title: niels.name, user: niels, sharedGroups: { groups: [], total: 2 }, permalink: "/profil/5" },
+            { resultType: "group", id: 5, title: "Chemi", permalink: "/grupper/chemi" },
+          ],
+          page: { nextCursor: null, prevCursor: null, hasMore: false },
+          meta: { requestId: "r" },
+        }),
+      ),
+    );
+    const { result } = renderHook(() => useSiteSearch("chem ni", undefined, { people: true }), { wrapper });
+    expect(result.current.results.map((r) => `${r.resultType}:${r.id}`)).toEqual(["user:5"]);
+    await waitFor(() => expect(result.current.results).toHaveLength(2));
+    expect(result.current.results.map((r) => `${r.resultType}:${r.id}`)).toEqual(["user:5", "group:5"]);
+    expect(result.current.results[0]).toMatchObject({ sharedGroups: { total: 2 } });
+  });
+
+  it("leaves contacts out where people are not searched", () => {
+    book.current = [niels];
+    const { result } = renderHook(() => useSiteSearch("chem", "groups"), { wrapper });
+    expect(result.current.results).toEqual([]);
   });
 });
