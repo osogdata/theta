@@ -141,9 +141,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "invitation would refuse: invited, asked to join, banned. " +
       "NOT A DIRECTORY: one page and no next one (`hasMore` says there was " +
       "more, `nextCursor` is null, a `cursor` is `404`), of at most 20 people; " +
-      "100 for a member listing their group without `q`. Strangers are found " +
-      "from two letters, which match the start of a name. The people served " +
-      "count against the 5,000 a day an account is shown, `429` past it. A " +
+      "100 for a member listing their group without `q`, and the viewer's own contacts whole when neither is given. Strangers are found " +
+      "from two letters, which match the start of a name. The people served, " +
+      "own contacts aside, count against the 5,000 a day an account is shown, `429` past it. A " +
       "group's moderators and platform staff page `inGroup` as before, uncounted.",
     schema: {
       querystring: z.strictObject({
@@ -215,7 +215,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         if (!runsGroup && query.cursor) throw new Problem("notFound");
         // "Vælg alle" lists a member's whole group of up to 100.
         const wholeGroup = access != null && effectiveRole(access) !== null && term === "";
-        const limit = runsGroup || wholeGroup ? limitOf(query) : Math.min(limitOf(query), PEOPLE_PAGE);
+        // Nothing typed and no group: a picker opening on the viewer's contacts, who come first.
+        const opening = access == null && term === "";
+        const limit = runsGroup || wholeGroup || opening ? limitOf(query) : Math.min(limitOf(query), PEOPLE_PAGE);
         const notInGroup = await resolveNotInGroup(ctx, query.notInGroup);
 
         /**
@@ -250,6 +252,12 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           limit,
           after,
         });
+        // Every contact asked for, and others only up to the ordinary page.
+        if (opening) {
+          const shown = Math.max(PEOPLE_PAGE, page.rows.filter((u) => u.isContact).length);
+          page.hasMore ||= page.rows.length > shown;
+          page.rows = page.rows.slice(0, shown);
+        }
         // The picker's "Fælles: …" line, for the whole page in one read.
         const shared =
           query.messageableBy === "me"
@@ -265,7 +273,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         return { page, rows, fingerprint, limit, runsGroup };
       });
 
-      if (!result.runsGroup) await chargePeople(request, result.rows.length);
+      // Not the viewer's own contacts: `GET /me/contacts` lists them whole, and each said yes to it.
+      if (!result.runsGroup) await chargePeople(request, result.rows.filter((u) => !u.isContact).length);
 
       return okPage(
         result.rows,

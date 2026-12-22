@@ -87,7 +87,7 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
  * `isContact` on each), the rest of that answer (shared-group people) left
  * out. `sharedGroupsOnly` and `notInGroup`: a group invitation's scope, as `useRecipientSearch`.
  * Read again by a contact write, which invalidates `["dm", "recipients"]`,
- * and otherwise kept ten minutes: it counts against the day's allowance.
+ * and by a sent invitation; otherwise kept a minute.
  */
 export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false, notInGroup?: string): UserSearchResult[] {
   const api = useApi();
@@ -95,7 +95,7 @@ export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false
     queryKey: ["dm", "recipients", null, sharedGroupsOnly, notInGroup ?? ""],
     queryFn: async () => (await api.searchRecipients("", undefined, false, sharedGroupsOnly, notInGroup)).data,
     enabled,
-    staleTime: 10 * 60_000,
+    staleTime: 60_000,
     retry: retrySearch,
   });
   return useMemo(() => (data ?? []).filter((u) => u.isContact), [data]);

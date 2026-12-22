@@ -9,6 +9,7 @@ import { ConversationInviteLink } from "./ConversationInviteLink";
 import { firstName, otherUsers, startGroupWith } from "./format";
 import { conversationsKey, useApi, useConversation, usePatchConversation } from "./hooks";
 import { MAX_PARTICIPANTS, PersonRow, RecipientField, TypeMore, useContactSuggestions, useReadGroupRecipients, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
+import { useGroup } from "../group/hooks";
 import { useTheme } from "../ui/theme";
 import type { Conversation, GroupSummary, UserSummary } from "./types";
 import { Text, TextInput } from "../ui/Text";
@@ -303,16 +304,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
                   {c.sharedGroups
                     .filter((g) => g.members.length === others.length)
                     .map(({ group }) => (
-                      <Pressable
-                        key={group.id}
-                        onPress={() => void pickGroup(group)}
-                        disabled={reading}
-                        accessibilityRole="button"
-                        accessibilityState={{ disabled: reading, busy: reading }}
-                        style={[styles.pickGroup, { backgroundColor: t.primaryMuted }]}
-                      >
-                        <Text style={{ color: t.primary, fontWeight: "600" }}>{tm.selectAllFrom(group.name)}</Text>
-                      </Pressable>
+                      <PickGroup key={group.id} group={group} busy={reading} onPress={() => void pickGroup(group)} />
                     ))}
                 </View>
                 {list.length > 0 && <Text accessibilityRole="header" style={[styles.section, { color: t.muted }]}>{tk.title}</Text>}
@@ -331,6 +323,25 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
         renderItem={({ item }) => <PersonRow user={item} onPress={() => pick(item)} />}
       />
     </View>
+  );
+}
+
+/** "Vælg alle fra <gruppe>", only for a group one conversation can hold. Its size names nobody, so nobody is counted. */
+function PickGroup({ group, busy, onPress }: { group: GroupSummary; busy: boolean; onPress: () => void }) {
+  const t = useTheme();
+  const tm = useT(m);
+  const { data } = useGroup(group.slug);
+  if (!data || data.memberCount > MAX_PARTICIPANTS) return null;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: busy, busy }}
+      style={[styles.pickGroup, { backgroundColor: t.primaryMuted }]}
+    >
+      <Text style={{ color: t.primary, fontWeight: "600" }}>{tm.selectAllFrom(group.name)}</Text>
+    </Pressable>
   );
 }
 

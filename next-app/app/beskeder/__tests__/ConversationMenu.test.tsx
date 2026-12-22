@@ -37,6 +37,13 @@ vi.mock("@/lib/hooks/useUserMessaging", async (importOriginal) => ({
   useUsersMessaging: (ids: number[]) => ids.map((id) => ({ data: { firstMessageIsRequest: requestFor.ids.has(id) } })),
 }));
 
+// How many each shared group has: "Vælg alle fra" is only for one a conversation can hold.
+const groupSize = vi.hoisted(() => ({ of: {} as Record<string, number> }));
+vi.mock("@/lib/hooks/useGroupPage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hooks/useGroupPage")>()),
+  useV1Group: (slug: string) => ({ data: { memberCount: groupSize.of[slug] ?? 5 } }),
+}));
+
 // The link part is its own business (ConversationInvite.test): here, where the dialog shows it.
 vi.mock("../ConversationInviteLink", () => ({
   ConversationInviteLink: ({ conversationId, name, createAtOnce }: { conversationId: number; name: string; createAtOnce?: boolean }) => (
@@ -746,6 +753,14 @@ describe("ConversationMenu — adding a group's members", () => {
     expect(await screen.findByText("Du kan højst have 100 deltagere i en samtale")).toBeInTheDocument();
     expect(groupReads()).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Tilføj" })).toBeDisabled();
+  });
+
+  it("is not offered for a group no conversation can hold", async () => {
+    groupSize.of = { by: 101 };
+    openAdd([group(10, "haven", "Haven", [bo, carla]), group(12, "by", "Byen", [bo, carla])]);
+    await screen.findByRole("button", { name: "Vælg alle fra Haven" });
+    expect(screen.queryByText("Vælg alle fra Byen")).toBeNull();
+    groupSize.of = {};
   });
 
   it("does not ask to add anybody while a group is being read", async () => {

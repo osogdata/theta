@@ -17,6 +17,7 @@ import composeMessages from "@/lib/i18n/messages/dmsCompose";
 import invite from "@/lib/i18n/messages/dmInvite";
 import { errorText } from "@/lib/errors";
 import { MAX_PARTICIPANTS, ParticipantPicker } from "./ParticipantPicker";
+import { useV1Group } from "@/lib/hooks/useGroupPage";
 import { useReadGroupRecipients } from "@/lib/hooks/useRecipientSearch";
 import { useUsersMessaging } from "@/lib/hooks/useUserMessaging";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
@@ -281,9 +282,7 @@ export function AddParticipantsDialog({
               {conversation.sharedGroups
                 .filter((g) => g.members.length === others.length)
                 .map(({ group }) => (
-                  <Button key={group.id} variant="ghost" size="sm" disabled={reading} onClick={() => void pickGroup(group)}>
-                    {t.selectAllFrom(group.name)}
-                  </Button>
+                  <PickGroup key={group.id} group={group} disabled={reading} onPress={() => void pickGroup(group)} />
                 ))}
             </div>
           </section>
@@ -314,6 +313,18 @@ export function AddParticipantsDialog({
         </DialogFooter>
       )}
     </Dialog>
+  );
+}
+
+/** "Vælg alle fra <gruppe>", only for a group one conversation can hold. Its size names nobody, so nobody is counted. */
+function PickGroup({ group, disabled, onPress }: { group: GroupSummary; disabled: boolean; onPress: () => void }) {
+  const t = useT(m);
+  const { data } = useV1Group(group.slug);
+  if (!data || data.memberCount > MAX_PARTICIPANTS) return null;
+  return (
+    <Button variant="ghost" size="sm" disabled={disabled} onClick={onPress}>
+      {t.selectAllFrom(group.name)}
+    </Button>
   );
 }
 

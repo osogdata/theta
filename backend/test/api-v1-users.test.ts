@@ -837,6 +837,29 @@ describe("GET /api/v1/users", () => {
       expect(await shown(insider.id)).toBe(27 + PEOPLE_PAGE);
     });
 
+    it("opens a picker on every contact, uncounted, and other people only up to a page", async () => {
+      const viewer = await createUser({ name: "Kontakt Haver" });
+      cookies[viewer.id] = await signIn(viewer.id);
+      await createMembership(viewer.id, big.id);
+      const friends: number[] = [];
+      for (let i = 0; i < 22; i += 1) friends.push((await createUser({ name: `Ven ${String(i).padStart(2, "0")}` })).id);
+      const befriend = (id: number) => admin`
+        INSERT INTO contacts (user_a_id, user_b_id)
+        VALUES (${Math.min(viewer.id, id)}, ${Math.max(viewer.id, id)})`;
+      await befriend(friends[0]!);
+
+      const opening = "/api/v1/users?messageableBy=me&limit=100";
+      const few = await get(opening, viewer);
+      expect(ids(few)).toHaveLength(PEOPLE_PAGE);
+      expect(ids(few)[0]).toBe(friends[0]);
+      expect(few.json().page).toMatchObject({ hasMore: true, nextCursor: null });
+      expect(await shown(viewer.id)).toBe(PEOPLE_PAGE - 1);
+
+      for (const id of friends.slice(1)) await befriend(id);
+      expect(ids(await get(opening, viewer))).toEqual(friends);
+      expect(await shown(viewer.id)).toBe(PEOPLE_PAGE - 1);
+    });
+
     it("answers 429 past it, but not to the group's moderator or to staff", async () => {
       for (const u of [insider, moderator]) await spend(u.id);
       const inGroup = `/api/v1/users?inGroup=${big.slug}&q=${STEM}&limit=100`;
