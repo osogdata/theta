@@ -33,6 +33,10 @@ const map = {
   // Special nationwide option (not a DAWA entity). Coordinate ≈ the geographic
   // centre of Denmark, used as the map pin for landsdækkende groups.
   "land:dk": { type: "land", navn: "Danmark", lat: 56.25, lon: 9.6 },
+  // The rest of the Realm, as whole countries only (OSO-1753). The pins sit on
+  // the capitals: Greenland's middle is ice.
+  "land:fo": { type: "land", navn: "Færøerne", lat: 62.01, lon: -6.77 },
+  "land:gl": { type: "land", navn: "Grønland", lat: 64.18, lon: -51.72 },
 };
 
 function add(type, code, navn, x, y) {

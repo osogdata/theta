@@ -123,6 +123,13 @@ describe("PlaceField", () => {
     expect(shapes).toEqual([]);
   });
 
+  it("shows Grønland by name, without asking for an outline", () => {
+    render(<PlaceField areas value={{ baseLocation: "land:gl", point: null }} onChange={vi.fn()} />, { wrapper });
+    expect(screen.getByRole("status")).toHaveTextContent("Grønland");
+    expect(JSON.parse(screen.getByTestId("area").textContent!)).toMatchObject({ token: "land:gl", centre: [64.18, -51.72] });
+    expect(shapes).toEqual([]);
+  });
+
   it("shows the pin, not the area, and Fjern leaves the area it had", () => {
     const onChange = vi.fn();
     render(<PlaceField areas value={{ baseLocation: "kommune:0751", point: { lat: 1, lng: 2 } }} onChange={onChange} />, { wrapper });
