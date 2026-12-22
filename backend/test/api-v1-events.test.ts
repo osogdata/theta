@@ -2198,6 +2198,8 @@ describe("GET /api/v1/events/{id}/posts", () => {
       addToDocuments: false,
       // Their own: deleting it tells nobody (OSO-672).
       removalNotifiesAuthor: false,
+      // Never in an event's discussion (OSO-2354).
+      bookmark: false,
     });
 
     // And the route agrees.

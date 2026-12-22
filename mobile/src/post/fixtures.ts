@@ -213,7 +213,8 @@ function comment(of: FixturePost, author: UserSummary | null, minAgo: number, te
     reactions: NONE,
     replyCount: 0,
     isHidden: false,
-    can: { edit: author?.id === ME.id, delete: author?.id === ME.id, hide: false, unhide: false, react: true, reply: true, flag: author?.id !== ME.id, reportIllegal: author?.id !== ME.id, addToDocuments: of.group.id === HAVE.id, removalNotifiesAuthor: false },
+    isBookmarked: false,
+    can: { edit: author?.id === ME.id, delete: author?.id === ME.id, hide: false, unhide: false, react: true, reply: true, flag: author?.id !== ME.id, reportIllegal: author?.id !== ME.id, addToDocuments: of.group.id === HAVE.id, removalNotifiesAuthor: false, bookmark: true },
     depth: extra.parentId ? 1 : 0,
     state: "comment",
     ...extra,
@@ -290,8 +291,8 @@ const corner = comment(article, PETER, 60 * 6, ["Sådan ser hjørnet ud nu:"], {
 for (const [who, min, text] of [[MAJA, 60 * 5.5, "Hvor er det blevet flot!"], [ANNA, 60 * 5.2, "Er der også kommet lys?"], [PETER, 60 * 5.1, "Ikke endnu, det kommer til foråret."]] as const) {
   comment(article, who, min, [text], { parentId: corner.id });
 }
-comment(article, JONAS, 60 * 5, ["Køb billige cykellygter her!!"], { isHidden: true, can: { edit: false, delete: true, hide: false, unhide: true, react: true, reply: true, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false } });
-comment(article, null, 60 * 4, [], { state: "removed", attachments: [], can: { edit: false, delete: false, hide: false, unhide: false, react: false, reply: false, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false } });
+comment(article, JONAS, 60 * 5, ["Køb billige cykellygter her!!"], { isHidden: true, can: { edit: false, delete: true, hide: false, unhide: true, react: true, reply: true, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false, bookmark: false } });
+comment(article, null, 60 * 4, [], { state: "removed", attachments: [], can: { edit: false, delete: false, hide: false, unhide: false, react: false, reply: false, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false, bookmark: false } });
 comment(article, ME, 60 * 3, ["Jeg tager det op på næste møde ", mention(KAREN)], { editedAt: ago(60 * 2) });
 comment(article, MAJA, 60 * 2, ["Godt. Jeg kan tage billeder med af de farlige steder."]);
 comment(article, ANNA, 60, ["Tak, begge to 🙏"]);
@@ -811,6 +812,39 @@ function attach(ids: { uploadId: number }[] | undefined): Attachment[] {
   return (ids ?? []).map((a, i) => ({ ...image(`upload-${a.uploadId}`), uploadId: eid<"upload">(a.uploadId), position: i }));
 }
 
+// --- Gemte (OSO-2354) ---------------------------------------------------------------
+/** What Jakob saved, newest first: seeded at the first read (every post and thread is in by then). */
+let saves: { id: number; savedAt: string }[] | null = null;
+const commentById = (id: number) => {
+  const root = rootOf(id);
+  return root === undefined ? undefined : threads.get(root)!.find((c) => c.id === id);
+};
+function seededSaves() {
+  const byText = (text: string) => [...threads.values()].flat().find((c) => plainText(c.bodyBlocks).startsWith(text));
+  const picked = [byText("Godt. Jeg kan tage billeder"), byText("Endelig!"), [...posts.values()].find((x) => x.isAnonymous && x.group.id === HAVE.id), byText("Hvor er det blevet flot")];
+  return picked.filter((x) => !!x).map((x, i) => {
+    x.isBookmarked = true;
+    return { id: x.id, savedAt: ago(10 + i * 90) };
+  });
+}
+
+/** `GET /me/saved` in the server's shape: a post's card, or a comment with its post's id and text start, its group and its link. */
+function savedItems(raw: string) {
+  const q = raw.trim().toLocaleLowerCase("da");
+  saves ??= seededSaves();
+  return saves.flatMap(({ id, savedAt }): components["schemas"]["SavedItem"][] => {
+    const card = posts.get(id);
+    const text = (x: { bodyBlocks: Block[] | null; author: UserSummary | null; isAnonymous: boolean }) =>
+      `${plainText(x.bodyBlocks)} ${x.isAnonymous ? "" : (x.author?.name ?? "")}`.toLocaleLowerCase("da");
+    if (card) return !q || text(card).includes(q) ? [{ kind: "post", savedAt, post: card }] : [];
+    const c = commentById(id);
+    const root = c && posts.get(rootOf(id)!);
+    if (!c || !root || c.state === "removed" || (q && !text(c).includes(q))) return [];
+    const { state: _state, depth: _depth, ...rest } = c;
+    return [{ kind: "comment", savedAt, comment: { ...rest, post: { id: root.id, excerpt: plainText(root.bodyBlocks).replace(/\s+/g, " ").trim().slice(0, 80) || null }, group: root.group, permalink: `${root.permalink}#kommentar-${c.id}` } }];
+  });
+}
+
 // --- search (OSO-973) ----------------------------------------------------------------
 /**
  * `GET /search` over the fixtures, in the server's shape (OSO-499): a name
@@ -963,6 +997,16 @@ export function handlePostRequest({ method, path, query, body }: ApiRequest): Ap
     return ok(row);
   }
   if (method === "POST" && path === "/invite-links/1/link") return ok({ url: "https://app.theta.dk/invitationer/link/fixture" });
+  if (method === "GET" && path === "/me/saved") return ok(savedItems(String(query?.q ?? "")), { page: {} });
+  if ((m = path.match(/^\/posts\/(\d+)\/bookmark$/)) && (method === "PUT" || method === "DELETE")) {
+    const id = +m[1];
+    const target = posts.get(id) ?? commentById(id);
+    if (!target) return notFound();
+    saves = (saves ?? seededSaves()).filter((x) => x.id !== id);
+    if (method === "PUT") saves.unshift({ id, savedAt: new Date().toISOString() });
+    target.isBookmarked = method === "PUT";
+    return { status: 204, body: null };
+  }
   if (method === "GET" && path === "/search") return ok(searchHits(String(query?.q ?? ""), query?.types, query?.inGroup), { page: {} });
   // The directory's count (Udforsk grupper): the groups found, and those of them with no place.
   if (method === "GET" && path === "/group-count") return ok({ total: 847, withoutLocation: 812 });
@@ -1024,7 +1068,8 @@ export function handlePostRequest({ method, path, query, body }: ApiRequest): Ap
       reactions: NONE,
       replyCount: 0,
       isHidden: false,
-      can: { edit: true, delete: true, hide: false, unhide: false, react: true, reply: true, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false },
+      isBookmarked: false,
+      can: { edit: true, delete: true, hide: false, unhide: false, react: true, reply: true, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false, bookmark: true },
       depth: 0,
       state: "comment",
     };

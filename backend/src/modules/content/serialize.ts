@@ -552,6 +552,7 @@ export function serializePostComment(
      * which the route refuses for a hidden row whoever asks.
      */
     isHidden: row.isHidden,
+    isBookmarked: row.viewerBookmarked,
     can: commentCapabilities(
       {
         authorId: row.authorId,
@@ -559,6 +560,7 @@ export function serializePostComment(
         isHidden: row.isHidden,
         isPublished: row.publishedAt != null,
         hasFlagged: extras.hasFlagged,
+        mayBookmark: row.viewerMayBookmark,
       },
       viewer,
     ),
@@ -907,6 +909,7 @@ function tombstone(row: CommentPreviewRow): PostComment & { state: "removed" } {
     reactions: { counts: [], mine: null },
     replyCount: row.replyCount,
     isHidden: false,
+    isBookmarked: false,
     can: {
       edit: false,
       delete: false,
@@ -918,6 +921,7 @@ function tombstone(row: CommentPreviewRow): PostComment & { state: "removed" } {
       reportIllegal: false,
       addToDocuments: false,
       removalNotifiesAuthor: false,
+      bookmark: false,
     },
   };
 }

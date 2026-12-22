@@ -22,6 +22,9 @@ export type PostComment = S["PostComment"];
 export type Comment = S["Comment"];
 export type FeedEntry = S["FeedEntry"];
 export type EventPostCard = S["EventPostCard"];
+/** Gemte (OSO-2354): a saved post's card or a saved comment, out of its thread. */
+export type SavedItem = S["SavedItem"];
+export type SavedComment = S["SavedComment"];
 
 // Body blocks (OSO-777, #460). Clients render what they know and skip the rest
 // — the renderer's `default` arms — so a new block type is not a breaking change.
