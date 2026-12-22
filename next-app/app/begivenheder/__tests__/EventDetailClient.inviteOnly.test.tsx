@@ -219,3 +219,30 @@ describe("EventDetailClient — an invite-only event", () => {
     expect(screen.queryByText("Ingen tilmeldte endnu")).toBeNull();
   });
 });
+
+describe("EventDetailClient — Inviter personer (OSO-2342)", () => {
+  const future = { startsAt: "2099-05-01T15:00:00.000Z", endsAt: null };
+
+  it("sits on Deltagere for an organizer, on any event, until it is over", async () => {
+    event = Object.assign(makeEvent({ can: { edit: true, manageAttendance: true } }), future);
+    await renderPage();
+    const heading = screen.getByRole("heading", { name: "Deltagere" });
+    expect(heading.parentElement).toContainElement(screen.getByRole("button", { name: "Inviter personer" }));
+
+    event = Object.assign(makeEvent({ can: { edit: true } }), future, { inviteOnly: false });
+    await renderPage();
+    expect(screen.getAllByRole("button", { name: "Inviter personer" }).length).toBeGreaterThan(0);
+  });
+
+  it("is not there for anybody who may not edit the event", async () => {
+    event = Object.assign(makeEvent({ can: { rsvp: true, manageAttendance: true } }), future);
+    await renderPage();
+    expect(screen.queryByRole("button", { name: "Inviter personer" })).toBeNull();
+  });
+
+  it("is gone once the event has ended", async () => {
+    event = Object.assign(makeEvent({ can: { edit: true } }), { startsAt: "2020-05-01T15:00:00.000Z", endsAt: "2020-05-01T18:00:00.000Z" });
+    await renderPage();
+    expect(screen.queryByRole("button", { name: "Inviter personer" })).toBeNull();
+  });
+});

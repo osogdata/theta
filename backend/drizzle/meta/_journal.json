@@ -1611,6 +1611,13 @@
       "when": 1797861600000,
       "tag": "0229_who_can_message",
       "breakpoints": true
+    },
+    {
+      "idx": 230,
+      "version": "7",
+      "when": 1797862200000,
+      "tag": "0230_event_invitee_withdrawn",
+      "breakpoints": true
     }
   ]
 }

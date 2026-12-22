@@ -35679,7 +35679,7 @@ export interface paths {
         };
         /**
          * Søg efter personer — omtaler, gruppens medlemmer, modtagere til en besked.
-         * @description SCOPE IS REQUIRED (§1.4): without `inGroup` or `messageableBy` this is 400 `scopeRequired`. An unscoped list of everybody a viewer may see is never a screen and always an accident. `page.hasMore=false` is the 'complete, filter locally' signal that replaces the old bespoke `complete` flag and its 300-row cutoff. Staged and deactivated accounts are excluded (DS13). `messageableBy=me` leaves the viewer out unless `includeSelf=true`, which ranks them like anyone else, and fills each row's `sharedGroups` (OSO-1232); every other scope answers it `null`. `messageableBy=me` is `GET /users/{id}/messaging`'s rule (OSO-1576): the people you share an active group with, and — only when `q` is non-empty, so the list cannot be browsed — anybody else you may write to (they take messages from strangers, and you may write to strangers). Your CONTACTS are in it too, even with no `q`, when you may write to them (OSO-2339). Contacts rank first, then those you share a group with, then the rest; a name prefix above a substring inside each. `sharedGroupsOnly=true` keeps it to shared groups and contacts: a group invitation by name accepts nobody else. `isContact` is the viewer's own relation to each row, in every scope. `notInGroup` leaves out that group's active members (OSO-2343), by `inGroup`'s rule: a 404 for a group the viewer may not read. For somebody who may invite there it also leaves out whoever an invitation would refuse: invited, asked to join, banned.
+         * @description SCOPE IS REQUIRED (§1.4): without `inGroup` or `messageableBy` this is 400 `scopeRequired`. An unscoped list of everybody a viewer may see is never a screen and always an accident. `page.hasMore=false` is the 'complete, filter locally' signal that replaces the old bespoke `complete` flag and its 300-row cutoff. Staged and deactivated accounts are excluded (DS13). `messageableBy=me` leaves the viewer out unless `includeSelf=true`, which ranks them like anyone else, and fills each row's `sharedGroups` (OSO-1232); every other scope answers it `null`. `messageableBy=me` is `GET /users/{id}/messaging`'s rule (OSO-1576): the people you share an active group with, and — only when `q` is non-empty, so the list cannot be browsed — anybody else you may write to (they take messages from strangers, and you may write to strangers). Your CONTACTS are in it too, even with no `q`, when you may write to them (OSO-2339). Contacts rank first, then those you share a group with, then the rest; a name prefix above a substring inside each. `sharedGroupsOnly=true` keeps it to shared groups and contacts: a group invitation by name accepts nobody else. `isContact` is the viewer's own relation to each row, in every scope. `notInGroup` leaves out that group's active members (OSO-2343), by `inGroup`'s rule: a 404 for a group the viewer may not read. For somebody who may invite there it also leaves out whoever an invitation would refuse: invited, asked to join, banned. `invitableToEvent` (OSO-2342) keeps only whom `POST /events/{id}/people-invites` from the viewer would add, typed or not: inside a closed group or a members-only event its fellow members, and never anybody already on the event's list (one taken back is offered again), removed from it, or the viewer. The event's organizers only, as on that route: `403` for anybody else, `404` for an event the viewer may not see. A block changes nothing here either.
          */
         get: {
             parameters: {
@@ -35690,6 +35690,7 @@ export interface paths {
                     includeSelf?: "true" | "false";
                     sharedGroupsOnly?: "true" | "false";
                     notInGroup?: string;
+                    invitableToEvent?: number;
                     cursor?: string;
                     limit?: number;
                 };
@@ -53824,7 +53825,7 @@ export interface paths {
         put?: never;
         /**
          * Inviter personer på Theta til en begivenhed.
-         * @description "Inviter personer": the event's organizers only (`can.edit`), on any event. At most 50 `userIds` per call (`422` above). Adds them to the event's invite list, which on an invite-only event lets them in exactly as an invited e-mail address does, and approves a pending request of theirs while seats last (`autoApproved`). Each person new on the list is told once (`event_invitation`, bell and push): never again on a re-invite, never across a block either way, and not if they already said yes or were declined. Left out WITHOUT A WORD: the caller, an account that is gone, anybody the caller could not find in the people picker (`GET /users?messageableBy=me`), somebody the organizers removed, and — unless the event is groupless, or a stranger could open it through its groups (members-only counts as open only when it is invite-only) — anybody who is not an active member of one of its groups that the caller is also in. A block never changes who is added, so neither `added` nor the list says who blocked whom. Two caps per caller per rolling day: 30 people who share no group with them and are not their contacts, and 200 named invites in all. A send that takes the caller past one is refused whole: `429` with `Retry-After` when it would fit later, `422` when it never could (send fewer). Answers the list as `GET` does.
+         * @description "Inviter personer": the event's organizers only (`can.edit`), on any event. At most 50 `userIds` per call (`422` above). Adds them to the event's invite list, which on an invite-only event lets them in exactly as an invited e-mail address does, and approves a pending request of theirs while seats last (`autoApproved`). Each person new on the list is told once (`event_invitation`, bell and push): never again on a re-invite, never across a block either way, and not if they already said yes or were declined. Somebody whose invite was taken back (`DELETE …/people-invites/{userId}`) is put back on the list and counted in `added`, but is not told again and does not count under the caps again. Left out WITHOUT A WORD: the caller, an account that is gone, anybody the caller could not find in the people picker (`GET /users?messageableBy=me`), somebody the organizers removed, and — unless the event is groupless, or a stranger could open it through its groups (members-only counts as open only when it is invite-only) — anybody who is not an active member of one of its groups that the caller is also in. A block never changes who is added, so neither `added` nor the list says who blocked whom. Two caps per caller per rolling day: 30 people who share no group with them and are not their contacts, and 200 named invites in all. A send that takes the caller past one is refused whole: `429` with `Retry-After` when it would fit later, `422` when it never could (send fewer). Answers the list as `GET` does.
          */
         post: {
             parameters: {
@@ -53955,6 +53956,150 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{id}/people-invites/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Træk en invitation ved navn tilbage.
+         * @description The event's organizers only (`can.edit`; `403` otherwise, `404` for an event the caller may not see). Takes the person off the list of people invited by name, as removing an address from `PUT …/invitees` does: on an invite-only event the invite no longer lets them in. It removes nobody from the event (an RSVP they have stays), the person is not told, and their invitation notification stays. It refunds nothing of the caller's daily caps, and a later re-invite does not notify them again. Somebody not on the list, or already taken back, is a no-op. Answers the list as `GET` does.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["NamedInviteeList"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;

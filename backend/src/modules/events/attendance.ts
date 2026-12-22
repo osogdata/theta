@@ -184,7 +184,9 @@ export async function replaceInviteList(
  * a newly listed address is (`replaceInviteList`): a pending request is
  * approved, oldest first, while seats last. Of the rest, those who have not
  * answered yes and were not declined are told, once — a re-invite adds no row
- * and so tells nobody.
+ * and so tells nobody. Somebody whose invite was taken back comes back on the
+ * list and counts in `added` (a pending request approved as for anybody new),
+ * but is neither counted under the caps again nor told again: their row was.
  */
 export async function inviteByName(
   ctx: DataContext,
@@ -196,13 +198,14 @@ export async function inviteByName(
   if (!locked) throw new Problem("notFound");
   const inserted = await eventAttendanceRepo.addNamedInvitees(ctx, input.eventId, input.userIds);
   const added = inserted.map((r) => r.userId);
+  const fresh = inserted.filter((r) => r.fresh);
   // Counted after the write, which the refusal rolls back: the whole send or none of it.
   const now = Date.now();
   const used = await eventAttendanceRepo.namedInvitesSince(ctx, input.organizerId, new Date(now - DAY_MS));
   const m = t(eventMessages);
   refuseOverCap({
     used: used.strangers,
-    inSend: inserted.filter((r) => r.stranger).length,
+    inSend: fresh.filter((r) => r.stranger).length,
     cap: STRANGER_INVITES_PER_DAY,
     oldest: used.oldestStranger,
     now,
@@ -210,7 +213,7 @@ export async function inviteByName(
   });
   refuseOverCap({
     used: used.total,
-    inSend: inserted.length,
+    inSend: fresh.length,
     cap: NAMED_INVITES_PER_DAY,
     oldest: used.oldest,
     now,
@@ -224,7 +227,7 @@ export async function inviteByName(
   await notifyEventInvitation(ctx, {
     eventId: input.eventId,
     actorId: input.organizerId,
-    userIds: added.filter((id) => !answered.has(id)),
+    userIds: fresh.map((r) => r.userId).filter((id) => !answered.has(id)),
   });
   return { added: added.length, autoApproved: approved.length };
 }

@@ -1,9 +1,9 @@
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { dmRefusedSql, thetaVerifiedAtOf } from "../db/verified.ts";
+import { thetaVerifiedAtOf } from "../db/verified.ts";
 import { eventInvitees, eventRsvps, users } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
 import type { DbRsvpStatus, EventCursorPosition } from "./events.ts";
-import { messageableSql, sharesActiveGroupWith } from "./users.ts";
+import { eventInviteGate, namedInvitableSql, sharesActiveGroupWith } from "./users.ts";
 
 /**
  * INVITE-ONLY EVENTS — the requests and the invite list (drizzle/0124,
@@ -333,7 +333,8 @@ export async function replaceInvitees(
  * INVITE BY NAME (OSO-2342, Kontakter D10): put these people on the event's
  * list, and answer who is NEW on it — the only people a caller may tell. The
  * caller is an organizer (`can.edit`). Somebody it may not invite is left out
- * without a word, so nothing here says why:
+ * without a word, so nothing here says why (`namedInvitableSql`, which the
+ * people picker's `invitableToEvent` shares):
  *
  *   not a person      the organizer, a deleted, deactivated or staged account
  *   not findable      the people picker's own rule (`GET /users?messageableBy=me`):
@@ -345,23 +346,28 @@ export async function replaceInvitees(
  *                     from the caller (`dmRefusedSql`). No block is asked here:
  *                     a block must not change who lands on the list.
  *   removed           taken off this (groupless) event by its organizers
- *   a closed group    `app_event_invitable` (drizzle/0228): never past one,
- *                     nor past a members-only event
+ *   a closed group    `app_event_invitable`'s rule (drizzle/0228), read once
+ *                     (`eventInviteGate`): never past one, nor past a
+ *                     members-only event
  *
  * Already on the list is a no-op (the unique key), which is what keeps a
  * re-invite from telling anybody twice. A row is marked `stranger` when the
  * two share no group and are not contacts: the 30-a-day cap counts those
- * (`namedInvitesSince`).
+ * (`namedInvitesSince`). Somebody whose invite was taken back
+ * (`withdrawNamedInvitee`) is put back on the list by clearing the stamp on
+ * their row, through the same gates: answered with `fresh: false`, so the
+ * caller neither counts them under the caps nor tells them again.
  */
 export async function addNamedInvitees(
   ctx: DataContext,
   eventId: number,
   userIds: number[],
-): Promise<{ userId: number; stranger: boolean }[]> {
+): Promise<{ userId: number; stranger: boolean; fresh: boolean }[]> {
   const viewer = ctx.viewer.id;
   if (viewer == null || userIds.length === 0) return [];
   const sharesGroup = sharesActiveGroupWith(ctx, users.id);
-  const rows = await ctx.tx.execute<{ user_id: string | number; stranger: boolean }>(sql`
+  const gate = await eventInviteGate(ctx, eventId);
+  const rows = await ctx.tx.execute<{ user_id: string | number; stranger: boolean; fresh: boolean }>(sql`
     INSERT INTO event_invitees (event_id, user_id, invited_by_id, stranger)
     SELECT ${eventId}, ${users.id}, ${viewer},
            NOT ${sharesGroup} AND NOT EXISTS (
@@ -370,16 +376,31 @@ export async function addNamedInvitees(
                 AND c.user_b_id = greatest(${viewer}::bigint, ${users.id}))
       FROM ${users}
      WHERE ${users.id} IN ${[...new Set(userIds)]}
-       AND ${users.id} <> ${viewer}
-       AND ${users.active} AND NOT ${users.staged} AND ${users.deletedAt} IS NULL
-       AND NOT ${users.isOrganisation}
-       AND NOT ${dmRefusedSql(sql`${viewer}::bigint`, sql`${users.id}`)}
-       AND ${messageableSql(ctx, users.id, sharesGroup)}
-       AND NOT app_event_removed(${eventId}, ${users.id})
-       AND app_event_invitable(${eventId}, ${users.id})
-    ON CONFLICT (event_id, user_id) DO NOTHING
-    RETURNING user_id, stranger`);
-  return [...rows].map((r) => ({ userId: Number(r.user_id), stranger: r.stranger === true }));
+       AND ${namedInvitableSql(ctx, eventId, gate, sharesGroup)}
+    ON CONFLICT (event_id, user_id) DO UPDATE SET withdrawn_at = NULL
+      WHERE event_invitees.withdrawn_at IS NOT NULL
+    RETURNING user_id, stranger, (xmax = 0) AS fresh`);
+  return [...rows].map((r) => ({
+    userId: Number(r.user_id),
+    stranger: r.stranger === true,
+    fresh: r.fresh === true,
+  }));
+}
+
+/**
+ * TAKE BACK A NAMED INVITE (OSO-2342, R14): the person is off the list, and
+ * on an invite-only event the invite no longer lets them in. The row stays,
+ * stamped, so the organizer's caps are not refunded and a re-invite tells
+ * nobody again (drizzle/0230). Their RSVP and their notification are left
+ * alone. Somebody not on the list, or already taken back, is a no-op.
+ */
+export async function withdrawNamedInvitee(ctx: DataContext, eventId: number, userId: number): Promise<void> {
+  await ctx.tx
+    .update(eventInvitees)
+    .set({ withdrawnAt: new Date() })
+    .where(
+      and(eq(eventInvitees.eventId, eventId), eq(eventInvitees.userId, userId), isNull(eventInvitees.withdrawnAt)),
+    );
 }
 
 export interface NamedInviteeRow {
@@ -409,7 +430,7 @@ export async function listNamedInvitees(ctx: DataContext, eventId: number): Prom
       and(eq(users.id, eventInvitees.userId), isNull(users.deletedAt), eq(users.active, true), eq(users.staged, false)),
     )
     .leftJoin(eventRsvps, and(eq(eventRsvps.eventId, eventInvitees.eventId), eq(eventRsvps.userId, users.id)))
-    .where(eq(eventInvitees.eventId, eventId))
+    .where(and(eq(eventInvitees.eventId, eventId), isNull(eventInvitees.withdrawnAt)))
     .orderBy(sql`lower(coalesce(${users.name}, ''))`, asc(users.id));
   return rows.map(({ rsvp, invitedAt, ...user }) => ({
     user,
@@ -422,7 +443,7 @@ export async function listNamedInvitees(ctx: DataContext, eventId: number): Prom
 /**
  * The organizer's invites by name since `since`, all of them and those to
  * STRANGERS, each with its oldest: the two daily caps' counts and their
- * Retry-After.
+ * Retry-After. A taken-back invite still counts: taking back refunds nothing.
  */
 export async function namedInvitesSince(
   ctx: DataContext,

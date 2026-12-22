@@ -1180,6 +1180,7 @@ describe("every write route has a rule for a vouched-only account", () => {
   const ORGANISER = [
     "DELETE /api/v1/events/:id",
     "DELETE /api/v1/events/:id/editors/:userId",
+    "DELETE /api/v1/events/:id/people-invites/:userId",
     "DELETE /api/v1/events/:id/removals/:userId",
     "PATCH /api/v1/events/:id",
     "POST /api/v1/events/:id/attendance-requests/decisions",
