@@ -159,10 +159,10 @@ describe("filing a report with no shared group", () => {
 
   /**
    * The dedupe key is (conversation, reporter, reported), so the same pair can
-   * be reported again from another conversation: the row is kept, but an open
-   * staff case for the pair is not told twice (quirk D8, as for groups).
+   * be reported again from another conversation: the row is kept, and
+   * the staff are told of every report (a group's moderators are not, quirk D8).
    */
-  it("records a second report of the pair from another conversation without telling again", async () => {
+  it("records a second report of the pair from another conversation, and tells the staff of that one too", async () => {
     const f = await strangerRequest();
     const third = await createUser({ name: uniq("Tredje") });
     await createMembership(third.id, f.group.id);
@@ -182,7 +182,7 @@ describe("filing a report with no shared group", () => {
     const rows = await admin<{ group_id: string | null }[]>`
       SELECT group_id FROM dm_reports WHERE reported_by_id = ${f.victim.id} AND reported_user_id = ${f.spammer.id}`;
     expect(rows.map((r) => r.group_id)).toEqual([null, null]);
-    expect(await staffRows(staffA)).toHaveLength(1);
+    expect(await staffRows(staffA)).toHaveLength(2);
   });
 
   it("refuses a duplicate, and says so on the targets", async () => {

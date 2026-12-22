@@ -292,8 +292,9 @@ export const NOTIFICATION_TYPES = {
    * no group, or a group. To every site admin and site moderator but the
    * reporter and the reported (`notifyStaffReport`). `data.subject` says which
    * kind and nothing else does: no names, no content, no actor, no group.
-   * Its own switch (`staffReports`, on `/admin/reports`), pushed at most once
-   * an hour (PUSH_GROUPED_TYPES), never mailed.
+   * Its own switch (`staffReports`, on `/admin/reports`), never mailed. ONE
+   * PUSH PER REPORT, never held or summed up (not in PUSH_GROUPED_TYPES):
+   * working the queue is the staff's job, and a report must not wait.
    */
   staffReport: 1044,
 } as const satisfies Record<string, number>;
@@ -642,8 +643,6 @@ export const PUSH_GROUPED_TYPES: readonly NotificationTypeName[] = [
   "eventAttendanceRequested",
   // OSO-2339 (R17): a wave of contact requests at launch buzzes once, then once more.
   "contactRequest",
-  // Many people report the same thing at once; the staff need one buzz, not thirty.
-  "staffReport",
 ];
 
 /**

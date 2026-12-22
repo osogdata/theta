@@ -1811,7 +1811,7 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "duplicate `(conversation, reporter, reported)` on the same route is refused; an " +
       "evidence-free report from a conversation the reporter opened " +
       "themselves is refused; an already-open case is recorded but not fanned " +
-      "out twice (quirk D8); and `messagesSnapshot` is FROZEN here — the " +
+      "out twice to a group's moderators (quirk D8); and `messagesSnapshot` is FROZEN here — the " +
       "reported user's own messages only, at most ten, each truncated to " +
       "1000 characters, with no message id ever written (quirk D7/Q11).",
     schema: { params: IdParams, body: CreateReportBodySchema },
@@ -1906,8 +1906,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
               });
             }
 
-            // Read BEFORE the insert: a case the moderators already have open
-            // is recorded but not fanned out a second time (quirk D8).
+            // Read BEFORE the insert: a case a group's moderators already have
+            // open is recorded but not fanned out a second time (quirk D8).
             const alreadyOpen = await producersRepo.openDmReportExists(ctx, {
               reporterId: user.id,
               reportedUserId: target.id,
@@ -1937,9 +1937,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
                 reportedUserId: target.id,
               });
             }
-            // Illegal content is told even beside an open report of the pair:
-            // that one may be about something far smaller.
-            if (groupId == null && (category != null || !alreadyOpen)) {
+            // Theta's staff are told of every report, an open case or not.
+            if (groupId == null) {
               await notifyStaffReport(ctx, {
                 subject: "messages",
                 reporterId: user.id,
