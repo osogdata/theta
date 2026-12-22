@@ -1,5 +1,6 @@
 "use client";
 
+import { useFrontendMetric } from "@/lib/hooks/useFrontendMetric";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import type { UploadStatus } from "@/lib/postRaw";
 import { FileChip } from "./FileChip";
@@ -176,6 +177,39 @@ export function VideoPlayer({
   // While it plays, the corner is the browser's controls' (Safari puts
   // fullscreen there): the button steps aside, an open description stays.
   const [playing, setPlaying] = useState(false);
+
+  const recordStartup = useFrontendMetric("video_startup_seconds");
+  const framed = maxHeight != null;
+  const hasDescription = Boolean(description?.trim());
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    // Only ended opens another viewing. A pause cancels a pending start,
+    // but resuming an already counted viewing isn't another start.
+    let started: number | undefined;
+    let counted = false;
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    const cancel = () => { started = undefined; };
+    video.addEventListener("play", () => {
+      if (!counted) started ??= performance.now();
+    }, options);
+    video.addEventListener("playing", () => {
+      if (started === undefined) return;
+      counted = true;
+      const elapsed = performance.now() - started;
+      cancel();
+      recordStartup(Math.min(elapsed / 1000, 120));
+    }, options);
+    video.addEventListener("pause", cancel, options);
+    video.addEventListener("error", cancel, options);
+    video.addEventListener("ended", () => {
+      cancel();
+      counted = false;
+    }, options);
+    return () => listeners.abort();
+  }, [src, hlsUrl, status, failed, framed, hasDescription, recordStartup]);
   const descriptionId = useId();
   const words = description?.trim() || null;
   /**
@@ -285,7 +319,6 @@ export function VideoPlayer({
     };
   }, [hlsUrl, src, status, attempt]);
 
-  const framed = maxHeight != null;
   /**
    * WHAT THE ROW SAYS SHAPES THE BOX; WHAT THE ELEMENT SAYS OVERRULES IT.
    *
