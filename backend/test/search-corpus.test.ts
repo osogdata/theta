@@ -47,6 +47,43 @@ describe("search projection", () => {
     await expect(app`DELETE FROM search_documents`).rejects.toMatchObject({ code: "42501" });
   });
 
+  it("checks the live audience before returning any title ID to a direct app caller", async () => {
+    const viewer = await createUser();
+    const person = await createUser({ name: "ZqTitle Café" });
+    const secret = await createGroup({ name: "ZqTitle Secret", privacyLevel: "secret_group" });
+    const open = await createGroup({ name: "ZqTitle Public" });
+    const [event] = await admin`INSERT INTO events(title,starts_at,is_private) VALUES ('ZqTitle Music',now(),false) RETURNING id`;
+    await admin`INSERT INTO event_groups(event_id,group_id) VALUES (${event!.id},${open.id}),(${event!.id},${secret.id})`;
+    const hits = (kind: string, id: number | null, scope: number | null = null, term = "zqtitle") => app.begin(async (tx) => {
+      await tx`SELECT set_config('app.user_id', ${id == null ? "" : String(id)}, true)`;
+      return (await tx`SELECT * FROM search_title_hits(${kind},${term},${scope}) ORDER BY source_id`).map(r => Number(r.source_id));
+    });
+    expect(await hits("group", null)).toEqual([open.id]);
+    expect(await hits("event", null)).toEqual([Number(event!.id)]);
+    expect(await hits("event", viewer.id, secret.id)).toEqual([]);
+    expect(await hits("event", viewer.id, open.id)).toEqual([Number(event!.id)]);
+    await admin`UPDATE events SET is_private=true WHERE id=${event!.id}`;
+    expect(await hits("event", viewer.id)).toEqual([]);
+    expect(await hits("user", null)).toEqual([]);
+    expect(await hits("user", viewer.id, open.id)).toEqual([]);
+    expect(await hits("user", viewer.id, null, "zqtitle cafe")).toEqual([person.id]);
+    expect(await hits("user", viewer.id, null, "zqtitle%")).toEqual([]);
+    await admin`INSERT INTO user_profiles(user_id, who_can_message) VALUES (${person.id}, 'contacts')
+      ON CONFLICT (user_id) DO UPDATE SET who_can_message='contacts'`;
+    expect(await hits("user", viewer.id)).toEqual([]);
+    await createMembership(viewer.id, secret.id);
+    await createMembership(person.id, secret.id);
+    expect(await hits("user", viewer.id)).toEqual([person.id]);
+    expect(await hits("event", viewer.id, secret.id)).toEqual([Number(event!.id)]);
+    expect(await hits("group", viewer.id)).toContain(secret.id);
+    await admin`INSERT INTO dm_blocks(user_id,blocked_user_id) VALUES (${person.id},${viewer.id})`;
+    expect(await hits("user", viewer.id)).toEqual([]);
+    await admin`UPDATE search_documents SET title='zqtitle stale' WHERE kind='group' AND source_id=${open.id}`;
+    expect(await hits("group", viewer.id, null, "zqtitle stale")).toEqual([]);
+    await admin`SELECT refresh_search_document('group',${open.id})`;
+    expect(await hits("post", viewer.id)).toEqual([]);
+  });
+
   it("never promotes the last link of a group event to global", async () => {
     const a = await createGroup({ name: uniq("first") }), b = await createGroup({ name: uniq("second") });
     const [event] = await admin`INSERT INTO events(title,starts_at,is_private) VALUES ('Musik',now(),false) RETURNING id`;
@@ -235,6 +272,22 @@ describe("ranked corpus transactions", () => {
       WHERE p.oid='public.search_text_hits(tsquery,text,bigint,boolean)'::regprocedure`;
     expect(acl).toEqual({ bypass: true, prosecdef: true, exposed: false });
   });
+});
+
+it("bounds the optional shadow diagnostic timeout and keeps it local to the comparison", async () => {
+  try {
+    vi.stubEnv("THETA_SEARCH_SHADOW_TIMEOUT_MS", "5001"); resetConfig();
+    expect(() => config()).toThrow();
+    vi.stubEnv("THETA_SEARCH_SHADOW_TIMEOUT_MS", "5000"); resetConfig();
+    await drizzle(app).transaction(async (tx) => {
+      for (const mode of ["shadow", "corpus", "legacy"] as const) {
+        await searchRanked({ tx, viewer: ANONYMOUS }, {
+          mode, term: "test", tsQuery: "test:*", types: ["groups"], limit: 1, after: null,
+        });
+        expect((await tx.execute(sql`SHOW statement_timeout`))[0]?.statement_timeout).toBe(mode === "shadow" ? "5s" : "30s");
+      }
+    });
+  } finally { vi.unstubAllEnvs(); resetConfig(); }
 });
 
 it("validates the provider and defaults to legacy", () => {
