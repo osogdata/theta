@@ -1,7 +1,8 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import type { loadHomeFeed } from "@/lib/api/server-reads";
 import { type FeedEntry, type Page } from "@theta/api-client";
 import { thetaApi, pollablePageOf } from "@/lib/api/theta";
 import { retryUnlessRefused } from "./queryRetry";
@@ -32,16 +33,31 @@ import type { FeedSort } from "@/lib/feedSort";
  */
 const FALLBACK_POLL_MS = 10_000;
 
-export function useHomeFeed(sort: FeedSort = "newest") {
+export type HomeFeedSeed = Awaited<ReturnType<typeof loadHomeFeed>>;
+
+export function useHomeFeed(sort: FeedSort = "newest", seed?: HomeFeedSeed) {
+  // A visit owns its wrapper, even if the router replays the same seed object.
+  // React Query keeps the existing wrapper on a warm mount.
+  const [initial] = useState(() =>
+    seed && sort === "newest"
+      ? { seed, data: { pages: [seed.data], pageParams: [null as string | null] } }
+      : undefined
+  );
+  const initialData = sort === "newest" && seed ? initial?.data : undefined;
   const seen = useRef(new Map<string, { state: string; page: Page<FeedEntry> }>());
   const pollAfterMs = useRef<number | null>(null);
 
-  return useInfiniteQuery({
+  const query = useInfiniteQuery({
     queryKey: ["v1", "home-feed", sort],
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) => {
+    initialData,
+    refetchOnMount: (query) => !initialData || query.state.data !== initialData,
+    queryFn: async ({ pageParam, client, queryKey }) => {
       const key = `${sort}|${pageParam ?? ""}`;
-      const previous = seen.current.get(key);
+      const fromServer = pageParam === null && initialData && client.getQueryData(queryKey) === initialData;
+      const previous = seen.current.get(key) ?? (fromServer && initial?.seed.state
+        ? { state: initial.seed.state, page: initial.seed.data }
+        : undefined);
 
       const result = pollablePageOf<FeedEntry>(
         await thetaApi.http.GET("/feed", {
@@ -74,17 +90,30 @@ export function useHomeFeed(sort: FeedSort = "newest") {
     // Bounded to the FIRST page, exactly as the group feed is: an infinite
     // query refetches every loaded page on each tick, and somebody who has
     // scrolled into history is reading, not watching for new posts.
-    refetchInterval: (query) =>
-      typeof document !== "undefined" &&
-      document.visibilityState !== "hidden" &&
-      (query.state.data?.pages.length ?? 0) <= 1
-        ? (pollAfterMs.current ?? FALLBACK_POLL_MS)
-        : (false as const),
+    refetchInterval: (query) => {
+      if (typeof document === "undefined" || document.visibilityState === "hidden" ||
+          (query.state.data?.pages.length ?? 0) > 1) return false;
+      const cadence = initialData && query.state.data === initialData ? initial?.seed.pollAfterMs : null;
+      return pollAfterMs.current ?? cadence ?? FALLBACK_POLL_MS;
+    },
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     staleTime: 0,
     gcTime: 5 * 60 * 1000,
   });
+
+  // Do not spread the tracked result: that subscribes every card to each poll.
+  return {
+    data: query.data,
+    seeded: !!initialData && query.data === initialData,
+    isFetchedAfterMount: query.isFetchedAfterMount,
+    fetchNextPage: query.fetchNextPage,
+    hasNextPage: query.hasNextPage,
+    isFetchingNextPage: query.isFetchingNextPage,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    isFetching: query.isFetching,
+  };
 }
 
 /** The query key a write invalidates. */

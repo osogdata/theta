@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { GroupFeedSort } from "@theta/api-client";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { useTitle } from "@/lib/hooks/useTitle";
-import { useHomeFeed } from "@/lib/hooks/useHomeFeed";
+import { useHomeFeed, type HomeFeedSeed } from "@/lib/hooks/useHomeFeed";
 import { useMyGroups } from "@/lib/hooks/useMyGroups";
 import { useSignedIn } from "@/lib/hooks/useSignedIn";
 import { useFrozenFeedOrder } from "@/lib/hooks/useFrozenFeedOrder";
@@ -70,7 +70,7 @@ function rememberWelcomeDismissed(): void {
   }
 }
 
-export default function FeedClient({ recentDays }: { recentDays: DayCounts[] }) {
+export default function FeedClient({ recentDays, seed }: { recentDays: DayCounts[]; seed?: HomeFeedSeed }) {
   const t = useT(m);
   useTitle(t.title);
   const { data: user, isLoading: userLoading } = useCurrentUser();
@@ -102,13 +102,15 @@ export default function FeedClient({ recentDays }: { recentDays: DayCounts[] }) 
     // card under it on content-unchanged ticks — the per-poll churn the
     // freeze design forbids (OSO-622). The boolean flips exactly once.
     isFetchedAfterMount,
+    seeded,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
     isLoading: feedLoading,
     isError,
     isFetching,
-  } = useHomeFeed(sort);
+  } = useHomeFeed(sort, sortSwitched ? null : seed);
+  const fresh = seeded || isFetchedAfterMount;
   /**
    * ANOTHER SORT WAITS FOR ITS OWN FRESH ANSWER, behind the loader: pages
    * kept from an earlier pick would show at once, unfrozen, and the refetch
@@ -150,7 +152,7 @@ export default function FeedClient({ recentDays }: { recentDays: DayCounts[] }) 
   // the visit, it never invents one (OSO-622; see useFrozenFeedOrder.ts for
   // the self-bump story and every rule the pin encodes).
   const live = data?.pages.flatMap((page) => page.items) ?? [];
-  const { entries, pendingCount, reveal } = useFrozenFeedOrder(live, isFetchedAfterMount, sort);
+  const { entries, pendingCount, reveal } = useFrozenFeedOrder(live, fresh, sort);
 
   // `enabled` per the hook's rule: `GET /groups?member=me` 401s without a
   // session. No request of its own — `SideMenu` mounts it beside us.
@@ -388,7 +390,7 @@ export default function FeedClient({ recentDays }: { recentDays: DayCounts[] }) 
               post={entry.post}
               showGroup
               highlightUnread
-              freshAfterMount={isFetchedAfterMount}
+              freshAfterMount={fresh}
             />
             </Fragment>
           ))}
