@@ -874,6 +874,30 @@ describe("GET /api/v1/users", () => {
       expect((await get(everywhere, siteAdmin)).statusCode).toBe(200);
       expect(await shown(siteAdmin.id)).toBe(0);
     });
+
+    it("counts another person's profile, by an old number too, but not your own or one that is not there", async () => {
+      const OLD = 990_187;
+      await admin`
+        INSERT INTO legacy_ids (entity, old_id, new_id) VALUES ('users', ${OLD}, ${outsider.id})`;
+      const profile = (id: number, as: SeededUser) => get(`/api/v1/users/${id}`, as);
+
+      expect((await profile(outsider.id, insider)).statusCode).toBe(200);
+      expect((await profile(OLD, insider)).json().data.id).toBe(outsider.id);
+      expect(await shown(insider.id)).toBe(2);
+      expect((await profile(insider.id, insider)).statusCode).toBe(200);
+      expect((await profile(OLD + 1, insider)).statusCode).toBe(404);
+      expect(await shown(insider.id)).toBe(2);
+
+      await spend(insider.id);
+      for (const id of [outsider.id, OLD]) {
+        const refused = await profile(id, insider);
+        expect(refused.statusCode).toBe(429);
+        expect(refused.body).not.toContain("Ude Person");
+      }
+      expect((await profile(insider.id, insider)).statusCode).toBe(200);
+      expect((await profile(outsider.id, siteAdmin)).statusCode).toBe(200);
+      expect(await shown(siteAdmin.id)).toBe(0);
+    });
   });
 
   describe("the ?inGroup= content rule", () => {

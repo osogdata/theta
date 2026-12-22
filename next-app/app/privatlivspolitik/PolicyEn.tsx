@@ -214,7 +214,7 @@ export function PolicyEn({ updated }: { updated: string }) {
               you joined is seen only by the group&apos;s admins and
               moderators. So that nobody can collect member lists or names in
               bulk, we count how many people each account is shown today in
-              member lists and searches, and delete
+              member lists, searches and profiles, and delete
               the count again the next day.
             </li>
             <li>
