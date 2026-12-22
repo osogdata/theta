@@ -125,7 +125,7 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/frontend-metrics",
     visibility: PUBLIC,
-    summary: "Record one successful web video start.",
+    summary: "Record one observation of a supported frontend metric.",
     schema: {
       body: z.strictObject({
         metric: z.literal("video_startup_seconds"),

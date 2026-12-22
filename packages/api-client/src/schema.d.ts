@@ -19,7 +19,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Record one successful web video start. */
+        /** Record one observation of a supported frontend metric. */
         post: {
             parameters: {
                 query?: never;

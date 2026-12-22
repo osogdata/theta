@@ -25170,7 +25170,7 @@
   "paths": {
     "/frontend-metrics": {
       "post": {
-        "summary": "Record one successful web video start.",
+        "summary": "Record one observation of a supported frontend metric.",
         "requestBody": {
           "required": true,
           "content": {
