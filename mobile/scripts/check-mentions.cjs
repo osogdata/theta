@@ -120,6 +120,29 @@ const typed = { start: 0, query: "chem ni", text: "@chem ni", caret: 8, typed: f
 const moved = session.mentionStep(typed, "@chem ni", 3, null);
 eq(moved.query, "ch");
 eq(session.mentionStep(moved, "@chem ni", 8, null), null); // and back: plain text now
+// Typed into the middle of a text, in either order, then a tap elsewhere: the query closes.
+const typeInto = (before, after, typedText, caretFirst) => {
+  let open = null;
+  let mid = before;
+  for (const ch of typedText) {
+    const next = mid + ch;
+    if (caretFirst) {
+      open = session.mentionStep(open, mid + after, next.length, open ? { query: open.query, any: true } : null);
+      open = session.mentionStep(open, next + after, next.length, open ? { query: open.query, any: true } : null);
+    } else {
+      open = session.mentionStep(open, next + after, mid.length, null);
+      open = session.mentionStep(open, next + after, next.length, open ? { query: open.query, any: true } : null);
+    }
+    mid = next;
+  }
+  return open;
+};
+for (const caretFirst of [false, true]) {
+  const open = typeInto("Hej ", " og", "@chem ni", caretFirst);
+  eq([caretFirst, open && open.query], [caretFirst, "chem ni"]);
+  eq([caretFirst, session.mentionStep(open, open.text, open.text.length, { query: "chem ni", any: true })], [caretFirst, null]); // a tap at the end
+  eq([caretFirst, session.mentionStep(open, open.text, 1, { query: "chem ni", any: true })], [caretFirst, null]); // a tap at the start
+}
 // Caret first, then a second caret move with no text: that was the caret moving away.
 const ahead = session.mentionStep(typed, "@chem ni", 7, null);
 eq(ahead.query, "chem ni");

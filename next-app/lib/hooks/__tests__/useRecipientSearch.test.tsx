@@ -113,6 +113,22 @@ describe("useRecipientSearch", () => {
       expect(result.current.results[0]!.sharedGroups).toEqual(shared);
     });
 
+    it("reads a group invitation's empty list in the background, so a name typed at once shows its contacts", async () => {
+      book.current = [niels, lisa];
+      searchRecipientsMock.mockReset().mockImplementation((term: string) =>
+        term === "" ? Promise.resolve({ items: [niels], hasMore: false }) : new Promise(() => {}),
+      );
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      );
+      const { result } = renderHook(() => useRecipientSearch("chem", undefined, false, true, false, undefined, undefined, true), { wrapper });
+      expect(result.current.results).toEqual([]);
+      await waitFor(() => expect(result.current.results.map((u) => u.id)).toEqual([1]));
+      expect(searchRecipientsMock).toHaveBeenCalledWith("", undefined, false, true, undefined, undefined);
+      book.current = [];
+    });
+
     it("drops a contact a complete answer left out, in Ny besked too", async () => {
       book.current = [niels, lisa];
       searchRecipientsMock.mockReset().mockResolvedValue({ items: [chemo], hasMore: false });

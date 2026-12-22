@@ -62,5 +62,6 @@ export function mentionStep(
     const matched = shown && shown.query.trim() === before.trim() ? shown.any : true;
     if (mentionClosesOnSpace(m.query, matched)) return null;
   }
-  return { start: m.start, query: m.query, text, caret, typed: textChanged && caret === prev?.caret };
+  // After a caret-first step the caret is already in place: nothing is still to catch up.
+  return { start: m.start, query: m.query, text, caret, typed: textChanged && caret === prev?.caret && !prev?.ahead };
 }

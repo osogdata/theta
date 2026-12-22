@@ -50,6 +50,13 @@ export function useRecipientSearch(
   notInGroup?: string,
   /** An event's id: only whom its "Inviter personer" would add (OSO-2342). */
   invitableToEvent?: number,
+  /**
+   * A picker that browses (`browse` will be asked once it is wanted): with
+   * rules of its own, its list for an empty field is read in the background
+   * at once (OSO-2363), so the contacts it offers are confirmed before
+   * anybody types, and show at the first keystroke.
+   */
+  browses = false,
 ): {
   results: UserSearchResult[];
   truncated: boolean;
@@ -60,9 +67,27 @@ export function useRecipientSearch(
 } {
   const typed = term.trim();
   const trimmed = useDebounced(typed, 200);
-  const book = useContactBook(typed.length > 0 || browse);
   const qc = useQueryClient();
   const scope = [inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0] as const;
+  /**
+   * PREFETCHED, NOT SHOWN: a group's or an event's invitation reads the list
+   * its empty field would show as it mounts, into the cache only, so the
+   * contacts it confirms (`confirmed` below) show at the first letter typed,
+   * even when the field took the focus by itself (`autoFocus`) and was never
+   * clicked. The list stays shut until it is asked for. Never for a list
+   * inside a group (`inGroup`): that one counts against the day's people,
+   * where the list a picker opens on does not.
+   */
+  const prefetch = browses && !inGroup && (sharedGroupsOnly || !!notInGroup || invitableToEvent !== undefined);
+  const book = useContactBook(typed.length > 0 || browse || prefetch);
+  // A query, not a prefetch: when it lands, the list renders again with the contacts it confirmed.
+  useQuery({
+    queryKey: ["v1", "recipients", "", ...scope],
+    queryFn: () => searchRecipients("", inGroup, includeSelf, sharedGroupsOnly, notInGroup, invitableToEvent),
+    enabled: prefetch,
+    staleTime: 60 * 1000,
+    retry: retrySearch,
+  });
   const { data, error, isError, isFetching, isPaused } = useQuery({
     // The group and the event go in the key: one invite list is not another's, nor Ny besked's.
     queryKey: ["v1", "recipients", trimmed, ...scope],

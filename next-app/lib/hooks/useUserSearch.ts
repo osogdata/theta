@@ -126,7 +126,7 @@ export function useUserSearchState(
   const key = (t: string) => ["v1", "user-search", ref, t];
   const complete = Array.from({ length: term.length }, (_, i) => qc.getQueryData<Page<UserSummary>>(key(term.slice(0, i + 1))))
     .find((page) => page && !page.hasMore);
-  const { data: remote, isError: failed } = useQuery({
+  const { data: remote, isError: failed, isFetching } = useQuery({
     queryKey: key(debounced),
     queryFn: () => searchUsers(ref, debounced),
     enabled: active && ref.length > 0 && debounced.length >= 1 && !complete,
@@ -149,6 +149,6 @@ export function useUserSearchState(
     isContact: (u) => contacts.has(u.id),
   }).slice(0, MAX_SUGGESTIONS);
   // No group, nothing to ask: settled on nobody (`GET /users` needs a scope).
-  // A failed search is settled too: nothing more is coming (a 429 lasts the day).
-  return { users, settled: answer !== undefined || ref.length === 0 || (debounced === term && failed) };
+  // A failed search is settled too, once it is not being asked again: nothing more is coming (a 429 lasts the day).
+  return { users, settled: answer !== undefined || ref.length === 0 || (debounced === term && failed && !isFetching) };
 }

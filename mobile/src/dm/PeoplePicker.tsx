@@ -141,7 +141,10 @@ export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false
   const api = useApi();
   const { data } = useQuery({
     queryKey: ["dm", "recipients", null, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0],
-    queryFn: async () => (await api.searchRecipients("", undefined, false, sharedGroupsOnly, notInGroup, invitableToEvent)).data,
+    queryFn: async () => {
+      const r = await api.searchRecipients("", undefined, false, sharedGroupsOnly, notInGroup, invitableToEvent);
+      return { items: r.data, hasMore: !!r.page?.hasMore };
+    },
     enabled,
     staleTime: 60_000,
     retry: retrySearch,
@@ -150,8 +153,10 @@ export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false
   const qc = useQueryClient();
   const restricted = !!(sharedGroupsOnly || notInGroup || invitableToEvent);
   // The answer with no term lists every contact it would offer: complete, so it drops the rest.
-  return contactsFirst(book, data?.filter((u) => u.isContact), {
+  return contactsFirst(book, data?.items.filter((u) => u.isContact), {
     current: data !== undefined,
+    // Cut off among the contacts, it cannot say who is missing; past them (a non-contact in it), it can.
+    hasMore: !!data?.hasMore && data.items.every((u) => u.isContact),
     confirmed: restricted
       ? offeredIn(qc, { inGroup: "", includeSelf: false, sharedGroupsOnly, notInGroup: notInGroup ?? "", invitableToEvent: invitableToEvent ?? 0 })
       : undefined,
@@ -179,7 +184,7 @@ function offeredIn(
       key.length === 3 + parts.length && typeof key[2] === "string" && parts.every((p, i) => key[3 + i] === p)
         ? (data as { items?: UserSummary[] } | undefined)?.items
         : key.length === 6 && key[2] === null && scope.inGroup === "" && !scope.includeSelf && parts.slice(2).every((p, i) => key[3 + i] === p)
-          ? (data as UserSummary[] | undefined)
+          ? (data as { items?: UserSummary[] } | undefined)?.items
           : undefined;
     for (const u of rows ?? []) ids.add(u.id);
   }

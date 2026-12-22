@@ -85,6 +85,21 @@ export function matchTier(foldedName: string, words: readonly string[], foldedTe
   return foldedName.startsWith(words[0]) ? 1 : 2;
 }
 
+/**
+ * DOES THE SERVER SEARCH PEOPLE FOR THIS TERM? `GET /search` and a stranger
+ * search in `GET /users` need a word of two letters as folded
+ * (`peopleTermLongEnough`, backend/src/db/people-match.ts): "j", "a b" and
+ * "j." get no people at all, and an empty answer to them says nothing about
+ * your contacts.
+ */
+export const PEOPLE_SEARCH_MIN_LETTERS = 2;
+/** At most this many people for one term in `GET /search` (`PEOPLE_SEARCH_MAX` on the server). */
+export const PEOPLE_SEARCH_MAX = 20;
+
+export function peopleSearched(term: string): boolean {
+  return queryWords(term).some((w) => w.trim().split(" ").some((part) => [...part].length >= PEOPLE_SEARCH_MIN_LETTERS));
+}
+
 type Named = { id: number; name?: string | null };
 
 /** Each list's folded names, worked out once: a list of a few thousand is matched at every keystroke. */

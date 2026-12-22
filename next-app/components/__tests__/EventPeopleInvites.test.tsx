@@ -8,7 +8,8 @@ import type { ThetaEvent } from "@/lib/hooks/useEvents";
 
 const { searchMock } = vi.hoisted(() => ({ searchMock: vi.fn() }));
 vi.mock("@/lib/hooks/useRecipientSearch", () => ({
-  useRecipientSearch: (...args: unknown[]) => ({ answered: true, failed: null, truncated: false, ...searchMock(...args) }),
+  // The 8th argument (`browses`, the background read of an invitation's list) is the hook's own test's.
+  useRecipientSearch: (...args: unknown[]) => ({ answered: true, failed: null, truncated: false, ...searchMock(...args.slice(0, 7)) }),
 }));
 
 import { InvitePeopleButton, InvitePeopleDialog } from "../EventPeopleInvites";

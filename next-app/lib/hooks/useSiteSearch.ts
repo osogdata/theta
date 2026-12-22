@@ -7,7 +7,7 @@ import { thetaApi, pageOf } from "@/lib/api/theta";
 import { useDebounced } from "./useDebounced";
 import { retrySearch } from "./queryRetry";
 import { useContactBook } from "./useContacts";
-import { matchPeople } from "../peopleMatch";
+import { matchPeople, PEOPLE_SEARCH_MAX, peopleSearched } from "../peopleMatch";
 import { searchCursorMismatch, searchTypesParam, searchWithoutCommentsIfRefused, type SearchType } from "@/lib/searchTypes";
 
 export type { SearchType };
@@ -134,19 +134,22 @@ export function useSiteSearch(
   );
   const served = query.data?.pages.flatMap((page) => page.items);
   /**
-   * A complete answer to the term in the field, or one with a stranger in
-   * it, names every contact the server would show (it ranks them above
-   * everything): a contact missing from it is not one (deactivated,
-   * suspended), and goes.
+   * An answer that searched people (a word of two letters, `peopleSearched`)
+   * and listed fewer than its cap of them (20, or the header's few), or a
+   * stranger among them, names every contact the server would show: it ranks
+   * them above everything, so they come before any other hit. A contact
+   * missing from it is not one (deactivated, suspended), and goes. Any other
+   * answer cannot tell, and keeps them.
    */
   const mine = useMemo(() => {
-    if (!served || trimmed !== typed) return matched;
+    if (!served || trimmed !== typed || !peopleSearched(typed)) return matched;
     const users = served.filter((hit) => hit.resultType === "user");
     const contacts = new Set(book.map((u) => u.id));
-    if (query.hasNextPage && users.every((hit) => contacts.has(hit.id))) return matched;
+    const certain = users.length < (perType ?? PEOPLE_SEARCH_MAX) || users.some((hit) => !contacts.has(hit.id));
+    if (!certain) return matched;
     const found = new Set(users.map((hit) => hit.id));
     return matched.filter((u) => found.has(u.id));
-  }, [matched, served, trimmed, typed, book, query.hasNextPage]);
+  }, [matched, served, trimmed, typed, book, perType]);
   const loaded = useMemo(() => {
     const answer = served ?? [];
     if (mine.length === 0) return answer;

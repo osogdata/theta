@@ -134,6 +134,9 @@ export function ParticipantPicker({
    * ASKED FOR THE EMPTY-FIELD LIST ONLY ONCE IT IS WANTED: a click, ↓ or a
    * focus that is not the page's own on arrival. Somebody who types at once
    * never sends the empty search (a page of 100 and their shared groups).
+   * A group's or an event's invitation reads it in the background as it
+   * mounts (only your contacts, and not shown until asked for), so the
+   * contacts it offers show at the first letter (`useRecipientSearch`).
    */
   const [wanted, setWanted] = useState(false);
   const { results, truncated, answered, failed } = useRecipientSearch(
@@ -144,6 +147,7 @@ export function ParticipantPicker({
     !!browse && wanted,
     notInGroup,
     invitableToEvent,
+    !!browse,
   );
 
   // BY ID, not by handle: `username` is off the wire (O-21), and ten accounts

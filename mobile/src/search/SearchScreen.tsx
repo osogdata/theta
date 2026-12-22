@@ -9,7 +9,7 @@ import type { SearchBarCommands } from "react-native-screens";
 import { memberCountLabel } from "../../../next-app/lib/counts";
 import { formatShortDateTime, THETA_TIME_ZONE } from "../../../next-app/lib/dates";
 import { snippetRuns } from "../../../next-app/lib/searchSnippet";
-import { matchPeople } from "../../../next-app/lib/peopleMatch";
+import { matchPeople, PEOPLE_SEARCH_MAX, peopleSearched } from "../../../next-app/lib/peopleMatch";
 import { scopeGroupId } from "../../../next-app/lib/searchScope";
 import { readStored, RECENT_SEARCHES, writeStored } from "../cache";
 import { FIXTURES } from "../config";
@@ -180,19 +180,22 @@ export function SearchScreen() {
   const book = useContactBook(!scoped && !!me && (filter === "all" || filter === "users") && typedNow.length > 0);
   const matched = useMemo(() => (typedNow ? matchPeople(book, typedNow).map(contactHit) : NO_HITS), [book, typedNow]);
   /**
-   * A complete answer to what is typed now, or one with a stranger in it,
-   * names every contact the server would show (it ranks them above
-   * everything): a contact missing from it is not one (deactivated,
-   * suspended), and goes.
+   * An answer to what is typed now that searched people (a word of two
+   * letters as folded, `peopleSearched`) and listed fewer than its 20 of
+   * them, or a stranger among them, names every contact the server would
+   * show: it ranks them above everything. A contact missing from it is not
+   * one (deactivated, suspended), and goes. Any other answer cannot tell
+   * ("j" searches no people; 20 contacts may stop short of yours), and keeps
+   * them.
    */
   const contactHits = useMemo(() => {
-    if (term !== typedNow || !q.data) return matched;
+    if (term !== typedNow || !q.data || !peopleSearched(typedNow)) return matched;
     const users = found.filter((h) => h.resultType === "user");
     const contacts = new Set<number>(book.map((u) => u.id));
-    if (q.hasNextPage && users.every((h) => contacts.has(h.id))) return matched;
+    if (users.length >= PEOPLE_SEARCH_MAX && users.every((h) => contacts.has(h.id))) return matched;
     const shown = new Set<number>(users.map((h) => h.id));
     return matched.filter((h) => shown.has(h.id));
-  }, [matched, term, typedNow, q.data, q.hasNextPage, found, book]);
+  }, [matched, term, typedNow, q.data, found, book]);
   const hits = useMemo(() => {
     if (contactHits.length === 0) return found;
     const theirs = new Map<number, SearchHit>(found.flatMap((h) => (h.resultType === "user" ? [[h.id, h] as const] : [])));
