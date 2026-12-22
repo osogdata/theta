@@ -296,8 +296,13 @@ export function bootstrapScript(dockSpace: number, hiddenRoutes: RegExp, takeOve
   window.__thetaShell = {
     go: function (path, replace) {
       var r = window.next && window.next.router;
-      if (r && r.push) r[replace ? "replace" : "push"](path);
-      else location[replace ? "replace" : "assign"](path);
+      // window.next.router exists a moment before the app router is ready, and
+      // a call then throws "Router action dispatched before initialization"
+      // (a news push opening /om/nyheder, 2026-12-22): load the page instead.
+      if (r && r.push) {
+        try { r[replace ? "replace" : "push"](path); return; } catch (e) {}
+      }
+      location[replace ? "replace" : "assign"](path);
     },
   };
 
