@@ -647,3 +647,40 @@ describe("the definer functions (drizzle/0220)", () => {
     expect([...asOther][0]).toEqual({ p: 1 });
   });
 });
+
+describe("?attending=me starts from the viewer's own events (drizzle/0226)", () => {
+  it("is SECURITY DEFINER with a pinned search_path", async () => {
+    const [f] = await admin<{ prosecdef: boolean; proconfig: string[] | null }[]>`
+      SELECT prosecdef, proconfig FROM pg_proc WHERE proname = 'app_user_attending_event_ids'`;
+    expect(f?.prosecdef).toBe(true);
+    expect(f?.proconfig ?? []).toContain("search_path=public, pg_temp");
+  });
+
+  it("lists what the viewer answered or created, and nothing about somebody else's", async () => {
+    const w = window();
+    const me = await user("Deltager");
+    const other = await user("Anden");
+    const g = await createGroup({ privacyLevel: "public_group", slug: uniq("del") });
+    await createMembership(me.id, g.id);
+    await createMembership(other.id, g.id);
+    const going = await seedEvent({ authorId: other.id, groupIds: [g.id], startsAt: w.at(1) });
+    const interested = await seedEvent({ authorId: other.id, groupIds: [g.id], startsAt: w.at(2) });
+    const declined = await seedEvent({ authorId: other.id, groupIds: [g.id], startsAt: w.at(3) });
+    const created = await seedEvent({ authorId: me.id, groupIds: [g.id], startsAt: w.at(4) });
+    const createdThenDeclined = await seedEvent({ authorId: me.id, groupIds: [g.id], startsAt: w.at(5) });
+    await seedEvent({ authorId: other.id, groupIds: [g.id], startsAt: w.at(6) });
+    await seedRsvp(going.id, me.id, "going");
+    await seedRsvp(interested.id, me.id, "interested");
+    await seedRsvp(declined.id, me.id, "not_going");
+    await seedRsvp(createdThenDeclined.id, me.id, "not_going");
+
+    expect(ids(await list(`attending=me&${w.q}&limit=100`, me))).toEqual([going.id, interested.id, created.id]);
+
+    // The set is ids for the session's own user alone (0184's guard).
+    const asOther = await withData({ id: other.id, isStaff: false }, (ctx) =>
+      ctx.tx.execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM app_user_attending_event_ids(${me.id}::bigint, NULL, NULL)`),
+    );
+    expect([...asOther][0]).toEqual({ n: 0 });
+  });
+});

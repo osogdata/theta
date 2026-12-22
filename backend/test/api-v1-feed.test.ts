@@ -700,7 +700,7 @@ describe("?ifChanged= on the home feed", () => {
    * sticky per pageview (the client snapshots the mark on mount), so a token
    * that moved on the viewer's own dwell flush would force a full page
    * rebuild every poll — to deliver an un-highlight the design forbids the
-   * client to apply. See `homeFeedFingerprint`'s "ALSO NOT WATCHED" block.
+   * client to apply. See `homeFeedVersion`'s "ALSO NOT WATCHED" block.
    * If you are here to "fix" the missing mark: that comment is the decision,
    * and this test failing is the reintroduced poll-churn loop, not a catch.
    */

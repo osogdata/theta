@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   groupFeedPageQuery,
   groupFeedQuery,
-  homeFeedFingerprintQuery,
   homeFeedRankedPageQuery,
 } from "../src/data/content.ts";
 import { withData, type DataContext, type Viewer } from "../src/data/context.ts";
@@ -82,28 +81,11 @@ interface PlanFacts {
  * builders take a `DataContext` precisely so a query cannot be built for one
  * viewer and executed as another, and a test that took the shortcut would be
  * measuring a statement the service never issues.
- *
- * `forbidSeqScan` charges a sequential scan 1e10 for the length of the
- * transaction (`SET LOCAL enable_seqscan = off`), so the planner picks an index
- * whenever one can answer at all. IT IS A PRICE, NOT A PROHIBITION, and that is
- * the whole reason it is usable in a test: Postgres still emits a `Seq Scan`
- * when no index can serve the predicate, because then there is nothing else to
- * emit. So asking for it is asking "does an index EXIST that covers every read
- * of `posts` in this statement", and the answer is still no when the index is
- * dropped. Verified both ways against this fixture — see the fingerprint block
- * at the bottom of the file.
- *
- * Kept simple: an inline option type rather than a declared `ExplainOptions`. One
- * optional flag, one call site.
  */
 async function explain(
   build: (ctx: DataContext) => SQL,
-  options: { forbidSeqScan?: boolean } = {},
 ): Promise<PlanFacts> {
   const rows = await withData(viewer, async (ctx) => {
-    // LOCAL, so it dies with this transaction and cannot leak into the next
-    // test's measurement.
-    if (options.forbidSeqScan) await ctx.tx.execute(sql`SET LOCAL enable_seqscan = off`);
     return await ctx.tx.execute<{ "QUERY PLAN": [{ Plan: PlanNode }] }>(
       sql`EXPLAIN (ANALYZE, FORMAT JSON) ${build(ctx)}`,
     );
@@ -262,127 +244,6 @@ describe("the other feed paths use the same shape", () => {
          AND container_type = 'group'
          AND group_id = ANY(${viewerGroupIds}::bigint[])`;
     expect(plan.postRowsRead).toBeLessThanOrEqual(inViewerGroups[0]!.n + 100);
-  });
-});
-
-/**
- * THE POLL'S OWN PLAN — the read this file did not cover, and the one that was
- * slow.
- *
- * `?ifChanged=` (§1.10) exists so a polling client can be told "nothing moved"
- * without the server building the page. That bargain only pays if the token is
- * cheaper than the document, and for a long time it was the other way round:
- * three of the fingerprint's marks are built from `commentRowSql`, which
- * cannot carry `deleted_at IS NULL` — it exists to watch comments LEAVING the
- * page — and every `group_id` index on `posts` was partial on exactly that
- * predicate. Postgres was left with a sequential scan of the table, once per
- * group the viewer belongs to, on every tick: 10 s on the home feed, 1 s on a
- * group page. Measured on production before drizzle/0052, ~200 ms of a ~550 ms
- * feed response — and ~200 ms again on each poll that answered `unchanged` in
- * 138 bytes.
- *
- * THE ASSERTION IS THE NODE TYPE, not a row count. The fingerprint's counting
- * marks (`post_count`, `reply_total`, the comment counts) are aggregates over
- * everything the viewer can see, so the rows they read grow with the corpus by
- * definition and a row bound would say nothing. What must never come back is a
- * mark that reads the table instead of an index.
- *
- * AND THE PLANNER IS PINNED FOR IT — OSO-667, OSO-683, OSO-694, OSO-704.
- *
- * That made this the one block in the file whose only assertion was the
- * outcome of a cost comparison, and it lost ~8% of Backend runs on `main`
- * with `expected [ 'Seq Scan' ] to deeply equal []`. Measured on this exact
- * fixture: a sequential scan of `posts` (24,050 rows) costs 642.50, and the
- * bitmap heap scans the comment marks settle on cost 962.99 — the two
- * candidates are a few hundred cost units apart, and which one wins moves with
- * `relpages`, `reltuples`, how much of the visibility map a stray autovacuum
- * happened to set, and the runner's own `random_page_cost` and
- * `effective_cache_size`. The fixture fixes none of those, which is why the
- * test was green on every local run and red on one CI run in twelve.
- *
- * `forbidSeqScan` removes the comparison without removing the QUESTION. It is
- * a price, not a ban (see `explain`), so the question this block asks is
- * still "is there an index that can serve every mark", and the answer is still
- * no when there is not. Verified in both directions against this fixture: with
- * `posts_comment_marks_idx` (drizzle/0052) the marks come back as
- * `Index Only Scan` and `Bitmap Heap Scan`; `DROP INDEX posts_comment_marks_idx`
- * and the plan falls back to `Seq Scan on posts` even at 1e10 a scan, because
- * no other index covers `parent_id IS NOT NULL` without `deleted_at IS NULL`.
- * The regression this file was written for still turns it red.
- *
- * The blocks ABOVE are deliberately left unpinned: each of them asserts a ROW
- * BOUND as well, and a sequential scan of the corpus exceeds it by an order of
- * magnitude, so their `Seq Scan` line is belt-and-braces over an assertion
- * that does not depend on statistics at all. This one has no row bound to fall
- * back on — see the next paragraph for why it cannot simply grow one.
- *
- * AND IT NAMES THE INDEX, because "no Seq Scan" is not the whole property.
- * A regression that kept an index on `posts` but the WRONG SHAPE — a
- * non-partial `posts (group_id)`, say, which cannot answer
- * `parent_id IS NOT NULL` without `deleted_at IS NULL` — reads the same rows
- * through a Bitmap Heap Scan, and the node-type assertion is perfectly happy
- * with it. That is the original ~200 ms-per-tick failure wearing a different
- * plan node.
- *
- * A row bound does not separate them either, and that is measured rather than
- * argued: on this fixture the fingerprint reads 4,390 `posts` rows with
- * drizzle/0052's index and 4,390 with the wrong-shaped one. The marks are
- * aggregates over everything the viewer can see, so the ROWS are the same
- * work however it is reached; what changes is whether the heap is touched to
- * do it.
- *
- * So the last two assertions name `posts_comment_marks_idx` AND read its
- * definition. The name alone is not the property, and saying it was would be
- * the same overclaim twice: a change that kept the name and edited the
- * migration — dropping the partial predicate, or restoring the
- * `deleted_at IS NULL` that every `group_id` index in drizzle/0007 carried —
- * reads the same 4,390 rows through an index of the same name and is the
- * original regression verbatim. The definition is where the shape lives, so
- * the definition is what is checked: partial on `parent_id IS NOT NULL`, and
- * NOT restricted to rows that are not deleted, which is the one thing these
- * marks cannot afford since they exist to watch a comment leave the page.
- *
- * Measured on this fixture, and worth keeping straight because the four
- * regressions are not all caught by the same line:
- *
- *   dropped outright                         -> `Seq Scan`, caught above
- *   replaced by a wrong-shaped OTHER name    -> the name is missing
- *   same name, `deleted_at IS NULL` restored -> `Seq Scan` again, because the
- *                                               marks cannot use it at all
- *   same name, partial predicate REMOVED     -> only the definition check;
- *                                               every plan assertion is happy
- */
-describe("the ?ifChanged= fingerprint is not a table scan", () => {
-  it("serves every mark from an index", async () => {
-    const plan = await explain((ctx) => homeFeedFingerprintQuery(ctx), {
-      forbidSeqScan: true,
-    });
-
-    expect(
-      plan.postScans.filter((t) => t.includes("Seq Scan")),
-      `fingerprint plan touched ${plan.postScans.join(", ")}`,
-    ).toEqual([]);
-    // And it does read `posts` — a plan that read none of it would pass the
-    // line above by answering a different question.
-    expect(plan.postScans.length).toBeGreaterThan(0);
-
-    // The index drizzle/0052 added for exactly these marks, by name. See the
-    // header: without this, an index of the wrong shape passes every line
-    // above while costing what the migration was written to stop costing.
-    expect(
-      plan.indexes,
-      `fingerprint plan used ${[...new Set(plan.indexes)].sort().join(", ")}`,
-    ).toContain("posts_comment_marks_idx");
-
-    // And it is still the index drizzle/0052 argued for, not just something
-    // wearing its name — see the header. Read from the catalogue rather than
-    // from the plan, because a plan cannot show a predicate that is missing.
-    const [index] = await admin<{ indexdef: string }[]>`
-      SELECT indexdef FROM pg_indexes
-       WHERE schemaname = 'public' AND indexname = 'posts_comment_marks_idx'`;
-    const predicate = (index?.indexdef ?? "").split(" WHERE ")[1] ?? "";
-    expect(predicate, index?.indexdef).toContain("parent_id IS NOT NULL");
-    expect(predicate, index?.indexdef).not.toContain("deleted_at IS NULL");
   });
 });
 

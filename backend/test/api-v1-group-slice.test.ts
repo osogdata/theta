@@ -784,7 +784,7 @@ describe("?ifChanged= on the group feed", () => {
    * the whole point: a continuously-dwelling viewer would otherwise turn
    * every tick into a full page rebuild, to deliver an un-highlight the
    * sticky-per-pageview design forbids. The full argument sits on
-   * `homeFeedFingerprint`; the home feed's harness pins the same inverse.
+   * `homeFeedVersion`; the home feed's harness pins the same inverse.
    */
   it("does NOT move the token when only the viewer's own read mark advances (OSO-622)", async () => {
     const before = await stateNow();

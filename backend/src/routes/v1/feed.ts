@@ -117,80 +117,37 @@ export async function feedRoutes(app: FastifyInstance): Promise<void> {
          * available here: building the payload is exactly the cost the
          * conditional read exists to avoid (§1.10).
          *
-         * Which means the watched elements are enumerated BY HAND, and §1.10
-         * says this is the read most likely to be got wrong. See
-         * `homeFeedFingerprint` for what each mark is for, and
+         * OSO-1668: the versions of the feed's group feeds, which triggers bump
+         * on every write to anything a card renders (migration 0166), plus the
+         * viewer's own marks no group write moves. See `homeFeedVersion`, and
          * `test/api-v1-feed.test.ts` for the harness that mutates every
          * rendered element in turn and asserts the token moved.
          */
-        const marks = await contentRepo.homeFeedFingerprint(ctx);
+        const feed = await contentRepo.homeFeedVersion(ctx);
         const muteMark = await notificationsRepo.postMuteMark(ctx);
 
         const state = stateOfParts(
           "feed",
+          // The token's shape changed with OSO-1668: an old token never hits.
+          "v2",
           sort,
           limit,
           request.query.cursor ?? "",
           // The viewer decides `can` on every card and `mine` on every
           // reaction, and two viewers must never share a token.
           request.viewer.id ?? 0,
-          marks.postCount,
-          marks.maxId,
-          marks.maxBumped,
-          marks.maxEdited,
-          marks.maxPinned,
-          marks.pinnedCount,
-          marks.publicMark, // OSO-931
-          // OSO-582. A held post now STAYS on its author's and a moderator's
-          // page, dimmed and marked, instead of leaving it — so `postCount`
-          // and `maxId` no longer report the hide, and nothing else above
-          // moves. The count is the arm that sees the row come back, since
-          // clearing `hidden_at` lowers the max.
-          marks.hiddenCount,
-          marks.maxHidden,
-          // OSO-490 §4. A post of the viewer's own that was waiting on a
-          // transcode is already on their page and in `postCount`/`maxId`, so
-          // this is the only mark that moves when its video lands and the
-          // placeholder card becomes a real one.
-          marks.maxPublished,
-          // OSO-565, the other end of that wait. A transcode that FAILED
-          // publishes nothing and edits nothing — `settleReferrers` only
-          // notifies — so `maxPublished` and every count above stay put while
-          // the author's own card goes on saying "Videoen behandles…".
-          marks.mediaMark,
-          marks.replyTotal,
-          marks.reactionCount,
-          marks.maxReaction,
-          marks.bookmarkCount,
-          // OSO-1640: `notificationsMuted` on every card.
-          muteMark,
-          marks.pollVoteCount,
-          marks.maxPollVote,
-          marks.pollMark,
-          /**
-           * THE COMMENT PREVIEWS, which every card renders and which no mark
-           * above watches: `feedItemPredicateSql` requires `parent_id IS
-           * NULL`, so a comment being hidden, edited, approved or deleted
-           * moved nothing at all. §1.10's named failure — a moderator hides
-           * an abusive comment and the polling client is told `unchanged`
-           * until some unrelated post moves the token. See
-           * `homeFeedFingerprint` for what each of the five is for.
-           */
-          marks.commentCount,
-          marks.maxCommentId,
-          marks.maxCommentEdited,
-          marks.maxCommentHidden,
-          // …and the same arm one level down (OSO-582).
-          marks.commentHiddenCount,
-          marks.maxCommentDeleted,
+          feed.versionMark,
           // The viewer's GROUP SET and their role in each — §1.10 names it for
           // this read specifically. Joining or leaving rewrites the whole
           // document without touching a single post.
-          marks.membershipMark,
-          // …and the groups' own names and slugs, which every card renders.
-          marks.groupMark,
-          // OSO-1209: the answers to the events this feed has cards for.
-          marks.rsvpMark,
+          feed.membershipMark,
+          // …and the groups' own names, which every card renders.
+          feed.groupMark,
+          // `bookmarked` on a card: the viewer's own, private, so not a group
+          // write the counter may see.
+          feed.bookmarkMark,
+          // OSO-1640: `notificationsMuted` on every card.
+          muteMark,
         );
 
         /**

@@ -1583,6 +1583,20 @@
       "when": 1797660000000,
       "tag": "0225_groups_search_trgm",
       "breakpoints": true
+    },
+    {
+      "idx": 226,
+      "version": "7",
+      "when": 1797660060000,
+      "tag": "0226_attending_event_ids",
+      "breakpoints": true
+    },
+    {
+      "idx": 227,
+      "version": "7",
+      "when": 1797660120000,
+      "tag": "0227_memberships_group_admins_idx",
+      "breakpoints": true
     }
   ]
 }
