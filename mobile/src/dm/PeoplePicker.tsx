@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Avatar } from "../ui/Avatar";
 import { useApi, useConversations } from "./hooks";
 import { ApiError } from "./transport";
+import { serverMessage } from "../comments/hooks";
 import { useTheme } from "../ui/theme";
 import type { UserSearchResult, UserSummary } from "./types";
 import { useDebounced } from "../group/ui";
@@ -28,17 +29,19 @@ import { BadgeCheckIcon, Ionicons } from "../ui/icons";
 export const MAX_PARTICIPANTS = 100;
 
 /** Why a people search failed, as the person can act on it (OSO-1172) — the web's `SearchFailure`. */
-export type SearchFailure = "spent" | "offline" | "signedOut" | "noAccess" | "theta";
+export type SearchFailure = "offline" | "signedOut" | "noAccess" | "theta" | { said: string };
 
 /**
  * No answer at all is the connection (`apiFetch` says status 0 when the
  * request never got one); 401 signed out; 403/404 for a group, no longer in
- * it; 429 the day's allowance of people, spent; anything else — a 5xx, or our own code throwing — Theta's.
+ * it; anything else — a 5xx, or our own code throwing — Theta's.
  */
 function failureOf(error: unknown, inGroup: string | undefined): SearchFailure {
   if (!(error instanceof ApiError)) return "theta";
   if (error.status === 0) return "offline";
-  if (error.status === 429) return "spent";
+  // Its own sentence: the day's allowance of people, or too many requests.
+  const said = error.status === 429 && serverMessage(error, "");
+  if (said) return { said };
   if (error.status === 401) return "signedOut";
   if (inGroup && (error.status === 403 || error.status === 404)) return "noAccess";
   return "theta";

@@ -6,7 +6,7 @@ import type { DataContext } from "./context.ts";
 const TODAY = sql`(now() AT TIME ZONE 'Europe/Copenhagen')::date`;
 
 /**
- * Adds `rows` to the viewer's count of people read off member lists today and
+ * Adds `rows` to the viewer's count of people shown to them today and
  * returns the new total (drizzle/0204). Deletes the viewer's rows from earlier
  * days on the way, so only today's is ever kept.
  *
@@ -14,30 +14,27 @@ const TODAY = sql`(now() AT TIME ZONE 'Europe/Copenhagen')::date`;
  * a GET's replica transaction would make the whole page read run twice.
  */
 export async function chargePeopleRows(ctx: DataContext, rows: number): Promise<number> {
-  return (await charge(ctx, { rows, searchRows: 0 }))?.rows ?? rows;
-}
-
-/** The same for people found by searching: an allowance of its own (drizzle/0226). */
-export async function chargePeopleSearchRows(ctx: DataContext, searchRows: number): Promise<number> {
-  return (await charge(ctx, { rows: 0, searchRows }))?.searchRows ?? searchRows;
-}
-
-async function charge(ctx: DataContext, add: { rows: number; searchRows: number }) {
   const userId = ctx.viewer.id;
-  if (userId == null) return { rows: 0, searchRows: 0 };
+  if (userId == null) return 0;
   await ctx.tx
     .delete(peopleListReads)
     .where(and(eq(peopleListReads.userId, userId), lt(peopleListReads.day, TODAY)));
   const [row] = await ctx.tx
     .insert(peopleListReads)
-    .values({ userId, day: TODAY, ...add })
+    .values({ userId, day: TODAY, rows })
     .onConflictDoUpdate({
       target: [peopleListReads.userId, peopleListReads.day],
-      set: {
-        rows: sql`${peopleListReads.rows} + ${add.rows}`,
-        searchRows: sql`${peopleListReads.searchRows} + ${add.searchRows}`,
-      },
+      set: { rows: sql`${peopleListReads.rows} + ${rows}` },
     })
-    .returning({ rows: peopleListReads.rows, searchRows: peopleListReads.searchRows });
-  return row;
+    .returning({ rows: peopleListReads.rows });
+  return row?.rows ?? rows;
+}
+
+/** Counts from earlier days, of accounts that have listed nobody since (OSO-697). */
+export async function deleteOldPeopleReadsForJob(ctx: DataContext, limit: number): Promise<number> {
+  const rows = await ctx.tx.execute(sql`
+    DELETE FROM people_list_reads WHERE (user_id, day) IN (
+      SELECT user_id, day FROM people_list_reads WHERE day < ${TODAY} LIMIT ${limit})
+    RETURNING user_id`);
+  return rows.length;
 }

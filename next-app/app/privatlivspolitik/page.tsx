@@ -264,10 +264,10 @@ export default async function PrivatlivspolitikPage() {
               der er logget ind på Theta. Er man ikke medlem af en gruppe, ser
               man kun de første 20 på listen og kan søge efter et navn. Hvornår
               du meldte dig ind, ser kun gruppens administratorer og
-              moderatorer. For at ingen kan hente medlemslister eller navne i stort omfang,
-              tæller vi, hvor mange medlemmer hver konto får vist i dag, og
-              hvor mange personer den finder ved at søge, og sletter tallene
-              igen dagen efter.
+              moderatorer. For at ingen kan hente medlemslister eller navne i
+              stort omfang, tæller vi, hvor mange personer hver konto får vist
+              i medlemslister og søgninger i dag, og
+              sletter tallet igen dagen efter.
             </li>
             <li>
               <strong>Beskeder:</strong> kun deltagerne i samtalen. Beskeder,

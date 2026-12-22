@@ -4,56 +4,41 @@ import { peopleReadsRepo } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
 import { t } from "../../lib/i18n.ts";
 import groupMessages from "../../messages/groups.ts";
-import userMessages from "../../messages/users.ts";
 
 /**
- * HOW MANY PEOPLE ONE ACCOUNT MAY BE SHOWN IN A DAY
+ * THETA IS NOT A DIRECTORY: TWO RULES
  *
- * Every route that lists people charges one of two allowances, counted in the
- * database so they hold across pods (`src/data/people-reads.ts`):
+ *  1. One search shows at most `PEOPLE_PAGE` people. Past that, the answer is
+ *     more of the name.
+ *  2. One account is shown at most `PEOPLE_PER_DAY` people a day, member lists
+ *     and searches together. Every row counts, a repeat too: telling people
+ *     apart would mean storing who was shown to whom.
  *
- *  - MEMBER LISTS, `PEOPLE_ROWS_PER_DAY`: `GET /groups/{ref}/members` and
- *    `GET /users?inGroup=`, which answer the same question. Who is in which
- *    group can say a person's politics, health or faith.
- *  - SEARCHES, `PEOPLE_SEARCH_ROWS_PER_DAY`: `GET /search?types=users` and
- *    `GET /users?messageableBy=me`. Rows, not different people: telling
- *    those apart would mean storing who was shown to whom.
+ * Rule 1 alone stops nobody (three letters at a time reaches every name); the
+ * count is what does. It is in the database, so it holds across pods. A group's
+ * moderators in their group, and platform staff, are not counted.
  *
- * A page cap alone stops nobody: three letters at a time still reaches every
- * name. The day's allowance is what does.
+ * Not yet counted: `GET /users/{id}`, `/events/{id}/rsvps` and
+ * `/posts/{id}/reactions`.
  */
+export const PEOPLE_PAGE = 20;
+export const PEOPLE_PER_DAY = 5000;
 
-/** Outside the group: this many rows and no next page. */
-export const NON_MEMBER_PAGE = 20;
-export const PEOPLE_ROWS_PER_DAY = 2000;
-export const PEOPLE_SEARCH_ROWS_PER_DAY = 1000;
-
-/** Charges a page of a group's members; `429` past the day's allowance. */
-export async function chargeMemberRows(request: FastifyRequest, groupId: number, rows: number): Promise<void> {
-  if (rows === 0) return;
+/** Counts `rows` people as shown. `false` past the day's allowance: do not serve them. */
+export async function mayShowPeople(request: FastifyRequest, rows: number): Promise<boolean> {
+  if (rows === 0 || request.viewer.isStaff) return true;
   // On the primary, in a transaction of its own: see `chargePeopleRows`.
   const today = await withData(request.viewer, (ctx) => peopleReadsRepo.chargePeopleRows(ctx, rows));
-  if (today <= PEOPLE_ROWS_PER_DAY) return;
-  request.log.warn({ userId: request.viewer.id, groupId, today }, "member list allowance exceeded");
-  throw new Problem("rateLimited", {
-    message: t(groupMessages).memberListsPerDay(PEOPLE_ROWS_PER_DAY),
-  });
-}
-
-/**
- * Charges the people on a search page. `false` once the day's allowance is
- * spent: the caller must then not serve them. Platform staff are not counted.
- */
-export async function chargeSearchRows(request: FastifyRequest, rows: number): Promise<boolean> {
-  if (rows === 0 || request.viewer.isStaff) return true;
-  const today = await withData(request.viewer, (ctx) => peopleReadsRepo.chargePeopleSearchRows(ctx, rows));
-  if (today <= PEOPLE_SEARCH_ROWS_PER_DAY) return true;
-  request.log.warn({ userId: request.viewer.id, today }, "people search allowance exceeded");
+  if (today <= PEOPLE_PER_DAY) return true;
+  request.log.warn({ userId: request.viewer.id, today }, "people allowance exceeded");
   return false;
 }
 
-export function peopleSearchSpent(): Problem {
-  return new Problem("rateLimited", {
-    message: t(userMessages).peopleSearchesPerDay(PEOPLE_SEARCH_ROWS_PER_DAY),
-  });
+/** The same, refusing with a `429` that says why. */
+export async function chargePeople(request: FastifyRequest, rows: number): Promise<void> {
+  if (!(await mayShowPeople(request, rows))) throw peopleSpent();
+}
+
+export function peopleSpent(): Problem {
+  return new Problem("rateLimited", { message: t(groupMessages).peoplePerDay(PEOPLE_PER_DAY) });
 }

@@ -566,7 +566,7 @@ export function ParticipantPicker({
           {options.length === 0 && (
             <p role="status" className="px-4 py-3 text-sm text-subtle-foreground text-center">
               {failed ? (
-                t.searchFailed(failed)
+                typeof failed === "object" ? failed.said : t.searchFailed(failed)
               ) : answered ? (
                 t.noneFound
               ) : (

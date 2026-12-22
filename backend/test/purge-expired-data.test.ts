@@ -152,6 +152,7 @@ describe("expired data purge", () => {
       mitidBindings: 0,
       carriedBans: 0,
       suspensionBans: 0,
+      peopleReads: 0,
       twoStepChallenges: 0,
     });
     expect(await remaining("sessions")).toEqual([live]);
@@ -523,5 +524,19 @@ describe("expired data purge", () => {
     expect(result.signupRequests).toBe(2);
     const left = await admin<{ id: number }[]>`SELECT id FROM signup_requests`;
     expect(left.map((r) => Number(r.id))).toEqual([live]);
+  });
+});
+
+describe("the count of people shown (drizzle/0204)", () => {
+  it("is deleted the day after, and today's is kept", async () => {
+    const [old, today] = [await createUser(), await createUser()];
+    await admin`
+      INSERT INTO people_list_reads (user_id, day, rows)
+      VALUES (${old.id}, (now() AT TIME ZONE 'Europe/Copenhagen')::date - 1, 5),
+             (${today.id}, (now() AT TIME ZONE 'Europe/Copenhagen')::date, 5)`;
+    await runPurgeExpiredDataJob();
+    const left = await admin<{ user_id: string }[]>`
+      SELECT user_id FROM people_list_reads WHERE user_id IN (${old.id}, ${today.id})`;
+    expect(left.map((r) => Number(r.user_id))).toEqual([today.id]);
   });
 });

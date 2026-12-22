@@ -1,5 +1,5 @@
 {
-  "id": "75072c50-abed-41f5-88f8-46205b373b95",
+  "id": "db38bff9-de08-43f4-8b3d-af8674eb9980",
   "prevId": "56dedcb6-bb37-48cc-be74-f9aa50296955",
   "version": "7",
   "dialect": "postgresql",
@@ -12935,13 +12935,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "search_rows": {
-          "name": "search_rows",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
         }
       },
       "indexes": {},
@@ -12975,10 +12968,6 @@
         "people_list_reads_rows_check": {
           "name": "people_list_reads_rows_check",
           "value": "\"people_list_reads\".\"rows\" >= 0"
-        },
-        "people_list_reads_search_rows_check": {
-          "name": "people_list_reads_search_rows_check",
-          "value": "\"people_list_reads\".\"search_rows\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -14855,6 +14844,102 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.search_documents": {
+      "name": "search_documents",
+      "schema": "",
+      "columns": {
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_ids": {
+          "name": "group_ids",
+          "type": "bigint[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "words": {
+          "name": "words",
+          "type": "tsvector",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sort_at": {
+          "name": "sort_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "search_scope_words_idx": {
+          "name": "search_scope_words_idx",
+          "columns": [
+            {
+              "expression": "group_ids",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "words",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "search_documents_kind_source_id_pk": {
+          "name": "search_documents_kind_source_id_pk",
+          "columns": [
+            "kind",
+            "source_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "search_scope_kind": {
+          "name": "search_scope_kind",
+          "value": "CASE WHEN \"search_documents\".\"group_ids\" IS NULL THEN \"search_documents\".\"kind\" IN ('user','event')\n    ELSE array_ndims(\"search_documents\".\"group_ids\") = 1 AND cardinality(\"search_documents\".\"group_ids\") > 0\n      AND array_position(\"search_documents\".\"group_ids\", NULL) IS NULL AND CASE \"search_documents\".\"kind\"\n        WHEN 'group' THEN \"search_documents\".\"group_ids\" = ARRAY[\"search_documents\".\"source_id\"]\n        WHEN 'event' THEN true\n        ELSE \"search_documents\".\"kind\" IN ('post','comment') AND cardinality(\"search_documents\".\"group_ids\") = 1 END END"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.security_events": {

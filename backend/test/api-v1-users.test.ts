@@ -1,4 +1,4 @@
-import { NON_MEMBER_PAGE, PEOPLE_ROWS_PER_DAY, PEOPLE_SEARCH_ROWS_PER_DAY } from "../src/modules/users/people-allowance.ts";
+import { PEOPLE_PAGE, PEOPLE_PER_DAY } from "../src/modules/users/people-allowance.ts";
 import { readFile } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
@@ -192,10 +192,11 @@ beforeAll(async () => {
   rankName = await createUser({ name: "Katrine Nielsen" });
   rankUser = await createUser({ name: "Ove Olsen" });
   rankSub = await createUser({ name: "Mikkel Katzen" });
-  // `me` too: only somebody in the group pages it.
-  for (const user of [rankName, rankUser, rankSub, me]) {
+  for (const user of [rankName, rankUser, rankSub]) {
     await createMembership(user.id, rankG.id);
   }
+  // Only those who run a group page it.
+  await createMembership(me.id, rankG.id, { role: "moderator" });
 
   // `peer` writes one root + one comment in PUBLIC and one root in PRIVATE, so
   // the profile counts differ per viewer (A7).
@@ -446,10 +447,10 @@ describe("GET /api/v1/users", () => {
   it("honours a cursor minted against the OTHER form of the same ref", async () => {
     // The fingerprint is built from the RESOLVED group id, so a cursor from
     // `?inGroup=<slug>` is not a different filter set from `?inGroup=<id>`.
-    const first = await get(`/api/v1/users?inGroup=${publicG.slug}&limit=1`, me);
+    const first = await get(`/api/v1/users?inGroup=${rankG.slug}&limit=1`, me);
     const cursor = first.json<{ page: { nextCursor: string } }>().page.nextCursor;
     const next = await get(
-      `/api/v1/users?inGroup=${publicG.id}&limit=1&cursor=${encodeURIComponent(cursor)}`,
+      `/api/v1/users?inGroup=${rankG.id}&limit=1&cursor=${encodeURIComponent(cursor)}`,
       me,
     );
     expect(next.statusCode).toBe(200);
@@ -773,19 +774,16 @@ describe("GET /api/v1/users", () => {
     let moderator: SeededUser;
     const STEM = "Kvistgaard";
 
-    const spend = (userId: number, column: "rows" | "search_rows", n: number) => admin`
-      INSERT INTO people_list_reads ${admin({ user_id: userId, [column]: n, day: today })}
-      ON CONFLICT (user_id, day) DO UPDATE SET ${admin(column)} = EXCLUDED.${admin(column)}`;
-    let today: string;
-    const spent = async (userId: number) => {
-      const [row] = await admin<{ rows: number; search_rows: number }[]>`
-        SELECT rows, search_rows FROM people_list_reads WHERE user_id = ${userId}`;
-      return row ?? { rows: 0, search_rows: 0 };
+    const shown = async (userId: number) => {
+      const [row] = await admin<{ rows: number }[]>`SELECT rows FROM people_list_reads WHERE user_id = ${userId}`;
+      return row?.rows ?? 0;
     };
+    const spend = (userId: number) => admin`
+      INSERT INTO people_list_reads (user_id, day, rows)
+      VALUES (${userId}, (now() AT TIME ZONE 'Europe/Copenhagen')::date, ${PEOPLE_PER_DAY})
+      ON CONFLICT (user_id, day) DO UPDATE SET rows = EXCLUDED.rows`;
 
     beforeAll(async () => {
-      const [day] = await admin<{ d: string }[]>`SELECT (now() AT TIME ZONE 'Europe/Copenhagen')::date::text AS d`;
-      today = day!.d;
       big = await createGroup({ privacyLevel: "public_group", slug: uniq("stor") });
       insider = await createUser({ name: "Inde Person" });
       outsider = await createUser({ name: "Ude Person" });
@@ -802,49 +800,40 @@ describe("GET /api/v1/users", () => {
       await admin`DELETE FROM people_list_reads WHERE user_id IN (${insider.id}, ${outsider.id}, ${moderator.id}, ${siteAdmin.id})`;
     });
 
-    it("gives somebody outside the group 20 rows, no cursor, and counts them", async () => {
-      const res = await get(`/api/v1/users?inGroup=${big.slug}&limit=100`, outsider);
-      expect(ids(res)).toHaveLength(NON_MEMBER_PAGE);
-      expect(res.json().page).toMatchObject({ hasMore: true, nextCursor: null });
-      expect((await spent(outsider.id)).rows).toBe(NON_MEMBER_PAGE);
-      const own = await get(`/api/v1/users?inGroup=${big.slug}&limit=1`, insider);
-      const cursor = encodeURIComponent(own.json().page.nextCursor);
-      expect((await get(`/api/v1/users?inGroup=${big.slug}&limit=1&cursor=${cursor}`, outsider)).statusCode).toBe(404);
+    it("gives one page and refuses a cursor: 20 outside the group, 20 for a search, all of a member's own group", async () => {
+      const list = `/api/v1/users?inGroup=${big.slug}&limit=100`;
+      const outside = await get(list, outsider);
+      expect(ids(outside)).toHaveLength(PEOPLE_PAGE);
+      expect(outside.json().page).toMatchObject({ hasMore: true, nextCursor: null });
+      expect(ids(await get(list, insider))).toHaveLength(27);
+      expect(ids(await get(`${list}&q=${STEM}`, insider))).toHaveLength(PEOPLE_PAGE);
+
+      const page = await get(`/api/v1/users?inGroup=${big.slug}&limit=1`, moderator);
+      const cursor = encodeURIComponent(page.json().page.nextCursor);
+      const next = `/api/v1/users?inGroup=${big.slug}&limit=1&cursor=${cursor}`;
+      expect((await get(next, insider)).statusCode).toBe(404);
+      expect((await get(next, moderator)).statusCode).toBe(200);
     });
 
-    it("gives a member the whole first page uncounted, and counts the pages after it and searches", async () => {
-      const first = await get(`/api/v1/users?inGroup=${big.slug}&limit=20`, insider);
-      expect(ids(first)).toHaveLength(20);
-      expect((await spent(insider.id)).rows).toBe(0);
-      const cursor = encodeURIComponent(first.json().page.nextCursor);
-      const rest = ids(await get(`/api/v1/users?inGroup=${big.slug}&limit=20&cursor=${cursor}`, insider));
-      expect(rest).toHaveLength(7);
-      expect((await spent(insider.id)).rows).toBe(7);
-      const found = ids(await get(`/api/v1/users?inGroup=${big.slug}&q=${STEM}&limit=100`, insider));
-      expect(found).toHaveLength(20);
-      expect((await spent(insider.id)).rows).toBe(27);
+    it("counts every person shown, in a group or across Theta, on one allowance", async () => {
+      await get(`/api/v1/users?inGroup=${big.slug}&limit=100`, insider);
+      expect(await shown(insider.id)).toBe(27);
+      await get(`/api/v1/users?messageableBy=me&q=${STEM}&limit=100`, insider);
+      expect(await shown(insider.id)).toBe(27 + PEOPLE_PAGE);
     });
 
-    it("shares the member lists' allowance: 429 past it, and never for a moderator", async () => {
-      await spend(insider.id, "rows", PEOPLE_ROWS_PER_DAY);
-      await spend(moderator.id, "rows", PEOPLE_ROWS_PER_DAY);
-      const url = `/api/v1/users?inGroup=${big.slug}&q=${STEM}&limit=100`;
-      const refused = await get(url, insider);
-      expect(refused.statusCode).toBe(429);
-      expect(refused.json().error.code).toBe("rateLimited");
-      expect(ids(await get(url, moderator))).toHaveLength(25);
-    });
-
-    it("counts a search across Theta on its own allowance, 429 past it, staff not counted", async () => {
-      const url = `/api/v1/users?messageableBy=me&q=${STEM}&limit=100`;
-      expect(ids(await get(url, outsider))).toHaveLength(20);
-      expect(await spent(outsider.id)).toEqual({ rows: 0, search_rows: 20 });
-      await spend(outsider.id, "search_rows", PEOPLE_SEARCH_ROWS_PER_DAY);
-      expect((await get(url, outsider)).statusCode).toBe(429);
-      // The member lists are not spent with it.
-      expect((await get(`/api/v1/users?inGroup=${big.slug}`, outsider)).statusCode).toBe(200);
-      await get(url, siteAdmin);
-      expect(await spent(siteAdmin.id)).toEqual({ rows: 0, search_rows: 0 });
+    it("answers 429 past it, but not to the group's moderator or to staff", async () => {
+      for (const u of [insider, moderator]) await spend(u.id);
+      const inGroup = `/api/v1/users?inGroup=${big.slug}&q=${STEM}&limit=100`;
+      const everywhere = `/api/v1/users?messageableBy=me&q=${STEM}`;
+      for (const url of [inGroup, everywhere]) {
+        const refused = await get(url, insider);
+        expect(refused.statusCode).toBe(429);
+        expect(refused.json().error.code).toBe("rateLimited");
+      }
+      expect(ids(await get(inGroup, moderator))).toHaveLength(25);
+      expect((await get(everywhere, siteAdmin)).statusCode).toBe(200);
+      expect(await shown(siteAdmin.id)).toBe(0);
     });
   });
 

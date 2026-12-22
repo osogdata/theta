@@ -123,7 +123,7 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
       {open && email && <ButtonRow icon="mail-outline" label={tm.sendInvitationTo(email)} onPress={() => void send({ email })} />}
       {/* Not for a field just emptied: the last term's search is still settling then. */}
       {open && !!query.trim() && debounced && !isFetching && people.length === 0 && !email && (
-        <Text style={[styles.none, { color: t.muted }]}>{failed ? tp.failed(failed) : tm.noPeopleFound}</Text>
+        <Text style={[styles.none, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : tm.noPeopleFound}</Text>
       )}
     </Section>
   );

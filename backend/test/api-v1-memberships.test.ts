@@ -15,7 +15,7 @@ import {
   type SeededUser,
 } from "./factories.ts";
 import { signIn, updateGroupRow } from "./groups-factories.ts";
-import { NON_MEMBER_PAGE, PEOPLE_ROWS_PER_DAY } from "../src/modules/users/people-allowance.ts";
+import { PEOPLE_PAGE, PEOPLE_PER_DAY } from "../src/modules/users/people-allowance.ts";
 
 /**
  * §2.4 — Membership.
@@ -260,9 +260,9 @@ describe("GET /api/v1/groups/{ref}/members", () => {
     expect(paged.statusCode).toBe(404);
   });
 
-  it("caps a STRANGER at NON_MEMBER_PAGE rows but leaves the admin list whole", async () => {
+  it("caps a STRANGER at PEOPLE_PAGE rows but leaves the admin list whole", async () => {
     const res = await get(`/api/v1/groups/${group.slug}/members?limit=100`, "stranger");
-    expect(res.json<{ page: { limit: number } }>().page.limit).toBe(NON_MEMBER_PAGE);
+    expect(res.json<{ page: { limit: number } }>().page.limit).toBe(PEOPLE_PAGE);
     const admins = await get(`/api/v1/groups/${group.slug}/members?role=admin&limit=1`, "stranger");
     expect(admins.statusCode).toBe(200);
     expect(admins.json<{ data: { user: { id: number } }[] }>().data.map((m) => m.user.id)).toEqual([owner.id]);
@@ -279,10 +279,10 @@ describe("GET /api/v1/groups/{ref}/members", () => {
     expect(asModerator.find((r) => r.user.id === member.id)?.joinedAt).not.toBeNull();
   });
 
-  it("refuses with 429 past PEOPLE_ROWS_PER_DAY, and never counts a moderator", async () => {
+  it("refuses with 429 past PEOPLE_PER_DAY, and never counts a moderator", async () => {
     await admin`
       INSERT INTO people_list_reads (user_id, day, rows)
-      VALUES (${member.id}, (now() AT TIME ZONE 'Europe/Copenhagen')::date, ${PEOPLE_ROWS_PER_DAY})
+      VALUES (${member.id}, (now() AT TIME ZONE 'Europe/Copenhagen')::date, ${PEOPLE_PER_DAY})
       ON CONFLICT (user_id, day) DO UPDATE SET rows = EXCLUDED.rows`;
     try {
       const res = await get(`/api/v1/groups/${group.slug}/members`, "member");

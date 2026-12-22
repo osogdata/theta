@@ -13,7 +13,10 @@ describe("redactQuery", () => {
     expect(redactQuery("/x?%6Cat=56.1&l%6eg=10.2&a=1")).toBe("/x?a=1");
     expect(redactQuery("/x?%E0%A4%A=1&LAT=2")).toBe("/x?%E0%A4%A=1&LAT=2");
   });
-  it("drops q on /places/search only", () => {
+  it("removes site search terms, cursors and group IDs from request logs", () => {
+    expect(redactQuery("/api/v1/search?%71=private&inGroup=2&cursor=abc&types=posts")).toBe("/api/v1/search?types=posts");
+  });
+  it("drops q on /places/search", () => {
     expect(redactQuery("/api/v1/places/search?q=Vestergade%2012&x=1")).toBe("/api/v1/places/search?x=1");
     expect(redactQuery("/api/v1/places/search?%71=Vestergade")).toBe("/api/v1/places/search");
     expect(redactQuery("/api/v1/groups?q=Vestergade")).toBe("/api/v1/groups?q=Vestergade");

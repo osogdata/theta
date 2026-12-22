@@ -1,7 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { dmRefusedSql, thetaVerifiedAtOf, USERS_ID, verificationMethodOf as verificationMethodOfSql, vouchedOnlySql, type VerificationMethod } from "../db/verified.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
-import { personNameMatches } from "../db/person-name.ts";
 import { ancestorIds } from "../db/tree.ts";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import {
@@ -911,7 +910,10 @@ export async function searchUsersPage(
   if (term !== "") {
     conditions.push(
       // O-22: `name` is the only thing a searcher can have seen.
-      strangers ? personNameMatches(sql`${users.name}`, term) : sql`${users.name} ILIKE ${`%${escapeLike(term)}%`}`,
+      // Two letters among strangers are the start of a name, as in `GET /search`.
+      strangers && term.length === PEOPLE_SEARCH_MIN_LENGTH
+        ? sql`(${users.name} ILIKE ${`${escapeLike(term)}%`} OR ${users.name} ILIKE ${`% ${escapeLike(term)}%`})`
+        : sql`${users.name} ILIKE ${`%${escapeLike(term)}%`}`,
     );
   }
 

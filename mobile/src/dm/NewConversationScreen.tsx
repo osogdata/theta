@@ -592,7 +592,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
           }
           ListEmptyComponent={
             debounced && !isFetching ? (
-              <Text style={[styles.empty, { color: t.muted }]}>{failed ? tp.failed(failed) : tm.noRecipients(debounced)}</Text>
+              <Text style={[styles.empty, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : tm.noRecipients(debounced)}</Text>
             ) : isFetching ? (
               <Loader />
             ) : null

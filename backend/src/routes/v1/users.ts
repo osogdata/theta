@@ -26,12 +26,7 @@ import { buildAccountDeletedEmail, sendEmail } from "../../modules/mail/index.ts
 import { parseGroupRef } from "../../modules/groups/ref.ts";
 import { groupSummary } from "../../modules/groups/serialize.ts";
 import { canWriteToScope, scopeAdmits } from "../../modules/uploads/scope.ts";
-import {
-  chargeMemberRows,
-  chargeSearchRows,
-  NON_MEMBER_PAGE,
-  peopleSearchSpent,
-} from "../../modules/users/people-allowance.ts";
+import { chargePeople, PEOPLE_PAGE } from "../../modules/users/people-allowance.ts";
 import { messagingVerdict } from "../../modules/users/capabilities.ts";
 import { isHeldBack } from "../../data/identity-verification.ts";
 import {
@@ -94,9 +89,6 @@ import uploadMessages from "../../messages/uploads.ts";
  * (S0-13) — the hash bought obscurity, not access control.
  */
 
-/** The most people one `?q=` answers with: a picker shows a handful, and past that the name needs more letters. */
-const PEOPLE_PAGE = 20;
-
 const UserIdParams = z.object({ id: z.coerce.number().int().positive() });
 const BlockedUserIdParams = z.object({
   userId: z.coerce.number().int().positive(),
@@ -138,15 +130,12 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "then a name prefix above a substring. `sharedGroupsOnly=true` keeps " +
       "it to shared groups, as before OSO-1341: a group invitation by name " +
       "accepts nobody else. " +
-      "NOT A DIRECTORY: `messageableBy=me` without `inGroup` is one page of " +
-      "at most 20 (`hasMore` says the term matched more, `nextCursor` is null, " +
-      "a `cursor` is `404`), finds strangers from two letters only — two match " +
-      "the start of a name — and counts against 1,000 people a day per account. " +
-      "`inGroup` holds to `GET /groups/{ref}/members`' limits: at most 20 and " +
-      "no next page for somebody not in the group, and its 2,000 people a day, " +
-      "which a member's first page without `q` does not count against. A page " +
-      "with `q` is at most 20. The group's moderators and platform staff are " +
-      "not limited. Past an allowance is `429`.",
+      "NOT A DIRECTORY: one page and no next one (`hasMore` says there was " +
+      "more, `nextCursor` is null, a `cursor` is `404`), of at most 20 people; " +
+      "100 for a member listing their group without `q`. Strangers are found " +
+      "from two letters, which match the start of a name. The people served " +
+      "count against the 5,000 a day an account is shown, `429` past it. A " +
+      "group's moderators and platform staff page `inGroup` as before, uncounted.",
     schema: {
       querystring: z.strictObject({
         q: z.string().optional(),
@@ -204,18 +193,12 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         const access = await resolveScopeGroup(ctx, query.inGroup);
         const groupId = access?.groupId ?? null;
 
-        /**
-         * ONE PAGE OR SEVERAL (2026-12-22). This route paged through a whole
-         * public group for any signed-in account, uncounted, after
-         * `GET /groups/{ref}/members` had stopped doing so. A group's own
-         * members may still page it; a search across Theta and a stranger's
-         * look at a group are one short page.
-         */
-        const unlimited = access ? canModerate(access) || access.viewerIsStaff : false;
-        const onePage = access ? !unlimited && effectiveRole(access) === null : true;
-        if (onePage && query.cursor) throw new Problem("notFound");
-        const cap = access && onePage ? NON_MEMBER_PAGE : onePage ? PEOPLE_PAGE : term !== "" && !unlimited ? PEOPLE_PAGE : Infinity;
-        const limit = Math.min(limitOf(query), cap);
+        // The two rules of `people-allowance.ts`. Those who run the group are under neither.
+        const runsGroup = access != null && (canModerate(access) || access.viewerIsStaff);
+        if (!runsGroup && query.cursor) throw new Problem("notFound");
+        // "Vælg alle" lists a member's whole group of up to 100.
+        const wholeGroup = access != null && effectiveRole(access) !== null && term === "";
+        const limit = runsGroup || wholeGroup ? limitOf(query) : Math.min(limitOf(query), PEOPLE_PAGE);
 
         /**
          * The fingerprint is built from the RESOLVED id, not the raw ref, so a
@@ -258,28 +241,19 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
             sharedGroups: mine ? { groups: mine.groups.map(groupSummary), total: mine.total } : null,
           };
         });
-        return { page, rows, fingerprint, limit, onePage, unlimited, groupId };
+        return { page, rows, fingerprint, limit, runsGroup };
       });
 
-      if (result.groupId === null) {
-        const others = result.rows.filter((user) => user.id !== request.viewer.id).length;
-        if (!(await chargeSearchRows(request, others))) throw peopleSearchSpent();
-      } else if (!result.unlimited) {
-        // A member's first page is what every comment box loads for its "@",
-        // the same rows each time: counting it would spend the day on typing.
-        const preload = !result.onePage && term === "" && !query.cursor;
-        if (!preload) await chargeMemberRows(request, result.groupId, result.rows.length);
-      }
+      if (!result.runsGroup) await chargePeople(request, result.rows.length);
 
       return okPage(
         result.rows,
         pageInfo({
           limit: result.limit,
-          // Said honestly on a single page too: it is how a picker knows to
-          // ask for more of the name, and a mention box not to filter locally.
+          // Said on a single page too: it is how a picker knows to ask for more of the name.
           hasMore: result.page.hasMore,
           fingerprint: result.fingerprint,
-          last: result.onePage ? null : result.page.last,
+          last: result.runsGroup ? result.page.last : null,
         }),
       );
     },

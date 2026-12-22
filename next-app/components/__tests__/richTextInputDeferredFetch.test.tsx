@@ -16,9 +16,11 @@ import { thetaApi } from "@/lib/api/theta";
  * to eighteen requests of 266–454 ms, ~1.8 s into the load, competing with the
  * avatars and attachments that make the feed look finished.
  *
- * Focus is the trigger, and it has to stay focus rather than the `@` or `:`
- * keystroke: fetching on the keystroke would put a network round trip between
- * the character and the dropdown. See `engaged` in RichTextInput.tsx.
+ * Focus is the trigger for the emoji, and it has to stay focus rather than the
+ * `:` keystroke: fetching on the keystroke would put a network round trip
+ * between the character and the dropdown. See `engaged` in RichTextInput.tsx.
+ * The members wait for the name (2026-12-22): every person served counts
+ * against the day's allowance (backend people-allowance.ts).
  */
 
 vi.mock("@/lib/api/emojis", () => ({
@@ -62,18 +64,11 @@ describe("the composer's suggestion lists", () => {
     expect(mockedGet).not.toHaveBeenCalled();
   });
 
-  it("fetches both on the first focus, before anything is typed", async () => {
+  it("fetches the emoji on the first focus, and no members before a name is typed", async () => {
     renderInput();
     fireEvent.focus(editorEl());
 
     await waitFor(() => expect(mockedEmojis).toHaveBeenCalledWith(42));
-    await waitFor(() =>
-      expect(mockedGet).toHaveBeenCalledWith(
-        "/users",
-        expect.objectContaining({
-          params: { query: expect.objectContaining({ inGroup: "42", limit: 100 }) },
-        }),
-      ),
-    );
+    expect(mockedGet).not.toHaveBeenCalled();
   });
 });

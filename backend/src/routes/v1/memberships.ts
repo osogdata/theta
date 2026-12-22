@@ -25,7 +25,7 @@ import { joinGroup } from "../../modules/groups/join.ts";
 import { leaveGroup } from "../../modules/groups/leave.ts";
 import { groupsLost } from "../../modules/groups/tree.ts";
 import { onMembershipChanged } from "../../modules/interop/verification/membership-changed.ts";
-import { chargeMemberRows, NON_MEMBER_PAGE } from "../../modules/users/people-allowance.ts";
+import { chargePeople, PEOPLE_PAGE } from "../../modules/users/people-allowance.ts";
 import { refuseReviewAccount } from "../../modules/users/review-account.ts";
 import {
   canActOnMembership,
@@ -217,20 +217,17 @@ async function requireVerification(ctx: DataContext, groupId: number): Promise<v
  * person is in can say their politics, health or faith. Three limits, for
  * everybody but the group's moderators and admins and platform staff:
  *
- *  - NOT A MEMBER: the first `NON_MEMBER_PAGE` rows and no next page. A
+ *  - NOT A MEMBER: the first `PEOPLE_PAGE` rows and no next page. A
  *    search (`?q=`) still finds a person by name. The admin and moderator
  *    lists (`?role=`) are whole: a public group's staff are public.
  *  - `joinedAt` is the viewer's own and nobody else's: the day each person
  *    joined is an activity record, and the analysis charted it day by day.
- *  - `PEOPLE_ROWS_PER_DAY` people a day across all member lists, counted in
- *    the database (drizzle/0204), refused with 429 past it.
- *
- * `GET /users?inGroup=` lists the same people and holds to the same limits;
- * both numbers live in `src/modules/users/people-allowance.ts`.
+ *  - The people served count against the day's allowance, with those found by
+ *    searching (`src/modules/users/people-allowance.ts`), refused with 429 past it.
  */
 /**
  * The group page's facepile (web and app ask for 8): a first page this small,
- * with no search, is not counted, or browsing 250 groups would spend the day.
+ * with no search, is not counted, or every visit to a group would write to the database.
  * It cannot be paged without a cursor, and a cursor is counted.
  */
 export const PREVIEW_ROWS = 8;
@@ -261,8 +258,8 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
       "every row but the viewer's own; a viewer who is not a member gets the " +
       "first 20 rows and no next page (`?role=admin|moderator` is whole), and a " +
       "`cursor` from them is `404`; and member-list rows count against " +
-      "2,000 people a day per account (a first page of 8 or fewer without " +
-      "`q` is not counted), `429` past it.",
+      "the 5,000 people a day an account is shown, searches included, `429` " +
+      "past it (a first page of 8 or fewer without `q` is not counted).",
     schema: { params: RefParams, querystring: MemberListQuery },
     response: { collection: MembershipSchema },
     handler: async (request) => {
@@ -278,13 +275,13 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
       const showAnswers = canReadApplicationAnswers(access);
       const bots = query.bots ?? "exclude";
 
-      // See `NON_MEMBER_PAGE` above. The staff lists and the bot are not
+      // See `PEOPLE_PAGE` above. The staff lists and the bot are not
       // lists of the group's people, so neither is capped nor counted.
       const runsGroup = canModerate(access) || access.viewerIsStaff;
       const peopleList = query.role !== "admin" && query.role !== "moderator" && bots !== "only";
       const capped = !runsGroup && peopleList && effectiveRole(access) === null;
       if (capped && query.cursor) throw new Problem("notFound");
-      const pageLimit = capped ? Math.min(limit, NON_MEMBER_PAGE) : limit;
+      const pageLimit = capped ? Math.min(limit, PEOPLE_PAGE) : limit;
 
       const fingerprint = cursorFingerprint(
         "groupMembers",
@@ -355,9 +352,7 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
       });
 
       const preview = !query.cursor && query.q === undefined && pageLimit <= PREVIEW_ROWS;
-      if (!runsGroup && peopleList && !preview && page.people > 0) {
-        await chargeMemberRows(request, access.groupId, page.people);
-      }
+      if (!runsGroup && peopleList && !preview) await chargePeople(request, page.people);
 
       return okPage(
         page.rows,

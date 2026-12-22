@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ThetaError } from "@theta/api-client";
 import { searchRecipients, type UserSearchResult } from "../api/messages";
+import { errorText } from "../errors";
 import { useDebounced } from "./useDebounced";
 import { retrySearch, retryUnlessRefused } from "./queryRetry";
 
@@ -43,7 +44,7 @@ export function useRecipientSearch(
   /** The server has answered the term in the field — only then may "nobody" be said. */
   answered: boolean;
   /** Why the search for the term in the field failed — never "nobody" either. */
-  failed: SearchFailure | null;
+  failed: SearchFailure | SearchRefusal | null;
 } {
   const typed = term.trim();
   const trimmed = useDebounced(typed, 200);
@@ -69,19 +70,21 @@ export function useRecipientSearch(
 }
 
 /** Why a people search failed, as the person can act on it (OSO-1172). */
-export type SearchFailure = "spent" | "offline" | "signedOut" | "noAccess" | "theta";
+export type SearchFailure = "offline" | "signedOut" | "noAccess" | "theta";
+/** Or the server's own sentence, for a 429: the day's allowance of people, or too many requests. */
+export type SearchRefusal = { said: string };
 
 /**
  * No answer at all is the connection (`fetch` rejects with a TypeError when
  * the request never reached the server; offline, it is never sent); the
  * server's 401 is a signed-out viewer, and its 403/404 for a group
- * (`resolveScopeGroup`) is a group they are no longer in; its 429 is the
- * day's allowance of people, spent. Anything else — a
+ * (`resolveScopeGroup`) is a group they are no longer in. Anything else — a
  * 5xx, a request we built wrong, our own code throwing — is Theta's.
  */
-function failureOf(error: unknown, inGroup: string | undefined): SearchFailure {
+function failureOf(error: unknown, inGroup: string | undefined): SearchFailure | SearchRefusal {
   if (!(error instanceof ThetaError)) return noAnswer(error) ? "offline" : "theta";
-  if (error.code === "rateLimited") return "spent";
+  const said = error.status === 429 && errorText(error, "");
+  if (said) return { said };
   if (error.status === 401) return "signedOut";
   if (inGroup && (error.status === 403 || error.status === 404)) return "noAccess";
   return "theta";
