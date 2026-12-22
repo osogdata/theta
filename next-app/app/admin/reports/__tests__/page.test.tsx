@@ -285,6 +285,19 @@ describe("AdminReportsPage", () => {
     expect(toggle()).toHaveAttribute("aria-checked", "true");
   });
 
+  it("says so when the choice cannot be loaded, and loads it on Prøv igen", async () => {
+    server.use(
+      http.get("/api/v1/me/notification-preferences", () => HttpResponse.json({ error: { code: "internalError" }, meta }, { status: 500 }), { once: true }),
+    );
+    renderPage();
+    expect(await screen.findByText("Dit valg kunne ikke hentes.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Prøv igen" }));
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: "Giv mig besked om nye anmeldelser" })).toHaveAttribute("aria-checked", "true"),
+    );
+    expect(screen.queryByText("Dit valg kunne ikke hentes.")).toBeNull();
+  });
+
   it("names a deleted account 'Slettet bruger' and offers no switch for it (OSO-1614)", async () => {
     reportedGone = true;
     renderPage();

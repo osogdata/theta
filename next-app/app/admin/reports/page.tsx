@@ -266,7 +266,7 @@ function StrangersSwitch({ report }: { report: AdminDmReport }) {
  */
 function ReportNotificationsSwitch() {
   const t = useT(staffGroupMessages);
-  const { data: prefs } = useNotificationPreferences();
+  const { data: prefs, isError: loadFailed, isFetching, refetch } = useNotificationPreferences();
   const update = useUpdateNotificationPreferences();
   return (
     <Card className="flex items-start gap-3 p-3">
@@ -283,6 +283,12 @@ function ReportNotificationsSwitch() {
         <p id="report-notifications" className="text-sm font-medium text-foreground">{t.notifySwitch}</p>
         <p id="report-notifications-hint" className="text-xs text-muted-foreground">{t.notifyHint}</p>
         {update.isError && <p role="alert" className="text-xs text-destructive">{t.notifyFailed}</p>}
+        {loadFailed && !prefs && (
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-xs text-destructive">{t.notifyLoadFailed}</p>
+            <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>{t.retry}</Button>
+          </div>
+        )}
       </div>
     </Card>
   );
