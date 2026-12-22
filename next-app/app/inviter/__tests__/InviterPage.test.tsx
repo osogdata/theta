@@ -72,6 +72,11 @@ const server = setupServer(
   ),
 );
 
+// The QR dialog is a `dynamic()` import. Loaded here, so the first test that
+// opens it does not spend its findBy wait on a busy runner transforming it.
+beforeAll(async () => {
+  await import("@/components/QrDialog");
+});
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
