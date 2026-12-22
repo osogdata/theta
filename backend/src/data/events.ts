@@ -3092,15 +3092,26 @@ function listPlan(
    */
   const { lower: windowFrom, upper: windowTo } = window;
   // ONE set to start from, the narrowest as a rule: a planner handed two
-  // tends to drive from the wrong one. Mine is a person's own events.
+  // tends to drive from the wrong one. Mine and attending are a person's own
+  // events, and attending is the narrower of the two.
   const mineSet = opts.mine && viewer != null;
   if (mineSet) {
     conditions.push(sql`${events.id} IN (
       SELECT app_user_mine_event_ids(${viewer}::bigint, ${windowFrom}, ${windowTo}))`);
   }
+  // `?attending=me` (the side menu): the events the viewer answered or
+  // created, drizzle/0231. Without it every upcoming event paid for the
+  // visibility test, and a series' dates for each other's (2026-12-22: 1.6 s
+  // a call on production).
+  const attendingSet = !mineSet && opts.attendingOnly === true && viewer != null;
+  if (attendingSet) {
+    conditions.push(sql`${events.id} IN (
+      SELECT app_user_attending_event_ids(${viewer}::bigint, ${windowFrom}, ${windowTo}))`);
+  }
+  const ownSet = mineSet || attendingSet;
   if (opts.place) {
     const b = placeBox(opts.place);
-    if (!mineSet) {
+    if (!ownSet) {
       conditions.push(sql`${events.id} IN (
         SELECT app_event_ids_near(${b.minLat}::float8, ${b.maxLat}::float8,
                                   ${b.minLng}::float8, ${b.maxLng}::float8,
@@ -3108,7 +3119,7 @@ function listPlan(
     }
     conditions.push(withinPlace(MAP_LAT, MAP_LNG, opts.place));
   } else if (opts.unplacedOnly) {
-    if (!mineSet) {
+    if (!ownSet) {
       conditions.push(sql`${events.id} IN (SELECT app_event_ids_unplaced(${windowFrom}, ${windowTo}))`);
     }
     conditions.push(sql`${MAP_LAT} IS NULL`);

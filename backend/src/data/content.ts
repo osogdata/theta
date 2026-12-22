@@ -1564,8 +1564,8 @@ export interface GroupFeedFingerprint {
   maxPollVote: string;
   pollMark: string;
   /**
-   * THE COMMENT PREVIEWS — the identical gap `homeFeedFingerprint` had, and
-   * the long argument for these five marks is written there. Nothing above
+   * THE COMMENT PREVIEWS: the identical gap the home feed's old fingerprint
+   * had (replaced by `homeFeedVersion`, 2026-12-22). Nothing above
    * watches a comment row: `feedItemPredicateSql` requires
    * `parent_id IS NULL`, and `reply_count` counts `deleted_at IS NULL` only,
    * so hiding an abusive comment moved no mark at all.
@@ -1576,7 +1576,7 @@ export interface GroupFeedFingerprint {
    */
   /**
    * NO MARK FOR `post_reads`, DELIBERATELY (OSO-622) — the same §1.10
-   * exception `homeFeedFingerprint` documents in full, and it matters MORE
+   * exception `homeFeedVersion` documents in full, and it matters MORE
    * here: this read polls at 1 Hz, and the viewer's own dwell marks advancing
    * on every scroll would turn every tick into a full page rebuild to deliver
    * an un-highlight the sticky-per-pageview design forbids. The client
@@ -1812,303 +1812,87 @@ export async function groupFeedFingerprint(
 }
 
 /**
- * The home feed's `?ifChanged=` fingerprint — spec §1.10, the read that spec
- * names as most likely to be got wrong.
+ * THE HOME FEED'S CONDITIONAL READ — OSO-1668 step 1, for the home feed. The
+ * group feed moved to `group_feed_versions` (migration 0166) and the home
+ * feed kept `homeFeedFingerprint`: ~25 aggregates over every post, comment,
+ * reaction and vote of every group the viewer reads, on every `GET /feed`,
+ * polls included. Measured on production 2026-12-22: 0.9 s a call on
+ * average, 35% of a read replica's time, growing with the groups' history.
  *
- * `groupFeedFingerprint` cannot be reused: it is scoped to ONE group, the home
- * feed is the union over the viewer's active memberships, and per-group runs
- * would miss `membershipMark` and `groupMark` below.
+ * Now the token is the union of the group feeds' versions, plus what no group
+ * write moves:
  *
- * What it watches — each mark is here because the document renders it:
+ *   versionMark     md5 over (group, version, poll deadlines passed) for every
+ *                   group the feed draws from. The version is bumped at
+ *                   commit by triggers on every table a card renders, which
+ *                   migration 0166 argues is a superset of the old marks; the
+ *                   deadlines are the one input no write moves (a poll
+ *                   crossing `close_at`). No row reads as version 0.
+ *   membershipMark  the viewer's group set and role in each. Hashed over
+ *                   (group, status, role) for EVERY membership, not only
+ *                   active ones: becoming admin of a PARENT group elevates
+ *                   `canModerate` in its children through
+ *                   `effective_memberships`, and that decides which held
+ *                   posts this viewer is shown.
+ *   groupMark       the groups the feed draws from and their names: joining,
+ *                   leaving, following, hiding a group from the feed, and a
+ *                   rename (which bumps the version too).
+ *   bookmarkMark    the viewer's OWN bookmarks, which no group counter may
+ *                   publish (migration 0166). count + sum(id): a swap moves it.
  *
- *   postCount / maxId          a post appearing, deleted, hidden
- *   maxBumped                  a new reply, and `bumpedAt` itself
- *   maxEdited                  an edit — body, title or ATTACHMENTS, which are
- *                              replaced wholesale and carry no timestamp
- *   maxPinned                  pinning — `PostCard.isPinned` is rendered, though
- *                              the home feed no longer orders by it (OSO-802)
- *   replyTotal                 `replyCount`, which a HELD comment moves
- *                              without bumping anything
- *   reactionCount/maxReaction  a reaction added, removed, or SWAPPED (one row
- *                              deleted, one inserted, count flat)
- *   pollVoteCount/maxPollVote  a vote cast, retracted, or CHANGED — the same
- *                              swap shape one table over (closes S0-12)
- *   pollMark                   a poll appearing, and one being CLOSED, which
- *                              flips `can.vote` and moves no timestamp. Hashed
- *                              over `(id, status)`
- *   bookmarkCount              the viewer's own bookmark flag
- *   membershipMark             the viewer's group set. Joining, leaving or a
- *                              role change rewrites every card's `can` without
- *                              touching a post. Hashed over (group, status,
- *                              role) for EVERY membership, not only active
- *                              ones: becoming admin of a PARENT group elevates
- *                              `canModerate` in its children through
- *                              `effective_memberships`.
- *   groupMark                  the group names and slugs. Every card renders
- *                              `group.name` and links by `group.slug`, and
- *                              `groups.updated_at` is Drizzle's `$onUpdate`,
- *                              not a trigger — any write that skips the ORM
- *                              leaves it behind. Hashing the rendered strings
- *                              cannot be fooled that way.
+ * The viewer's post mutes are the route's own mark (`postMuteMark`).
  *
- * The comment marks are separate because NOT ONE mark above watches a comment
- * row: `feedItemPredicateSql` requires `parent_id IS NULL`, and `reply_count`
- * is recomputed over `deleted_at IS NULL` only (`refreshThreadCounters`), so
- * HIDING a comment moves nothing at all. That is §1.10's named failure — a
- * moderator hides an abusive comment, the polling client keeps being told
- * `unchanged`, and the comment stays on the viewer's screen.
- *
- *   commentCount        appearing, deleted, hidden, and a held comment being
- *                       APPROVED (which moves no counter on `posts`, because
- *                       it was never deleted)
- *   maxCommentId        appearing (moves even if a delete restores the count
- *                       in the same breath)
- *   maxCommentEdited    a body or attachment edit, neither of which has a
- *                       timestamp of its own on the card
- *   maxCommentHidden    the SWAP arm for hiding: one hidden and another
- *                       un-hidden leaves the visible count flat
- *   maxCommentDeleted   the same swap arm for deletion
- *
- * A comment's reactions are already covered: `reactionCount`/`maxReaction` do
- * not filter `parent_id`.
+ * A SUPERSET, so it moves more often than the old marks did (a reaction on a
+ * post this viewer cannot see, an edit to a comment of a held post), and each
+ * such move costs one full read: what every poll cost before.
  *
  * NOT watched, stated rather than left to be discovered: an AUTHOR renaming
- * themselves or changing their avatar. Covering it means joining `users` for
- * the page's authors — which is the page, and the page is what the conditional
- * read exists not to build. The card corrects itself on the next full
- * response. The group feed has the identical gap.
+ * themselves or changing their avatar. The card corrects itself on the next
+ * full response. The group feed has the identical gap.
  *
  * ALSO NOT WATCHED, AND ON PURPOSE: the viewer's own `post_reads` mark, even
  * though the card renders `viewerLastSeenAt`/`unreadCommentCount` from it
- * (OSO-622). Unlike the rename gap this one is a DESIGN exception to §1.10,
- * not a cost trade: highlights are sticky per pageview — the client snapshots
- * the mark on mount and a server-side advance must never un-highlight
- * mid-view — so serving the OLD mark on an unchanged poll serves a value the
- * client is deliberately ignoring anyway. Watching it would be worse than
- * useless: the viewer dwells continuously while scrolling, every dwell flush
- * would move the token, and every 10 s poll would pay the full page rebuild
- * to deliver the exact un-highlight the design forbids. The staleness window
- * ends where stickiness should: the next pageview has no token and
- * full-fetches. Pinned by the inverse case in test/api-v1-feed.test.ts —
- * "the viewer's own read mark does NOT move the token" — so a well-meaning
- * §1.10 sweep cannot "fix" this back into a poll-churn loop.
+ * (OSO-622). This is a DESIGN exception to §1.10, not a cost trade:
+ * highlights are sticky per pageview — the client snapshots the mark on mount
+ * and a server-side advance must never un-highlight mid-view. Watching it
+ * would move the token on every dwell flush and make every poll rebuild the
+ * page to deliver the un-highlight the design forbids. No trigger of 0166
+ * watches `post_reads`. Pinned by the inverse case in test/api-v1-feed.test.ts
+ * — "the viewer's own read mark does NOT move the token".
  *
- * One round trip, inside the viewer's own transaction, so a viewer with no
- * memberships fingerprints the empty set and gets a stable token for it.
+ * One round trip, inside the viewer's own transaction. The version rows are
+ * RLS-guarded (`app_can_see_group_content`): every group of `viewer_groups`
+ * passes it, an active membership or a followed public group.
  */
-export interface HomeFeedFingerprint {
-  /**
-   * OSO-1209: the answers to the events this feed has cards for — the card's
-   * Deltager / Interesseret state and its counts. Nothing above watches
-   * `event_rsvps`, so an answer given on the event page moved no mark.
-   */
-  rsvpMark: string;
-  postCount: number;
-  maxId: number;
-  maxBumped: string;
-  maxEdited: string;
-  maxPinned: string;
-  /** OSO-876 — see `GroupFeedFingerprint.pinnedCount`. */
-  pinnedCount: number;
-  /** OSO-931 — see `GroupFeedFingerprint.publicMark`. */
-  publicMark: string;
-  /** OSO-582 — the pair `GroupFeedFingerprint.hiddenCount` explains. */
-  hiddenCount: number;
-  maxHidden: string;
-  /**
-   * The latest `published_at` the viewer can see (OSO-490 §4) — the mark that
-   * moves when a post of the viewer's OWN that was waiting on a transcode goes
-   * live. It was already on their page and in every count above, so nothing
-   * else here would say that the placeholder became a video.
-   */
-  maxPublished: string;
-  /**
-   * The FAILED end of the same wait (OSO-565) — md5 over (id, status) of the
-   * uploads on the viewer's own unpublished rows. `maxPublished` only moves
-   * when the video LANDS; a transcode that gave up publishes nothing and
-   * touches no post row at all. See `pendingMediaMarkSql`.
-   */
-  mediaMark: string;
-  replyTotal: number;
-  reactionCount: number;
-  maxReaction: string;
-  bookmarkCount: number;
-  pollVoteCount: number;
-  maxPollVote: string;
-  /** md5 over (id, status) of every poll on a post the feed can draw from. */
-  pollMark: string;
-  /** Visible COMMENTS — the card's `comments` preview. See the note above. */
-  commentCount: number;
-  maxCommentId: number;
-  maxCommentEdited: string;
-  maxCommentHidden: string;
-  /** OSO-582 — see `GroupFeedFingerprint.commentHiddenCount`. */
-  commentHiddenCount: number;
-  maxCommentDeleted: string;
-  /** md5 over (groupId, status, role) of EVERY membership the viewer holds. */
+export interface HomeFeedVersion {
+  versionMark: string;
   membershipMark: string;
-  /** md5 over (id, name, slug) of the groups the feed draws from. */
   groupMark: string;
+  bookmarkMark: string;
 }
 
-/**
- * `homeFeedFingerprint`'s statement, as a builder.
- *
- * Exported for `test/feed-plan.test.ts`, for the same reason
- * `homeFeedRankedPageQuery` is: the plan is part of the contract, and a plan asserted about a query the
- * test rebuilt by hand is a property of the test. THIS read is the one that
- * was missing from that file — the ranking queries were guarded from the
- * start, while the token beside them, which every poll pays for and which
- * turned out to be the more expensive of the two, was not (drizzle/0052).
- */
-export function homeFeedFingerprintQuery(ctx: DataContext): SQL {
+export async function homeFeedVersion(ctx: DataContext): Promise<HomeFeedVersion> {
   const viewerId = ctx.viewer.id;
-  // Spelled out rather than left to a caller's guard. No row means every mark takes its zero in `homeFeedFingerprint`.
-  if (viewerId == null) return sql`SELECT 1 WHERE false`;
-  return sql`
+  // The home feed is "my groups", and an anonymous viewer has none. The route
+  // never reaches here (the visibility is `authenticated`).
+  if (viewerId == null) {
+    return { versionMark: "", membershipMark: "", groupMark: "", bookmarkMark: "" };
+  }
+  const rows = await ctx.tx.execute<{
+    version_mark: string;
+    membership_mark: string;
+    group_mark: string;
+    bookmark_mark: string;
+  }>(sql`
     WITH ${viewerGroupsCte(viewerId)}
     SELECT
-      -- Every posts mark below carries publishedSql BESIDE
-      -- feedItemPredicateSql (OSO-490 §4): a post held back for a transcode
-      -- is on its author's page only, so it must move their token and nobody
-      -- else's. Beside, never inside — that predicate was verbatim the partial
-      -- indexes of drizzle/0007 until OSO-582 made the hold viewer-dependent;
-      -- see feedItemPredicateSql.
-      (SELECT count(*) FROM posts p
-        WHERE p.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${feedItemPredicateSql("p", viewerId)}
-          AND ${publishedSql("p", viewerId)})                 AS post_count,
-      (SELECT coalesce(sum(p.id), 0) FROM posts p
-        WHERE p.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${feedItemPredicateSql("p", viewerId)}
-          AND ${publishedSql("p", viewerId)})                 AS max_id,
-      (SELECT coalesce(max(p.bumped_at)::text, '') FROM posts p
-        WHERE p.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${feedItemPredicateSql("p", viewerId)}
-          AND ${publishedSql("p", viewerId)})                 AS max_bumped,
-      (SELECT coalesce(max(coalesce(p.edited_at, p.created_at))::text, '')
-         FROM posts p
-        WHERE p.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${feedItemPredicateSql("p", viewerId)}
-          AND ${publishedSql("p", viewerId)})                 AS max_edited,
-      (SELECT coalesce(max(p.pinned_at)::text, '') FROM posts p
-        WHERE p.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${feedItemPredicateSql("p", viewerId)}
-          AND ${publishedSql("p", viewerId)})                 AS max_pinned,
-      (SELECT count(*) FROM posts p
-        WHERE p.group_id IN (SELECT group_id FROM viewer_groups)
-          AND p.pinned_at IS NOT NULL
-          AND ${feedItemPredicateSql("p", viewerId)}
-          AND ${publishedSql("p", viewerId)})                 AS pinned_count,
-      -- OSO-931, as in groupFeedFingerprint.
-      (SELECT coalesce(sum(p.id), 0)::text
-         FROM posts p JOIN groups g ON g.id = p.group_id
-        WHERE p.group_id IN (SELECT group_id FROM viewer_groups)
-          AND p.is_public AND g.allow_public_posts
-          AND ${feedItemPredicateSql("p", viewerId)}
-          AND ${publishedSql("p", viewerId)})                 AS public_mark,
-      -- OSO-582, the pair GroupFeedFingerprint.hiddenCount argues for: a
-      -- held post stays on its author's and a moderator's page now, so every
-      -- mark above is flat when one is hidden or brought back.
-      (SELECT count(*) FROM posts p
-        WHERE p.group_id IN (SELECT group_id FROM viewer_groups)
-          AND p.hidden_at IS NOT NULL
-          AND ${feedItemPredicateSql("p", viewerId)}
-          AND ${publishedSql("p", viewerId)})                 AS hidden_count,
-      (SELECT coalesce(max(p.hidden_at)::text, '') FROM posts p
-        WHERE p.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${feedItemPredicateSql("p", viewerId)}
-          AND ${publishedSql("p", viewerId)})                 AS max_hidden,
-      -- The mark that says "the author's own held-back post went live": for
-      -- them the row was already counted above, and publishing moves nothing
-      -- else here that they would notice.
-      (SELECT coalesce(max(p.published_at)::text, '') FROM posts p
-        WHERE p.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${feedItemPredicateSql("p", viewerId)}
-          AND ${publishedSql("p", viewerId)})                 AS max_published,
-      -- …and OSO-565, the end of the wait that publishes nothing: the video
-      -- failed, the row stays the author's alone, and every mark above is
-      -- exactly where it was. Not scoped to viewer_groups: it is already
-      -- scoped to the viewer's OWN unpublished rows, and a mark that moves
-      -- for a post outside this feed costs one extra full read of a page the
-      -- author is looking at anyway — where a mark that fails to move is a
-      -- card that never stops spinning.
-      ${pendingMediaMarkSql(viewerId, null)}                  AS media_mark,
-      (SELECT coalesce(sum(p.reply_count), 0) FROM posts p
-        WHERE p.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${feedItemPredicateSql("p", viewerId)}
-          AND ${publishedSql("p", viewerId)})                 AS reply_total,
-      (SELECT count(*) FROM reactions r
-         JOIN posts rp ON rp.id = r.post_id
-        WHERE rp.group_id IN (SELECT group_id FROM viewer_groups)
-          AND rp.deleted_at IS NULL
-          AND ${feedContainerSql("rp")})                      AS reaction_count,
-      (SELECT coalesce(max(r.created_at)::text, '') FROM reactions r
-         JOIN posts rp ON rp.id = r.post_id
-        WHERE rp.group_id IN (SELECT group_id FROM viewer_groups)
-          AND rp.deleted_at IS NULL
-          AND ${feedContainerSql("rp")})                      AS max_reaction,
-      (SELECT count(*) FROM bookmarks b
-         JOIN posts bp ON bp.id = b.post_id
-        WHERE bp.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${feedContainerSql("bp")}
-          AND b.user_id = ${viewerId})                        AS bookmark_count,
-      (SELECT count(*) FROM poll_votes pv
-         JOIN polls pl ON pl.id = pv.poll_id
-         JOIN posts pp ON pp.id = pl.post_id
-        WHERE pp.group_id IN (SELECT group_id FROM viewer_groups)
-          AND pp.deleted_at IS NULL
-          AND ${feedContainerSql("pp")})                      AS poll_vote_count,
-      (SELECT coalesce(max(pv.created_at)::text, '') FROM poll_votes pv
-         JOIN polls pl ON pl.id = pv.poll_id
-         JOIN posts pp ON pp.id = pl.post_id
-        WHERE pp.group_id IN (SELECT group_id FROM viewer_groups)
-          AND pp.deleted_at IS NULL
-          AND ${feedContainerSql("pp")})                      AS max_poll_vote,
-      -- close_at <= now() for the same reason as the group feed's mark.
       (SELECT coalesce(md5(string_agg(
-                pl.id || ':' || pl.status || ':'
-                  || (pl.close_at IS NOT NULL AND pl.close_at <= now())::text,
-                ',' ORDER BY pl.id
+                vg.group_id || ':' || coalesce(v.version, 0) || ':'
+                  || coalesce((SELECT count(*) FROM unnest(v.poll_closes) c WHERE c <= now()), 0),
+                ',' ORDER BY vg.group_id
               )), '')
-         FROM polls pl
-         JOIN posts pp ON pp.id = pl.post_id
-        WHERE pp.group_id IN (SELECT group_id FROM viewer_groups)
-          AND pp.deleted_at IS NULL
-          AND ${feedContainerSql("pp")})                      AS poll_mark,
-      -- THE COMMENT PREVIEWS. commentPredicateSql is the same selection
-      -- commentPreviewsFor renders from, written once so the fingerprint and
-      -- the payload cannot disagree about what a visible comment is. All
-      -- three carry publishedSql; the two commentRowSql marks below
-      -- deliberately do NOT, because they watch the moment a comment is
-      -- hidden or deleted and are a superset by design, and a comment that
-      -- was never on this viewer's page cannot be rendered by its going away.
-      (SELECT count(*) FROM posts c
-        WHERE c.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${commentPredicateSql("c", viewerId)}
-          AND ${publishedSql("c", viewerId)})                  AS comment_count,
-      (SELECT coalesce(sum(c.id), 0) FROM posts c
-        WHERE c.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${commentPredicateSql("c", viewerId)}
-          AND ${publishedSql("c", viewerId)})                  AS max_comment_id,
-      (SELECT coalesce(max(coalesce(c.edited_at, c.created_at))::text, '')
-         FROM posts c
-        WHERE c.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${commentPredicateSql("c", viewerId)}
-          AND ${publishedSql("c", viewerId)})                  AS max_comment_edited,
-      (SELECT coalesce(max(c.hidden_at)::text, '') FROM posts c
-        WHERE c.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${commentRowSql("c")})                           AS max_comment_hidden,
-      -- OSO-582: comment_count no longer rises when a moderator brings a
-      -- held comment back, and max_comment_hidden FALLS. This is the mark
-      -- that sees it.
-      (SELECT count(*) FROM posts c
-        WHERE c.group_id IN (SELECT group_id FROM viewer_groups)
-          AND c.hidden_at IS NOT NULL
-          AND ${commentRowSql("c")})                           AS comment_hidden_count,
-      (SELECT coalesce(max(c.deleted_at)::text, '') FROM posts c
-        WHERE c.group_id IN (SELECT group_id FROM viewer_groups)
-          AND ${commentRowSql("c")})                           AS max_comment_deleted,
+         FROM viewer_groups vg
+         LEFT JOIN group_feed_versions v ON v.group_id = vg.group_id) AS version_mark,
       (SELECT coalesce(md5(string_agg(
                 m.group_id || ':' || m.status || ':' || m.role, ',' ORDER BY m.group_id
               )), '')
@@ -2119,86 +1903,15 @@ export function homeFeedFingerprintQuery(ctx: DataContext): SQL {
               )), '')
          FROM groups g
         WHERE g.id IN (SELECT group_id FROM viewer_groups))   AS group_mark,
-      ${rsvpMarkSql(sql`a.group_id IN (SELECT group_id FROM viewer_groups)`)} AS rsvp_mark
-  `;
-}
-
-export async function homeFeedFingerprint(
-  ctx: DataContext,
-): Promise<HomeFeedFingerprint> {
-  const viewerId = ctx.viewer.id;
-  const empty: HomeFeedFingerprint = {
-    postCount: 0,
-    maxId: 0,
-    maxBumped: "",
-    maxEdited: "",
-    maxPinned: "",
-    pinnedCount: 0,
-    publicMark: "",
-    hiddenCount: 0,
-    maxHidden: "",
-    maxPublished: "",
-    mediaMark: "",
-    replyTotal: 0,
-    reactionCount: 0,
-    maxReaction: "",
-    bookmarkCount: 0,
-    pollVoteCount: 0,
-    maxPollVote: "",
-    pollMark: "",
-    commentCount: 0,
-    maxCommentId: 0,
-    maxCommentEdited: "",
-    maxCommentHidden: "",
-    commentHiddenCount: 0,
-    maxCommentDeleted: "",
-    membershipMark: "",
-    groupMark: "",
-    rsvpMark: "",
-  };
-  // The home feed is "my groups", and an anonymous viewer has none. The route
-  // never reaches here (the visibility is `authenticated`), but a repository
-  // that answered differently depending on a caller's guard is a repository
-  // that eventually is called without one.
-  if (viewerId == null) return empty;
-
-  // nosemgrep: theta-drizzle-execute-dynamic -- homeFeedFingerprintQuery returns a SQL object, a sql`...` template; not a string
-  const rows = await ctx.tx.execute<Record<string, string | number | null>>(
-    homeFeedFingerprintQuery(ctx),
-  );
-
-  const row = rows[0] ?? {};
-  const text = (name: string): string => String(row[name] ?? "");
-  const count = (name: string): number => num(row[name] ?? 0);
-
+      (SELECT count(*) || ':' || coalesce(sum(b.id), 0)
+         FROM bookmarks b WHERE b.user_id = ${viewerId})      AS bookmark_mark
+  `);
+  const row = rows[0];
   return {
-    postCount: count("post_count"),
-    maxId: count("max_id"),
-    maxBumped: text("max_bumped"),
-    maxEdited: text("max_edited"),
-    maxPinned: text("max_pinned"),
-    pinnedCount: count("pinned_count"),
-    publicMark: text("public_mark"),
-    hiddenCount: count("hidden_count"),
-    maxHidden: text("max_hidden"),
-    maxPublished: text("max_published"),
-    mediaMark: text("media_mark"),
-    replyTotal: count("reply_total"),
-    reactionCount: count("reaction_count"),
-    maxReaction: text("max_reaction"),
-    bookmarkCount: count("bookmark_count"),
-    pollVoteCount: count("poll_vote_count"),
-    maxPollVote: text("max_poll_vote"),
-    pollMark: text("poll_mark"),
-    commentCount: count("comment_count"),
-    maxCommentId: count("max_comment_id"),
-    maxCommentEdited: text("max_comment_edited"),
-    maxCommentHidden: text("max_comment_hidden"),
-    commentHiddenCount: count("comment_hidden_count"),
-    maxCommentDeleted: text("max_comment_deleted"),
-    membershipMark: text("membership_mark"),
-    groupMark: text("group_mark"),
-    rsvpMark: text("rsvp_mark"),
+    versionMark: row?.version_mark ?? "",
+    membershipMark: row?.membership_mark ?? "",
+    groupMark: row?.group_mark ?? "",
+    bookmarkMark: row?.bookmark_mark ?? "",
   };
 }
 

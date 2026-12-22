@@ -1618,6 +1618,20 @@
       "when": 1797862200000,
       "tag": "0230_event_invitee_withdrawn",
       "breakpoints": true
+    },
+    {
+      "idx": 231,
+      "version": "7",
+      "when": 1797862800000,
+      "tag": "0231_attending_event_ids",
+      "breakpoints": true
+    },
+    {
+      "idx": 232,
+      "version": "7",
+      "when": 1797863400000,
+      "tag": "0232_memberships_group_admins_idx.no-tx",
+      "breakpoints": true
     }
   ]
 }

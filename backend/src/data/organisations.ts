@@ -339,8 +339,10 @@ export async function runByForGroups(
     .where(
       and(
         inArray(memberships.groupId, [...groupIds]),
-        eq(memberships.status, "active"),
-        eq(memberships.role, "admin"),
+        // Literals, not bound parameters: memberships_group_admins_idx
+        // (drizzle/0232) is partial on these, and a prepared statement's
+        // generic plan cannot prove `status = $1` implies its predicate.
+        sql`${memberships.status} = 'active' AND ${memberships.role} = 'admin'`,
         eq(users.isOrganisation, true),
         isNull(users.deletedAt),
         sql`app_organisation_verified(${users.id})`,
