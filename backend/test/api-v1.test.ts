@@ -424,6 +424,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/flags/{id}/delete-post",
       "/flags/{id}/dismiss",
       "/flags/{id}/hide-post",
+      "/frontend-metrics",
       "/group-count",
       "/group-creation-requests",
       "/group-creation-requests/preview",
