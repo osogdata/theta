@@ -11,10 +11,13 @@
 -- Partial on the roles a lookup like that wants, so it holds about 40,000
 -- rows of 740,000, and covering, so the lookup does not touch the table.
 --
--- Not CONCURRENTLY: the migrator runs each file in a transaction. Building
--- it takes seconds and blocks writes to memberships (joins, leaves) for
--- that long.
+-- CONCURRENTLY, so joins and leaves carry on while it builds: the `.no-tx`
+-- in the file name makes src/db/migrator.ts run it outside a transaction,
+-- one chunk at a time. The DROP first because a failed concurrent build
+-- leaves an INVALID index behind, which IF NOT EXISTS would keep.
 
-CREATE INDEX IF NOT EXISTS "memberships_group_admins_idx"
+DROP INDEX CONCURRENTLY IF EXISTS "memberships_group_admins_idx";
+--> statement-breakpoint
+CREATE INDEX CONCURRENTLY "memberships_group_admins_idx"
   ON "memberships" USING btree ("group_id", "role") INCLUDE ("user_id")
   WHERE "status" = 'active' AND "role" IN ('admin', 'moderator');

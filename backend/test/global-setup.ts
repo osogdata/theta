@@ -1,6 +1,5 @@
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { runMigrations } from "../src/db/migrator.ts";
 
 /**
  * Create the throwaway database, migrate it, and drop it afterwards.
@@ -60,7 +59,7 @@ export async function setup(): Promise<void> {
 
   const admin = postgres(adminUrl, { max: 1, prepare: false, onnotice: () => {} });
   try {
-    await migrate(drizzle(admin), { migrationsFolder: "./drizzle" });
+    await runMigrations(admin);
   } finally {
     await admin.end();
   }

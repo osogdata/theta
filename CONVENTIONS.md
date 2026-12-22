@@ -570,7 +570,7 @@ is no pre-push hook — Actions gates.
 **Migrations here are hand-written.** Everything from `drizzle/0003` on was
 written by hand, with its own `meta/_journal.json` entry, because most changes
 this schema gets are RLS policies, triggers, views or backfills that
-drizzle-kit cannot model. Four rules follow, and
+drizzle-kit cannot model. Five rules follow, and
 [backend/README.md → "Changing the schema"](backend/README.md#changing-the-schema)
 is the long version:
 
@@ -594,6 +594,15 @@ is the long version:
    example: it adds `document_folders` and `documents.folder_id`, backfills from
    `documents.folder`, and deliberately leaves that column for a later migration
    to drop.
+5. **Build an index on a live table `CONCURRENTLY`, in a `.no-tx` migration.**
+   A plain `CREATE INDEX` holds the table's write lock for the whole build, and
+   CONCURRENTLY refuses to run in a transaction, which drizzle's migrator always
+   opens. Name the file `NNNN_name.no-tx.sql` (the journal tag too):
+   `src/db/migrator.ts` runs it outside a transaction, one
+   `--> statement-breakpoint` chunk at a time. One statement per chunk, and make
+   it safe to run twice: `DROP INDEX CONCURRENTLY IF EXISTS` before the
+   `CREATE INDEX CONCURRENTLY`, because a failed build leaves an INVALID index
+   that `IF NOT EXISTS` would keep. `drizzle/0231` is the worked example.
 
 `backend/test/schema-drift.test.ts` enforces 2 as part of the suite, and also
 builds a database from `src/db/schema/*.ts` alone and compares it against the
