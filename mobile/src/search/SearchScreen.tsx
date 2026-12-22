@@ -2,13 +2,14 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { searchCursorMismatch } from "../../../next-app/lib/searchTypes";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { SearchBarCommands } from "react-native-screens";
 
 import { memberCountLabel } from "../../../next-app/lib/counts";
 import { formatShortDateTime, THETA_TIME_ZONE } from "../../../next-app/lib/dates";
 import { snippetRuns } from "../../../next-app/lib/searchSnippet";
+import { matchPeople, PEOPLE_SEARCH_MAX, peopleSearched } from "../../../next-app/lib/peopleMatch";
 import { scopeGroupId } from "../../../next-app/lib/searchScope";
 import { readStored, RECENT_SEARCHES, writeStored } from "../cache";
 import { FIXTURES } from "../config";
@@ -17,6 +18,8 @@ import { timeAgo } from "../dm/format";
 import { isSignedOut, useApi } from "../dm/hooks";
 import { ApiError } from "../dm/transport";
 import { serverMessage } from "../comments/hooks";
+import { useContactBook } from "../contacts/book";
+import type { UserSummary } from "../dm/types";
 import { useTheme } from "../ui/theme";
 import { useGroup } from "../group/hooks";
 import { PageFooter, useDebounced } from "../group/ui";
@@ -44,6 +47,13 @@ import verifiedName from "../i18n/messages/verifiedName";
 const MIN_TERM = 1;
 /** …and its floor for people (`PEOPLE_SEARCH_MIN_LENGTH`): one letter under Personer finds nobody. */
 const MIN_PEOPLE_TERM = 2;
+
+const NO_HITS: SearchHit[] = [];
+
+/** A contact as the search's own person row (`SearchUserHit`, backend modules/discovery/serialize.ts). */
+function contactHit(user: UserSummary): SearchHit {
+  return { resultType: "user", id: user.id, title: user.name ?? "", user, sharedGroups: null, permalink: `/profil/${user.id}` };
+}
 const RECENT_MAX = 8;
 const FILTERS = ["all", "groups", "posts", "events", "users"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -155,16 +165,62 @@ export function SearchScreen() {
     }
   };
   const gate = useLoadGate(!q.isLoading);
-  const hits = active ? (q.data?.pages.flatMap((p) => p.rows) ?? []) : [];
+  const found = active ? (q.data?.pages.flatMap((p) => p.rows) ?? []) : NO_HITS;
+  /**
+   * YOUR CONTACTS FIRST AMONG THE PEOPLE, AT ONCE (OSO-2363, Kontakter R15):
+   * matched on the phone at each keystroke, before the pause the search waits
+   * for, and drawn as person rows at the top; the server's hits follow, a
+   * contact it found too in the contact's place (its row knows the groups you
+   * share), nobody twice. The server ranks contacts above everything as well,
+   * so the rows do not move when it answers. Only where people are searched:
+   * Alle and Personer, not inside a group, signed in.
+   */
+  const typedNow = query.trim();
+  // People are searched here: Alle and Personer, not inside a group, signed in (the web's `withPeople`).
+  const withPeople = !scoped && !!me && (filter === "all" || filter === "users");
+  // Read once people are typed for, then kept.
+  const book = useContactBook(withPeople && typedNow.length > 0);
+  // Gated here too, not only through the book: on Opslag, inside a group, no contact row at all.
+  const matched = useMemo(
+    () => (withPeople && typedNow ? matchPeople(book, typedNow).map(contactHit) : NO_HITS),
+    [withPeople, book, typedNow],
+  );
+  /**
+   * An answer to what is typed now that searched people (a word of two
+   * letters as folded, `peopleSearched`) and listed fewer than its 20 of
+   * them, or a stranger among them, names every contact the server would
+   * show: it ranks them above everything. A contact missing from it is not
+   * one (deactivated, suspended), and goes. Any other answer cannot tell
+   * ("j" searches no people; 20 contacts may stop short of yours), and keeps
+   * them.
+   */
+  const contactHits = useMemo(() => {
+    if (term !== typedNow || !q.data || !peopleSearched(typedNow)) return matched;
+    const users = found.filter((h) => h.resultType === "user");
+    const contacts = new Set<number>(book.map((u) => u.id));
+    if (users.length >= PEOPLE_SEARCH_MAX && users.every((h) => contacts.has(h.id))) return matched;
+    const shown = new Set<number>(users.map((h) => h.id));
+    return matched.filter((h) => shown.has(h.id));
+  }, [matched, term, typedNow, q.data, found, book]);
+  const hits = useMemo(() => {
+    if (contactHits.length === 0) return found;
+    const theirs = new Map<number, SearchHit>(found.flatMap((h) => (h.resultType === "user" ? [[h.id, h] as const] : [])));
+    const mine = new Set<number>(contactHits.map((h) => h.id));
+    return [...contactHits.map((h) => theirs.get(h.id) ?? h), ...found.filter((h) => !(h.resultType === "user" && mine.has(h.id)))];
+  }, [found, contactHits]);
+  const showing = active || contactHits.length > 0;
   const tr = useT(rowMessages);
 
   // The answer is not a new screen, so VoiceOver/TalkBack is told it (the web's role="status").
   const firstPage = active ? q.data?.pages[0] : undefined;
   useEffect(() => {
     if (!firstPage) return;
+    // Your contacts drawn above it count too: never "Ingen resultater" over a list of them.
+    const mine = new Set<number>(firstPage.rows.flatMap((h) => (h.resultType === "user" ? [h.id] : [])));
+    const shown = firstPage.rows.length + contactHits.filter((h) => !mine.has(h.id)).length;
     AccessibilityInfo.announceForAccessibility(
-      firstPage.rows.length
-        ? tm.results(firstPage.rows.length)
+      shown
+        ? tm.results(shown)
         : filter === "users" && term.length < MIN_PEOPLE_TERM
           ? tr.peopleMinLength
           : tm.noResults(term),
@@ -245,7 +301,7 @@ export function SearchScreen() {
           </View>
         </View>
       )}
-      {active ? (
+      {showing ? (
         <>
           {/* As wide as its words, and scrolled sideways when large text makes it wider than the phone. */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -257,7 +313,7 @@ export function SearchScreen() {
               style={{ marginHorizontal: 0, marginTop: 0 }}
             />
           </ScrollView>
-          {!gate.show ? (
+          {!gate.show && contactHits.length === 0 ? (
             <Loader label={tm.searching} />
           ) : q.isLoadingError ? (
             // What happened, never "no results": the ceiling in the server's words, with no "Prøv igen"
@@ -283,13 +339,13 @@ export function SearchScreen() {
           ) : (
             <Arrive fade={gate.fade}>
               {/* The results' own heading (WCAG 1.3.1), with what was searched for. */}
-              <SectionHeading title={tm.resultsFor(term)} asTyped />
+              <SectionHeading title={tm.resultsFor(typedNow)} asTyped />
               <Section>
                 {hits.map((hit) => (
                   <HitRow key={`${hit.resultType}-${hit.id}`} hit={hit} onPress={() => open(hit)} />
                 ))}
               </Section>
-              {filter === "users" && hits.length >= 20 && !q.hasNextPage && (
+              {filter === "users" && found.length >= 20 && !q.hasNextPage && (
                 <Text style={[styles.empty, { color: t.subtle }]}>{tr.peopleTypeMore}</Text>
               )}
               <PageFooter loading={q.isFetchingNextPage} failed={q.isFetchNextPageError} onRetry={loadMore}>

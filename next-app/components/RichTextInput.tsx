@@ -13,12 +13,12 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { extractMentionQuery } from "./MentionDropdown";
 import { MentionDropdown, type MentionSelection } from "./MentionDropdown";
 import { EmojiSuggestionDropdown } from "./EmojiSuggestionDropdown";
 import { rankEmojiSuggestions, type EmojiSuggestion } from "@/lib/emoji/suggestions";
 import { emojiPermissions } from "@/lib/emoji/permissions";
-import { useUserSearch } from "@/lib/hooks/useUserSearch";
+import { useUserSearchState } from "@/lib/hooks/useUserSearch";
+import { mentionClosesOnSpace, mentionQueryAt } from "@/lib/peopleMatch";
 import { useGrouplessEventId, useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 import { hasKeyboardPointer, recordSubmitShortcutUse } from "@/lib/hooks/useSubmitShortcut";
 import { getCustomEmojis } from "@/lib/api/emojis";
@@ -371,7 +371,22 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
     const [mentionStart, setMentionStart] = useState(-1);
     const [mentionIndex, setMentionIndex] = useState(0);
     const prevMentionQuery = useRef("");
-    const mentionUsers = useUserSearch(mentionQuery, groupId, engaged, grouplessEventId);
+    const { users: mentionUsers, settled: mentionSettled } = useUserSearchState(
+      mentionQuery.trimEnd(),
+      groupId,
+      engaged,
+      grouplessEventId,
+    );
+    /**
+     * @-TAGGING ACROSS SPACES (OSO-2363, Kontakter R15): "@chem niels" is one
+     * query, for at most three words, while somebody still matches. The open
+     * query's `@` and where the caret was, so `mentionQueryAt` continues it
+     * past a space only while the caret stays where the typing is; and
+     * whether its list showed anybody (or has not answered yet), for the
+     * space that closes it when nobody matched (`mentionClosesOnSpace`).
+     */
+    const mentionSession = useRef<{ start: number; cursor: number } | null>(null);
+    const mentionMatched = useRef(false);
 
     /**
      * The group document, for ONE bit: `can.moderate` gates the `@alle`
@@ -519,6 +534,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
         // ...and any @ or : query left open by the text just sent, which the
         // Enter-to-send guard below would otherwise still see (OSO-870).
         if (value === "") {
+          mentionSession.current = null;
           setMentionStart(-1);
           setMentionQuery("");
           setEmojiQuery(null);
@@ -673,30 +689,41 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
       };
     }, [onPasteFiles]);
 
-    // Trigger detection
-    const checkTriggers = useCallback(() => {
+    // Trigger detection. `typed`: called for an edit, so a caret that moved
+    // with the typing does not close a query of several words.
+    const checkTriggers = useCallback((typed = false) => {
       const el = editorRef.current;
       if (!el) return;
       const text = getTextRepresentation(el);
       const cursor = getCaretOffsetInText(el);
 
-      // Mention
-      const m = extractMentionQuery(text, cursor);
+      // Mention. One with spaces in it only goes on from the query that is
+      // open, and only while the caret has not been moved away from it.
+      const session = mentionSession.current;
+      const open = session && (typed || session.cursor === cursor) ? session.start : null;
+      const m = mentionQueryAt(text, cursor, open);
       // A chip's own `@` is not a query: a one-word (or trimmed, OSO-1127)
       // chip right before the caret reads "@Lisa" and would open the list.
-      const inChip = m && findDomPositionAtOffset(el, m.startIndex + 1)?.node.parentElement?.closest(".theta-mention");
-      if (m && !inChip) {
+      const inChip = m && findDomPositionAtOffset(el, m.start + 1)?.node.parentElement?.closest(".theta-mention");
+      // The space just typed after a word nobody matched, or after the third
+      // word, ends the query: what was typed stays as plain text.
+      const closes =
+        m && typed && open === m.start && !/\s$/.test(prevMentionQuery.current) &&
+        mentionClosesOnSpace(m.query, mentionMatched.current);
+      if (m && !inChip && !closes) {
+        mentionSession.current = { start: m.start, cursor };
         if (m.query !== prevMentionQuery.current) {
           setMentionIndex(0);
           prevMentionQuery.current = m.query;
         }
         setMentionQuery(m.query);
-        setMentionStart(m.startIndex);
+        setMentionStart(m.start);
         setEmojiQuery(null);
         setEmojiStart(-1);
         prevEmojiQuery.current = null;
         return;
       }
+      mentionSession.current = null;
       setMentionQuery("");
       setMentionStart(-1);
       prevMentionQuery.current = "";
@@ -802,7 +829,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
         text = "";
       }
       emit(el, text);
-      checkTriggers();
+      checkTriggers(true);
       // The box has just grown by whatever was typed into it — see
       // lib/caretInView.ts for why the browser's own scrolling is not enough.
       // Last, and before React re-renders: the mention/emoji dropdowns measure
@@ -960,6 +987,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
 
         setCaretOffsetInText(el, mentionStart + chip.text.length);
 
+        mentionSession.current = null;
         setMentionQuery("");
         setMentionStart(-1);
         prevMentionQuery.current = "";
@@ -1007,6 +1035,9 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
     );
 
     const mentionActive = mentionQuery.length > 0 && mentionRows.length > 0;
+    useEffect(() => {
+      mentionMatched.current = mentionRows.length > 0 || !mentionSettled;
+    }, [mentionRows, mentionSettled]);
     const emojiActive = emojiQuery !== null && emojiSuggestions.length > 0;
     /**
      * THE LIST IS ABOUT TO GROW AT THE TOP. The standard rows arrive with the
@@ -1083,6 +1114,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
         if (mentionActive) {
           if (e.key === "Escape") {
             e.preventDefault();
+            mentionSession.current = null;
             setMentionQuery("");
             setMentionStart(-1);
             prevMentionQuery.current = "";
@@ -1152,9 +1184,14 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
           // permanent, where the old newline was harmless. Only where they can
           // come — @ mentions need a group (without one there are none, and an
           // open "@niels" must not swallow Enter for good); emoji are waiting
-          // for the catalog.
+          // for the catalog. Answered with nobody ("@lisa kommer", OSO-2363),
+          // or failed, nothing is on its way: Enter sends.
           const mentionPending =
-            (groupId !== undefined || grouplessEventId != null) && mentionStart >= 0 && mentionQuery.length > 0 && mentionRows.length === 0;
+            (groupId !== undefined || grouplessEventId != null) &&
+            mentionStart >= 0 &&
+            mentionQuery.length > 0 &&
+            mentionRows.length === 0 &&
+            !mentionSettled;
           const emojiPending = emojiLoading && (emojiQuery?.length ?? 0) >= 2;
           const queryOpen = mentionPending || emojiPending;
           if (
@@ -1213,6 +1250,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
       [
         mentionActive,
         mentionRows,
+        mentionSettled,
         mentionIndex,
         handleMentionSelect,
         emojiQuery,
@@ -1406,6 +1444,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
             // Hide dropdowns on blur (delayed so click on dropdown works)
             setTimeout(() => {
               if (document.activeElement !== editorRef.current) {
+                mentionSession.current = null;
                 setMentionQuery("");
                 setMentionStart(-1);
                 setEmojiQuery(null);

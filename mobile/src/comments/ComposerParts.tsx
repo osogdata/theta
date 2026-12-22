@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import { useEffect, useRef } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { domainOf } from "../../../next-app/lib/linkDetect";
@@ -12,7 +13,8 @@ import type { Attachment, Block, Inline, UserSummary } from "../post/types";
 import { Text } from "../ui/Text";
 import { Emoji } from "../post/Emoji";
 import { useGroupEmojis, useMentionCandidates, type MentionSource } from "./hooks";
-import { mentionAllRank, mentionQuery, pickMention, trimMention, type Mention } from "./mentions";
+import { mentionAllRank, pickMention, trimMention, type Mention } from "./mentions";
+import { mentionStep, type MentionOpen } from "./mentionSession";
 import { useLocale, useT } from "../i18n";
 import messages from "../i18n/messages/comments";
 import { Ionicons } from "../ui/icons";
@@ -33,10 +35,32 @@ type Named = UserSummary & { name: string };
  * The people matching the `@que` at the caret (group members), five at most;
  * a pick puts `@Name ` in its place. `allowAll` offers `@alle` too, ranked as
  * the web ranks it (`mentionAllRank`) — the comment box never does.
+ *
+ * THE QUERY GOES ON PAST A SPACE while somebody matches (OSO-2363, "@chem
+ * niels"), so it is carried from change to change (`mentionStep`): in refs,
+ * worked out as the box renders, since it follows the text and the caret the
+ * box already re-renders for. A pick ends it.
  */
 export function MentionSuggestions({ groupId, text, caret, mentions, allowAll = false, t, onPick }: { groupId: MentionSource; text: string; caret: number; mentions: Mention[]; allowAll?: boolean; t: Theme; onPick: (next: { text: string; caret: number; mentions: Mention[] }) => void }) {
-  const query = mentionQuery(text, caret);
-  return <MentionList groupId={groupId} query={query?.query ?? null} allowAll={allowAll} t={t} onChoose={(m) => onPick(pickMention(text, query!, caret, mentions, m))} />;
+  const open = useRef<MentionOpen | null>(null);
+  const shown = useRef<{ query: string; any: boolean } | null>(null);
+  const query = mentionStep(open.current, text, caret, shown.current);
+  open.current = query;
+  return (
+    <MentionList
+      groupId={groupId}
+      query={query?.query ?? null}
+      allowAll={allowAll}
+      t={t}
+      onShown={(drawn) => {
+        shown.current = drawn;
+      }}
+      onChoose={(m) => {
+        open.current = null;
+        onPick(pickMention(text, query!, caret, mentions, m));
+      }}
+    />
+  );
 }
 
 /**
@@ -44,9 +68,13 @@ export function MentionSuggestions({ groupId, text, caret, mentions, allowAll = 
  * (src/compose/RichField.tsx) has its own query from the editor, and puts the
  * chosen person in itself.
  */
-export function MentionList({ groupId, query, allowAll = false, t, onChoose }: { groupId: MentionSource; query: string | null; allowAll?: boolean; t: Theme; onChoose: (m: Mention) => void }) {
+export function MentionList({ groupId, query, allowAll = false, t, onChoose, onShown }: { groupId: MentionSource; query: string | null; allowAll?: boolean; t: Theme; onChoose: (m: Mention) => void; onShown?: (drawn: { query: string; any: boolean }) => void }) {
   const tm = useT(messages);
-  const people = (useMentionCandidates(groupId, query).data ?? []).filter((u): u is Named => !!u.name).slice(0, 5);
+  const people = useMentionCandidates(groupId, query).data.filter((u): u is Named => !!u.name).slice(0, 5);
+  // Whether anybody was listed for this query: a space typed after one nobody matched closes it.
+  useEffect(() => {
+    if (query !== null) onShown?.({ query, any: people.length > 0 });
+  });
   if (query === null) return null;
   const rank = mentionAllRank(query, allowAll, people.length);
   // "alle" is the server's @-everyone token, not a word to translate. i18n-ignore

@@ -4,7 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
+import { vi } from "vitest";
 import { useSiteSearch } from "../useSiteSearch";
+
+const { book } = vi.hoisted(() => ({ book: { current: [] as unknown[] } }));
+vi.mock("../useContacts", () => ({ useContactBook: () => book.current }));
 
 /**
  * `GET /search` IS CURSOR-PAGED AND /soeg HAD NO PAGE TWO.
@@ -262,5 +266,81 @@ describe("useSiteSearch", () => {
     expect(requests).toHaveLength(0);
     expect(result.current.results).toEqual([]);
     expect(result.current.hasMore).toBe(false);
+  });
+});
+
+/**
+ * OSO-2363 (Kontakter R15): your contacts the term matches show at once, at
+ * the top, wherever people are searched; the server's hits follow, a contact
+ * it found too in that contact's place, nobody twice.
+ */
+describe("useSiteSearch with contacts", () => {
+  const avatar = { small: "", medium: "", large: "" };
+  const niels = { id: 5, name: "Niels Ørbæk Chemnitz", avatar, nameVerified: false, sharedGroups: null, isContact: true };
+  afterEach(() => {
+    book.current = [];
+  });
+
+  it("shows a matching contact before the answer, and the server's row for them after it", async () => {
+    book.current = [niels];
+    server.use(
+      http.get("*/api/v1/search", () =>
+        HttpResponse.json({
+          data: [
+            { resultType: "user", id: 5, title: niels.name, user: niels, sharedGroups: { groups: [], total: 2 }, permalink: "/profil/5" },
+            { resultType: "group", id: 5, title: "Chemi", permalink: "/grupper/chemi" },
+          ],
+          page: { nextCursor: null, prevCursor: null, hasMore: false },
+          meta: { requestId: "r" },
+        }),
+      ),
+    );
+    const { result } = renderHook(() => useSiteSearch("chem ni", undefined, { people: true }), { wrapper });
+    expect(result.current.results.map((r) => `${r.resultType}:${r.id}`)).toEqual(["user:5"]);
+    await waitFor(() => expect(result.current.results).toHaveLength(2));
+    expect(result.current.results.map((r) => `${r.resultType}:${r.id}`)).toEqual(["user:5", "group:5"]);
+    expect(result.current.results[0]).toMatchObject({ sharedGroups: { total: 2 } });
+  });
+
+  const cleanupQueries = () => queryClient.clear();
+  const answer = (data: unknown[]) =>
+    server.use(
+      http.get("*/api/v1/search", () =>
+        HttpResponse.json({ data, page: { nextCursor: null, prevCursor: null, hasMore: false }, meta: { requestId: "r" } }),
+      ),
+    );
+  const person = (id: number, name: string) => ({ id, name, avatar, nameVerified: false, sharedGroups: null, isContact: true });
+  const userHit = (u: ReturnType<typeof person>) => ({ resultType: "user", id: u.id, title: u.name, user: u, sharedGroups: null, permalink: `/profil/${u.id}` });
+
+  it("keeps the contacts under an answer that searched no people (one letter, as folded)", async () => {
+    book.current = [person(7, "Jens Holm")];
+    answer([]);
+    for (const term of ["j", "j."]) {
+      const { result } = renderHook(() => useSiteSearch(term, "users"), { wrapper });
+      await waitFor(() => expect(result.current.isSearching).toBe(false));
+      expect([term, result.current.results.map((r) => r.id)]).toEqual([term, [7]]);
+    }
+  });
+
+  it("drops an unlisted contact only under an answer below the cap, or with a stranger in it", async () => {
+    const [a, b, c] = [person(1, "Kim Alfa"), person(2, "Kim Beta"), person(3, "Kim Gamma")];
+    book.current = [a, b, c];
+    // The header's two people a kind, both contacts: the cap, so Alfa may be past it, and stays.
+    answer([userHit(c), userHit(b)]);
+    const capped = renderHook(() => useSiteSearch("kim", undefined, { perType: 2, people: true }), { wrapper });
+    await waitFor(() => expect(capped.result.current.isSearching).toBe(false));
+    expect(capped.result.current.results.map((r) => r.id)).toEqual([1, 2]);
+    cleanupQueries();
+    // Under the cap, the answer named every contact it would show: Alfa and Gamma go.
+    answer([userHit(b)]);
+    const under = renderHook(() => useSiteSearch("kim", "users"), { wrapper });
+    await waitFor(() => expect(under.result.current.isSearching).toBe(false));
+    await waitFor(() => expect(under.result.current.results.map((r) => r.id)).toEqual([2]));
+  });
+
+  it("leaves contacts out where people are not searched", () => {
+    book.current = [niels];
+    const { result } = renderHook(() => useSiteSearch("chem", "groups"), { wrapper });
+    expect(result.current.results).toEqual([]);
   });
 });

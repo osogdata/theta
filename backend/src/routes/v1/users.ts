@@ -132,8 +132,11 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "else you may write to (they take messages from strangers, and you " +
       "may write to strangers). Your CONTACTS are in it too, even with no " +
       "`q`, when you may write to them (OSO-2339). Contacts rank first, then " +
-      "those you share a group with, then the rest; inside each, the start of a name, of a " +
-      "later name, then a substring. `sharedGroupsOnly=true` keeps it to shared " +
+      "those you share a group with, then the rest. `q` matches word by word " +
+      "(OSO-2363): each word the start of any word of the name, in any order, " +
+      "with ø/o/oe, æ/ae and å/aa as one letter; inside each rank, the name " +
+      "starting with `q`, then its first word with `q`'s, then any word. With " +
+      "`q`, your contacts come first in `inGroup` too. `sharedGroupsOnly=true` keeps it to shared " +
       "groups and contacts: a group invitation by name accepts nobody else. " +
       "`isContact` is the viewer's own relation to each row, in every scope. " +
       "`notInGroup` leaves out that group's active members (OSO-2343), by " +
@@ -150,7 +153,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "NOT A DIRECTORY: one page and no next one (`hasMore` says there was " +
       "more, `nextCursor` is null, a `cursor` is `404`), of at most 20 people; " +
       "100 for a member listing their group without `q`, and all of the viewer's contacts (uncounted) when neither is given. Strangers are found " +
-      "from two letters, which match the start of a name. The people served count " +
+      "from a word of two letters. The people served count " +
       "against the 5,000 a day an account is shown, `429` past it. A " +
       "group's moderators and platform staff page `inGroup` as before, uncounted.",
     schema: {
@@ -255,6 +258,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           ...(query.messageableBy === "me" ? [query.sharedGroupsOnly ? "shared" : "reachable", "contacts"] : []),
           ...(notInGroup != null ? [`not:${notInGroup.groupId}:${notInGroup.statuses.length}`] : []),
           ...(eventId !== undefined ? [`ev:${eventId}`] : []),
+          // OSO-2363 matched word by word and ranked contacts first in a group: an older cursor cannot page it.
+          "words",
         );
         const after: CursorPosition | null = query.cursor
           ? decodeCursor(query.cursor, fingerprint)

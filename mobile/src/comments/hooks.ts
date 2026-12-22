@@ -3,7 +3,10 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { markOwnComment } from "../../../next-app/lib/ownComments";
 import { applyPendingLocal, dropLocalComment, forgetThread, placeInThread, rememberLocalComment } from "../../../next-app/lib/thread";
+import { contactsFirst, matchPeople } from "../../../next-app/lib/peopleMatch";
+import { contactsAhead, narrowTo, useContactBook } from "../contacts/book";
 import { isSignedOut, useApi, useOnScreen } from "../dm/hooks";
+import { useDebounced } from "../group/ui";
 import { ApiError, newIdempotencyKey } from "../dm/transport";
 import { myGroupsKey } from "../groups/hooks";
 import { dropPostEverywhere, patchPostEverywhere } from "../post/hooks";
@@ -132,29 +135,84 @@ export function useComments(postId: number, focused: boolean, options: { enabled
  */
 export type MentionSource = number | { eventId: number };
 
-/** The @-autocomplete's people: the source's people matching what is typed after `@`. */
-export function useMentionCandidates(source: MentionSource, q: string | null) {
+/**
+ * THE @-AUTOCOMPLETE'S PEOPLE: the source's people matching what is typed
+ * after `@`, your contacts first among them (OSO-2363, Kontakter R15), and
+ * never a contact who is not one of the source's people.
+ *
+ * A GROUP asks `GET /users?inGroup=` as the web does (`useUserSearch`): each
+ * typed word the start of a word of the name, Danish letters folded, your
+ * contacts first, at most 20. Asked once typing pauses (every person served
+ * counts against the day's allowance), and not at all when an answer to a
+ * shorter term was complete: that one, narrowed on the phone, is the answer.
+ * Meanwhile the last answer stays, narrowed to what is typed now. A bare `@`
+ * lists the group's first members, as it always has.
+ *
+ * YOUR CONTACTS AT ONCE, BUT ONLY THOSE KNOWN TO BE IN THE GROUP: a contact
+ * shows before the server answers only when an earlier answer for this group
+ * already listed them, so a contact from outside it is never offered, not
+ * even for a moment. The server's answer then has the last word: a contact it
+ * leaves out goes (they left the group).
+ *
+ * A GROUPLESS EVENT's people are few and come whole (no search on the
+ * server): read once a minute, matched here by the same matcher, contacts
+ * first.
+ */
+type MentionAnswer = { groupId: number; term: string; items: UserSummary[]; hasMore: boolean };
+
+export function useMentionCandidates(source: MentionSource, q: string | null): { data: UserSummary[] } {
   const api = useApi();
   const qc = useQueryClient();
   const eventId = typeof source === "number" ? null : source.eventId;
-  return useQuery({
-    queryKey: eventId === null ? ["comments", "members", source, q] : ["comments", "eventPeople", eventId, q],
-    queryFn: async () => {
-      if (eventId === null) return (await api.groupMembers(source as number, q ?? "")).data.map((m) => m.user);
-      // An event's people are few and come whole (no search on the server): read once a minute, matched here.
-      const people = await qc.fetchQuery({
-        queryKey: ["comments", "eventPeople", eventId],
-        queryFn: async () => (await api.eventMentionCandidates(eventId)).data,
-        staleTime: 60_000,
-      });
-      const typed = (q ?? "").trim().toLocaleLowerCase();
-      return people.filter((u) => !typed || (u.name ?? "").toLocaleLowerCase().includes(typed));
+  const groupId = eventId === null ? (source as number) : null;
+  const typed = (q ?? "").trim();
+  const debounced = useDebounced(typed, 200);
+  const contacts = useContactBook(q !== null);
+  const contactIds = useMemo(() => new Set(contacts.map((u) => u.id)), [contacts]);
+
+  const { data: eventPeople } = useQuery({
+    queryKey: ["comments", "eventPeople", eventId],
+    queryFn: async () => (await api.eventMentionCandidates(eventId!)).data,
+    enabled: q !== null && eventId !== null,
+    staleTime: 60_000,
+  });
+
+  const key = (term: string) => ["comments", "members", groupId, term];
+  const complete =
+    groupId === null
+      ? undefined
+      : Array.from({ length: typed.length }, (_, i) => qc.getQueryData<MentionAnswer>(key(typed.slice(0, i + 1)))).find((a) => a && !a.hasMore);
+  const { data: answer } = useQuery({
+    queryKey: key(debounced),
+    queryFn: async (): Promise<MentionAnswer> => {
+      if (!debounced) return { groupId: groupId!, term: "", items: (await api.groupMembers(groupId!, "")).data.map((m) => m.user), hasMore: true };
+      const r = await api.groupPeople(groupId!, debounced);
+      return { groupId: groupId!, term: debounced, items: r.data, hasMore: !!r.page?.hasMore };
     },
-    enabled: q !== null,
+    // A bare `@` asks at once; a name once typing pauses on it.
+    enabled: q !== null && groupId !== null && !complete && (debounced !== "" || typed === ""),
     staleTime: 60_000,
     placeholderData: (prev) => prev,
   });
+
+  if (q === null) return { data: NO_PEOPLE };
+  if (eventId !== null) {
+    const people = eventPeople ?? NO_PEOPLE;
+    return { data: contactsAhead(typed ? matchPeople(people, typed) : people, contactIds) };
+  }
+  // Never another group's answer (the last one stays while the next is asked): its people are not this group's.
+  const shown = complete ?? (answer?.groupId === groupId ? answer : undefined);
+  if (!typed) return { data: shown?.term === "" ? contactsAhead(shown.items, contactIds) : NO_PEOPLE };
+  const current = shown?.term === typed || shown === complete;
+  const remote = !shown ? undefined : shown.term === typed ? shown.items : narrowTo(shown.items, typed);
+  // Whom this group's answers have listed: the only contacts shown before its answer.
+  const known = new Set(qc.getQueriesData<MentionAnswer>({ queryKey: ["comments", "members", groupId] }).flatMap(([, a]) => (a?.items ?? []).map((u) => u.id)));
+  return {
+    data: contactsFirst(matchPeople(contacts, typed), remote, { current: !!current, hasMore: shown?.hasMore, confirmed: known, isContact: (u) => contactIds.has(u.id) }),
+  };
 }
+
+const NO_PEOPLE: UserSummary[] = [];
 
 /** The group's own emoji, the picker's cache entry (src/dm/EmojiPickerSheet.tsx). */
 export function useGroupEmojis(groupId: number, enabled: boolean) {

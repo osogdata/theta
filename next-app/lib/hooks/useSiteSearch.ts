@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import type { components, Page } from "@theta/api-client";
 import { thetaApi, pageOf } from "@/lib/api/theta";
 import { useDebounced } from "./useDebounced";
 import { retrySearch } from "./queryRetry";
+import { useContactBook } from "./useContacts";
+import { matchPeople, PEOPLE_SEARCH_MAX, peopleSearched } from "../peopleMatch";
 import { searchCursorMismatch, searchTypesParam, searchWithoutCommentsIfRefused, type SearchType } from "@/lib/searchTypes";
 
 export type { SearchType };
@@ -113,7 +115,61 @@ export function useSiteSearch(
     retry: retrySearch,
   });
 
-  const loaded = query.data?.pages.flatMap((page) => page.items) ?? [];
+  /**
+   * YOUR CONTACTS FIRST AMONG THE PEOPLE (OSO-2363, Kontakter R15). Where
+   * people are searched (Alle, Personer; never inside a group), the contacts
+   * the term matches show at the keystroke, at the top, by the server's own
+   * matcher (`lib/peopleMatch.ts`); the server's hits follow, a contact it
+   * also found in that contact's place, as it wrote them (with the groups
+   * the two share). The server ranks contacts above every other hit too, so
+   * nothing moves when it answers. The header's preview keeps its few people.
+   */
+  const typed = term.trim();
+  const withPeople = (people || type === "users") && !inGroup;
+  // Read once people are searched for, and kept: not for every page with a header.
+  const book = useContactBook(withPeople && typed.length > 0);
+  const matched = useMemo(
+    () => (withPeople && typed ? matchPeople(book, typed).slice(0, perType ?? PAGE_SIZE) : []),
+    [book, typed, withPeople, perType],
+  );
+  const served = query.data?.pages.flatMap((page) => page.items);
+  /**
+   * An answer that searched people (a word of two letters, `peopleSearched`)
+   * and listed fewer than its cap of them (20, or the header's few), or a
+   * stranger among them, names every contact the server would show: it ranks
+   * them above everything, so they come before any other hit. A contact
+   * missing from it is not one (deactivated, suspended), and goes. Any other
+   * answer cannot tell, and keeps them.
+   */
+  const mine = useMemo(() => {
+    if (!served || trimmed !== typed || !peopleSearched(typed)) return matched;
+    const users = served.filter((hit) => hit.resultType === "user");
+    const contacts = new Set(book.map((u) => u.id));
+    const certain = users.length < (perType ?? PEOPLE_SEARCH_MAX) || users.some((hit) => !contacts.has(hit.id));
+    if (!certain) return matched;
+    const found = new Set(users.map((hit) => hit.id));
+    return matched.filter((u) => found.has(u.id));
+  }, [matched, served, trimmed, typed, book, perType]);
+  const loaded = useMemo(() => {
+    const answer = served ?? [];
+    if (mine.length === 0) return answer;
+    const theirs = new Map(answer.flatMap((hit) => (hit.resultType === "user" ? [[hit.id, hit] as const] : [])));
+    const top: SearchHit[] = mine.map(
+      (u) =>
+        theirs.get(u.id) ?? {
+          resultType: "user",
+          id: u.id,
+          title: u.name ?? "",
+          user: u,
+          sharedGroups: null,
+          permalink: `/profil/${u.id}`,
+        },
+    );
+    const rest = answer.filter((hit) => !(hit.resultType === "user" && mine.some((u) => u.id === hit.id)));
+    // The header's few people a kind: the contacts take their places first.
+    let room = perType == null ? Infinity : perType - top.length;
+    return [...top, ...rest.filter((hit) => hit.resultType !== "user" || room-- > 0)];
+  }, [served, mine, perType]);
   /** "Prøv igen" pressed: the failed search runs again, still in its error state. */
   const retrying = query.isError && query.isFetching;
   /**
@@ -139,7 +195,7 @@ export function useSiteSearch(
   }, [waiting, trimmed]);
 
   return {
-    results: enabled ? loaded : [],
+    results: enabled || mine.length > 0 ? loaded : [],
     /** True while the user has typed past the answer we are showing. */
     isSearching,
     /**

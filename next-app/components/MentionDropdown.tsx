@@ -152,20 +152,3 @@ function MentionAllRow({
     </button>
   );
 }
-
-/** Extract mention query from text at cursor position. Returns null if not in a mention. */
-export function extractMentionQuery(
-  text: string,
-  cursorPos: number
-): { query: string; startIndex: number } | null {
-  for (let i = cursorPos - 1; i >= 0; i--) {
-    const ch = text[i];
-    if (ch === "@" && (i === 0 || /\s/.test(text[i - 1]))) {
-      const query = text.slice(i + 1, cursorPos);
-      if (/\s/.test(query)) return null;
-      return { query, startIndex: i };
-    }
-    if (/\s/.test(ch)) return null;
-  }
-  return null;
-}

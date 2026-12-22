@@ -5,7 +5,8 @@ import type { components, EntityId, Page } from "@theta/api-client";
 import { dataOf, thetaApi } from "@/lib/api/theta";
 import { retryUnlessRefused } from "./queryRetry";
 import { bellUnreadKey, notificationsKey, type Notification } from "./useNotifications";
-import { meKey } from "./useConversations";
+import { meKey, useMe } from "./useConversations";
+import type { UserSearchResult } from "@/lib/api/messages";
 
 /**
  * KONTAKTER (OSO-2338/OSO-2340): a private, mutual contact list. Only you see
@@ -60,6 +61,42 @@ export function useMyContacts({
     refetchOnMount,
     retry: retryUnlessRefused,
   });
+}
+
+const NO_CONTACTS: UserSearchResult[] = [];
+/**
+ * A module-level `select`, so react-query hands back the SAME array until the
+ * list itself changes: `matchPeople` folds each array's names once.
+ */
+const asSearchResults = (data: MyContacts): UserSearchResult[] =>
+  data.contacts.map((c) => ({ ...c.user, sharedGroups: null, isContact: true }));
+
+/**
+ * YOUR CONTACTS, LOADED ONCE AND KEPT (OSO-2363, Kontakter R15), for every
+ * people list to match on each keystroke before the server has answered
+ * (`lib/peopleMatch.ts`). The Kontakter page's own read (`myContactsKey`),
+ * so the two never disagree and a contact write refreshes both
+ * (`invalidateRelations`); otherwise kept five minutes and read again in the
+ * background when the window comes back. Not read until a list asks with
+ * `wanted` (focus or typing), so a page that shows none never reads it.
+ * Shaped as `GET /users` rows, so a
+ * picker can draw one before the server's row for the same person replaces
+ * it. Not paged and not capped: a few thousand rows is one read.
+ * Signed in only: signed out, nobody is anybody's contact.
+ */
+export function useContactBook(wanted = true): UserSearchResult[] {
+  const signedIn = useMe().data != null;
+  const { data } = useQuery({
+    queryKey: myContactsKey,
+    queryFn: async () => dataOf<MyContacts>(await thetaApi.http.GET("/me/contacts")),
+    // Read once a people list is in use (`wanted`), and kept from then on.
+    enabled: signedIn && wanted,
+    staleTime: 5 * 60 * 1000,
+    gcTime: Infinity,
+    retry: retryUnlessRefused,
+    select: asSearchResults,
+  });
+  return data ?? NO_CONTACTS;
 }
 
 /**

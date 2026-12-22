@@ -95,7 +95,8 @@ vi.mock("@/lib/hooks/usePostParticipants", () => ({
 }));
 vi.mock("@/lib/hooks/useRecipientSearch", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/hooks/useRecipientSearch")>()),
-  useRecipientSearch: useRecipientSearchMock,
+  // The 8th argument (`browses`, the background read of an invitation's list) is the hook's own test's.
+  useRecipientSearch: (...args: unknown[]) => useRecipientSearchMock(...args.slice(0, 7)),
 }));
 vi.mock("@/lib/hooks/useGroupPage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/hooks/useGroupPage")>()),

@@ -134,6 +134,9 @@ export function ParticipantPicker({
    * ASKED FOR THE EMPTY-FIELD LIST ONLY ONCE IT IS WANTED: a click, ↓ or a
    * focus that is not the page's own on arrival. Somebody who types at once
    * never sends the empty search (a page of 100 and their shared groups).
+   * A group's or an event's invitation reads it in the background as it
+   * mounts (only your contacts, and not shown until asked for), so the
+   * contacts it offers show at the first letter (`useRecipientSearch`).
    */
   const [wanted, setWanted] = useState(false);
   const { results, truncated, answered, failed } = useRecipientSearch(
@@ -144,6 +147,7 @@ export function ParticipantPicker({
     !!browse && wanted,
     notInGroup,
     invitableToEvent,
+    !!browse,
   );
 
   // BY ID, not by handle: `username` is off the wire (O-21), and ten accounts
@@ -659,6 +663,13 @@ export function ParticipantPicker({
               (OSO-1172): it was said the moment the first letter was typed.
               Until then the line keeps its room, its words hidden, so it does
               not flash in and out; a status, so the answer is read out. */}
+          {/* Under your contacts too (OSO-2363): a list that shows some
+              while the search failed must still say the rest is missing. */}
+          {options.length > 0 && failed && (
+            <p role="status" className="px-4 py-2 text-xs text-subtle-foreground text-center border-t border-border">
+              {typeof failed === "object" ? failed.said : t.searchFailed(failed)}
+            </p>
+          )}
           {options.length === 0 && (
             <p role="status" className="px-4 py-3 text-sm text-subtle-foreground text-center">
               {failed ? (

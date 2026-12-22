@@ -1653,6 +1653,20 @@
       "when": 1797948000000,
       "tag": "0235_staff_report_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 236,
+      "version": "7",
+      "when": 1797948600000,
+      "tag": "0236_people_fold",
+      "breakpoints": true
+    },
+    {
+      "idx": 237,
+      "version": "7",
+      "when": 1797949200000,
+      "tag": "0237_users_name_fold_idx.no-tx",
+      "breakpoints": true
     }
   ]
 }

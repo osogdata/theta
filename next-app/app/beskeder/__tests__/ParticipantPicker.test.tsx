@@ -8,7 +8,8 @@ const { useRecipientSearchMock } = vi.hoisted(() => ({
 
 // Answered unless a test says otherwise (OSO-1172).
 vi.mock("@/lib/hooks/useRecipientSearch", () => ({
-  useRecipientSearch: (...args: unknown[]) => ({ answered: true, failed: null, ...useRecipientSearchMock(...args) }),
+  // The 8th argument (`browses`, the background read of an invitation's list) is the hook's own test's.
+  useRecipientSearch: (...args: unknown[]) => ({ answered: true, failed: null, ...useRecipientSearchMock(...args.slice(0, 7)) }),
 }));
 
 import { ParticipantPicker } from "../ParticipantPicker";

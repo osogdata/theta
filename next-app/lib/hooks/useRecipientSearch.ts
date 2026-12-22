@@ -1,11 +1,14 @@
 "use client";
 
+import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ThetaError } from "@theta/api-client";
+import { ThetaError, type Page } from "@theta/api-client";
 import { searchRecipients, type UserSearchResult } from "../api/messages";
 import { errorText } from "../errors";
 import { useDebounced } from "./useDebounced";
 import { retrySearch, retryUnlessRefused } from "./queryRetry";
+import { useContactBook } from "./useContacts";
+import { contactsFirst, matchPeople } from "../peopleMatch";
 
 const EMPTY: UserSearchResult[] = [];
 
@@ -47,6 +50,13 @@ export function useRecipientSearch(
   notInGroup?: string,
   /** An event's id: only whom its "Inviter personer" would add (OSO-2342). */
   invitableToEvent?: number,
+  /**
+   * A picker that browses (`browse` will be asked once it is wanted): with
+   * rules of its own, its list for an empty field is read in the background
+   * at once (OSO-2363), so the contacts it offers are confirmed before
+   * anybody types, and show at the first keystroke.
+   */
+  browses = false,
 ): {
   results: UserSearchResult[];
   truncated: boolean;
@@ -57,9 +67,30 @@ export function useRecipientSearch(
 } {
   const typed = term.trim();
   const trimmed = useDebounced(typed, 200);
+  const qc = useQueryClient();
+  const scope = [inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0] as const;
+  /**
+   * PREFETCHED, NOT SHOWN: a group's or an event's invitation reads the list
+   * its empty field would show as it mounts, into the cache only, so the
+   * contacts it confirms (`confirmed` below) show at the first letter typed,
+   * even when the field took the focus by itself (`autoFocus`) and was never
+   * clicked. The list stays shut until it is asked for. Never for a list
+   * inside a group (`inGroup`): that one counts against the day's people,
+   * where the list a picker opens on does not.
+   */
+  const prefetch = browses && !inGroup && (sharedGroupsOnly || !!notInGroup || invitableToEvent !== undefined);
+  const book = useContactBook(typed.length > 0 || browse || prefetch);
+  // A query, not a prefetch: when it lands, the list renders again with the contacts it confirmed.
+  useQuery({
+    queryKey: ["v1", "recipients", "", ...scope],
+    queryFn: () => searchRecipients("", inGroup, includeSelf, sharedGroupsOnly, notInGroup, invitableToEvent),
+    enabled: prefetch,
+    staleTime: 60 * 1000,
+    retry: retrySearch,
+  });
   const { data, error, isError, isFetching, isPaused } = useQuery({
     // The group and the event go in the key: one invite list is not another's, nor Ny besked's.
-    queryKey: ["v1", "recipients", trimmed, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0],
+    queryKey: ["v1", "recipients", trimmed, ...scope],
     queryFn: () => searchRecipients(trimmed, inGroup, includeSelf, sharedGroupsOnly, notInGroup, invitableToEvent),
     enabled: trimmed.length > 0 || browse,
     staleTime: 60 * 1000,
@@ -75,8 +106,56 @@ export function useRecipientSearch(
         ? "offline"
         : failureOf(error, inGroup)
       : null;
-  if (!data) return { results: EMPTY, truncated: false, answered, failed };
-  return { results: data.items, truncated: data.hasMore, answered, failed };
+  /**
+   * YOUR CONTACTS AT ONCE, THE SERVER'S ANSWER BELOW (OSO-2363, Kontakter
+   * R15). The contacts the term matches, by the server's own matcher
+   * (`lib/peopleMatch.ts`), show at the keystroke; with nothing typed in a
+   * picker that browses, all of them. The answer fills in under them, once
+   * each (`contactsFirst`).
+   *
+   * A list with rules of its own (a group's members, a group's invitation,
+   * an event's) shows only the contacts an answer for THIS list has already
+   * offered (`confirmed`): the browse answer as the picker opens lists every
+   * contact it would take, so after it they show at once as the name is
+   * typed. Never one it has not offered: Enter takes the first row, and an
+   * event's invitation drops somebody it would refuse without a word.
+   *
+   * Any list drops a contact that a certain answer to the term in the field
+   * left out (deactivated, suspended, not reachable): `contactsFirst` says
+   * when an answer is certain.
+   *
+   * An answer to a shorter term, shown while the debounce runs, keeps only
+   * the people the term in the field still matches, in its order: otherwise
+   * a row the reader has typed past sits under their contacts for 200 ms.
+   * It drops nobody: only the answer to the term in the field may.
+   */
+  const restricted = !!inGroup || sharedGroupsOnly || !!notInGroup || invitableToEvent !== undefined;
+  const local = useMemo(
+    () => (typed ? matchPeople(book, typed) : browse ? book : EMPTY),
+    [book, typed, browse],
+  );
+  const remote = useMemo(() => {
+    if (!data) return undefined;
+    if (current) return data.items;
+    const still = new Set(matchPeople(data.items, typed).map((u) => u.id));
+    return data.items.filter((u) => still.has(u.id));
+  }, [data, current, typed]);
+  // Read from the cache at each render: whom this list's answers, of any term, have offered.
+  const confirmed = restricted
+    ? new Set(
+        qc
+          .getQueriesData<Page<UserSearchResult>>({ queryKey: ["v1", "recipients"] })
+          .filter(([key]) => key.length === 3 + scope.length && scope.every((part, i) => key[3 + i] === part))
+          .flatMap(([, page]) => page?.items.map((u) => u.id) ?? []),
+      )
+    : undefined;
+  const results = contactsFirst(local, remote, {
+    current,
+    hasMore: data?.hasMore,
+    confirmed,
+    isContact: (u) => u.isContact,
+  });
+  return { results: results.length ? results : EMPTY, truncated: current && !!data?.hasMore, answered, failed };
 }
 
 /** Why a people search failed, as the person can act on it (OSO-1172). */

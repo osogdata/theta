@@ -62,7 +62,7 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
   const qc = useQueryClient();
   const [query, setQuery] = useState("");
   // Invited by name only from a shared group: the route refuses anybody else (OSO-1576). Nobody already in it (OSO-2343).
-  const { debounced, results, hasMore, isFetching, failed } = useRecipientSearch(query, undefined, false, true, slug);
+  const { typed, results, answered, hasMore, isFetching, failed } = useRecipientSearch(query, undefined, false, true, slug);
   const email = typedEmail(query);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<{ ok: boolean; text: string } | null>(null);
@@ -107,8 +107,8 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
 
   // Nothing typed: your contacts (OSO-2341, D9), each marked "Kontakt"; the same pick sends.
   const contacts = useContactSuggestions(true, true, slug);
-  // The field cleared (after a send): the last term's answers go with it, not 220 ms later.
-  const people = query.trim() ? (debounced ? (results ?? []) : []) : contacts;
+  // Typed: your contacts matching it at once, the search's answer under them (OSO-2363).
+  const people = typed ? results : contacts;
   return (
     <Section
       title={tm.invitePerson}
@@ -124,13 +124,17 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
           autoCorrect={false}
           style={[styles.input, { color: t.text }]}
         />
-        {(sending || (isFetching && !!debounced)) && <ActivityIndicator />}
+        {(sending || (isFetching && !!typed)) && <ActivityIndicator />}
       </View>
       {open && people.map((u) => <PersonRow key={u.id} user={u} onPress={() => void send({ userId: u.id })} />)}
-      {open && hasMore && people.length > 0 && <TypeMore />}
+      {open && hasMore && people.length > 0 && !failed && <TypeMore />}
+      {/* Under the contacts it already offered (OSO-2363): the rest is missing, and says why. */}
+      {open && !!typed && !!failed && people.length > 0 && (
+        <Text style={[styles.none, { color: t.muted }]}>{typeof failed === "object" ? failed.said : tp.failed(failed)}</Text>
+      )}
       {open && email && <ButtonRow icon="mail-outline" label={tm.sendInvitationTo(email)} onPress={() => void send({ email })} />}
-      {/* Not for a field just emptied: the last term's search is still settling then. */}
-      {open && !!query.trim() && debounced && !isFetching && people.length === 0 && !email && (
+      {/* Only for an answer to what is typed now. */}
+      {open && !!typed && (answered || !!failed) && people.length === 0 && !email && (
         <Text style={[styles.none, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : tm.noPeopleFound}</Text>
       )}
     </Section>

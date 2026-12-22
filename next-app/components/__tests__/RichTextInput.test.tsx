@@ -3,7 +3,7 @@ import { useRef, useState, type ComponentProps, type ReactElement } from "react"
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RichTextInput, type RichTextInputHandle } from "../RichTextInput";
-import { extractMentionQuery } from "../MentionDropdown";
+import { mentionQueryAt } from "@/lib/peopleMatch";
 import {
   serializeEditorToRaw,
   parseInlineMarkdown,
@@ -289,7 +289,7 @@ describe("the @-trigger after an existing chip", () => {
     // space, "og ", then a fresh "@b".
     const el = editor('<span data-user-id="42">@Anna Nielsen</span> og @b');
     const text = getTextRepresentation(el);
-    const m = extractMentionQuery(text, text.length);
+    const m = mentionQueryAt(text, text.length, null);
     expect(m).not.toBeNull();
     expect(m!.query).toBe("b");
   });
@@ -297,9 +297,9 @@ describe("the @-trigger after an existing chip", () => {
   it("inserts the second chip without touching the first", () => {
     const el = mount('<span data-user-id="42">@Anna Nielsen</span> og @bo');
     const text = getTextRepresentation(el);
-    const m = extractMentionQuery(text, text.length)!;
+    const m = mentionQueryAt(text, text.length, null)!;
     const chip = mentionFragment(7, "Bo Bendtsen");
-    replaceTextRangeWithFragment(el, m.startIndex, text.length, chip.fragment);
+    replaceTextRangeWithFragment(el, m.start, text.length, chip.fragment);
     expect(serializeEditorToRaw(el)).toBe("@[42] og @[7] ");
   });
 });

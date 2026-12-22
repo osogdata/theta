@@ -193,6 +193,39 @@ export function persistQueryCache(userId: number | null): () => void {
   };
 }
 
+/**
+ * THE CONTACT BOOK (OSO-2363, Kontakter R15): the member's contacts as
+ * `GET /me/contacts` last listed them, so every people list can show them at
+ * the first keystroke of a cold start, before any answer (src/contacts/book.ts).
+ * Its own file, not the snapshot: a few thousand contacts would take the
+ * snapshot's whole MAX_BYTES from the feed. Read once, on the first list that
+ * asks, not before the first frame. Kept CONTACT_BOOK_MAX_AGE, longer than the
+ * snapshot: contacts change seldom, and every list checks them against the
+ * server's answer anyway.
+ */
+const CONTACT_BOOK = "contact-book";
+const CONTACT_BOOK_MAX_AGE = 30 * 24 * 60 * 60_000;
+type KeptContacts = { at: number; userId: number; contacts: unknown[] };
+let contactBookRead: { userId: number; contacts: unknown[] | null } | null = null;
+
+/** The member's contacts as last kept, or null: none kept, another member's, or too old. */
+export function readContactBook<T>(): T[] | null {
+  if (restoredFor === null) return null;
+  if (contactBookRead?.userId !== restoredFor) {
+    const saved = readStored<KeptContacts>(CONTACT_BOOK);
+    const usable = saved && saved.userId === restoredFor && Date.now() - saved.at <= CONTACT_BOOK_MAX_AGE && Array.isArray(saved.contacts);
+    contactBookRead = { userId: restoredFor, contacts: usable ? saved.contacts : null };
+  }
+  return contactBookRead.contacts as T[] | null;
+}
+
+/** Keeps the member's contacts for the next cold start. */
+export function keepContactBook(contacts: unknown[]) {
+  if (restoredFor === null) return;
+  contactBookRead = { userId: restoredFor, contacts };
+  writeStored(CONTACT_BOOK, { at: Date.now(), userId: restoredFor, contacts } satisfies KeptContacts);
+}
+
 type KeptMessages = { at: number; userId: number; messages: unknown[] };
 
 /** A conversation's newest messages as last seen, if they are this member's and recent enough. */
@@ -234,7 +267,9 @@ export function forgetEverything() {
   forgetRequestAnswers();
   forgetEventFilters();
   restoredFor = null;
+  contactBookRead = null;
   removeStored(CACHE);
+  removeStored(CONTACT_BOOK);
   removeStored("drafts");
   removeStored(MITID_FLOW);
   removeStored(MITID_TAKEN);
