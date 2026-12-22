@@ -49,6 +49,7 @@ import { requireVisibleEvent, rsvpState } from "./events.ts";
  *   the requester   PUT/DELETE /events/{id}/attendance-request
  *   the editors     GET/PUT    /events/{id}/invitees
  *                   GET/POST   /events/{id}/people-invites   (by name, any event; OSO-2342)
+ *                   DELETE     /events/{id}/people-invites/{userId}
  *                   GET        /events/{id}/attendance-requests
  *                   POST       /events/{id}/attendance-requests/decisions
  *
@@ -61,6 +62,10 @@ import { requireVisibleEvent, rsvpState } from "./events.ts";
  */
 
 const EventIdParams = z.object({ id: z.coerce.number().int().positive() });
+const NamedInviteeParams = z.object({
+  id: z.coerce.number().int().positive(),
+  userId: z.coerce.number().int().positive(),
+});
 
 const RequestListQuery = z.strictObject({
   status: z.enum(["pending", "declined"]).optional(),
@@ -111,8 +116,8 @@ async function inviteeList(ctx: DataContext, id: number) {
   };
 }
 
-/** Visible, then `can.edit` — the organizers — or the right refusal. */
-async function requireOrganizer(ctx: DataContext, id: number) {
+/** Visible, then `can.edit` — the organizers — or the right refusal. Also `GET /users?invitableToEvent=`. */
+export async function requireOrganizer(ctx: DataContext, id: number) {
   await requireVisibleEvent(ctx, id);
   await requireCan(ctx, id, "canEdit");
 }
@@ -317,7 +322,10 @@ export async function eventAttendanceRoutes(app: FastifyInstance): Promise<void>
       "request of theirs while seats last (`autoApproved`). Each person new " +
       "on the list is told once (`event_invitation`, bell and push): never " +
       "again on a re-invite, never across a block either way, and not if " +
-      "they already said yes or were declined. Left out WITHOUT A WORD: the " +
+      "they already said yes or were declined. Somebody whose invite was " +
+      "taken back (`DELETE …/people-invites/{userId}`) is put back on the " +
+      "list and counted in `added`, but is not told again and does not count " +
+      "under the caps again. Left out WITHOUT A WORD: the " +
       "caller, an account that is gone, anybody the caller could not find in " +
       "the people picker (`GET /users?messageableBy=me`), somebody the " +
       "organizers removed, and — unless the event is groupless, or a " +
@@ -346,6 +354,35 @@ export async function eventAttendanceRoutes(app: FastifyInstance): Promise<void>
         return { ...(await namedInviteeList(ctx, id)), ...changed };
       });
       return ok(result);
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/events/:id/people-invites/:userId",
+    visibility: AUTHENTICATED,
+    vouched: "organiser",
+    summary: "Træk en invitation ved navn tilbage.",
+    description:
+      "The event's organizers only (`can.edit`; `403` otherwise, `404` for an " +
+      "event the caller may not see). Takes the person off the list of people " +
+      "invited by name, as removing an address from `PUT …/invitees` does: on " +
+      "an invite-only event the invite no longer lets them in. It removes " +
+      "nobody from the event (an RSVP they have stays), the person is not " +
+      "told, and their invitation notification stays. It refunds nothing of " +
+      "the caller's daily caps, and a later re-invite does not notify them " +
+      "again. Somebody not on the list, or already taken back, is a no-op. " +
+      "Answers the list as `GET` does.",
+    schema: { params: NamedInviteeParams },
+    response: { data: NamedInviteeListSchema },
+    handler: async (request) => {
+      const { id, userId } = request.params;
+      const list = await request.data(async (ctx) => {
+        await requireOrganizer(ctx, id);
+        await eventAttendanceRepo.withdrawNamedInvitee(ctx, id, userId);
+        return namedInviteeList(ctx, id);
+      });
+      return ok(list);
     },
   });
 

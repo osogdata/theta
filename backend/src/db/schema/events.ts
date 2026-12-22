@@ -259,6 +259,8 @@ export const eventInvitees = pgTable(
     invitedById: fk().references(() => users.id, { onDelete: "set null" }),
     /** Invited by name with no shared group and no contact between the two. */
     stranger: boolean().notNull().default(false),
+    /** A named invite the organizers took back (drizzle/0230): kept so the caps and "told once" hold. */
+    withdrawnAt: ts(),
     ...createdAtOnly,
   },
   (t) => [

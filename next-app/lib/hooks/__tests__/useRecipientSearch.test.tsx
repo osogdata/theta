@@ -29,7 +29,7 @@ describe("useRecipientSearch", () => {
     searchRecipientsMock.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const { result } = run("m");
     expect(result.current).toMatchObject({ answered: false, failed: null });
-    await waitFor(() => expect(searchRecipientsMock).toHaveBeenCalledWith("m", undefined, false, false, undefined));
+    await waitFor(() => expect(searchRecipientsMock).toHaveBeenCalledWith("m", undefined, false, false, undefined, undefined));
     expect(result.current).toMatchObject({ answered: false, failed: null });
 
     finish({ items: [], hasMore: false });
@@ -70,6 +70,6 @@ describe("useRecipientSearch", () => {
     renderHook(() => useRecipientSearch("", undefined, false, false), { wrapper });
     const browsing = renderHook(() => useRecipientSearch("", undefined, false, true, true), { wrapper });
     await waitFor(() => expect(browsing.result.current.answered).toBe(true));
-    expect(searchRecipientsMock.mock.calls).toEqual([["", undefined, false, true, undefined]]);
+    expect(searchRecipientsMock.mock.calls).toEqual([["", undefined, false, true, undefined, undefined]]);
   });
 });

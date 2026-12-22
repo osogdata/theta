@@ -45,6 +45,8 @@ export function useRecipientSearch(
   browse = false,
   /** A group's id: leave its members out (OSO-2343), for its invitation picker. */
   notInGroup?: string,
+  /** An event's id: only whom its "Inviter personer" would add (OSO-2342). */
+  invitableToEvent?: number,
 ): {
   results: UserSearchResult[];
   truncated: boolean;
@@ -56,9 +58,9 @@ export function useRecipientSearch(
   const typed = term.trim();
   const trimmed = useDebounced(typed, 200);
   const { data, error, isError, isFetching, isPaused } = useQuery({
-    // The group goes in the key: one group's invite list is not another's, nor Ny besked's.
-    queryKey: ["v1", "recipients", trimmed, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? ""],
-    queryFn: () => searchRecipients(trimmed, inGroup, includeSelf, sharedGroupsOnly, notInGroup),
+    // The group and the event go in the key: one invite list is not another's, nor Ny besked's.
+    queryKey: ["v1", "recipients", trimmed, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0],
+    queryFn: () => searchRecipients(trimmed, inGroup, includeSelf, sharedGroupsOnly, notInGroup, invitableToEvent),
     enabled: trimmed.length > 0 || browse,
     staleTime: 60 * 1000,
     retry: retrySearch,

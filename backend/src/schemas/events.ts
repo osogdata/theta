@@ -911,7 +911,7 @@ export const InvitePeopleBodySchema = z
   .meta({ id: "InvitePeopleBody" });
 
 export const InvitePeopleResultSchema = NamedInviteeListSchema.extend({
-  /** People new on the list. Somebody already on it, or not invitable, is not counted. */
+  /** People new on the list, or back on it after a take-back. Somebody already on it, or not invitable, is not counted. */
   added: z.number().int().nonnegative(),
   /** Their pending requests to attend that this turned into `going` (invite-only). */
   autoApproved: z.number().int().nonnegative(),

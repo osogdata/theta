@@ -194,12 +194,13 @@ export function createApi(transport: Transport) {
     /** `includeSelf`: the reader too, ranked where their name sorts — Ny besked's note to yourself. */
     /** `sharedGroupsOnly`: only people the reader shares a group with (OSO-1576) — a group invitation. */
     /** `notInGroup` (a slug or id): that group's members left out, for its own invitation (OSO-2343). */
-    searchRecipients: (q: string, inGroup?: string, includeSelf?: boolean, sharedGroupsOnly?: boolean, notInGroup?: string) =>
+    /** `invitableToEvent` (an event's id): only whom its "Inviter personer" would add (OSO-2342). */
+    searchRecipients: (q: string, inGroup?: string, includeSelf?: boolean, sharedGroupsOnly?: boolean, notInGroup?: string, invitableToEvent?: number) =>
       call<UserSearchResult[]>({
         method: "GET",
         path: "/users",
         // With no `q` and no group, the pickers' contact suggestions (OSO-2341): all of them, up to the server's 100.
-        query: { q, inGroup, messageableBy: "me", includeSelf: includeSelf ? "true" : undefined, sharedGroupsOnly: sharedGroupsOnly ? "true" : undefined, notInGroup, limit: inGroup || !q ? 100 : 30 },
+        query: { q, inGroup, messageableBy: "me", includeSelf: includeSelf ? "true" : undefined, sharedGroupsOnly: sharedGroupsOnly ? "true" : undefined, notInGroup, invitableToEvent, limit: inGroup || !q ? 100 : 30 },
       }),
 
     /** A profile: a preselected recipient's name and avatar; the feed's prompts (FeedPrompts.tsx). */

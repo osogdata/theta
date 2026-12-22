@@ -825,6 +825,12 @@ export interface UserSearchOptions {
    */
   notInGroup?: { groupId: number; statuses: readonly string[] } | undefined;
   /**
+   * Only people an invite by name to this event would add (OSO-2342):
+   * `namedInvitableSql`, and nobody already on its list. The caller has
+   * already checked the viewer organizes the event.
+   */
+  invitableToEvent?: number | undefined;
+  /**
    * Restrict to people the viewer may DM, not the viewer — `messagingVerdict`'s
    * rule (OSO-1576): those the viewer shares an active group with, and, once
    * something is TYPED, anybody else the verdict lets them write to
@@ -900,6 +906,94 @@ export function messageableSql(
   isContact: SQL = contactOfViewerSql(ctx, userIdColumn),
 ): SQL {
   return sql`((${sharesGroup} AND ${groupPeerWritable(userIdColumn, isContact)}) OR ${writableStranger(ctx, userIdColumn, isContact)})`;
+}
+
+/**
+ * WHOM THIS EVENT'S INVITES BY NAME MAY REACH, decided ONCE per event
+ * (OSO-2342): `app_event_invitable`'s rule (drizzle/0228), whose answer for
+ * one event and one organizer is "anybody" or "the active members of these
+ * groups", read in one statement so no search pays for it per person.
+ * `null`: the viewer does not manage the event, and invites nobody.
+ *
+ *   anybody    a groupless event, or one a stranger could open through its
+ *              groups (not members-only, or invite-only, which the invite
+ *              opens): the function's first two arms, verbatim.
+ *   groupIds   otherwise the event's live groups the viewer is an active
+ *              member of: the function's third arm, less its `theirs` side,
+ *              which `eventInvitableSql` asks as one set.
+ *
+ * Read under the viewer's RLS where the function reads past it, and with the
+ * same answer, because the viewer manages the event: they see the event and
+ * its `event_groups` rows, their own memberships, and every group they are an
+ * active member of (`groups_select`'s only other refusals are a deleted group,
+ * which the rule leaves out too, and the member-less event host group).
+ */
+export interface EventInviteGate {
+  anybody: boolean;
+  groupIds: number[];
+}
+
+export async function eventInviteGate(ctx: DataContext, eventId: number): Promise<EventInviteGate | null> {
+  const viewer = ctx.viewer.id;
+  if (viewer == null) return null;
+  const [row] = await ctx.tx.execute<{ manages: boolean; anybody: boolean; group_ids: (string | number)[] }>(sql`
+    SELECT app_can_manage_event(e.id) AS manages,
+           (e.groupless OR ((NOT e.is_private OR e.invite_only)
+                            AND app_user_sees_event_groups(e.id, NULL, false))) AS anybody,
+           ARRAY(SELECT eg.group_id FROM event_groups eg
+                   JOIN groups g ON g.id = eg.group_id AND g.deleted_at IS NULL
+                   JOIN memberships mine ON mine.group_id = eg.group_id
+                  WHERE eg.event_id = e.id
+                    AND mine.user_id = ${viewer} AND mine.status = 'active') AS group_ids
+      FROM events e
+     WHERE e.id = ${eventId}`);
+  if (row?.manages !== true) return null;
+  return { anybody: row.anybody === true, groupIds: row.group_ids.map(Number) };
+}
+
+/**
+ * `app_event_invitable` AND NOT `app_event_removed`, as a WHERE on `users`
+ * for a gate read once (`eventInviteGate`): at most one uncorrelated set of
+ * group members, and the event's removals as an anti-join, where the two
+ * functions cost a call each per scanned person. The members' and removals'
+ * RLS admit every row the functions read: an active member of the group, and
+ * the event's organizer (`app_can_manage_event`), respectively.
+ */
+function eventInvitableSql(gate: EventInviteGate | null, eventId: number): SQL {
+  if (gate == null || (!gate.anybody && gate.groupIds.length === 0)) return sql`false`;
+  const notRemoved = sql`NOT EXISTS (
+      SELECT 1 FROM event_removals er WHERE er.event_id = ${eventId} AND er.user_id = ${users.id})`;
+  if (gate.anybody) return notRemoved;
+  return sql`(${users.id} IN (
+      SELECT theirs.user_id FROM memberships theirs
+       WHERE theirs.group_id IN (${sql.join(gate.groupIds.map((id) => sql`${id}`), sql`, `)})
+         AND theirs.status = 'active')
+    AND ${notRemoved})`;
+}
+
+/**
+ * WHO AN INVITE BY NAME TO THIS EVENT TAKES (OSO-2342, Kontakter D10), as a
+ * WHERE on `users`: `addNamedInvitees`' rule, which says why each arm is
+ * there. The people picker's `invitableToEvent` asks the same pieces, the
+ * event's own through the same `eventInvitableSql`, so it offers nobody the
+ * send would drop. No block is asked: a block must not change who lands on
+ * the list, nor who the picker offers.
+ */
+export function namedInvitableSql(
+  ctx: DataContext,
+  eventId: number,
+  gate: EventInviteGate | null,
+  sharesGroup: SQL,
+  isContact: SQL = contactOfViewerSql(ctx, users.id),
+): SQL {
+  const viewer = ctx.viewer.id;
+  if (viewer == null) return sql`false`;
+  return sql`(${users.id} <> ${viewer}
+       AND ${users.active} AND NOT ${users.staged} AND ${users.deletedAt} IS NULL
+       AND NOT ${users.isOrganisation}
+       AND NOT ${dmRefusedSql(sql`${viewer}::bigint`, sql`${users.id}`)}
+       AND ${messageableSql(ctx, users.id, sharesGroup, isContact)}
+       AND ${eventInvitableSql(gate, eventId)})`;
 }
 
 /** Somebody the viewer shares a group with: refused only by "Kun kontakter", to a non-contact (Kontakter R13). */
@@ -1045,6 +1139,29 @@ export async function searchUsersPage(
     )`);
   }
 
+  if (opts.invitableToEvent !== undefined) {
+    const gate = await eventInviteGate(ctx, opts.invitableToEvent);
+    /**
+     * `messageableBy=me` already holds the send's person rule: DS13, no
+     * organisation, no vouch apart, and `messageableSql` (its `reachable`
+     * below, which keeps the Kun kontakter arms under `sharedGroupsOnly`
+     * too when an event asks). Only the viewer and the event's own rule are
+     * left. Any other scope gets the whole rule.
+     */
+    conditions.push(
+      opts.messageableByViewer && viewer != null
+        ? and(ne(users.id, viewer), eventInvitableSql(gate, opts.invitableToEvent))!
+        : namedInvitableSql(ctx, opts.invitableToEvent, gate, sharesGroup, isContact),
+    );
+    // On the list already: a re-invite adds nobody. Taken back is off it.
+    conditions.push(sql`NOT EXISTS (
+      SELECT 1 FROM event_invitees ei
+      WHERE ei.event_id = ${opts.invitableToEvent}
+        AND ei.user_id = ${users.id}
+        AND ei.withdrawn_at IS NULL
+    )`);
+  }
+
   if (opts.messageableByViewer) {
     // Anonymous can message nobody, so the scope is empty rather than
     // unfiltered — the alternative silently widens the picker to everybody.
@@ -1075,10 +1192,12 @@ export async function searchUsersPage(
     // "Hvem kan skrive til dig" (Kontakter R13): a group peer who is no
     // contact passes unless they chose Kun kontakter; a contact passes either
     // as `writableStranger` (which lets a contact past the restricted levels)
-    // or through a shared group.
+    // or through a shared group. Inside `candidates` these arms are
+    // `messageableSql` exactly, which an event invite (`invitableToEvent`)
+    // asks under `sharedGroupsOnly` as well.
     const reachable = strangers
       ? messageableSql(ctx, users.id, sharesGroup, isContact)
-      : opts.sharedGroupsOnly
+      : opts.sharedGroupsOnly && opts.invitableToEvent === undefined
         ? candidates
         : and(
             candidates,

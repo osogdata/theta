@@ -56,14 +56,15 @@ const retrySearch = (n: number, e: unknown) => !(e instanceof ApiError && e.stat
  * A typed name finds anybody the reader may write to, shared groups first (OSO-1576); `sharedGroupsOnly`
  * keeps it to shared groups — a group invitation by name, which refuses anybody else. `notInGroup` (a slug)
  * leaves that group's members out: its own invitation offers nobody already in it (OSO-2343).
+ * `invitableToEvent` (an event's id) keeps it to whom that event's "Inviter personer" would add (OSO-2342).
  */
-export function useRecipientSearch(query: string, inGroup?: string, includeSelf = false, sharedGroupsOnly = false, notInGroup?: string) {
+export function useRecipientSearch(query: string, inGroup?: string, includeSelf = false, sharedGroupsOnly = false, notInGroup?: string, invitableToEvent?: number) {
   const api = useApi();
   const debounced = useDebounced(query.trim(), 220);
   const { data, error, isFetching, isError, isPaused } = useQuery({
-    queryKey: ["dm", "recipients", debounced, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? ""],
+    queryKey: ["dm", "recipients", debounced, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0],
     queryFn: async () => {
-      const r = await api.searchRecipients(debounced, inGroup, includeSelf, sharedGroupsOnly, notInGroup);
+      const r = await api.searchRecipients(debounced, inGroup, includeSelf, sharedGroupsOnly, notInGroup, invitableToEvent);
       return { items: r.data, hasMore: !!r.page?.hasMore };
     },
     enabled: debounced.length > 0,
@@ -85,15 +86,16 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
  * KONTAKTER FOR AN EMPTY FIELD (OSO-2341, D9): the reader's contacts, from
  * the search with no term (`GET /users?messageableBy=me` lists them first,
  * `isContact` on each), the rest of that answer (shared-group people) left
- * out. `sharedGroupsOnly` and `notInGroup`: a group invitation's scope, as `useRecipientSearch`.
+ * out. `sharedGroupsOnly` and `notInGroup`: a group invitation's scope, `invitableToEvent` an
+ * event's, as `useRecipientSearch`.
  * Read again by a contact write, which invalidates `["dm", "recipients"]`,
  * and by a sent invitation; otherwise kept a minute.
  */
-export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false, notInGroup?: string): UserSearchResult[] {
+export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false, notInGroup?: string, invitableToEvent?: number): UserSearchResult[] {
   const api = useApi();
   const { data } = useQuery({
-    queryKey: ["dm", "recipients", null, sharedGroupsOnly, notInGroup ?? ""],
-    queryFn: async () => (await api.searchRecipients("", undefined, false, sharedGroupsOnly, notInGroup)).data,
+    queryKey: ["dm", "recipients", null, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0],
+    queryFn: async () => (await api.searchRecipients("", undefined, false, sharedGroupsOnly, notInGroup, invitableToEvent)).data,
     enabled,
     staleTime: 60_000,
     retry: retrySearch,
@@ -166,7 +168,9 @@ export function useRecentPeople(offerSelf: boolean): UserSummary[] {
 /**
  * The "Til:" field: picks as chips (tap one to drop it), then the search
  * input; Backspace in an empty input drops the last chip. `onAdd` puts a "+"
- * after the chips (Ny besked, once it has settled on one person).
+ * after the chips (Ny besked, once it has settled on one person). `search`
+ * makes it a plain search field for a picker that is not a message's, with
+ * no "Til:" (an event's "Inviter personer").
  */
 export function RecipientField({
   picked,
@@ -177,6 +181,7 @@ export function RecipientField({
   autoFocus,
   onAdd,
   selfId,
+  search,
 }: {
   picked: UserSummary[];
   onUnpick: (u: UserSummary) => void;
@@ -187,13 +192,15 @@ export function RecipientField({
   onAdd?: () => void;
   /** The reader: their chip reads "<name> (dig)". */
   selfId?: number;
+  /** No "Til:": the field is named `label`, with `placeholder` in it. */
+  search?: { label: string; placeholder: string };
 }) {
   const t = useTheme();
   const tc = useT(common);
   const tm = useT(m);
   return (
     <View style={[styles.to, { borderBottomColor: t.border }]}>
-      <Text style={[styles.toLabel, { color: t.muted }]}>{tm.to}</Text>
+      {!search && <Text style={[styles.toLabel, { color: t.muted }]}>{tm.to}</Text>}
       <View style={styles.chips}>
         {picked.map((u) => (
           <Pressable key={u.id} onPress={() => onUnpick(u)} accessibilityRole="button" style={[styles.chip, { backgroundColor: t.primaryMuted }]} accessibilityLabel={tc.remove(personLabel(u, selfId, tm, tc))}>
@@ -215,11 +222,11 @@ export function RecipientField({
           onKeyPress={(e) => {
             if (e.nativeEvent.key === "Backspace" && !query && picked.length) onUnpick(picked[picked.length - 1]);
           }}
-          placeholder={picked.length ? "" : tm.typeName}
+          placeholder={picked.length ? "" : (search?.placeholder ?? tm.typeName)}
           autoFocus={autoFocus}
           autoCorrect={false}
           style={[styles.toInput, { color: t.text }]}
-          accessibilityLabel={tm.typeName}
+          accessibilityLabel={search?.label ?? tm.typeName}
         />
       </View>
     </View>
