@@ -389,6 +389,8 @@ export interface CommentCapabilities {
   addToDocuments: boolean;
   /** OSO-672, as on a post. */
   removalNotifiesAuthor: boolean;
+  /** OSO-2354: "Gem kommentar", `PUT /posts/{id}/bookmark` would save it. */
+  bookmark: boolean;
 }
 
 /**
@@ -402,7 +404,10 @@ export interface CommentCapabilities {
  * them ever needs to diverge, it should be visible as a change to this file.
  */
 export function commentCapabilities(
-  comment: PostSubject,
+  comment: PostSubject & {
+    /** OSO-2354: `contentRepo.bookmarkableSql`, read off the row as on a post. */
+    mayBookmark: boolean;
+  },
   viewer: PostViewer,
 ): CommentCapabilities {
   const signedIn = viewer.id != null;
@@ -433,6 +438,7 @@ export function commentCapabilities(
     reportIllegal: signedIn && !isAuthor,
     addToDocuments: viewer.canUploadDocument && comment.isPublished && !comment.isHidden,
     removalNotifiesAuthor: removalNotifiesAuthor(comment, viewer, isAuthor),
+    bookmark: signedIn && comment.mayBookmark,
   };
 }
 
