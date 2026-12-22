@@ -85,6 +85,19 @@ describe("filing", () => {
     expect((await report(member, group, { reason: "impersonation" })).statusCode).toBe(201);
   });
 
+  it("tells Theta's admins and site moderators that a group was reported, and not the group's admin", async () => {
+    const g = await createGroup({ privacyLevel: "public_group", slug: uniq("besked") });
+    await createMembership(groupAdmin.id, g.id, { role: "admin" });
+    await admin`DELETE FROM notifications WHERE notification_type = 1044`;
+    expect((await report(stranger, g)).statusCode).toBe(201);
+    const rows = await admin<{ user_id: string; data: unknown }[]>`
+      SELECT user_id, data FROM notifications WHERE notification_type = 1044
+         AND user_id IN (${staff.id}, ${siteModerator.id}, ${groupAdmin.id}, ${stranger.id})`;
+    expect(rows.map((r) => Number(r.user_id)).sort()).toEqual([staff.id, siteModerator.id].sort());
+    // The group's name is the reporter's to choose: never in a push.
+    for (const r of rows) expect(r.data).toEqual({ subject: "group" });
+  });
+
   // Review round 1: RLS lets the reporter file and read their own report, not close or delete it.
   it("does not let the reporter change or delete their report under RLS", async () => {
     const g = await createGroup({ privacyLevel: "public_group", slug: uniq("rls") });

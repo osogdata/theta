@@ -2,7 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 
 /**
- * THE PEOPLE SEARCHES' NAME MATCH — OSO-2363 (Kontakter R15), drizzle/0234.
+ * THE PEOPLE SEARCHES' NAME MATCH — OSO-2363 (Kontakter R15), drizzle/0236.
  *
  * Each typed word matches the START of any word of the name, in any order,
  * with ø/o/oe, æ/ae and å/aa as one letter: "chem niels" is Niels Ørbæk
@@ -16,8 +16,8 @@ import type { PgColumn } from "drizzle-orm/pg-core";
  * space, at most `MAX_QUERY_WORDS`), each folded by `people_fold()` in SQL,
  * and test/people-fold-cases.json holds the fold to `foldName` there.
  *
- * FROM AN INDEX: `users.name_fold` is `people_fold(name)`, stored (0234 says
- * why not an expression index) with a trigram GIN on it (0235), and each word
+ * FROM AN INDEX: `users.name_fold` is `people_fold(name)`, stored (0236 says
+ * why not an expression index) with a trigram GIN on it (0237), and each word
  * is one `name_fold LIKE '%' || people_fold(w) || '%'`. A folded word starts
  * with a space, which is what pins it to a word's start, and it can hold no
  * LIKE wildcard: `%`, `_` and `\` all fold to a space. Pass `users.nameFold`
@@ -29,7 +29,7 @@ export const MAX_QUERY_WORDS = 6;
 
 /**
  * `foldName` from next-app/lib/peopleMatch.ts, line for line: `people_fold()`
- * (drizzle/0234) in TypeScript, for what the server decides before it asks
+ * (drizzle/0236) in TypeScript, for what the server decides before it asks
  * Postgres (which typed words count, how long each is). The names themselves
  * are folded only in SQL. test/people-fold.test.ts holds all three to
  * test/people-fold-cases.json.

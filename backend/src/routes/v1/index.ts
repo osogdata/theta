@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { installRouteGuard, PUBLIC } from "../../http/define-route.ts";
+import { frontendMetricsRoutes } from "./frontend-metrics.ts";
 import { installClientHeaderGuard } from "../../http/client-header.ts";
 import { installLegacyIdShim } from "../../http/legacy-ids.ts";
 import { installProblemHandler } from "../../http/problems.ts";
@@ -119,6 +120,8 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
     { config: { thetaVisibility: PUBLIC, thetaTier: "stable" }, schema: { hide: true } },
     async (_request, reply) => reply.type("application/json").send(app.swagger()),
   );
+
+  await app.register(frontendMetricsRoutes);
 
   await app.register(metaRoutes);
   await app.register(sessionRoutes);

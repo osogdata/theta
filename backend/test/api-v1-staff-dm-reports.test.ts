@@ -25,7 +25,7 @@ import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-he
  * A report used to need a shared group to route to; with none it could not be
  * filed. Now it goes to the staff queue on site /admin (`dm_reports.group_id`
  * NULL), with the same frozen snapshot, duplicate rule and evidence rule, and
- * a mail to each site admin. From that queue a site admin can mark it handled
+ * a notification to each site admin and site moderator. From that queue a site admin can mark it handled
  * and switch off the reported person's right to write to people they share no
  * group with ("Må ikke skrive til fremmede").
  *
@@ -59,6 +59,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await admin`UPDATE conversations SET created_at = now() - interval '2 days'`;
   outbox.clear();
+  await admin`DELETE FROM notifications WHERE notification_type = 1044`;
 });
 
 afterAll(async () => {
@@ -77,6 +78,10 @@ function req(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, w
 }
 
 const dataOf = (res: { body: string }) => JSON.parse(res.body).data;
+
+/** What the bell holds of the staff's report notifications (`staffReport`, 1044) for one person. */
+const staffRows = (who: SeededUser) => admin<{ data: Record<string, unknown>; actor_id: string | null }[]>`
+  SELECT data, actor_id FROM notifications WHERE user_id = ${who.id} AND notification_type = 1044 ORDER BY id`;
 
 interface Fixture {
   conversationId: number;
@@ -121,7 +126,7 @@ describe("filing a report with no shared group", () => {
     expect(dataOf(res)).toMatchObject({ groups: [], toStaff: true, alreadyReported: false, can: { report: true } });
   });
 
-  it("stores it for staff with the frozen snapshot, and mails each site admin without the text", async () => {
+  it("stores it for staff with the frozen snapshot, and notifies admins and site moderators without the text", async () => {
     const f = await strangerRequest();
     const res = await fileStaffReport(f);
     expect(res.statusCode).toBe(201);
@@ -132,26 +137,32 @@ describe("filing a report with no shared group", () => {
     expect(row).toMatchObject({ group_id: null, reason: "Spam", status: "pending" });
     expect(await openStoredSnapshotTexts(f.conversationId)).toEqual(["Køb mine ting"]);
 
-    for (const staff of [staffA, staffB]) {
-      const [mail] = outbox.to(staff.email);
-      expect(mail?.kind, staff.email).toBe("staff_dm_report");
-      expect(mail!.text).toContain("/admin/reports");
-      // No message text and no names: the case is read in the queue.
-      for (const part of [mail!.text, mail!.html, mail!.subject]) {
-        expect(part).not.toContain("Køb mine ting");
-        for (const name of f.names) expect(part).not.toContain(name);
-      }
+    for (const staff of [staffA, staffB, siteModerator]) {
+      const rows = await staffRows(staff);
+      expect(rows, staff.email).toHaveLength(1);
+      // Only the kind: no names, no text, nobody as the actor.
+      expect(rows[0]).toEqual({ data: { subject: "messages" }, actor_id: null });
+      expect(outbox.to(staff.email)).toEqual([]);
     }
+    const [bell] = dataOf(await req("GET", "/notifications", siteModerator));
+    expect(bell).toMatchObject({
+      notificationType: "staff_report",
+      text: "Ny anmeldelse til Theta: beskeder",
+      href: "/admin/reports",
+      app: { name: "Theta" },
+      actor: null,
+    });
+    expect(await staffRows(member)).toEqual([]);
     expect(outbox.to(member.email)).toEqual([]);
     expect(outbox.to(f.victim.email)).toEqual([]);
   });
 
   /**
    * The dedupe key is (conversation, reporter, reported), so the same pair can
-   * be reported again from another conversation: the row is kept, but an open
-   * staff case for the pair is not mailed out twice (quirk D8, as for groups).
+   * be reported again from another conversation: the row is kept, and
+   * the staff are told of every report (a group's moderators are not, quirk D8).
    */
-  it("records a second report of the pair from another conversation without mailing again", async () => {
+  it("records a second report of the pair from another conversation, and tells the staff of that one too", async () => {
     const f = await strangerRequest();
     const third = await createUser({ name: uniq("Tredje") });
     await createMembership(third.id, f.group.id);
@@ -164,15 +175,14 @@ describe("filing a report with no shared group", () => {
     await admin`DELETE FROM memberships WHERE group_id = ${f.group.id} AND user_id = ${f.victim.id}`;
 
     expect((await fileStaffReport(f)).statusCode).toBe(201);
-    expect(outbox.to(staffA.email)).toHaveLength(1);
-    outbox.clear();
+    expect(await staffRows(staffA)).toHaveLength(1);
 
     const second = await req("POST", `/conversations/${dataOf(room).id}/reports`, f.victim, { userId: f.spammer.id });
     expect(second.statusCode).toBe(201);
     const rows = await admin<{ group_id: string | null }[]>`
       SELECT group_id FROM dm_reports WHERE reported_by_id = ${f.victim.id} AND reported_user_id = ${f.spammer.id}`;
     expect(rows.map((r) => r.group_id)).toEqual([null, null]);
-    expect(outbox.ofKind("staff_dm_report")).toEqual([]);
+    expect(await staffRows(staffA)).toHaveLength(2);
   });
 
   it("refuses a duplicate, and says so on the targets", async () => {
@@ -198,9 +208,25 @@ describe("filing a report with no shared group", () => {
       SELECT count(*)::int AS n FROM dm_reports WHERE conversation_id = ${f.conversationId}`;
     expect(count!.n).toBe(0);
 
-    // With the group it is filed there, as before, and no staff mail goes out.
+    // With the group it is filed there, as before, and the staff are not told.
     expect((await fileStaffReport(f, { groupId: f.group.id })).statusCode).toBe(201);
-    expect(outbox.ofKind("staff_dm_report")).toEqual([]);
+    expect(await staffRows(staffA)).toEqual([]);
+  });
+
+  it("tells nobody who switched it off, and not a staff member who reports or is reported", async () => {
+    expect((await req("PATCH", "/me/notification-preferences", siteModerator, { staffReports: false })).statusCode).toBe(200);
+    const f = await strangerRequest();
+    await admin`UPDATE users SET moderator = true WHERE id IN (${f.victim.id}, ${f.spammer.id})`;
+    try {
+      expect((await fileStaffReport(f)).statusCode).toBe(201);
+      expect(await staffRows(siteModerator)).toEqual([]);
+      expect(await staffRows(f.victim)).toEqual([]);
+      expect(await staffRows(f.spammer)).toEqual([]);
+      expect(await staffRows(staffA)).toHaveLength(1);
+    } finally {
+      await admin`UPDATE users SET moderator = false WHERE id IN (${f.victim.id}, ${f.spammer.id})`;
+      await req("PATCH", "/me/notification-preferences", siteModerator, { staffReports: true });
+    }
   });
 
   it("still refuses an evidence-free report from a thread the reporter opened", async () => {

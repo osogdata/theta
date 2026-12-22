@@ -28,13 +28,13 @@ export function usePlaceSearch(q: string) {
 
 /**
  * The outline of an area token for the "Placering" map. `null` when the server
- * has none (`land:dk`, some postnumre): the map centres on the place instead.
+ * has none (a whole country, some postnumre): the map centres on the place instead.
  * The shapes change only with a deploy, so a fetched one is kept.
  */
 export function useAreaShape(token: string | null) {
   return useQuery({
     queryKey: ["v1", "area-shape", token],
-    enabled: !!token && token !== "land:dk",
+    enabled: !!token && !token.startsWith("land:"),
     queryFn: async () => {
       try {
         return dataOf<AreaShape>(

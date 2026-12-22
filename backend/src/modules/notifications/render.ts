@@ -622,6 +622,13 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       break;
     }
 
+    case "staffReport": {
+      const subject = str(d["subject"]) ?? "";
+      set("subject", subject);
+      text = m.staffReport(subject);
+      break;
+    }
+
     case "directMessage":
       set("actorName", actorName);
       set("isGroupConversation", d["is_group"] === true);
@@ -838,6 +845,7 @@ export function notificationHref(input: {
     const href = str(d["href"]);
     if (href) return href;
   }
+  if (type === "staffReport") return "/admin/reports";
   if (type === "directMessage") {
     const conversationId = num(d["conversation_id"]) ?? input.rootPostId;
     if (conversationId != null) return `/beskeder/${conversationId}`;

@@ -607,6 +607,13 @@ export const NotificationPreferencesSchema = z
      */
     emailNews: z.boolean(),
 
+    /**
+     * Site admins and site moderators: a push and a bell row when a report
+     * lands in Theta's queue. ON unless turned off, and without effect for
+     * anybody else.
+     */
+    staffReports: z.boolean(),
+
     dailyDigest: z.boolean(),
     /** 0-23, in `timezone`. The settings page renders exactly those. */
     digestHour: z.number().int().min(0).max(23),
@@ -701,6 +708,7 @@ export const UpdateNotificationPreferencesBodySchema = z
     emailInvites: z.boolean().optional(),
     emailNews: z.boolean().optional(),
 
+    staffReports: z.boolean().optional(),
     dailyDigest: z.boolean().optional(),
     digestHour: hour.optional(),
     quietHoursStart: hour.nullable().optional(),

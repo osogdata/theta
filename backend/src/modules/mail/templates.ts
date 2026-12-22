@@ -1394,31 +1394,8 @@ export function buildTwoStepEmail(args: { to: string; change: TwoStepChange }): 
   };
 }
 
-/** The staff report queue on site /admin (OSO-1341). */
+/** Theta's staff report queue (OSO-1341). */
 const ADMIN_DM_REPORTS_PATH = "/admin/reports";
-
-/**
- * "En anmeldelse venter" — to each site admin when a DM report goes to Theta's
- * staff (OSO-1341). No names and no message text (`notifyStaffDmReport`):
- * the queue behind the link is where the case is read.
- */
-export function buildStaffDmReportEmail(args: { to: string }): ComposedEmail {
-  const m = t(mailMessages);
-  const url = appUrl(ADMIN_DM_REPORTS_PATH);
-  return {
-    kind: "staff_dm_report",
-    to: args.to,
-    subject: m.staffDmReportSubject,
-    text: [m.staffDmReportHeading, m.staffDmReportBody, `${m.staffDmReportCta}: ${url}`, m.staffDmReportFine].join("\n\n"),
-    html: layout(
-      heading(m.staffDmReportHeading) +
-        paragraph(m.staffDmReportBody) +
-        cta(url, m.staffDmReportCta) +
-        fineprint(m.staffDmReportFine),
-      { settingsFooter: false },
-    ),
-  };
-}
 
 /** What was reported as illegal: a DM report is about a person's messages. */
 export type IllegalReportSubject = "post" | "comment" | "dm";

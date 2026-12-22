@@ -50,13 +50,13 @@ import { suspendedProblem } from "../../modules/groups/suspension.ts";
 import {
   notifyConversationMembership,
   notifyDmReport,
+  notifyStaffReport,
   notifyParticipantsAdded,
 } from "../../modules/notifications/producers.ts";
 import { blockUser } from "../../modules/users/block.ts";
 import { publishMessage } from "../../modules/dms/publish.ts";
 import { SEARCH_HITS, oneSearchAtATime, searchMessages } from "../../modules/dms/search.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
-import { notifyStaffDmReport } from "../../modules/dms/staff-report.ts";
 import { scopeAdmits } from "../../modules/uploads/scope.ts";
 import { loadRelationship, userSummary } from "../../modules/users/serialize.ts";
 import { displayName } from "../../modules/users/display-name.ts";
@@ -1792,8 +1792,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     description:
       "WITHOUT A `groupId` THE REPORT GOES TO THETA'S STAFF (OSO-1341), " +
       "which is accepted only when you share no group with the person " +
-      "(`ReportTargets.toStaff`; with one it is 422) and emails every site " +
-      "admin, without the message text. WITH A `category` IT IS REPORTED AS " +
+      "(`ReportTargets.toStaff`; with one it is 422) and notifies the " +
+      "staff that messages were reported, without names or text. WITH A `category` IT IS REPORTED AS " +
       "ILLEGAL CONTENT (OSO-1594): Theta's staff whatever groups you share, " +
       "never a group's admins, no `groupId` (422), a `reason` required for " +
       "`other` (422), and the operator's next morning mail lists the " +
@@ -1811,7 +1811,7 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "duplicate `(conversation, reporter, reported)` on the same route is refused; an " +
       "evidence-free report from a conversation the reporter opened " +
       "themselves is refused; an already-open case is recorded but not fanned " +
-      "out twice (quirk D8); and `messagesSnapshot` is FROZEN here — the " +
+      "out twice to a group's moderators (quirk D8); and `messagesSnapshot` is FROZEN here — the " +
       "reported user's own messages only, at most ten, each truncated to " +
       "1000 characters, with no message id ever written (quirk D7/Q11).",
     schema: { params: IdParams, body: CreateReportBodySchema },
@@ -1906,8 +1906,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
               });
             }
 
-            // Read BEFORE the insert: a case the moderators already have open
-            // is recorded but not fanned out a second time (quirk D8).
+            // Read BEFORE the insert: a case a group's moderators already have
+            // open is recorded but not fanned out a second time (quirk D8).
             const alreadyOpen = await producersRepo.openDmReportExists(ctx, {
               reporterId: user.id,
               reportedUserId: target.id,
@@ -1937,8 +1937,10 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
                 reportedUserId: target.id,
               });
             }
-            if (!alreadyOpen && groupId == null && category == null) {
-              await notifyStaffDmReport(ctx, request.log, {
+            // Theta's staff are told of every report, an open case or not.
+            if (groupId == null) {
+              await notifyStaffReport(ctx, {
+                subject: "messages",
                 reporterId: user.id,
                 reportedUserId: target.id,
               });

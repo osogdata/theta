@@ -468,13 +468,18 @@ function serializeOne(
 
 /**
  * Contracts §4: an `appNotification` names its app (stored with it, see
- * notify.ts). A `thetaMessage` is shown the same way, as Theta with its icon.
+ * notify.ts). A `thetaMessage` is shown the same way, as Theta with its icon,
+ * and so is a report to the staff, which names nobody.
  */
 function appOf(
   notificationType: number,
   data: Record<string, unknown>,
 ): { name: string; logoUrl: string | null } | null {
-  if (notificationType === NOTIFICATION_TYPES.thetaMessage || notificationType === NOTIFICATION_TYPES.thetaNews) {
+  if (
+    notificationType === NOTIFICATION_TYPES.thetaMessage ||
+    notificationType === NOTIFICATION_TYPES.thetaNews ||
+    notificationType === NOTIFICATION_TYPES.staffReport
+  ) {
     return { name: THETA_NAME, logoUrl: appUrl(THETA_LOGO_PATH) };
   }
   if (notificationType !== NOTIFICATION_TYPES.appNotification) return null;
@@ -532,6 +537,7 @@ export function serializePreferences(input: {
     quietHoursStart: p.quietHoursStart,
     quietHoursEnd: p.quietHoursEnd,
     timezone: p.timezone,
+    staffReports: p.staffReports,
     groupOverrides: input.overrides.map((o) =>
       serializeGroupOverride(o, input.activeGroupIds.has(o.groupId)),
     ),

@@ -161,6 +161,8 @@ const all: Notification[] = [
   row({ type: "theta_message", text: "Theta: Der er nu en gruppe for administratorer på Theta", href: "/grupper/cykelvaerkstedet", min: 60 * 87 }),
   // OSO-2326: a new post on Nyheder fra Theta, from Theta (no actor, no group); it opens the post screen (src/post/fixtures.ts's 3037).
   row({ type: "theta_news", text: "Theta: Velkommen til Nyheder fra Theta", href: "/om/nyheder/3037", min: 60 * 88 }),
+  // To Theta's staff, from Theta: only what kind of thing was reported. Opens the queue, a web page.
+  row({ type: "staff_report", text: "Ny anmeldelse til Theta: et opslag", href: "/admin/reports", min: 60 * 89 }),
   row({ type: "unknown", text: "Ny notifikation", href: "/notifikationer", min: 60 * 90 }),
   // A type from a newer server than this build: the server's sentence is all it takes.
   row({ type: "poll_closed", text: "Afstemningen «Hvornår holder vi høstfest?» er lukket", href: POST, min: 60 * 100, actor: ANNA, group: HAVE }),

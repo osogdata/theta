@@ -3,7 +3,8 @@ import type { Locale } from "./i18n/core";
 import fmt from "./i18n/messages/format";
 
 // Vendored Danish location dataset (DAWA / Dataforsyningen), spanning three
-// administrative tiers. Regenerate with `node scripts/generate-locations.mjs`.
+// administrative tiers, plus Greenland and the Faroes as whole countries.
+// Regenerate with `node scripts/generate-locations.mjs`.
 //
 // A location is referenced by a typed token: `${type}:${code}`, e.g.
 // "region:1081", "kommune:0851", "postnummer:9000".
@@ -33,10 +34,15 @@ const ALL: DkLocation[] = Object.entries(RAW)
 // Broad areas first so aggregate options surface above individual postal codes.
 const TYPE_RANK: Record<LocationType, number> = { land: 0, region: 1, kommune: 2, postnummer: 3 };
 
-// Extra search terms for the nationwide option, which has no place name to
-// match. Matched by word-prefix (not substring) so a query like "ar" — which
-// appears inside "danmark" — doesn't spuriously surface "Hele Danmark".
-const NATIONWIDE_ALIASES = ["danmark", "hele", "landsdækkende", "landsdaekkende", "land", "dk"]; // i18n-ignore: search terms, not shown
+// The search terms that find a whole country. Matched by prefix (not
+// substring) so a query like "ar" — which appears inside "danmark" — doesn't
+// spuriously surface "Hele Danmark". Greenland and the Faroes have no smaller
+// places here, so their capitals find them too.
+const COUNTRY_ALIASES: Record<string, string[]> = {
+  "land:dk": ["danmark", "hele", "landsdækkende", "landsdaekkende", "land", "dk"], // i18n-ignore: search terms, not shown
+  "land:fo": ["færøerne", "faeroeerne", "føroyar", "faroe islands", "tórshavn", "torshavn", "thorshavn"], // i18n-ignore: search terms, not shown
+  "land:gl": ["grønland", "groenland", "greenland", "kalaallit nunaat", "nuuk"], // i18n-ignore: search terms, not shown
+};
 
 /** Human label, e.g. "Hele Danmark", "Region Nordjylland", "Aalborg Kommune", "9000 Aalborg". */
 export function locationLabel(
@@ -46,6 +52,8 @@ export function locationLabel(
   const code = loc.code ?? loc.token?.split(":")[1] ?? "";
   switch (loc.type) {
     case "land":
+      if (loc.token === "land:gl") return fmt[locale].greenland;
+      if (loc.token === "land:fo") return fmt[locale].faroeIslands;
       return fmt[locale].wholeCountry;
     case "region":
       return loc.navn; // DAWA name already includes the "Region " prefix
@@ -90,10 +98,10 @@ export function searchLocations(term: string, limit = 8): DkLocation[] {
   const result = /^\d+$/.test(q)
     ? // Numeric query → postal codes by code prefix.
       ALL.filter((l) => l.type === "postnummer" && l.token.split(":")[1].startsWith(q))
-    : // Text query → place names across all tiers (nationwide matches aliases).
+    : // Text query → place names across all tiers (a country matches its aliases).
       ALL.filter((l) =>
         l.type === "land"
-          ? NATIONWIDE_ALIASES.some((w) => w.startsWith(q))
+          ? COUNTRY_ALIASES[l.token]?.some((w) => w.startsWith(q))
           : l.navn.toLowerCase().includes(q),
       );
 

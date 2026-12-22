@@ -286,6 +286,17 @@ export const NOTIFICATION_TYPES = {
    * Links to the event.
    */
   eventInvitation: 1043,
+  /**
+   * A REPORT LANDED IN THETA'S OWN QUEUE (`/admin/reports`): a post, a comment
+   * or somebody's messages reported as illegal, messages where the two share
+   * no group, or a group. To every site admin and site moderator but the
+   * reporter and the reported (`notifyStaffReport`). `data.subject` says which
+   * kind and nothing else does: no names, no content, no actor, no group.
+   * Its own switch (`staffReports`, on `/admin/reports`), never mailed. ONE
+   * PUSH PER REPORT, never held or summed up (not in PUSH_GROUPED_TYPES):
+   * working the queue is the staff's job, and a report must not wait.
+   */
+  staffReport: 1044,
 } as const satisfies Record<string, number>;
 
 /** The name a `thetaMessage` is shown under, in every language. */
@@ -399,6 +410,7 @@ export const WIRE_NAMES: Record<NotificationTypeName, string> = {
   contactRequest: "contact_request",
   contactAccepted: "contact_accepted",
   eventInvitation: "event_invitation",
+  staffReport: "staff_report",
 };
 
 /**
@@ -535,6 +547,8 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   // OSO-2339: a request waiting on you, and the answer to yours.
   "contactRequest",
   "contactAccepted",
+  // Theta's staff: a report in their queue.
+  "staffReport",
   // OSO-991: pushed, so findable again. Sign-ups collapse by event
   // (GROUPABLE_BY_EVENT_TYPES).
   ...RSVP_FOLLOWING_EVENT_TYPES,
@@ -755,7 +769,13 @@ export type PreferenceGroup =
    * "Nyheder fra Theta" (OSO-2326): opt-in, push and bell on one answer, never
    * mailed. Its own so `activity` does not govern it (D10/D11).
    */
-  | "thetaNews";
+  | "thetaNews"
+  /**
+   * Reports to Theta's staff: push and bell on one answer, never mailed. Not
+   * `moderation`, so silencing Theta's queue does not silence the staff
+   * member's own groups.
+   */
+  | "staffReports";
 
 export const PREFERENCE_GROUP: Partial<
   Record<NotificationTypeName, PreferenceGroup>
@@ -834,6 +854,7 @@ export const PREFERENCE_GROUP: Partial<
   appNotification: "activity",
   thetaMessage: "activity",
   thetaNews: "thetaNews",
+  staffReport: "staffReports",
 };
 
 /**
@@ -1019,13 +1040,14 @@ const MUTE_CATEGORY_WITHHELD: ReadonlySet<number> = new Set([
 
 /**
  * NOR "Nyheder fra Theta" (OSO-2326): its one switch is `/me/theta-news`, with
- * no e-mail column for the menu's three channels to write.
+ * no e-mail column for the menu's three channels to write. Nor a report to
+ * Theta's staff, for the same reason: its switch is on `/admin/reports`.
  */
 export function muteCategoryFor(
   notificationType: number,
-): Exclude<PreferenceGroup, "moderation" | "thetaNews"> | null {
+): Exclude<PreferenceGroup, "moderation" | "thetaNews" | "staffReports"> | null {
   const group = preferenceGroupFor(notificationType);
-  return group == null || group === "moderation" || group === "thetaNews" || MUTE_CATEGORY_WITHHELD.has(notificationType)
+  return group == null || group === "moderation" || group === "thetaNews" || group === "staffReports" || MUTE_CATEGORY_WITHHELD.has(notificationType)
     ? null
     : group;
 }

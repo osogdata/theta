@@ -1294,6 +1294,16 @@ describe("push hold", () => {
     expect(await stampsOf(id)).toEqual({ pushed_at: T0, push_held_at: null });
   });
 
+  it("pushes every report to the staff at once, never held for a summary", async () => {
+    for (const minute of [0, 2, 4]) {
+      const id = await row(NOTIFICATION_TYPES.staffReport, { subject: "group" });
+      expect((await push(id, at(minute))).skipped).toBeUndefined();
+    }
+    expect(expoMessages().map((m) => m.title)).toEqual(Array(3).fill("Ny anmeldelse til Theta: en gruppe"));
+    expect(expoMessages()[0]!.data.url).toBe("/admin/reports");
+    expect(queue.for(QUEUES.pushSummary)).toEqual([]);
+  });
+
   it("a second within the hour is held and queues one summary", async () => {
     await push(await signup("Anne"), T0);
     calls = [];

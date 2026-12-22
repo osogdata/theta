@@ -17,7 +17,7 @@ import { Problem } from "../../http/problems.ts";
 import { t } from "../../lib/i18n.ts";
 import conversationMessages from "../../messages/conversations.ts";
 import groupMessages from "../../messages/groups.ts";
-import { notifyGroupReportResolved } from "../../modules/notifications/producers.ts";
+import { notifyGroupReportResolved, notifyStaffReport } from "../../modules/notifications/producers.ts";
 import {
   AdminGroupReportSchema,
   CreateGroupReportBodySchema,
@@ -70,8 +70,8 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
     status: 201,
     summary: "Anmeld en gruppe til Thetas team.",
     description:
-      "OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), " +
-      "never to the group's admins, who are told nothing. Anybody signed in " +
+      "OSO-1527. Goes to Theta's staff (`GET /admin/group-reports`), who get " +
+      "a notification without the group's name, never to the group's admins, who are told nothing. Anybody signed in " +
       "who can open the group's page. One OPEN report per person per group: " +
       "a second while the first is pending is `409 conflict`; once it is " +
       "handled or dismissed they may report again. Capped at 10 a day " +
@@ -104,6 +104,7 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
             body: text,
           });
           if (id == null) throw duplicate();
+          await notifyStaffReport(ctx, { subject: "group", reporterId: user.id });
           const row = await groupReportsRepo.findReport(ctx, id);
           if (!row) throw new Problem("internalError");
           return { id: row.id, status: row.status, createdAt: row.createdAt.toISOString() };

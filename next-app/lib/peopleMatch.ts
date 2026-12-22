@@ -14,7 +14,7 @@
  * separator ("anne-m") folds to " anne m" and matches those words in that
  * order.
  *
- * THE SERVER FOLDS WITH `people_fold()` (backend/drizzle/0234; its typed
+ * THE SERVER FOLDS WITH `people_fold()` (backend/drizzle/0236; its typed
  * words with a TypeScript copy of `foldName`, backend/src/db/people-match.ts),
  * and the two must give the same answer for every name, or a contact shown at once by
  * this file is dropped (or doubled) when the server's answer comes in.

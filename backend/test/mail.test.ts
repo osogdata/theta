@@ -26,7 +26,6 @@ import {
   buildEventSignupEmail,
   buildContentRemovedEmail,
   buildGroupDeletedEmail,
-  buildStaffDmReportEmail,
   buildThetaVerifiedEmail,
   buildOrganisationVouchEmail,
   buildVerificationAnnouncementEmail,
@@ -984,8 +983,6 @@ describe("templates", () => {
       buildEventSignupEmail({ to: "a@x.test", url: "https://x/15", eventTitle: "Fest", account: "new" }),
       // The SIXTEENTH — the code that deletes an account with no password (OSO-1081).
       buildAccountCodeEmail({ to: "a@x.test", code: "012345" }),
-      // The SEVENTEENTH — a DM report waiting for Theta's staff (OSO-1341).
-      buildStaffDmReportEmail({ to: "a@x.test" }),
       buildContentRemovedEmail({
         to: "forfatter@theta.test",
         isComment: false,

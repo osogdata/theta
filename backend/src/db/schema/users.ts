@@ -82,9 +82,9 @@ export const users = pgTable(
         sql`nullif(btrim(coalesce("first_name", '') || ' ' || coalesce("last_name", '')), '')`,
     ),
     /**
-     * `name` as the people searches match it (OSO-2363, drizzle/0234):
+     * `name` as the people searches match it (OSO-2363, drizzle/0236):
      * `people_fold(name)`, ' niels orbaek chemnitz'. Kept by a trigger, never
-     * written by the app; NULL only for a row 0235 has not filled in yet.
+     * written by the app; NULL only for a row 0237 has not filled in yet.
      * Read through `src/db/people-match.ts` and nowhere else.
      */
     nameFold: text("name_fold"),

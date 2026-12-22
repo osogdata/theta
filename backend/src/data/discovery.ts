@@ -1343,6 +1343,13 @@ export async function searchRanked(
   const document = (kind: string, id: SQL) => !corpus ? sql`` : sql`
     JOIN search_documents sd ON sd.kind=${kind} AND sd.source_id=${id} AND sd.version=1`;
   const full = opts.term.length >= FULL_SEARCH_MIN_LENGTH;
+  // Keep the short-prefix walk. For longer terms drive live RLS probes from
+  // the authorized IDs, not the other way round (especially expensive on events).
+  const titleHits = corpus && full && Array.from(opts.term).length >= FULL_SEARCH_MIN_LENGTH;
+  const titleSource = (kind: "user" | "group" | "event", table: SQL, alias: SQL) => titleHits ? sql`
+    public.search_title_hits(${kind}, ${opts.term}, ${inGroup ?? null}::bigint) hit
+    JOIN LATERAL (SELECT * FROM ${table} WHERE id=hit.source_id OFFSET 0) ${alias} ON true`
+    : sql`${table} ${alias} ${document(kind, sql`${alias}.id`)}`;
   const viewer = ctx.viewer.id;
   const perType = opts.perType;
   const after = opts.after;
@@ -1350,7 +1357,7 @@ export async function searchRanked(
   /** The most rows one arm can put on the page, plus the one that says there is more. */
   const cap = perType == null ? opts.limit + 1 : perType + 1;
 
-  const timeout = opts.mode === "shadow" ? "2s" : SEARCH_STATEMENT_TIMEOUT;
+  const timeout = opts.mode === "shadow" ? `${config().THETA_SEARCH_SHADOW_TIMEOUT_MS}ms` : SEARCH_STATEMENT_TIMEOUT;
   await ctx.tx.execute(sql`SELECT set_config('statement_timeout', ${timeout}, true)`);
   // `prefixQuery`'s Danish half is empty for a stop word, and Postgres says so
   // in a NOTICE on every such keystroke; the `simple` half answers it.
@@ -1596,8 +1603,7 @@ export async function searchRanked(
              gr.cover_image_id::bigint AS cover_image_id,
              NULL::bigint AS root_id,
              NULL::text AS root_body_html
-        FROM groups gr
-        ${document("group", sql`gr.id`)}
+        FROM ${titleSource("group", sql`groups`, sql`gr`)}
        WHERE ${gate}
          AND gr.deleted_at IS NULL
          AND ${match}
@@ -1643,8 +1649,7 @@ export async function searchRanked(
              NULL::bigint AS cover_image_id,
              NULL::bigint AS root_id,
              NULL::text AS root_body_html
-        FROM events e
-        ${document("event", sql`e.id`)}
+        FROM ${titleSource("event", sql`events`, sql`e`)}
        WHERE ${gate}
          AND e.deleted_at IS NULL
          AND ${match}
@@ -1667,10 +1672,10 @@ export async function searchRanked(
     build: (rank: number | SQL, match: SQL, gate?: SQL) => SQL,
   ) => {
     if (corpus) {
-      column = sql`sd.title`;
+      column = titleHits ? sql`search_fold(${column})` : sql`sd.title`;
       if (full) {
-        arms.push(build(sql`CASE WHEN sd.title=search_fold(${opts.term}) THEN 1.1
-          WHEN sd.title LIKE ${prefix} THEN 1.0 ELSE 0.6 END`, sql`sd.title LIKE ${contains}`));
+        arms.push(build(sql`CASE WHEN ${column}=search_fold(${opts.term}) THEN 1.1
+          WHEN ${column} LIKE ${prefix} THEN 1.0 ELSE 0.6 END`, titleHits ? sql`TRUE` : sql`${column} LIKE ${contains}`));
         return;
       }
     }
@@ -1735,7 +1740,7 @@ export async function searchRanked(
    *
    * NAME FIRST, WEIGHT AFTER (OSO-1480). The candidates are the reachable
    * people whose name matches the term, read once (MATERIALIZED) through the
-   * trigram index on the folded name (drizzle/0234-0235), in the corpus mode too:
+   * trigram index on the folded name (drizzle/0236-0237), in the corpus mode too:
    * `search_documents.title` folds no ø, and the document is joined only to
    * say the person is findable. The shared-group weight is
    * then summed for THOSE people only, from their own memberships, rather than
@@ -1744,7 +1749,12 @@ export async function searchRanked(
    * same: a person outside the candidates was never a hit.
    */
   if (wanted.has("users") && viewer != null && inGroup == null && peopleTermLongEnough(opts.term, PEOPLE_SEARCH_MIN_LENGTH)) {
-    ctes.push(sql`people_mine AS (
+    // MATERIALIZED, so each of the viewer's groups is counted ONCE. Inlined
+    // into `people_peers`, `app_group_member_count` ran for every membership
+    // row it joined, a count of the whole group each time: a viewer in a group
+    // of 30,000 waited 28 s for "mette" (2,500 matches) at production's shape,
+    // and "lisa" hit the 30 s ceiling. Materialized, 460 ms.
+    ctes.push(sql`people_mine AS MATERIALIZED (
       SELECT m.group_id,
              1.0 / greatest(app_group_member_count(m.group_id), 1) AS weight
         FROM memberships m

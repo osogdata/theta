@@ -1,6 +1,6 @@
 {
-  "id": "49c7d4a3-0f1b-4e31-ae52-533356bc391c",
-  "prevId": "209606a1-0d97-4dda-b361-95d5040a2e08",
+  "id": "02ef5bfa-c5a3-41ab-99ec-df82ff5ee420",
+  "prevId": "ae597917-99b1-4d33-8100-7bb634c16fcd",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11851,6 +11851,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "staff_reports": {
+          "name": "staff_reports",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
         "daily_digest": {
           "name": "daily_digest",
           "type": "boolean",
@@ -17590,12 +17597,6 @@
             "as": "nullif(btrim(coalesce(\"first_name\", '') || ' ' || coalesce(\"last_name\", '')), '')",
             "type": "stored"
           }
-        },
-        "name_fold": {
-          "name": "name_fold",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "email": {
           "name": "email",

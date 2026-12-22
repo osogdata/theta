@@ -186,6 +186,12 @@ export const notificationPreferences = pgTable(
      * counts as no; the first Nyt card a member sees asks. Never mailed.
      */
     pushThetaNews: boolean(),
+    /**
+     * "Giv mig besked om nye anmeldelser" on `/admin/reports` (drizzle/0235):
+     * push and bell for a report to Theta's staff. On, and read for nobody but
+     * the staff, the only ones sent one. Never mailed.
+     */
+    staffReports: boolean().notNull().default(true),
 
     /** Opt-in since drizzle/0191: off by default, and switched off for every member then. */
     dailyDigest: boolean().notNull().default(false),

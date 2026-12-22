@@ -54,7 +54,8 @@ export type EmailKind =
   | "notification"
   | "digest"
   | "feedback_reply"
-  // No longer composed (the morning `operator_digest` replaced them), kept so
+  // No longer composed (the morning `operator_digest` and, for the staff's
+  // report mail, the `staffReport` notification replaced them), kept so
   // a job queued by the previous build during a rolling deploy still parses.
   | "feedback_received"
   | "staff_dm_report"

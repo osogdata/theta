@@ -1,5 +1,5 @@
 {
-  "id": "209606a1-0d97-4dda-b361-95d5040a2e08",
+  "id": "ae597917-99b1-4d33-8100-7bb634c16fcd",
   "prevId": "32a8a652-a577-4dc3-a622-a1790b57b029",
   "version": "7",
   "dialect": "postgresql",
@@ -17590,12 +17590,6 @@
             "as": "nullif(btrim(coalesce(\"first_name\", '') || ' ' || coalesce(\"last_name\", '')), '')",
             "type": "stored"
           }
-        },
-        "name_fold": {
-          "name": "name_fold",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "email": {
           "name": "email",
