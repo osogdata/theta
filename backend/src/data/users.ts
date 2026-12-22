@@ -676,16 +676,17 @@ export async function messagingFactsFor(
  * WRITTEN FOR A SEARCH THAT ASKS IT OF THOUSANDS. The viewer's side (their
  * live, visible groups) is read once, as an array, and each person costs one
  * index look at their own memberships in those groups. `OFFSET 0` keeps it
- * that probe: under an `OR` or a `CASE`, where every caller asks it, Postgres
- * may otherwise answer an `EXISTS` as a hashed set of everybody in every group
- * the viewer is in. It sizes that set by the average group, which many small
- * groups make tiny, so for a viewer in big groups it guessed 14 rows and read
- * 35,000 memberships, each through the memberships RLS function, about 300 ms,
- * and the people search built it three times (filter, rank, output). A common
- * first name took a second against a copy at production's shape (100k
- * accounts, groups of thousands) and 15 ms on stage, whose groups are small;
- * with this it is 50 ms there. An `EXISTS` with an `OFFSET` cannot become that
- * set (nor a semi-join, which no caller's `OR` allows anyway).
+ * that probe: asked inside an `OR`, a `CASE` or a SELECT list, as every
+ * caller does, Postgres may otherwise answer an `EXISTS` as a hashed set of
+ * everybody in every group the viewer is in. It sizes that set by the
+ * average group, which many small groups make tiny, so for a viewer in big
+ * groups it guessed 14 rows and read 35,000 memberships, each through the
+ * memberships RLS function, about 300 ms, and the people search built it
+ * three times (filter, rank, output). A common first name took a second
+ * against a copy at production's shape (100k accounts, groups of thousands)
+ * and 15 ms on stage, whose groups are small; with this it is 50 to 200 ms
+ * there. An `EXISTS` with an `OFFSET` cannot become that set (nor a
+ * semi-join, which no caller's `OR` allows anyway).
  * `test/shares-group-plan.test.ts` holds it.
  *
  * EXPORTED so `dmsRepo.sharedGroupsFor` can be switched onto it as well and

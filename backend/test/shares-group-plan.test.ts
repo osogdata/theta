@@ -18,7 +18,7 @@ import { admin, closeFactories, createGroup, createMembership, createUser } from
  * and 15 ms on stage, whose groups are tiny. The planner picked the set because it guessed 14 rows for it.
  *
  * So the property asserted is the one that keeps it fast at any size: the
- * `memberships` rows the check reads grow with the people matched, never
+ * `memberships` rows the plan's scans return grow with the people matched, never
  * with the size of the viewer's groups.
  */
 
@@ -93,7 +93,7 @@ describe("sharesActiveGroupWith in a search", () => {
     });
     // Still the right answer: the two who share the group, then the stranger.
     expect(ranked).toEqual([`${TERM} Anden`, `${TERM} Ene`, `${TERM} Fremmed`]);
-    // A handful per matched person (theirs, and the viewer's seat beside it); the roster is GROUP_SIZE.
+    // A handful per matched person, and the viewer's own groups once; the roster is GROUP_SIZE.
     expect(membershipRowsRead(plan)).toBeLessThan(40);
   });
 });
