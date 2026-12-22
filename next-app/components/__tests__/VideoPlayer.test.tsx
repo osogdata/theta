@@ -59,14 +59,14 @@ describe("video startup reports", () => {
       referrerPolicy: "no-referrer",
       redirect: "error",
       headers: { "Content-Type": "application/json", "X-Theta-Client": "theta-web" },
-      body: JSON.stringify({ metric: "video_startup_seconds", seconds: 0.25 }),
+      body: JSON.stringify({ metric: "video_startup_seconds", value: 0.25 }),
     });
     fireEvent.ended(video);
     fireEvent.play(video);
     clock.mockReturnValue(130000);
     fireEvent.playing(video);
     expect(send).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(send.mock.calls[1][1].body).seconds).toBe(120);
+    expect(JSON.parse(send.mock.calls[1][1].body).value).toBe(120);
   });
 
   it("drops pending starts on pause, source change, error and unmount", () => {
@@ -103,7 +103,7 @@ describe("video startup reports", () => {
     fireEvent.playing(video);
     await Promise.resolve();
     expect(send).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(send.mock.calls[0][1].body).seconds).toBe(0.1);
+    expect(JSON.parse(send.mock.calls[0][1].body).value).toBe(0.1);
     expect(video.isConnected).toBe(true);
   });
 });

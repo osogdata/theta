@@ -1,8 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
-import { z } from "zod";
-import { videoStartup } from "../../lib/metrics.ts";
-import { defineRoute, installRouteGuard, PUBLIC } from "../../http/define-route.ts";
+import { installRouteGuard, PUBLIC } from "../../http/define-route.ts";
+import { frontendMetricsRoutes } from "./frontend-metrics.ts";
 import { installClientHeaderGuard } from "../../http/client-header.ts";
 import { installLegacyIdShim } from "../../http/legacy-ids.ts";
 import { installProblemHandler } from "../../http/problems.ts";
@@ -121,22 +120,7 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
     async (_request, reply) => reply.type("application/json").send(app.swagger()),
   );
 
-  defineRoute(app, {
-    method: "POST",
-    url: "/frontend-metrics",
-    visibility: PUBLIC,
-    summary: "Record one observation of a supported frontend metric.",
-    schema: {
-      body: z.strictObject({
-        metric: z.literal("video_startup_seconds"),
-        seconds: z.number().min(0).max(120),
-      }),
-    },
-    response: { noContent: true },
-    handler: async (request) => {
-      videoStartup.observe(request.body.seconds);
-    },
-  });
+  await app.register(frontendMetricsRoutes);
 
   await app.register(metaRoutes);
   await app.register(sessionRoutes);

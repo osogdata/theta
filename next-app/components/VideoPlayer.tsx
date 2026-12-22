@@ -1,6 +1,6 @@
 "use client";
 
-import { reportVideoStartup } from "../lib/api/frontendMetrics";
+import { useFrontendMetric } from "@/lib/hooks/useFrontendMetric";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import type { UploadStatus } from "@/lib/postRaw";
 import { FileChip } from "./FileChip";
@@ -178,6 +178,7 @@ export function VideoPlayer({
   // fullscreen there): the button steps aside, an open description stays.
   const [playing, setPlaying] = useState(false);
 
+  const recordStartup = useFrontendMetric("video_startup_seconds");
   const framed = maxHeight != null;
   const hasDescription = Boolean(description?.trim());
   useEffect(() => {
@@ -199,7 +200,7 @@ export function VideoPlayer({
       counted = true;
       const elapsed = performance.now() - started;
       cancel();
-      void reportVideoStartup(elapsed);
+      recordStartup(Math.min(elapsed / 1000, 120));
     }, options);
     video.addEventListener("pause", cancel, options);
     video.addEventListener("error", cancel, options);
@@ -208,7 +209,7 @@ export function VideoPlayer({
       counted = false;
     }, options);
     return () => listeners.abort();
-  }, [src, hlsUrl, status, failed, framed, hasDescription]);
+  }, [src, hlsUrl, status, failed, framed, hasDescription, recordStartup]);
   const descriptionId = useId();
   const words = description?.trim() || null;
   /**

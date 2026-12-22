@@ -25176,25 +25176,29 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "metric": {
-                    "type": "string",
-                    "enum": [
-                      "video_startup_seconds"
-                    ]
-                  },
-                  "seconds": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 120
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "metric": {
+                        "type": "string",
+                        "enum": [
+                          "video_startup_seconds"
+                        ]
+                      },
+                      "value": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 120
+                      }
+                    },
+                    "required": [
+                      "metric",
+                      "value"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "metric",
-                  "seconds"
-                ],
-                "additionalProperties": false
+                ]
               }
             }
           }

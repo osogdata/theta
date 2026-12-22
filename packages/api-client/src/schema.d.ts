@@ -32,7 +32,7 @@ export interface paths {
                     "application/json": {
                         /** @enum {string} */
                         metric: "video_startup_seconds";
-                        seconds: number;
+                        value: number;
                     };
                 };
             };
