@@ -120,6 +120,8 @@ export function nativeRouteFor(webPath: string): string | null {
   if (/^\/velkommen\/?$/.test(path)) return "/velkommen";
   // Gemte: the posts and comments you saved, from your own profile.
   if (/^\/gemte\/?$/.test(path)) return "/gemte";
+  // Kontakter (OSO-2341, spec R10): a sheet over the tabs (app/kontakter.tsx), `targetFor`'s "modal".
+  if (/^\/kontakter\/?$/.test(path)) return "/kontakter";
   // "Inviter til Theta" (/inviter, /inviter/nyt-link) is the web's alone since
   // 2026-12-08: Native opens the web page for it.
   // The web's phone pages for what Native has screens of its own (OSO-1532):
@@ -283,7 +285,7 @@ type Target =
   | { kind: "root"; tab: StackTab } // a tab's own root page: the tab itself
   | { kind: "beskeder"; href: string } // the Beskeder tab's stack
   | { kind: "push"; tab: StackTab; route: string } // a fresh screen on a stack
-  | { kind: "modal"; href: string }; // a page over every tab (Anmeld, as the composer)
+  | { kind: "modal"; href: string }; // a page over every tab (Anmeld, Kontakter, as the composer)
 
 /**
  * `tab` is where a pushed screen goes (default: the tab the path belongs to);
@@ -294,7 +296,7 @@ export function targetFor(path: string, o: { ownProfile?: string; tab?: StackTab
   if (root) return { kind: "root", tab: root };
   const native = o.webOnly ? null : nativeRouteFor(path);
   if (native?.startsWith("/beskeder")) return { kind: "beskeder", href: native };
-  if (native?.startsWith("/rapporter")) return { kind: "modal", href: native };
+  if (native?.startsWith("/rapporter") || native === "/kontakter") return { kind: "modal", href: native };
   return { kind: "push", tab: o.tab ?? webTabFor(path), route: native ?? webScreenRoute(path) };
 }
 
@@ -305,7 +307,8 @@ export function targetFor(path: string, o: { ownProfile?: string; tab?: StackTab
  */
 export function rootHref(tab: StackTab, path?: string): string {
   const [page = "", query] = path?.split("#")[0].split("?") ?? [];
-  const news = tab === "feed" && decode(page).replace(/(.)\/$/, "$1") === FEED_NEWS ? "tab=nyheder" : undefined;
+  const p = decode(page).replace(/(.)\/$/, "$1");
+  const news = tab === "feed" && p === FEED_NEWS ? "tab=nyheder" : undefined;
   const params = [query, news].filter(Boolean).join("&");
   return stackHref(tab, `/${tab}`) + (params ? `?${params}` : "");
 }
@@ -337,7 +340,7 @@ export function hrefFor(webPath: string): string {
  */
 const GROUP_TABS = String.raw`om|begivenheder|medlemmer|medier|dokumenter(\/\d+)?|undergrupper|emojis|opslag\/\d+`;
 const ADMIN = String.raw`admin(\/(anmodninger|moderering|spam|medlemmer|invitationer|indstillinger|faner|gruppechat|undergrupper|statistik|massepost|bot))?`;
-const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering|konto\/totrinsbekraeftelse|konto\/sessioner|totrinsbekraeftelse\/opsaet))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|gemte|om\/faq|om\/greatest-feedback|om\/nyheder|anmeld|beskeder\/om\/\d+|invitationer\/samtale\/[^/]+|indstillinger\/notifikationer\/[^/]+)\/?$`;
+const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering|konto\/totrinsbekraeftelse|konto\/sessioner|totrinsbekraeftelse\/opsaet))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|gemte|kontakter|om\/faq|om\/greatest-feedback|om\/nyheder|anmeld|beskeder\/om\/\d+|invitationer\/samtale\/[^/]+|indstillinger\/notifikationer\/[^/]+)\/?$`;
 
 export function takeOverPattern(ownProfile?: string): RegExp {
   // And a page's MitID button: the app runs MitID itself (src/settings/mitid.ts).

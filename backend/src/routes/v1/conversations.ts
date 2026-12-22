@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { DataContext } from "../../data/context.ts";
-import { conversationInvitesRepo, dmsRepo, groupChatRepo, organisationVouchesRepo, producersRepo, usersRepo } from "../../data/index.ts";
+import { conversationInvitesRepo, dmsRepo, groupChatRepo, organisationVouchesRepo, producersRepo } from "../../data/index.ts";
 import type { ConversationV1View, UserRef, ViewerParticipation } from "../../data/dms.ts";
 import {
   cursorFingerprint,
@@ -52,6 +52,7 @@ import {
   notifyDmReport,
   notifyParticipantsAdded,
 } from "../../modules/notifications/producers.ts";
+import { blockUser } from "../../modules/users/block.ts";
 import { publishMessage } from "../../modules/dms/publish.ts";
 import { SEARCH_HITS, oneSearchAtATime, searchMessages } from "../../modules/dms/search.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
@@ -116,7 +117,8 @@ import organisationMessages from "../../messages/organisations.ts";
  *    one. There is no page number here for the anomaly to attach to.
  *
  * 4. BLOCKS ARE THE USERS DOMAIN'S (ruling R3). `usersRepo.putBlock` is the
- *    single writer of `dm_blocks`; the report dialog's `block: true` calls it,
+ *    single writer of `dm_blocks`; the report dialog's `block: true` reaches it
+ *    through `blockUser` (modules/users/block.ts),
  *    and this file never touches that table.
  */
 
@@ -726,7 +728,7 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "Every recipient is decided as `GET /users/{id}/messaging` decides " +
       "them: one without prior contact is seated `pending` (a request), and " +
       "the create is refused (403, naming them when there are several) when " +
-      "any of them takes messages only from people in a shared group " +
+      "any of them refuses the sender in \"Hvem kan skrive til dig\" " +
       "(`recipient_setting`) or the sender may not write to strangers " +
       "(`no_shared_group`). The roster is capped at " +
       `${dmsRepo.MAX_PARTICIPANTS} (422). A RECIPIENT WHO HAS BLOCKED YOU ` +
@@ -1945,20 +1947,13 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
             if (block) {
               /**
                * THE USERS DOMAIN OWNS `dm_blocks` (ruling R3):
-               * `usersRepo.putBlock` is its single writer, and this path calls
-               * it rather than writing the table. The DECLINE that follows is
-               * the same one `PUT /me/blocks/{userId}` performs — two paths to
-               * one outcome must not leave different state — plus THIS
-               * conversation, which may be a group thread that the 1:1 sweep
-               * does not reach.
+               * `usersRepo.putBlock` is its single writer, reached through
+               * `blockUser` exactly as `PUT /me/blocks/{userId}` reaches it —
+               * two paths to one outcome must not leave different state — plus
+               * a decline of THIS conversation, which may be a group thread
+               * that the 1:1 sweep does not reach.
                */
-              await usersRepo.putBlock(ctx, user.id, target.id);
-              for (const id of await usersRepo.listDirectConversationIdsWith(
-                ctx,
-                target.id,
-              )) {
-                await dmsRepo.setParticipantState(ctx, id, user.id, "declined");
-              }
+              await blockUser(ctx, user.id, target.id);
               // Not a group's chat (OSO-1017): it follows membership, and a
               // block does not take the whole group out of the inbox.
               if ((await dmsRepo.findConversationV1(ctx, conversationId))?.groupId == null) {
@@ -2011,9 +2006,11 @@ function requireUser(request: {
  * A 403 unless the viewer may write to every one of `people` — `messagingVerdict`
  * for each, as a 1:1 is decided (OSO-1576: a group conversation and the people
  * added to one, too). A 1:1's one recipient keeps the 1:1's own sentences;
- * otherwise whoever refuses is named. "Must share a group" (`no_shared_group`: staff took this
- * sender's stranger messages away, a review account) is said before "takes
- * messages only from shared groups" (`recipient_setting`).
+ * otherwise everyone who refuses is named, in one refusal: a sentence per
+ * reason, "must share a group" (`no_shared_group`: staff took this sender's
+ * stranger messages away, a review account) first, then "takes messages only
+ * from contacts and shared groups", then "only from contacts"
+ * (`recipient_setting`'s two levels).
  *
  * NOT A BLOCK ORACLE. A block is never read here: whoever blocked the viewer is
  * seated `declined` in silence by the caller. `recipient_setting` is the
@@ -2029,23 +2026,35 @@ async function refuseUnwritable(
   /** False for a 1:1's one recipient, whose sentence needs no name: the composer is theirs. */
   named = people.length > 1,
 ): Promise<void> {
-  const refused: { person: { id: number; name: string | null }; reason: string | null }[] = [];
+  const refused: { person: { id: number; name: string | null }; reason: string | null; contactsOnly: boolean }[] = [];
   for (const person of people) {
-    const verdict = messagingVerdict(await loadRelationship(ctx, person.id));
-    if (!verdict.canMessage) refused.push({ person, reason: verdict.reason });
+    const rel = await loadRelationship(ctx, person.id);
+    const verdict = messagingVerdict(rel);
+    if (!verdict.canMessage) {
+      refused.push({ person, reason: verdict.reason, contactsOnly: rel.subjectWhoCanMessage === "contacts" });
+    }
   }
   if (refused.length === 0) return;
   const m = t(conversationMessages);
-  const noShared = refused.filter((r) => r.reason !== "recipient_setting").map((r) => displayName(r.person));
-  const setting = refused.filter((r) => r.reason === "recipient_setting").map((r) => displayName(r.person));
+  const names = (rows: typeof refused) => rows.map((r) => displayName(r.person));
+  const noShared = refused.filter((r) => r.reason !== "recipient_setting");
+  const setting = refused.filter((r) => r.reason === "recipient_setting");
+  // "Hvem kan skrive til dig" has two restricted levels (Kontakter R13).
+  const middle = setting.filter((r) => !r.contactsOnly);
   if (!named) {
     throw new Problem("forbidden", {
-      message: setting.length > 0 ? m.recipientSharedGroupsOnly : m.noSharedGroup,
+      message:
+        setting.length === 0 ? m.noSharedGroup : middle.length > 0 ? m.recipientSharedGroupsOnly : m.recipientContactsOnly,
     });
   }
-  throw new Problem("forbidden", {
-    message: noShared.length > 0 ? m.noSharedGroupWith(noShared) : m.recipientsSharedGroupsOnly(setting),
-  });
+  // Every refuser in one refusal, a sentence per reason, so nobody turns up only on the retry.
+  const contactsOnly = setting.filter((r) => r.contactsOnly);
+  const sentences = [
+    noShared.length > 0 ? m.noSharedGroupWith(names(noShared)) : null,
+    middle.length > 0 ? m.recipientsSharedGroupsOnly(names(middle)) : null,
+    contactsOnly.length > 0 ? m.recipientsContactsOnly(names(contactsOnly)) : null,
+  ].filter((s): s is string => s !== null);
+  throw new Problem("forbidden", { message: sentences.join(". ") });
 }
 
 async function requireSeat(ctx: DataContext, conversationId: number) {

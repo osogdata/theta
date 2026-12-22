@@ -96,6 +96,7 @@ import {
 } from "../../modules/mail/index.ts";
 import { groupSummary } from "../../modules/groups/serialize.ts";
 import { reportError } from "../../sentry.ts";
+import { forgetContactRequestsOfDeletedAccount } from "../../modules/notifications/producers.ts";
 import { publicTierSet } from "../../modules/media/tier.ts";
 import { mediaUrl } from "../../modules/media/url.ts";
 import { scopeAdmits } from "../../modules/uploads/scope.ts";
@@ -2350,6 +2351,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         await bannedIdentitiesRepo.banIdentitiesOf(ctx, user.id, "deleted", null);
         // Before it too: the row outlives the account with `user_id` NULL.
         await recordStaffAction(ctx, request, user.id, "user_deleted");
+        // Before it too: their contact requests cascade with it, and their rows go after the commit.
+        await forgetContactRequestsOfDeletedAccount(ctx, user.id);
         await usersRepo.deleteAccount(ctx, user.id);
         return user;
       });

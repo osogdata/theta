@@ -36,7 +36,8 @@ export default defineMessages({
         moderering: "Moderering",
         invitationer: "Invitationer",
       })[c],
-    categoryHelp: (c: Category): string =>
+    /** Every category but Invitationer, whose words have their own key (`invitesHelp`). */
+    categoryHelp: (c: Exclude<Category, "invitationer">): string =>
       ({
         aktivitet: "Svar og nye kommentarer",
         reaktioner: "Når nogen reagerer på dine opslag og kommentarer",
@@ -48,8 +49,9 @@ export default defineMessages({
           "Ændringer og påmindelser for begivenheder. Nye begivenheder sender vi som udgangspunkt hverken push eller e-mail om — " +
           "de står i dine notifikationer og i det daglige overblik. Sætter du »Altid til« for en gruppe nedenfor, får du dem også der.",
         moderering: "Indrapporteringer og afviste opslag",
-        invitationer: "Når nogen kommer på Theta via dit link",
       })[c],
+    /** Invitationer's own, so its reworded Greenlandic can wait in klPending alone (OSO-2341). */
+    invitesHelp: "Kontaktanmodninger og nye kontakter, og når nogen kommer på Theta via dit link",
     pushFor: (category: string) => `Push for ${category.toLowerCase()}`,
     emailFor: (category: string) => `E-mail for ${category.toLowerCase()}`,
     /** OSO-1298: the bell and its badge. */
@@ -131,8 +133,8 @@ export default defineMessages({
           "Changes and reminders for events. By default we don't send push or email about new events — " +
           "they're in your notifications and in the daily summary. If you set “Always on” for a group below, you'll get them there too.",
         moderering: "Reports and rejected posts",
-        invitationer: "When somebody joins Theta through your link",
       })[c],
+    invitesHelp: "Contact requests and new contacts, and when somebody joins Theta through your link",
     pushFor: (category) => `Push for ${category.toLowerCase()}`,
     emailFor: (category) => `Email for ${category.toLowerCase()}`,
     inAppFor: (category) => `The bell and its number for ${category.toLowerCase()}`,
@@ -208,8 +210,9 @@ export default defineMessages({
           "Pisussanut allannguutit eqqaasitsissutillu. Pisussat nutaat pillugit nalinginnaasumik push-imik e-mailimilluunniit nassiussinngilagut — " +
           "nalunaarutinni ullullu tamaasa eqikkaanermi takuneqarsinnaapput. Eqimattanut ataani »Tamatigut ikeqqassaaq« toqqarukku, tassanilu pissavatit.",
         moderering: "Nalunaarutiginninnerit allagarsiussallu itigartinneqartut",
-        invitationer: "Linkitigut arlaat Theta-mut iserpat",
       })[c],
+    // OSO-2341: unreviewed draft, in klPending (shown in Danish).
+    invitesHelp: "Attavigisatut qinnuteqaatit, aamma linkitigut arlaat Theta-mut iserpat",
     pushFor: (category) => `Push: ${category.toLowerCase()}`,
     emailFor: (category) => `E-mail: ${category.toLowerCase()}`,
     // Unreviewed Greenlandic (2026-11-11, OSO-1298), docs/i18n/glossary-kl.md.
@@ -252,5 +255,6 @@ export default defineMessages({
   klPending: [
     "inAppFor",
     "channelsNote",
+    "invitesHelp",
   ],
 });

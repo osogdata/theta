@@ -96,6 +96,33 @@ const bothLists = (qc: QueryClient) => LIST_KEYS.map((key) => [key, qc.getQueryD
 const putBack = (qc: QueryClient, saved: ReturnType<typeof bothLists>) => saved.forEach(([key, data]) => qc.setQueryData(key, data));
 
 /**
+ * A contact request from `askerId` answered (src/contacts/hooks.ts): the
+ * server read its rows, so both lists show them read, as the web's
+ * `readRequestRows` does. The caller reads `/me` for the badge.
+ *
+ * A row with several askers rolled into it (R17) is the server's to shrink
+ * ("og 3 andre", or a single request again), so the lists read again instead.
+ */
+export function readContactRequestRows(qc: QueryClient, askerId: number) {
+  const waiting = (n: Notification) => n.notificationType === "contact_request" && n.unreadCount > 0;
+  const rolledUp = LIST_KEYS.some((key) => notificationsOf(qc.getQueryData<NotificationPages>(key)).some((n) => waiting(n) && n.uniqueActorCount > 1));
+  eachList(qc, (d) =>
+    d && {
+      ...d,
+      pages: d.pages.map((page) => ({
+        ...page,
+        items: page.items.map((n) =>
+          waiting(n) && n.uniqueActorCount <= 1 && n.actor?.id === askerId
+            ? { ...n, unreadCount: 0, isRead: true, can: { ...n.can, markRead: false } }
+            : n,
+        ),
+      })),
+    },
+  );
+  if (rolledUp) void qc.invalidateQueries({ queryKey: notificationsKey });
+}
+
+/**
  * Mark ONE row read (`read: true`) or unread — the whole collapsed group. The
  * optimistic guess assumes every id moves; the server's `results` then say how
  * many really did (`already_read`/`not_found` moved nothing), and the row's

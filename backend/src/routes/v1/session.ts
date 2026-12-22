@@ -162,6 +162,7 @@ export function pendingMe(user: AuthUser): Me {
     boldText: user.boldText ?? null,
     highContrast: user.highContrast ?? null,
     dmSharedGroupsOnly: false,
+    whoCanMessage: "everyone",
     experiments: [],
     enabledExperiments: [],
     welcome: false,
@@ -196,7 +197,7 @@ export async function buildMe(
    */
   verification?: VerificationMethod | null,
 ): Promise<Me> {
-  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameChangesLeft, verifiedName, offer, vouchedBy, vouching, vouchingOffers] =
+  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, whoCanMessage, verified, nameChangesLeft, verifiedName, offer, vouchedBy, vouching, vouchingOffers] =
     await Promise.all([
       notificationsRepo.unreadNotificationCount(ctx, user.id),
       dmsRepo.unreadSummary(ctx),
@@ -204,7 +205,7 @@ export async function buildMe(
       personalInvitesRepo.invitationOf(ctx, user.id),
       groupsRepo.groupActivityMarker(ctx),
       authRepo.hasPassword(ctx, user.id),
-      usersRepo.findDmSharedGroupsOnly(ctx, user.id),
+      usersRepo.findWhoCanMessage(ctx, user.id),
       verification === undefined ? identityVerificationRepo.methodOf(ctx, user.id) : verification,
       authRepo.nameChangesLeftOf(ctx, user.id),
       verifiedNamesRepo.verifiedNameOf(ctx, user.id),
@@ -265,7 +266,9 @@ export async function buildMe(
     textSize: user.textSize ?? null,
     boldText: user.boldText ?? null,
     highContrast: user.highContrast ?? null,
-    dmSharedGroupsOnly,
+    // Installed apps read the two-level field: anything but Alle is `true`.
+    dmSharedGroupsOnly: whoCanMessage !== "everyone",
+    whoCanMessage,
     experiments: grants.map((g) => g.feature),
     enabledExperiments: grants.filter((g) => g.optedIn).map((g) => g.feature),
     welcome: invitation?.welcomePending ?? false,

@@ -70,6 +70,11 @@ import type { UserProfile } from "./api";
 import { profileKey, useProfile, useUpdateMe } from "./hooks";
 import { GroupTile } from "../groups/GroupTile";
 import { useMessagePerson } from "./useMessagePerson";
+import { ContactButton } from "../contacts/ContactButton";
+import { ContactsRow } from "../contacts/ContactsScreen";
+import { takesPartInContacts } from "../../../next-app/lib/contactable";
+import { ShareProfileButton } from "../contacts/ShareProfileButton";
+import { useContactsChanged } from "../contacts/hooks";
 import { serverMessage } from "../comments/hooks";
 import { VerifiedBadge, VouchedByBadges } from "./MitidBadge";
 import verifiedNameMessages from "../i18n/messages/verifiedName";
@@ -97,6 +102,8 @@ const MITID_ERRORS: Record<string, "mitidCprTaken" | "mitidNoCpr"> = {
  * Redigér profil and the MitID card; someone else's, Send besked and a "…"
  * with Kopiér link and Bloker.
  *
+ * Your own also has Kontakter's row under the card, which opens its sheet (ContactsRow, spec R10).
+ *
  * Arriving by link: `?rediger=1` opens the form, `?welcome=1` shows the
  * welcome, `?mitid=verified|error&reason=` (where the web's MitID flow ends;
  * the app's own runs in src/settings/mitid.ts)
@@ -116,6 +123,7 @@ export function ProfileScreen({ id }: { id: number }) {
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
+  const contactsChanged = useContactsChanged();
   const navigation = useNavigation();
   const { me, openPath, dockSpace } = useShell();
   const query = useProfile(id);
@@ -129,12 +137,14 @@ export function ProfileScreen({ id }: { id: number }) {
   // Editing happens in the card, as on the web's phone — no page of its own.
   const [editing, setEditing] = useState(false);
   const openEdit = () => setEditing(true);
+
   /**
    * LEAVING THE PROFILE IS "ANNULLÉR". The Profil tab stays mounted under the
    * others, so an editor left open (the feed card's "Rediger profil" opens it)
    * was still open, with its unsaved words, on the way back. A blur closes it
    * unsaved, as Annullér does, unless the blur is a screen pushed on top of
-   * this one: the editor's own place search (`profil/placering`).
+   * this one: the editor's own place search (`profil/placering`), a contact's
+   * profile.
    */
   useFocusEffect(
     useCallback(() => {
@@ -144,7 +154,8 @@ export function ProfileScreen({ id }: { id: number }) {
       };
       const mine = topKey();
       return () => {
-        if (topKey() === mine) setEditing(false);
+        if (topKey() !== mine) return;
+        setEditing(false);
       };
     }, [navigation]),
   );
@@ -230,7 +241,7 @@ export function ProfileScreen({ id }: { id: number }) {
             icon="ban-outline"
             label={tm.block}
             onPress={run(() =>
-              confirm(tm.blockTitle(name), tm.blockBody(name), tm.block, () =>
+              confirm(tm.blockTitle(name), p.contactState === "contact" ? `${tm.blockBody(name)} ${tm.blockEndsContact}` : tm.blockBody(name), tm.block, () =>
                 void blockWrite(() => api.block(p.id), tm.blockFailed, tm.blocked(name)),
               ),
             )}
@@ -256,7 +267,8 @@ export function ProfileScreen({ id }: { id: number }) {
     try {
       await write();
       toast(done);
-      await Promise.all([query.refetch(), qc.invalidateQueries({ queryKey: conversationsKey })]);
+      // A block ends a contact and its requests (D7): Kontakter and the pickers read again too.
+      await Promise.all([query.refetch(), qc.invalidateQueries({ queryKey: conversationsKey }), contactsChanged()]);
     } catch {
       toast(failed);
     }
@@ -324,7 +336,7 @@ export function ProfileScreen({ id }: { id: number }) {
           </View>
         )}
         {/* THE WEB'S PHONE PROFILE: one card for the person — cover, picture
-            (your own: Redigér beside it), name and (your own, unverified) the
+            (your own: Del and Redigér beside it), name and (your own, unverified) the
             MitID card — then, your own, Indstillinger, Om Theta
             and Log ud under it, full width. */}
         <View style={[styles.box, { backgroundColor: t.card, borderColor: t.cardBorder }]}>
@@ -353,6 +365,8 @@ export function ProfileScreen({ id }: { id: number }) {
               ) : (
                 <RefusedMessageButton t={t} userId={profile.id} name={profile.name ?? ""} />
               )}
+              {/* Kontakter (D12): someone else's, a person's (a bot is nobody's contact). */}
+              {!own && !profile.isBot && <ContactButton profile={profile} style={styles.button} />}
             </>
           )}
         </View>
@@ -368,6 +382,10 @@ export function ProfileScreen({ id }: { id: number }) {
         </View>
 
         {!own && <SharedGroups profile={profile} t={t} openPath={openPath} />}
+
+        {/* Kontakter (spec R10): only yours to see, so on your own profile only, one row under the card. */}
+        {/* Not while editing, as the MitID box; not for an organisation or a vouch-only account (R6). */}
+        {own && !editing && takesPartInContacts(me) && <ContactsRow />}
 
         {/* Under the card, full width, one above the other — as the web's phone profile. */}
         {own && (
@@ -484,11 +502,13 @@ function Header({ profile, own, t, onEdit }: { profile: UserProfile; own: boolea
         </KeepColours>
       </View>
       {/* The picture, and Redigér at the right end just under the cover —
-          where an event's edit button sits (the web's profile does the same). */}
+          where an event's edit button sits (the web's profile does the same) —
+          with Del din profil beside it (spec R8). */}
       <View>
       {onEdit && (
         <View style={styles.editCorner}>
-          <IconButton label={tm.editProfile} onPress={onEdit}>
+          <ShareProfileButton userId={profile.id} name={profile.name} style={styles.cornerButton} />
+          <IconButton label={tm.editProfile} onPress={onEdit} style={styles.cornerButton}>
             <Feather name="edit" size={18} color={t.text} />
           </IconButton>
         </View>
@@ -607,7 +627,7 @@ function RefusedMessageButton({ t, userId, name }: { t: Theme; userId: number; n
   const ts = useT(strangerMessages);
   const messaging = useQuery({ queryKey: ["dm", "messaging", userId], queryFn: async () => (await api.messaging(userId)).data });
   if (messaging.data?.reason !== "recipient_setting") return null;
-  const reason = ts.onlySharedGroups(name);
+  const reason = ts.refusedBySetting(name, messaging.data.recipientSetting);
   return (
     <View style={{ gap: 6 }}>
       {/* The reason is the Text under it, read once; not also the button's hint. */}
@@ -850,7 +870,9 @@ const styles = StyleSheet.create({
   headerButtons: { flexDirection: "row", alignItems: "center", gap: 4 },
   // The web's cropper ratio for a profile (lib/coverAspect): 16:5.
   cover: { width: "100%", aspectRatio: PROFILE_COVER_ASPECT, overflow: "hidden" },
-  editCorner: { position: "absolute", right: GUTTER, top: 16 },
+  // Under the cover, beside the picture; the 48s end above the name (the picture's lower half, 60, and the body's 10).
+  editCorner: { position: "absolute", right: GUTTER, top: 8, flexDirection: "row", gap: 8 },
+  cornerButton: { width: 48, height: 48 },
   avatarWrap: { width: AVATAR + 8, height: AVATAR + 8, borderRadius: (AVATAR + 8) / 2, borderWidth: 4, marginTop: -(AVATAR + 8) / 2, marginLeft: GUTTER },
   page: { paddingVertical: 12, paddingHorizontal: CARD_INSET },
   pageColumn: { gap: 12 },

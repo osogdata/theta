@@ -26,6 +26,7 @@ import { createUpload, signIn } from "./groups-factories.ts";
 import { withData } from "../src/data/context.ts";
 import { usersRepo } from "../src/data/index.ts";
 import { jobQueue, QUEUES, RecordingQueue, setJobQueue } from "../src/modules/notifications/queue.ts";
+import { NOTIFICATION_TYPES } from "../src/modules/notifications/types.ts";
 
 /**
  * DIRECT MESSAGES — spec §2.10, eighteen operations
@@ -1479,7 +1480,7 @@ describe("POST /conversations to a stranger (OSO-1341)", () => {
     );
     expect(res.statusCode).toBe(403);
     expect(res.json<{ error: { message: string } }>().error.message).toBe(
-      "Frede Fremmed modtager kun beskeder fra folk i fælles grupper",
+      "Frede Fremmed modtager kun beskeder fra sine kontakter og folk i fælles grupper",
     );
   });
 
@@ -1540,7 +1541,7 @@ describe("POST /conversations to a stranger (OSO-1341)", () => {
     );
     expect(res.statusCode).toBe(403);
     expect(res.json<{ error: { message: string } }>().error.message).toBe(
-      "Frida Kræsen modtager kun beskeder fra folk i fælles grupper",
+      "Frida Kræsen modtager kun beskeder fra sine kontakter og folk i fælles grupper",
     );
 
     // Sharing a group with the adder is enough, whoever else is in the room.
@@ -1568,7 +1569,7 @@ describe("POST /conversations to a stranger (OSO-1341)", () => {
     );
     expect(res.statusCode).toBe(403);
     expect(res.json<{ error: { message: string } }>().error.message).toBe(
-      "Personen modtager kun beskeder fra folk i fælles grupper",
+      "Personen modtager kun beskeder fra sine kontakter og folk i fælles grupper",
     );
   });
 
@@ -5700,6 +5701,14 @@ describe("POST /conversations/{id}/reports", () => {
 
   it("blocks through the USERS domain when asked, and declines the thread", async () => {
     const f = await reportable();
+    // Kontakter (D7): a request each way, each with its recipient's unread bell row.
+    await admin`
+      INSERT INTO contact_requests (from_user_id, to_user_id)
+      VALUES (${f.victim.id}, ${f.spammer.id}), (${f.spammer.id}, ${f.victim.id})`;
+    await admin`
+      INSERT INTO notifications (user_id, notification_type, actor_id)
+      VALUES (${f.spammer.id}, ${NOTIFICATION_TYPES.contactRequest}, ${f.victim.id}),
+             (${f.victim.id}, ${NOTIFICATION_TYPES.contactRequest}, ${f.spammer.id})`;
     const res = await file(f, {
       userId: f.spammer.id,
       groupId: f.group.id,
@@ -5721,6 +5730,14 @@ describe("POST /conversations/{id}/reports", () => {
       SELECT state FROM conversation_participants
        WHERE conversation_id = ${f.conversationId} AND user_id = ${f.victim.id}`;
     expect(seat[0]!.state).toBe("declined");
+
+    // The same bells as `PUT /me/blocks`: the victim's request's row gone from
+    // the spammer's, as a withdraw takes it; the spammer's read in the victim's.
+    const rows = await admin<{ user_id: number; read: boolean }[]>`
+      SELECT user_id::float8 AS user_id, read FROM notifications
+       WHERE notification_type = ${NOTIFICATION_TYPES.contactRequest}
+         AND user_id IN (${f.victim.id}, ${f.spammer.id})`;
+    expect(rows).toEqual([{ user_id: f.victim.id, read: true }]);
 
     // The spammer cannot tell: their own view is unchanged.
     const theirs = await get(`/api/v1/conversations/${f.conversationId}`, f.spammer);

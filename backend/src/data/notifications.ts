@@ -5,12 +5,14 @@ import {
   eq,
   gt,
   gte,
+  exists,
   inArray,
   isNotNull,
   isNull,
   lte,
   max,
   ne,
+  notExists,
   notInArray,
   or,
   sql,
@@ -21,6 +23,7 @@ import { withAfterCommit } from "../db/after-commit.ts";
 import { adminClient } from "../db/client.ts";
 import {
   broadcasts,
+  contactRequests,
   events,
   expoPushSubscriptions,
   groupNotificationOverrides,
@@ -609,15 +612,18 @@ const GROUPABLE_BY_GROUP_LIST = [...GROUPABLE_BY_GROUP_TYPE_IDS];
  * The first component is the row's OWN id for an uncollapsible row and NULL
  * for a collapsible one, so the two families can never collide; the other
  * five are the group identity (root post, type, the specific post for
- * reactions, the event for an event's sign-ups, and for invite signups the
+ * reactions, the event for an event's sign-ups, and for the by-type rows the
  * read state). See the header above `NOTIFICATION_GROUP_MEMBER_LIMIT`.
  *
- * WHY READ IS IN THE KEY FOR INVITE SIGNUPS ONLY (OSO-1271): their type is
+ * WHY READ IS IN THE KEY FOR THE BY-TYPE ROWS (OSO-1271): their type is
  * their whole identity, so without it every signup the member ever had is one
  * row, and one new signup after old read ones would read "Ny, Gammel og 1
  * anden …" and link to /inviter, not to the newcomer. Unread ones form one
  * row, read ones another. `read` is still the row's own column, so the rule
- * below holds.
+ * below holds. Contact requests are grouped by type too (OSO-2339, R17), and
+ * for them read is what makes an ANSWERED request leave the waiting row
+ * (`markContactRequestNotificationsRead`): "og 4 andre" becomes "og 3 andre",
+ * and the last one left is a single request again.
  *
  * IT IS A KEY OVER ROWS, NOT OVER THE SET, which is why the badge may filter
  * `read = false` BEFORE grouping and still get the same groups: every
@@ -1186,6 +1192,188 @@ export async function markNotificationsRead(
     .returning({ id: notifications.id });
 
   return { marked: updated.map((r) => r.id), known: known.map((r) => r.id) };
+}
+
+/**
+ * AN ANSWERED CONTACT REQUEST IS A READ ONE (OSO-2340). Accepting or declining
+ * the request from `fromUserId` — on Kontakter, a profile, the bell, or by
+ * adding them back — reads the viewer's `contactRequest` rows from them, so
+ * the bell does not keep counting a question already answered. Only the
+ * viewer's own rows; read state is theirs alone, so it tells the sender
+ * nothing.
+ */
+export async function markContactRequestNotificationsRead(
+  ctx: DataContext,
+  fromUserId: number,
+): Promise<number[]> {
+  const viewerId = ctx.viewer.id;
+  if (viewerId == null) return [];
+  await lockActor(ctx, LockScope.notificationReads, viewerId);
+  const updated = await ctx.tx
+    .update(notifications)
+    .set({ read: true })
+    .where(
+      and(
+        eq(notifications.userId, viewerId),
+        eq(notifications.read, false),
+        eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest),
+        eq(notifications.actorId, fromUserId),
+      ),
+    )
+    .returning({ id: notifications.id });
+  return updated.map((row) => row.id);
+}
+
+/**
+ * A CONTACT REQUEST THAT WENT TAKES ITS BELL ROW WITH IT (OSO-2339), read or
+ * not, as a withdrawn ask to attend does (drizzle/0142): withdrawn by its
+ * sender or by the 90-day expiry, it is no question any more. The rows are
+ * the RECIPIENTS' and `notifications` is owner-only, so this runs on the
+ * system context (`withdrawContactRequestNotifications`).
+ *
+ * The check is its own, like 0142's: only a row whose pair's request is
+ * withdrawn goes (one request per directed pair), so a resend that made it
+ * live again meanwhile keeps its row, and a cross pair the two lists happen to
+ * name is touched only when it is withdrawn too. The recipients who lost an
+ * UNREAD row, whose badge moved.
+ */
+export async function deleteWithdrawnContactRequestNotificationsForJob(
+  ctx: DataContext,
+  pairs: readonly { fromUserId: number; toUserId: number }[],
+): Promise<number[]> {
+  if (pairs.length === 0) return [];
+  const rows = await ctx.tx
+    .delete(notifications)
+    .where(
+      and(
+        inArray(notifications.userId, [...new Set(pairs.map((p) => p.toUserId))]),
+        inArray(notifications.actorId, [...new Set(pairs.map((p) => p.fromUserId))]),
+        eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest),
+        exists(
+          ctx.tx
+            .select({ one: sql`1` })
+            .from(contactRequests)
+            .where(
+              and(
+                eq(contactRequests.fromUserId, notifications.actorId),
+                eq(contactRequests.toUserId, notifications.userId),
+                isNotNull(contactRequests.withdrawnAt),
+              ),
+            ),
+        ),
+      ),
+    )
+    .returning({ userId: notifications.userId, read: notifications.read });
+  return [...new Set(rows.filter((r) => !r.read).map((r) => r.userId))];
+}
+
+/**
+ * A WAITING CONTACT REQUEST WITH NO BELL ROW (OSO-2339): the id of the
+ * request from `fromUserId` to `toUserId` when it is live (not withdrawn, not
+ * declined) and the recipient has no `contactRequest` row from the sender, or
+ * null. A withdraw takes the row (above), so a resend within the 30 days that
+ * pings nobody again leaves a live request with none; this finds it for
+ * `retellContactRequestQuietly`. System context: the rows are the recipient's.
+ *
+ * The request row is locked (`FOR SHARE`) until the caller commits, so a
+ * withdraw racing it either commits first, and this finds it withdrawn, or
+ * waits, and its delete then takes the row written meanwhile.
+ */
+export async function liveContactRequestWithoutNotificationForJob(
+  ctx: DataContext,
+  pair: { fromUserId: number; toUserId: number },
+): Promise<number | null> {
+  const rows = await ctx.tx
+    .select({ id: contactRequests.id })
+    .from(contactRequests)
+    .where(
+      and(
+        eq(contactRequests.fromUserId, pair.fromUserId),
+        eq(contactRequests.toUserId, pair.toUserId),
+        isNull(contactRequests.withdrawnAt),
+        isNull(contactRequests.declinedAt),
+        notExists(
+          ctx.tx
+            .select({ one: sql`1` })
+            .from(notifications)
+            .where(
+              and(
+                eq(notifications.userId, pair.toUserId),
+                eq(notifications.actorId, pair.fromUserId),
+                eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest),
+              ),
+            ),
+        ),
+      ),
+    )
+    .for("share");
+  return rows[0]?.id ?? null;
+}
+
+/**
+ * THE QUIET RESEND'S ROW READS AS THE FIRST NOTICE (OSO-2339): read, and
+ * dated at request `requestId`'s `created_at` (when the recipient was told;
+ * a resend inside the 30 days keeps it), so a withdraw-and-send loop neither
+ * raises their badge nor lifts the row to the top of the bell. The date is
+ * copied in SQL, not through a JS `Date`, which would drop its microseconds.
+ * System context: the row is the recipient's.
+ */
+export async function backdateContactRequestNotificationForJob(
+  ctx: DataContext,
+  notificationId: number,
+  requestId: number,
+): Promise<void> {
+  await ctx.tx
+    .update(notifications)
+    .set({
+      read: true,
+      createdAt: sql`(SELECT ${contactRequests.createdAt} FROM ${contactRequests} WHERE ${contactRequests.id} = ${requestId})`,
+    })
+    .where(and(eq(notifications.id, notificationId), eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest)));
+}
+
+/**
+ * WHO MAY HOLD A CONTACT REQUEST ROW FROM `userId` (OSO-2339), read before
+ * their account is deleted: everyone they sent a request to that is still on
+ * record (waiting or declined) and everyone it made a contact of (an accepted
+ * request leaves its read row). A withdrawn or expired one took its row
+ * already. Both tables cascade with the account, so this is the only moment
+ * to ask. System context: a staff deletion's viewer cannot read them.
+ */
+export async function contactRequestRecipientsForJob(ctx: DataContext, userId: number): Promise<number[]> {
+  const rows = await ctx.tx.execute<{ id: string | number }>(sql`
+    SELECT to_user_id AS id FROM contact_requests
+     WHERE from_user_id = ${userId} AND withdrawn_at IS NULL
+    UNION
+    SELECT CASE WHEN user_a_id = ${userId} THEN user_b_id ELSE user_a_id END
+      FROM contacts WHERE ${userId} IN (user_a_id, user_b_id)`);
+  return [...rows].map((r) => Number(r.id));
+}
+
+/**
+ * A DELETED ACCOUNT'S CONTACT REQUESTS LEAVE NO ROW (OSO-2339). Its rows'
+ * `actor_id` went NULL with the account, so they would say "vil gerne være din
+ * kontakt" forever, counted in the badge and linking to nobody, and neither a
+ * withdraw nor the expiry can find them. Every `contactRequest` row of
+ * `userIds` with no actor goes (any deleted account's: none means anything).
+ * The recipients who lost an UNREAD row, whose badge moved.
+ */
+export async function deleteOrphanedContactRequestNotificationsForJob(
+  ctx: DataContext,
+  userIds: readonly number[],
+): Promise<number[]> {
+  if (userIds.length === 0) return [];
+  const rows = await ctx.tx
+    .delete(notifications)
+    .where(
+      and(
+        inArray(notifications.userId, [...new Set(userIds)]),
+        eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest),
+        isNull(notifications.actorId),
+      ),
+    )
+    .returning({ userId: notifications.userId, read: notifications.read });
+  return [...new Set(rows.filter((r) => !r.read).map((r) => r.userId))];
 }
 
 /**
@@ -4137,8 +4325,10 @@ export async function deleteExpiredEventInviteesForJob(
       SELECT ei.ctid
         FROM event_invitees ei
         JOIN events e ON e.id = ei.event_id
-       WHERE e.deleted_at IS NOT NULL
-          OR coalesce(e.ends_at, e.starts_at) < ${cutoff.toISOString()}::timestamptz
+       WHERE (e.deleted_at IS NOT NULL
+              OR coalesce(e.ends_at, e.starts_at) < ${cutoff.toISOString()}::timestamptz)
+         -- A day's invites by name stay for the 30-a-day cap that counts them (OSO-2342).
+         AND (ei.user_id IS NULL OR ei.created_at < now() - interval '1 day')
        LIMIT ${limit}
     )
     RETURNING 1

@@ -544,6 +544,8 @@ describe("RLS coverage", () => {
     "bookmarks",
     "call_participants",
     "calls",
+    "contact_requests",
+    "contacts",
     "conversation_participants",
     "conversations",
     "custom_emojis",

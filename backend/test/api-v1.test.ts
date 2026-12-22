@@ -188,6 +188,7 @@ describe("GET /api/v1/me", () => {
       "vouching",
       "vouchingOffers",
       "welcome",
+      "whoCanMessage",
     ]);
   });
 
@@ -411,6 +412,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/events/{id}/invitees",
       "/events/{id}/mention-candidates",
       "/events/{id}/mute",
+      "/events/{id}/people-invites",
       "/events/{id}/posts",
       "/events/{id}/posts/{postId}",
       "/events/{id}/removals",
@@ -503,6 +505,12 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/blocks",
       "/me/blocks/{userId}",
       "/me/bookmarks",
+      "/me/contact-requests",
+      "/me/contact-requests/{id}",
+      "/me/contact-requests/{id}/accept",
+      "/me/contact-requests/{id}/decline",
+      "/me/contacts",
+      "/me/contacts/{userId}",
       "/me/data-exports",
       "/me/data-exports/{id}/download",
       "/me/deletion-preview",

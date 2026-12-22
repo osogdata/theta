@@ -385,6 +385,7 @@ export function NewConversation({ search }: { search: string }) {
           autoFocus={!params.has("til-id") && !severalPrefilled && opslag == null}
           inGroup={group?.slug}
           self={self}
+          browse="everyone"
         />
         {opslag != null && fromPost.isError ? (
           // Nobody to write to, or not allowed to: the server's sentence.
@@ -433,7 +434,7 @@ export function NewConversation({ search }: { search: string }) {
           <div className="rounded-xl bg-muted p-3.5 space-y-1.5">
             <p className="text-sm font-semibold text-foreground">{t.cantWriteTo(soleName)}</p>
             <p className="text-sm text-muted-foreground">
-              {messaging.reason === "recipient_setting" ? ts.onlySharedGroups(soleName) : t.noSharedGroup}
+              {messaging.reason === "recipient_setting" ? ts.refusedBySetting(soleName, messaging.recipientSetting) : t.noSharedGroup}
             </p>
           </div>
         ) : sole != null && messaging?.recipientReadOnly ? (

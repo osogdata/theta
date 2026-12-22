@@ -21,7 +21,7 @@ import {
 } from "../../http/cursor.ts";
 import { ok, okPage } from "../../http/envelope.ts";
 import { Problem, type ProblemField } from "../../http/problems.ts";
-import { contentRuleAllows } from "../../modules/groups/access.ts";
+import { canInvite, contentRuleAllows } from "../../modules/groups/access.ts";
 import { buildAccountDeletedEmail, sendEmail } from "../../modules/mail/index.ts";
 import { parseGroupRef } from "../../modules/groups/ref.ts";
 import { groupSummary } from "../../modules/groups/serialize.ts";
@@ -51,6 +51,8 @@ import {
 import { cookieLocale } from "../../http/locale.ts";
 import { DEFAULT_LOCALE, t, withLocale } from "../../lib/i18n.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
+import { forgetContactRequestsOfDeletedAccount } from "../../modules/notifications/producers.ts";
+import { blockUser } from "../../modules/users/block.ts";
 import { mailNameUndo } from "../../modules/users/name-undo.ts";
 import userMessages from "../../messages/users.ts";
 import sharedMessages from "../../messages/shared.ts";
@@ -77,8 +79,9 @@ import uploadMessages from "../../messages/uploads.ts";
  * operation you could only perform if you happened to have a 1:1 thread open
  * with them. Here it is `PUT /me/blocks/{userId}` — a singleton at a fixed
  * address (D10b) — and `usersRepo.putBlock` is the SINGLE writer of
- * `dm_blocks`, so the DM report dialog's `{block: true}` and the profile menu
- * cannot leave different state.
+ * `dm_blocks`, reached only through `blockUser` (modules/users/block.ts), so
+ * the DM report dialog's `{block: true}` and the profile menu cannot leave
+ * different state.
  *
  * MEDIA URLS ARE ID-ADDRESSED (ruling R1, and it diverges from §2.9's
  * `/media/{sha1}/…`): every avatar and cover on this surface is
@@ -125,10 +128,16 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "rule (OSO-1576): the people you share an active group with, and — " +
       "only when `q` is non-empty, so the list cannot be browsed — anybody " +
       "else you may write to (they take messages from strangers, and you " +
-      "may write to strangers). Those you share a group with rank first, " +
-      "then a name prefix above a substring. `sharedGroupsOnly=true` keeps " +
-      "it to shared groups, as before OSO-1341: a group invitation by name " +
-      "accepts nobody else.",
+      "may write to strangers). Your CONTACTS are in it too, even with no " +
+      "`q`, when you may write to them (OSO-2339). Contacts rank first, then " +
+      "those you share a group with, then the rest; a name prefix above a " +
+      "substring inside each. `sharedGroupsOnly=true` keeps it to shared " +
+      "groups and contacts: a group invitation by name accepts nobody else. " +
+      "`isContact` is the viewer's own relation to each row, in every scope. " +
+      "`notInGroup` leaves out that group's active members (OSO-2343), by " +
+      "`inGroup`'s rule: a 404 for a group the viewer may not read. For " +
+      "somebody who may invite there it also leaves out whoever an " +
+      "invitation would refuse: invited, asked to join, banned.",
     schema: {
       querystring: z.strictObject({
         q: z.string().optional(),
@@ -156,6 +165,14 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           .enum(["true", "false"])
           .transform((v) => v === "true")
           .optional(),
+        /**
+         * Leave out this group's active members (OSO-2343): the group
+         * invitation pickers, which must not offer people already in it.
+         * Resolved by `inGroup`'s own rule, a 404 for a group the viewer may
+         * not read, and it removes exactly the rows `?inGroup=` would list,
+         * so it tells nobody anything `?inGroup=` does not.
+         */
+        notInGroup: z.string().min(1).optional(),
         ...paginationFields,
       }),
     },
@@ -185,6 +202,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
          * status changed.
          */
         const groupId = await resolveScopeGroup(ctx, query.inGroup);
+        const notInGroup = await resolveNotInGroup(ctx, query.notInGroup);
 
         /**
          * The fingerprint is built from the RESOLVED id, not the raw ref, so a
@@ -200,7 +218,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           ...(query.includeSelf ? ["self"] : []),
           // OSO-1576 changed who `messageableBy=me` finds and how it ranks
           // them, so a cursor from before cannot page it.
-          ...(query.messageableBy === "me" ? [query.sharedGroupsOnly ? "shared" : "reachable"] : []),
+          // OSO-2339 ranked contacts first and added them to both sets.
+          ...(query.messageableBy === "me" ? [query.sharedGroupsOnly ? "shared" : "reachable", "contacts"] : []),
+          ...(notInGroup != null ? [`not:${notInGroup.groupId}:${notInGroup.statuses.length}`] : []),
         );
         const after: CursorPosition | null = query.cursor
           ? decodeCursor(query.cursor, fingerprint)
@@ -209,6 +229,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         const page = await usersRepo.searchUsersPage(ctx, {
           q: term === "" ? undefined : term,
           groupId: groupId ?? undefined,
+          notInGroup: notInGroup ?? undefined,
           messageableByViewer: query.messageableBy === "me",
           includeSelf: query.includeSelf === true,
           sharedGroupsOnly: query.sharedGroupsOnly === true,
@@ -358,8 +379,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     description:
       "YOURSELF IS `canMessage: true` — a note-to-self conversation — and " +
       "`conversationId` is then the one you already have with yourself. " +
-      "`reason` is `recipient_setting` (the person only takes 1:1s from " +
-      "people they share a group with, OSO-1341), `no_shared_group` or " +
+      "`reason` is `recipient_setting` (the person's \"Hvem kan skrive til " +
+      "dig\" refuses you, OSO-1341; `recipientSetting` says which level), " +
+      "`no_shared_group` or " +
       "`null`, and it is NEVER `blocked`: " +
       "a blocked sender gets a 201 and a silently " +
       "declined participant row precisely so the block is not confirmed to " +
@@ -394,15 +416,17 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           /**
            * Would a NEW conversation seat them `pending`? The same query
            * `createConversation` seats them with (`usersWithPriorContact`):
-           * an accepted seat in a 1:1 with the viewer, or a declined one they
-           * wrote in, means no. A group conversation or a group's chat they
-           * share does not.
+           * an accepted seat in a 1:1 with the viewer, a declined one they
+           * wrote in, or being contacts (OSO-2339) means no. A group
+           * conversation or a group's chat they share does not.
            *
-           * A BLOCK MUST NOT MOVE IT (see above), and a block declines the
-           * blocker's seat in every 1:1 with the viewer. So: `false` whenever
-           * there is a 1:1 to open or rejoin (no new conversation is made, and
-           * both clients read this only when there is none); the declined
-           * seat they wrote in is the query's own, block or no block.
+           * A block declines the blocker's seat in every 1:1 with the viewer,
+           * so this is `false` whenever there is a 1:1 to open or rejoin (no
+           * new conversation is made, and both clients read this only when
+           * there is none); the declined seat they wrote in is the query's
+           * own, block or no block. A block DOES end a contact (D7), so it can
+           * turn this `true` where being contacts alone made it `false`: that
+           * reveals nothing the vanished contact does not already.
            */
           const viewerId = ctx.viewer.id!;
           const firstMessageIsRequest =
@@ -413,6 +437,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           return {
             canMessage: verdict.canMessage,
             reason: verdict.reason,
+            recipientSetting: verdict.reason === "recipient_setting" ? rel.subjectWhoCanMessage : null,
             conversationId: existing && !existing.hasLeft ? existing.id : null,
             isRequest: existing && !existing.hasLeft ? existing.isRequest : null,
             leftConversationId: existing?.hasLeft ? existing.id : null,
@@ -671,30 +696,18 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
             });
           }
 
-          const block = await usersRepo.putBlock(ctx, user.id, target.id);
-
           /**
-           * DECLINE EVERY LIVE 1:1, not just the newest.
-           * `dmsRepo.findDirectConversationId` returns one thread, which is
-           * right for "open the conversation" and wrong here — a user with two
-           * threads would keep one visible after blocking.
+           * The block, the contact requests' bell rows (D7) and EVERY LIVE
+           * 1:1 declined, not just the newest: `dmsRepo.findDirectConversationId`
+           * returns one thread, which is right for "open the conversation"
+           * and wrong here — a user with two threads would keep one visible.
            */
-          for (const conversationId of await usersRepo.listDirectConversationIdsWith(
-            ctx,
-            target.id,
-          )) {
-            await dmsRepo.setParticipantState(
-              ctx,
-              conversationId,
-              user.id,
-              "declined",
-            );
-          }
+          const block = await blockUser(ctx, user.id, target.id);
 
           return { user: target, createdAt: block.createdAt.toISOString() };
         }),
       );
-      // The declined conversations leave the badge (OSO-1442).
+      // The declined conversations and the read requests leave the badge (OSO-1442).
       await syncBadge(user.id);
       return blocked;
     },
@@ -854,6 +867,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         for (const groupId of doomed) {
           if (!(await groupsRepo.deleteGroup(ctx, groupId))) throw new Problem("forbidden");
         }
+        // Their contact requests' rows in other people's bells go once this commits.
+        await forgetContactRequestsOfDeletedAccount(ctx, viewer.id);
         await usersRepo.deleteAccount(ctx, viewer.id);
         return "deleted" as const;
       });
@@ -904,6 +919,29 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
  * does not either — see the note on `contentRuleAllows` in
  * src/modules/groups/access.ts.
  */
+/**
+ * `notInGroup`'s group, by `inGroup`'s rule (a 404 for a group the viewer may
+ * not read), and WHICH memberships it leaves out (OSO-2343). Everybody: the
+ * active members, which `?inGroup=` lists anyway. Somebody who may invite
+ * there: also whoever the invitation would refuse (invited, asked to join,
+ * banned; `modules/groups/invite.ts`), which its 422 tells them already, so
+ * the picker stops offering a person only to refuse them.
+ */
+async function resolveNotInGroup(
+  ctx: DataContext,
+  raw: string | undefined,
+): Promise<{ groupId: number; statuses: ("active" | "pending" | "invited" | "banned")[] } | null> {
+  if (raw === undefined) return null;
+  const ref = parseGroupRef(raw);
+  if (!ref) throw new Problem("notFound");
+  const access = await groupsRepo.loadGroupAccessByRef(ctx, ref);
+  if (!access || !contentRuleAllows(access)) throw new Problem("notFound");
+  return {
+    groupId: access.groupId,
+    statuses: canInvite(access) ? ["active", "pending", "invited", "banned"] : ["active"],
+  };
+}
+
 async function resolveScopeGroup(
   ctx: DataContext,
   raw: string | undefined,
@@ -982,7 +1020,9 @@ function profilePatch(body: z.infer<typeof UpdateMeBodySchema>): authRepo.Profil
   if ("coverUploadId" in body) patch.coverImageId = body.coverUploadId ?? null;
   if ("baseLocation" in body) patch.baseLocation = body.baseLocation ?? null;
   if (body.links !== undefined) patch.links = body.links;
-  if (body.dmSharedGroupsOnly !== undefined) patch.dmSharedGroupsOnly = body.dmSharedGroupsOnly;
+  if (body.whoCanMessage !== undefined) patch.whoCanMessage = body.whoCanMessage;
+  // An installed app's two levels: `true` never turns Kun kontakter into the middle level.
+  else if (body.dmSharedGroupsOnly !== undefined) patch.whoCanMessage = body.dmSharedGroupsOnly ? "restrict" : "everyone";
   return patch;
 }
 

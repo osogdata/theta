@@ -883,6 +883,40 @@ export const ReplaceInviteesResultSchema = InviteeListSchema.extend({
   autoApproved: z.number().int().nonnegative(),
 }).meta({ id: "ReplaceInviteesResult" });
 
+/** At most this many people in one "Inviter personer" send (OSO-2342, D10). */
+export const MAX_NAMED_INVITES_PER_SEND = 50;
+
+/**
+ * THE PEOPLE INVITED BY NAME (OSO-2342), A-Å, for the organizers only. The
+ * e-mail list's three states, read off each person's own answer.
+ */
+export const NamedInviteeListSchema = z
+  .object({
+    people: z.array(
+      z
+        .object({
+          user: UserSummarySchema,
+          status: z.enum(INVITEE_STATUSES),
+          invitedAt: timestamp(),
+        })
+        .meta({ id: "NamedInvitee" }),
+    ),
+  })
+  .meta({ id: "NamedInviteeList" });
+
+export const InvitePeopleBodySchema = z
+  .strictObject({
+    userIds: z.array(entityId("user")).min(1).max(MAX_NAMED_INVITES_PER_SEND),
+  })
+  .meta({ id: "InvitePeopleBody" });
+
+export const InvitePeopleResultSchema = NamedInviteeListSchema.extend({
+  /** People new on the list. Somebody already on it, or not invitable, is not counted. */
+  added: z.number().int().nonnegative(),
+  /** Their pending requests to attend that this turned into `going` (invite-only). */
+  autoApproved: z.number().int().nonnegative(),
+}).meta({ id: "InvitePeopleResult" });
+
 /** One row of the editors' "Anmodninger" tab. */
 export const AttendanceRequestSchema = z
   .object({

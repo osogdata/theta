@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { isThetaError } from "@theta/api-client";
 import { EditInviteLinkDialog, useNewInviteLink } from "@/components/NewInviteLinkDialog";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
@@ -26,6 +26,7 @@ import m from "@/lib/i18n/messages/inviter";
 import qr from "@/lib/i18n/messages/cQr";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
 import { cn } from "@/components/ui/cn";
+import { EllipsisGlyph, Glyph } from "@/components/ui/Glyph";
 import { SWITCH_TRACK_ON } from "@/components/ui/Switch";
 
 // Loaded on the first press: the QR encoder is not worth carrying on every visit (OSO-1543).
@@ -341,25 +342,6 @@ function SwitchLook({ on }: { on: boolean }) {
   );
 }
 
-/* Lucide's glyphs, at the buttons' 16px. */
-function Glyph({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      aria-hidden
-      width={16}
-      height={16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="shrink-0"
-    >
-      {children}
-    </svg>
-  );
-}
 const CopyGlyph = () => (
   <Glyph>
     <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
@@ -380,13 +362,6 @@ const QrGlyph = () => (
     <path d="M16 12h1" />
     <path d="M21 12v.01" />
     <path d="M12 21v-1" />
-  </Glyph>
-);
-const EllipsisGlyph = () => (
-  <Glyph>
-    <circle cx="12" cy="12" r="1" />
-    <circle cx="19" cy="12" r="1" />
-    <circle cx="5" cy="12" r="1" />
   </Glyph>
 );
 const PenGlyph = () => (

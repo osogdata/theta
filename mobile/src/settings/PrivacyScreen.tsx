@@ -4,7 +4,7 @@ import { Stack } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useMemo, useState } from "react";
 
-import { useAuthMaybe } from "../auth/AuthProvider";
+import { useAuthMaybe, type Me } from "../auth/AuthProvider";
 import { API_BASE } from "../auth/http";
 import { useApi } from "../dm/hooks";
 import { ApiError } from "../dm/transport";
@@ -142,11 +142,14 @@ export function PrivacyScreen() {
   );
 }
 
+type Level = NonNullable<Me["whoCanMessage"]>;
+
 /**
- * "Hvem kan skrive til dig" (OSO-1341): `Me.dmSharedGroupsOnly`, saved with
- * `PATCH /me` as the web's privacy page does. The choice shows at once and
- * stays while the account catches up; a failed save puts it back and says so.
- * Left out against a server older than the field, which would refuse it.
+ * "Hvem kan skrive til dig" (OSO-1341; three levels since Kontakter R13):
+ * `Me.whoCanMessage`, saved with `PATCH /me` as the web's privacy page does.
+ * The choice shows at once and stays while the account catches up; a failed
+ * save puts it back and says so. Left out against a server older than the
+ * field, which would refuse it.
  */
 function WhoCanMessage() {
   const { me } = useShell();
@@ -154,24 +157,30 @@ function WhoCanMessage() {
   const tu = useT(ui);
   const toast = useToast();
   const updateMe = useUpdateMe(me?.id ?? 0);
-  const [chosen, setChosen] = useState<boolean | null>(null);
-  if (!me || !("dmSharedGroupsOnly" in me)) return null;
-  const only = chosen ?? me.dmSharedGroupsOnly ?? false;
-  const pick = async (next: boolean) => {
+  const [chosen, setChosen] = useState<Level | null>(null);
+  if (!me?.whoCanMessage) return null;
+  const level = chosen ?? me.whoCanMessage;
+  const pick = async (next: Level) => {
     // The option already chosen (or a second tap while the first saves): nothing to send.
-    if (next === only) return;
+    if (next === level) return;
     setChosen(next);
     try {
-      await updateMe({ dmSharedGroupsOnly: next });
+      await updateMe({ whoCanMessage: next });
     } catch {
       setChosen(null);
       toast(tu.changeNotSaved);
     }
   };
+  const options: [Level, string][] = [
+    ["everyone", tm.whoCanMessageEveryone],
+    ["contacts_and_groups", tm.whoCanMessageContactsAndGroups],
+    ["contacts", tm.whoCanMessageContacts],
+  ];
   return (
     <Section title={tm.whoCanMessageHeading} footer={tm.whoCanMessageHelp}>
-      <ChoiceRow label={tm.whoCanMessageEveryone} selected={!only} onPress={() => void pick(false)} />
-      <ChoiceRow label={tm.whoCanMessageSharedGroups} selected={only} onPress={() => void pick(true)} />
+      {options.map(([value, label]) => (
+        <ChoiceRow key={value} label={label} selected={level === value} onPress={() => void pick(value)} />
+      ))}
     </Section>
   );
 }

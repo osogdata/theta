@@ -63,8 +63,9 @@ import userMessages from "../../messages/users.ts";
  *     on top of the first page, and Niels found a block of their own odd),
  *     and `types=users` alone is a paged list of people;
  *   - who and in what order is the people arm of `discoveryRepo.searchRanked`:
- *     everybody who can be reached, except that "Kun folk jeg deler en gruppe
- *     med" (OSO-1341) also means only people you share a group with find you;
+ *     everybody who can be reached, except that a restricted "Hvem kan
+ *     skrive til dig" (OSO-1341, either level since Kontakter R13) also means
+ *     only your contacts and people you share a group with find you;
  *     name match first, then Σ 1/member_count over the groups you share;
  *   - never for an anonymous viewer, and never inside `inGroup` (a group's
  *     search is its posts and events).

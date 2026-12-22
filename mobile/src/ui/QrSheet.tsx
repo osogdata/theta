@@ -140,8 +140,23 @@ export function useQr(url: string | null, name?: string | null): { picture: (wid
 
 /**
  * The code in a sheet: the web's `QrDialog`. Open while `url` is set.
+ * `title` and `help` say what the link is when it is not an invitation (your profile, Kontakter).
  */
-export function QrSheet({ url, name, onClose, onDismiss }: { url: string | null; name?: string | null; onClose: () => void; onDismiss?: () => void }) {
+export function QrSheet({
+  url,
+  name,
+  title,
+  help,
+  onClose,
+  onDismiss,
+}: {
+  url: string | null;
+  name?: string | null;
+  title?: string;
+  help?: string;
+  onClose: () => void;
+  onDismiss?: () => void;
+}) {
   const t = useTheme();
   const tw = useT(webMessages);
   const { width, height } = useWindowDimensions();
@@ -152,8 +167,8 @@ export function QrSheet({ url, name, onClose, onDismiss }: { url: string | null;
         <View style={{ flexShrink: 1, paddingHorizontal: 16, paddingBottom: 12, gap: 12 }}>
           {/* Scrolls when a small phone or large text leaves no room; the button under it stays in reach. */}
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled">
-            <SheetTitle>{tw.title}</SheetTitle>
-            <Text style={{ color: t.muted, fontSize: 14 }}>{tw.help}</Text>
+            <SheetTitle>{title ?? tw.title}</SheetTitle>
+            <Text style={{ color: t.muted, fontSize: 14 }}>{help ?? tw.help}</Text>
             {qr.picture(Math.min(width - 48, 320, height * 0.42))}
           </ScrollView>
           {qr.actions}

@@ -263,6 +263,29 @@ export const NOTIFICATION_TYPES = {
    * (`thetaNews`), so the `activity` switch does not govern it.
    */
   thetaNews: 1040,
+  /**
+   * KONTAKTER (OSO-2339, D6): somebody asked to be your contact ("Tilføj som
+   * kontakt"). To the recipient only, once per request (a re-send within 30
+   * days of the last does not tell them again). `data.contact_request_id` is
+   * what "Accepter"/"Afvis" answer; links to the asker's profile, which
+   * answers it too (Kontakter only when rolled up or without an id). Goes
+   * when the request is withdrawn. Blocks drop it at the chokepoint like any
+   * other.
+   */
+  contactRequest: 1041,
+  /** Your contact request was accepted: to its sender, naming the accepter. Links to their profile. */
+  contactAccepted: 1042,
+  /**
+   * AN ORGANIZER INVITED YOU TO AN EVENT BY NAME — "Inviter personer"
+   * (OSO-2342, Kontakter D10): "{navn} har inviteret dig til «{begivenhed}»".
+   * Once per person per event, ever: only a NEW row on the event's invite
+   * list (`event_invitees.user_id`) is told, so a re-invite says nothing.
+   * Not to somebody who blocked the organizer or whom the organizer blocked,
+   * nor to whoever already answered yes or was declined. Bell and push,
+   * never mailed. About you, so a mute on the event does not hold it back.
+   * Links to the event.
+   */
+  eventInvitation: 1043,
 } as const satisfies Record<string, number>;
 
 /** The name a `thetaMessage` is shown under, in every language. */
@@ -373,6 +396,9 @@ export const WIRE_NAMES: Record<NotificationTypeName, string> = {
   thetaMessage: "theta_message",
   groupChatOptIn: "group_chat_opt_in",
   thetaNews: "theta_news",
+  contactRequest: "contact_request",
+  contactAccepted: "contact_accepted",
+  eventInvitation: "event_invitation",
 };
 
 /**
@@ -485,6 +511,8 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   "thetaMessage",
   // OSO-1228: a grant to you, like `membershipApproved`.
   "eventEditorAdded",
+  // OSO-2342: an invitation addressed to you; the push is gone once read.
+  "eventInvitation",
   // Invite-only events: a request is something an editor has to act on, and
   // the answer is a decision about you — neither has another surface.
   "eventAttendanceRequested",
@@ -504,6 +532,9 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   "groupChatOptIn",
   // OSO-2326 (D11): the bell row that pairs with the push.
   "thetaNews",
+  // OSO-2339: a request waiting on you, and the answer to yours.
+  "contactRequest",
+  "contactAccepted",
   // OSO-991: pushed, so findable again. Sign-ups collapse by event
   // (GROUPABLE_BY_EVENT_TYPES).
   ...RSVP_FOLLOWING_EVENT_TYPES,
@@ -569,7 +600,13 @@ export const GROUPABLE_BY_EVENT_TYPES: readonly NotificationTypeName[] = [
  * invitationer": no root post and no event ties them together, and they are
  * the same news. A single newcomer keeps their own `/profil` link.
  */
-export const GROUPABLE_BY_TYPE_TYPES: readonly NotificationTypeName[] = ["inviteeJoined"];
+export const GROUPABLE_BY_TYPE_TYPES: readonly NotificationTypeName[] = [
+  "inviteeJoined",
+  // OSO-2339 (spec R17): waiting contact requests, "Ada, Bo og 3 andre vil gerne
+  // være din kontakt", linking to Kontakter. An answered one is read, so it
+  // leaves the unread row (read is in the key); a withdrawn one is deleted.
+  "contactRequest",
+];
 
 /**
  * Collapsed in the bell by the row's GROUP (OSO-1495): everyone who came into
@@ -590,6 +627,8 @@ export const PUSH_GROUPED_TYPES: readonly NotificationTypeName[] = [
   "inviteeJoined",
   "eventRsvp",
   "eventAttendanceRequested",
+  // OSO-2339 (R17): a wave of contact requests at launch buzzes once, then once more.
+  "contactRequest",
 ];
 
 /**
@@ -647,6 +686,7 @@ export const EVENT_TYPES: readonly NotificationTypeName[] = [
   "eventAttendanceRequested",
   "eventAttendanceApproved",
   "eventAttendanceDeclined",
+  "eventInvitation",
 ];
 
 /**
@@ -743,6 +783,7 @@ export const PREFERENCE_GROUP: Partial<
   eventRsvp: "events",
   eventFull: "events",
   eventEditorAdded: "events",
+  eventInvitation: "events",
   eventAttendanceRequested: "events",
   eventAttendanceApproved: "events",
   eventAttendanceDeclined: "events",
@@ -787,6 +828,9 @@ export const PREFERENCE_GROUP: Partial<
    */
   mediaFailed: "activity",
   inviteeJoined: "invites",
+  // OSO-2339: the same people-onto-your-list news as `inviteeJoined`, on its switch.
+  contactRequest: "invites",
+  contactAccepted: "invites",
   appNotification: "activity",
   thetaMessage: "activity",
   thetaNews: "thetaNews",
