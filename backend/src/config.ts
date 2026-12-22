@@ -1006,7 +1006,45 @@ const schema = z.object({
   THETA_OIDC_JWKS_FILE: z.string().min(1).optional(),
 });
 
+// Multi-provider mode must see the raw lists before scalar defaults/coercion.
+// Keep the original scalar schema (and primary-only consumers) unchanged.
+const providerSchema = z.object({
+  UPLOADS_S3_ENDPOINT: z.string().refine((value) => {
+    try {
+      const url = new URL(value);
+      return /^https?:$/.test(url.protocol) && !url.username && !url.password &&
+        !url.search && !url.hash && !/\s/.test(value);
+    } catch { return false; }
+  }),
+  UPLOADS_S3_BUCKET: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/),
+  UPLOADS_S3_REGION: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9-]*$/),
+  UPLOADS_S3_ACCESS_KEY_ID: z.string().regex(/^\S+$/),
+  UPLOADS_S3_SECRET_ACCESS_KEY: z.string().regex(/^\S+$/),
+  UPLOADS_S3_FORCE_PATH_STYLE: booleanish,
+});
+
+function orderedProviders(env: NodeJS.ProcessEnv) {
+  const fields = Object.keys(providerSchema.shape);
+  if (env.UPLOADS_DRIVER !== "s3" || !fields.some((key) => env[key]?.includes(","))) return [];
+  const columns = fields.map((key) => ({ key, values: env[key]?.split(",") ?? [] }));
+  const count = Math.max(...columns.map(({ values }) => values.length));
+  const ragged = columns.filter(({ values }) => values.length !== count);
+  if (ragged.length) {
+    throw new Error(`Expected ${count} entries in ${ragged.map(({ key }) => key).join(", ")}`);
+  }
+  return Array.from({ length: count }, (_, i) => {
+    const row = Object.fromEntries(columns.map(({ key, values }) => [key, values[i]]));
+    const result = providerSchema.safeParse(row);
+    if (!result.success) {
+      const names = result.error.issues.map((issue) => issue.path.join(".")).join(", ");
+      throw new Error(`Invalid S3 provider ${i + 1}: ${names}`);
+    }
+    return result.data;
+  });
+}
+
 export type Config = z.infer<typeof schema> & {
+  s3Fallbacks: readonly z.infer<typeof providerSchema>[];
   /** `THETA_MASTER_KEYS`, parsed. Read it through src/crypto/keys.ts only. */
   masterKeys: ReadonlyMap<string, Buffer>;
   /** `THETA_ACTIVE_KEY_ID`, verified to be in the ring. */
@@ -1212,7 +1250,8 @@ let cached: Config | null = null;
 export function config(): Config {
   if (cached) return cached;
 
-  const parsed = schema.safeParse(process.env);
+  const [primary, ...s3Fallbacks] = orderedProviders(process.env);
+  const parsed = schema.safeParse(primary ? { ...process.env, ...primary } : process.env);
   if (!parsed.success) {
     const detail = parsed.error.issues
       .map((i) => `  ${i.path.join(".") || "(root)"}: ${i.message}`)
@@ -1417,6 +1456,7 @@ export function config(): Config {
 
   cached = {
     ...env,
+    s3Fallbacks,
     isProduction,
     masterKeys,
     activeKeyId: env.THETA_ACTIVE_KEY_ID,
