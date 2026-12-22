@@ -9,9 +9,10 @@ import m from "../i18n/messages/contacts";
 import { readContactRequestRows } from "../notifications/hooks";
 import { profileKey } from "../profile/hooks";
 import { useToast } from "../ui/Toast";
+import { contactsKey } from "./book";
 
-/** `GET /me/contacts`: the Kontakter screen's lists. */
-export const contactsKey = ["contacts", "list"] as const;
+/** `GET /me/contacts`: the Kontakter screen's lists (the key lives with the contact book, src/contacts/book.ts). */
+export { contactsKey };
 
 export function useMyContacts() {
   const api = useApi();

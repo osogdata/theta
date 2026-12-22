@@ -17,6 +17,8 @@ import rowMessages from "../../../next-app/lib/i18n/messages/cSearch";
 import verifiedName from "../i18n/messages/verifiedName";
 import contactMessages from "../i18n/messages/contacts";
 import { recentPeople } from "../../../next-app/lib/recentPeople";
+import { contactsFirst, matchPeople } from "../../../next-app/lib/peopleMatch";
+import { narrowTo, useContactRows } from "../contacts/book";
 import { BadgeCheckIcon, Ionicons } from "../ui/icons";
 
 /*
@@ -57,29 +59,62 @@ const retrySearch = (n: number, e: unknown) => !(e instanceof ApiError && e.stat
  * keeps it to shared groups — a group invitation by name, which refuses anybody else. `notInGroup` (a slug)
  * leaves that group's members out: its own invitation offers nobody already in it (OSO-2343).
  * `invitableToEvent` (an event's id) keeps it to whom that event's "Inviter personer" would add (OSO-2342).
+ *
+ * YOUR CONTACTS AT ONCE (OSO-2363, Kontakter R15). At every keystroke the
+ * contact book (src/contacts/book.ts) is matched on the phone, by the matcher
+ * the server uses too (next-app/lib/peopleMatch.ts), and the contacts found
+ * are `results` straight away; the server's answer fills in below them,
+ * nobody twice (`contactsFirst`). Until it answers, the last answer stays
+ * under them, narrowed to what is typed now: the server and the phone match
+ * alike, so those rows still match, and the list does not empty and refill
+ * at each letter. A scope with rules of its own (a group's members, a group's
+ * or an event's invitation) drops a contact its answer leaves out.
+ *
+ * `typed`: something is typed, so `results` is the list to draw. `answered`:
+ * the server has answered what is typed now, and only then may "nobody" be
+ * said (OSO-1172).
  */
 export function useRecipientSearch(query: string, inGroup?: string, includeSelf = false, sharedGroupsOnly = false, notInGroup?: string, invitableToEvent?: number) {
   const api = useApi();
-  const debounced = useDebounced(query.trim(), 220);
-  const { data, error, isFetching, isError, isPaused } = useQuery({
-    queryKey: ["dm", "recipients", debounced, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0],
+  const typed = query.trim();
+  const debounced = useDebounced(typed, 220);
+  const scope = [inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0] as const;
+  const scopeKey = scope.join("|");
+  const { data: answer, error, isFetching, isError, isPaused } = useQuery({
+    queryKey: ["dm", "recipients", debounced, ...scope],
     queryFn: async () => {
       const r = await api.searchRecipients(debounced, inGroup, includeSelf, sharedGroupsOnly, notInGroup, invitableToEvent);
-      return { items: r.data, hasMore: !!r.page?.hasMore };
+      return { term: debounced, scope: scopeKey, items: r.data, hasMore: !!r.page?.hasMore };
     },
     enabled: debounced.length > 0,
     retry: retrySearch,
+    // The last answer, while the next is on its way: narrowed below, not dropped.
+    placeholderData: (prev) => prev,
   });
-  const results = data?.items;
+  // Never another scope's answer: a group's members are not an invitation's.
+  const data = answer?.scope === scopeKey ? answer : undefined;
+  const contacts = useContactRows();
+  const answered = !!typed && data?.term === typed;
+  const results = useMemo(() => {
+    if (!typed) return [];
+    const restricted = !!(inGroup || sharedGroupsOnly || notInGroup || invitableToEvent);
+    const remote = !data ? undefined : answered ? data.items : narrowTo(data.items, typed);
+    return contactsFirst(matchPeople(contacts, typed), remote, {
+      // Only an answer to what is typed now can say a contact is not in the scope.
+      restricted: restricted && answered,
+      hasMore: data?.hasMore,
+      isContact: (u) => u.isContact,
+    });
+  }, [typed, data, answered, contacts, inGroup, sharedGroupsOnly, notInGroup, invitableToEvent]);
   /** Why the search failed, or cannot go out (offline) — never "nobody" (OSO-1172). */
   const failed: SearchFailure | null =
-    query.trim() === debounced && !results && ((isError && !isFetching) || isPaused)
+    typed === debounced && !!typed && !answered && ((isError && !isFetching) || isPaused)
       ? isPaused
         ? "offline"
         : failureOf(error, inGroup ?? notInGroup)
       : null;
   // `hasMore`: the server stops at 20 people, so the list says to type more (`TypeMore`).
-  return { debounced, results, hasMore: !!data?.hasMore, isFetching, failed };
+  return { typed, debounced, results, answered, hasMore: answered && !!data?.hasMore, isFetching, failed };
 }
 
 /**
@@ -90,6 +125,11 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
  * event's, as `useRecipientSearch`.
  * Read again by a contact write, which invalidates `["dm", "recipients"]`,
  * and by a sent invitation; otherwise kept a minute.
+ *
+ * At once from the contact book (OSO-2363), A-Å, until that answer comes:
+ * then as the answer has them, in the book's order, and in a scope with rules
+ * of its own without those it left out (the answer with no term lists every
+ * contact in the scope, so one missing from it is not in the scope).
  */
 export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false, notInGroup?: string, invitableToEvent?: number): UserSearchResult[] {
   const api = useApi();
@@ -100,7 +140,15 @@ export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false
     staleTime: 60_000,
     retry: retrySearch,
   });
-  return useMemo(() => (data ?? []).filter((u) => u.isContact), [data]);
+  const book = useContactRows(enabled);
+  return useMemo(
+    () =>
+      contactsFirst(book, data?.filter((u) => u.isContact), {
+        restricted: !!(sharedGroupsOnly || notInGroup || invitableToEvent),
+        isContact: (u) => u.isContact,
+      }),
+    [book, data, sharedGroupsOnly, notInGroup, invitableToEvent],
+  );
 }
 
 /**

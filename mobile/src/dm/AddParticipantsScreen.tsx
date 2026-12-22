@@ -147,7 +147,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
   const confirm = useConfirm();
   const input = useRef<TextInput>(null);
   const [query, setQuery] = useState("");
-  const { debounced, results, hasMore, isFetching, failed } = useRecipientSearch(query);
+  const { typed, results, answered, hasMore, failed } = useRecipientSearch(query);
   const tp = useT(peopleSearch);
   const [picked, setPicked] = useState<UserSummary[]>([]);
   /** Asked as they are picked, so the question below has its answer (OSO-1576). */
@@ -167,7 +167,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
   const room = MAX_PARTICIPANTS - c.participantCount - picked.length;
   // Nothing typed: your contacts not here yet (OSO-2341, D9), under "Kontakter".
   const contacts = useContactSuggestions(true);
-  const list = (debounced ? (results ?? []) : contacts).filter((u) => !excluded.has(u.id));
+  const list = (typed ? results : contacts).filter((u) => !excluded.has(u.id));
 
   const pick = (u: UserSummary) => {
     if (room <= 0) return setError(tm.tooMany);
@@ -296,7 +296,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
             )}
             <RecipientField picked={picked} onUnpick={unpick} query={query} onQuery={setQuery} inputRef={input} autoFocus={!link} />
             {error && <Text style={[styles.error, { color: t.danger }]} accessibilityRole="alert">{error}</Text>}
-            {debounced ? (
+            {typed ? (
               <Text accessibilityRole="header" style={[styles.section, { color: t.muted }]}>{tm.peopleHeader}</Text>
             ) : (
               <>
@@ -313,13 +313,14 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
           </>
         }
         ListEmptyComponent={
-          debounced && !isFetching ? (
-            <Text style={[styles.empty, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : tm.noRecipients(debounced)}</Text>
-          ) : isFetching ? (
+          // "Nobody" only for an answer to what is typed now; your contacts are drawn before it.
+          typed && (answered || failed) ? (
+            <Text style={[styles.empty, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : tm.noRecipients(typed)}</Text>
+          ) : typed ? (
             <Loader />
           ) : null
         }
-        ListFooterComponent={debounced && hasMore ? <TypeMore /> : null}
+        ListFooterComponent={typed && hasMore ? <TypeMore /> : null}
         renderItem={({ item }) => <PersonRow user={item} onPress={() => pick(item)} />}
       />
     </View>

@@ -15,6 +15,12 @@ const out = fs.mkdtempSync(path.join(os.tmpdir(), "check-mentions-"));
 const js = ts.transpileModule(fs.readFileSync("src/comments/mentions.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
 fs.writeFileSync(path.join(out, "mentions.js"), js);
 const m = require(path.join(out, "mentions.js"));
+// The query across spaces (OSO-2363): the session, and the web's matcher it builds on, beside it.
+const compile = (from, to, rewrite = (x) => x) =>
+  fs.writeFileSync(path.join(out, to), rewrite(ts.transpileModule(fs.readFileSync(from, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText));
+compile("../next-app/lib/peopleMatch.ts", "peopleMatch.js");
+compile("src/comments/mentionSession.ts", "mentionSession.js", (x) => x.replace("../../../next-app/lib/peopleMatch", "./peopleMatch"));
+const session = require(path.join(out, "mentionSession.js"));
 const eq = (a, b) => assert.deepStrictEqual(a, b);
 
 const ANNA = { id: 42, name: "Anna Holm" };
@@ -79,10 +85,32 @@ eq(m.trimMention(`@${"a".repeat(81)} b`, `@${"a".repeat(81)} `, [{ id: 3, name: 
 eq(m.trimMention("@Ann]a B", "@Ann]a ", [{ id: 3, name: "Ann]a B" }]), null);
 
 // The autocomplete.
-eq(m.mentionQuery("Hej @An", 7), { start: 4, query: "An" });
-eq(m.mentionQuery("@", 1), { start: 0, query: "" });
-eq(m.mentionQuery("mail@an", 7), null);
-eq(m.mentionQuery("Hej @Anna Holm ", 15), null);
+// Typing, one change at a time: the text and the caret, as the field reports them.
+const typeOut = (text, shown = () => true) => {
+  let open = null;
+  let prev = "";
+  for (const ch of text) {
+    const next = prev + ch;
+    open = session.mentionStep(open, next, prev.length, null); // the text first
+    open = session.mentionStep(open, next, next.length, open ? { query: open.query, any: shown(open.query) } : null); // then the caret
+    prev = next;
+  }
+  return open && open.query;
+};
+eq(typeOut("Hej @An"), "An");
+eq(typeOut("@"), "");
+eq(typeOut("mail@an"), null);
+eq(typeOut("@chem niels"), "chem niels"); // past a space while somebody matches
+eq(typeOut("@chem niels ø"), "chem niels ø"); // three words
+eq(typeOut("@chem niels ørbæk "), null); // a fourth would start: closed
+eq(typeOut("@xyz q", (q) => !q.startsWith("xyz")), null); // nobody for "xyz": the space closes it
+eq(typeOut("Hej @Anna Holm "), "Anna Holm "); // typed, not picked: still open
+// The caret moved away: a query with a space is not picked up again.
+const typed = { start: 0, query: "chem ni", text: "@chem ni", caret: 8, typed: false };
+const moved = session.mentionStep(typed, "@chem ni", 3, null);
+eq(moved.query, "ch");
+eq(session.mentionStep(moved, "@chem ni", 8, null), null); // and back: plain text now
+eq(session.mentionStep(null, "Hej @Anna Holm ", 15, null), null); // after a pick
 eq(m.insertMention("Hej @An tak", { start: 4 }, 7, "Anna Holm"), { text: "Hej @Anna Holm  tak", caret: 15 });
 eq(m.keptMentions("Hej @Anna Hol", [ANNA]), []);
 

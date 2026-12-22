@@ -135,12 +135,6 @@ function decodeEntities(s: string): string {
   return s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 }
 
-/** The `@que` being typed at the caret — the autocomplete's query — or null. */
-export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
-  const m = text.slice(0, caret).match(/(^|[\s(])@([\p{L}\p{N}_.-]{0,30})$/u);
-  return m ? { start: caret - m[2].length - 1, query: m[2] } : null;
-}
-
 /** Put a picked person where the query was, with a space after; the new text and caret. */
 export function insertMention(text: string, at: { start: number }, caret: number, name: string): { text: string; caret: number } {
   const chip = `@${name} `;

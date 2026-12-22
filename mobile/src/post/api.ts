@@ -97,7 +97,14 @@ export function postCalls(call: Call) {
       call<S["PostCard"]>({ method: "POST", path: `/groups/${seg(ref)}/posts`, body, idempotencyKey }),
     /** A post or a comment; answers the post document (`bodyMarkdown` included). */
     updatePost: (id: number, body: S["UpdatePostInput"]) => call<Post>({ method: "PATCH", path: `/posts/${id}`, body }),
-    /** The @-mention autocomplete: the group's active members matching `q`. */
+    /**
+     * The @-mention autocomplete as the web asks it (OSO-2363, `useUserSearch`):
+     * the group's people matching `q`, each typed word the start of a word of
+     * the name, your contacts first. At most 20, `hasMore` past that.
+     */
+    groupPeople: (groupId: number, q: string) =>
+      call<S["UserSearchResult"][]>({ method: "GET", path: "/users", query: { inGroup: String(groupId), q, limit: 20 } }),
+    /** The group's first active members, for an `@` with nothing typed after it yet. */
     groupMembers: (ref: string | number, q: string) =>
       call<S["Membership"][]>({ method: "GET", path: `/groups/${seg(ref)}/members`, query: { q: q || undefined, limit: 6 } }),
 

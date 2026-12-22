@@ -353,7 +353,8 @@ export function EditorsSection({ event, myGroups }: { event: EventDoc; myGroups:
     event.groups[0]?.id;
   const taken = new Set([event.createdBy?.id, ...event.editors.map((u) => u.id)]);
   const source: MentionSource | undefined = event.groupless ? { eventId: event.id } : groupId;
-  const found = (useMentionCandidates(source ?? 0, term.trim() && source ? term.trim() : null).data ?? []).filter((u) => !taken.has(u.id)).slice(0, 8);
+  // The @-mention search (OSO-2363): your contacts among the group's (or the event's) people first, and no contact outside them.
+  const found = useMentionCandidates(source ?? 0, term.trim() && source ? term.trim() : null).data.filter((u) => !taken.has(u.id)).slice(0, 8);
 
   const setEditor = async (userId: number, editor: boolean) => {
     setBusy(true);

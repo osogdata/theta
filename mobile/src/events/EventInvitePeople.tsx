@@ -102,16 +102,17 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
   }, [list.data]);
 
   // Only whom an invite would add (D10): inside a closed group its fellow members, nobody already invited.
-  const { debounced, results, hasMore, isFetching, failed } = useRecipientSearch(query, undefined, false, false, undefined, id);
+  const { typed, results, answered, hasMore, failed } = useRecipientSearch(query, undefined, false, false, undefined, id);
   // Nothing typed: your contacts (D9), each marked "Kontakt", as invitable.
   const contacts = useContactSuggestions(true, false, undefined, id);
   // The server leaves the invited out too; this keeps them out of an answer cached before the invite.
   const invited = new Set((list.data?.people ?? []).map((p) => p.user.id));
   const chosen = new Set(picked.map((u) => u.id));
-  // The field cleared (after a pick): the last term's answers go with it, not 220 ms later.
-  const people = (query.trim() ? (debounced ? (results ?? []) : []) : contacts).filter((u) => !invited.has(u.id) && !chosen.has(u.id));
+  // Typed: your contacts matching it at once, the search's answer under them (OSO-2363).
+  const people = (typed ? results : contacts).filter((u) => !invited.has(u.id) && !chosen.has(u.id));
   const full = picked.length >= MAX_PEOPLE_INVITES;
-  const searched = !!query.trim() && !!debounced && !isFetching;
+  // Answered for what is typed now: only then may "nobody" be said.
+  const searched = !!typed && (answered || !!failed);
 
   const pick = (u: UserSummary) => {
     if (full) return;

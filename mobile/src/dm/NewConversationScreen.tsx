@@ -157,7 +157,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
   const me = auth?.state.status === "signedIn" ? auth.state.me : null;
   const self: UserSummary | null =
     me && !group && !within ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar as UserSummary["avatar"], isBot: false, nameVerified: !!me.verifiedName } : null;
-  const { debounced, results, hasMore, isFetching, failed } = useRecipientSearch(query, among, !!self);
+  const { typed, results, answered, hasMore, failed } = useRecipientSearch(query, among, !!self);
   const tp = useT(peopleSearch);
   const { data: everyone, error: membersFailed } = useGroupRecipientsQuery(among);
   const members = everyone?.items;
@@ -251,10 +251,10 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
   const pickedIds = new Set(picked.map((u) => u.id));
   // You stay in the list until somebody else is picked: a note to yourself is with nobody else.
   const offered = (u: UserSummary) => !pickedIds.has(u.id) && (u.id !== self?.id || picked.length === 0);
-  const list = (debounced ? (results ?? []) : among ? (members ?? []) : [...contacts, ...recent]).filter(offered);
+  const list = (typed ? results : among ? (members ?? []) : [...contacts, ...recent]).filter(offered);
   /** The list as drawn: the suggestions under their two headings, Kontakter and Senest skrevet til. */
   const rows: PickerItem[] =
-    debounced || among
+    typed || among
       ? list
       : [
           ...withHeading(tk.title, contacts.filter(offered)),
@@ -596,12 +596,12 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
             <>
             {offerGroupChat && <ButtonRow icon="people-outline" label={tm.newGroupChat} accessibilityHint={tm.newGroupChatHint} onPress={() => setNaming(true)} />}
             {/* The list's heading (WCAG 1.3.1). The suggestions' two are rows of the list (`rows`). */}
-            {(debounced || active) && (
+            {(typed || active) && (
               <View style={styles.sectionRow}>
                 <Text accessibilityRole="header" style={[styles.section, { color: t.muted }]}>
-                  {debounced ? tm.peopleHeader : tm.groupMembers(active!.name)}
+                  {typed ? tm.peopleHeader : tm.groupMembers(active!.name)}
                 </Text>
-                {!debounced && allOthers.length > 0 && picked.length < MAX_OTHERS && (
+                {!typed && allOthers.length > 0 && picked.length < MAX_OTHERS && (
                   <Pressable onPress={pickAll} accessibilityRole="button" hitSlop={8} style={styles.pickAll}>
                     <Text style={{ color: t.primary, fontWeight: "600" }}>{tm.selectAll}</Text>
                   </Pressable>
@@ -611,16 +611,17 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
             </>
           }
           ListEmptyComponent={
-            debounced && !isFetching ? (
-              <Text style={[styles.empty, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : tm.noRecipients(debounced)}</Text>
-            ) : isFetching ? (
+            // "Nobody" only for an answer to what is typed now; your contacts are drawn before it.
+            typed && (answered || failed) ? (
+              <Text style={[styles.empty, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : tm.noRecipients(typed)}</Text>
+            ) : typed ? (
               <Loader />
             ) : among && !members && membersFailed ? (
               // The day's allowance of people, say: never a blank page under the group's heading.
               <Text style={[styles.empty, { color: t.muted }]}>{serverMessage(membersFailed, tp.failed("theta"))}</Text>
             ) : null
           }
-          ListFooterComponent={debounced && hasMore ? <TypeMore /> : null}
+          ListFooterComponent={typed && hasMore ? <TypeMore /> : null}
           renderItem={({ item }) =>
             "heading" in item ? (
               <Text accessibilityRole="header" style={[styles.section, { color: t.muted }]}>
