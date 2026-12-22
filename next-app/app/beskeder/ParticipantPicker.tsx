@@ -659,6 +659,13 @@ export function ParticipantPicker({
               (OSO-1172): it was said the moment the first letter was typed.
               Until then the line keeps its room, its words hidden, so it does
               not flash in and out; a status, so the answer is read out. */}
+          {/* Under your contacts too (OSO-2363): a list that shows some
+              while the search failed must still say the rest is missing. */}
+          {options.length > 0 && failed && (
+            <p role="status" className="px-4 py-2 text-xs text-subtle-foreground text-center border-t border-border">
+              {typeof failed === "object" ? failed.said : t.searchFailed(failed)}
+            </p>
+          )}
           {options.length === 0 && (
             <p role="status" className="px-4 py-3 text-sm text-subtle-foreground text-center">
               {failed ? (

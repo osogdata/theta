@@ -176,8 +176,23 @@ export function SearchScreen() {
    * Alle and Personer, not inside a group, signed in.
    */
   const typedNow = query.trim();
-  const book = useContactBook(!scoped && !!me && (filter === "all" || filter === "users"));
-  const contactHits = useMemo(() => (typedNow ? matchPeople(book, typedNow).map(contactHit) : NO_HITS), [book, typedNow]);
+  // Read once people are typed for, then kept.
+  const book = useContactBook(!scoped && !!me && (filter === "all" || filter === "users") && typedNow.length > 0);
+  const matched = useMemo(() => (typedNow ? matchPeople(book, typedNow).map(contactHit) : NO_HITS), [book, typedNow]);
+  /**
+   * A complete answer to what is typed now, or one with a stranger in it,
+   * names every contact the server would show (it ranks them above
+   * everything): a contact missing from it is not one (deactivated,
+   * suspended), and goes.
+   */
+  const contactHits = useMemo(() => {
+    if (term !== typedNow || !q.data) return matched;
+    const users = found.filter((h) => h.resultType === "user");
+    const contacts = new Set<number>(book.map((u) => u.id));
+    if (q.hasNextPage && users.every((h) => contacts.has(h.id))) return matched;
+    const shown = new Set<number>(users.map((h) => h.id));
+    return matched.filter((h) => shown.has(h.id));
+  }, [matched, term, typedNow, q.data, q.hasNextPage, found, book]);
   const hits = useMemo(() => {
     if (contactHits.length === 0) return found;
     const theirs = new Map<number, SearchHit>(found.flatMap((h) => (h.resultType === "user" ? [[h.id, h] as const] : [])));
@@ -191,9 +206,12 @@ export function SearchScreen() {
   const firstPage = active ? q.data?.pages[0] : undefined;
   useEffect(() => {
     if (!firstPage) return;
+    // Your contacts drawn above it count too: never "Ingen resultater" over a list of them.
+    const mine = new Set<number>(firstPage.rows.flatMap((h) => (h.resultType === "user" ? [h.id] : [])));
+    const shown = firstPage.rows.length + contactHits.filter((h) => !mine.has(h.id)).length;
     AccessibilityInfo.announceForAccessibility(
-      firstPage.rows.length
-        ? tm.results(firstPage.rows.length)
+      shown
+        ? tm.results(shown)
         : filter === "users" && term.length < MIN_PEOPLE_TERM
           ? tr.peopleMinLength
           : tm.noResults(term),

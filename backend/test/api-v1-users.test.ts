@@ -519,6 +519,17 @@ describe("GET /api/v1/users", () => {
       }
     });
 
+    it("finds strangers only from a word of two letters as folded, and nobody from a word that folds to nothing", async () => {
+      // Niels is a stranger outside the group: the messageable scope finds him by name alone.
+      const outsider = await createUser({ name: `J${Z} Udenfor` });
+      for (const q of [`j.`, `j'`]) {
+        expect(await found(`/api/v1/users?messageableBy=me&q=${encodeURIComponent(q)}`)).not.toContain(outsider.id);
+      }
+      expect(await found(`/api/v1/users?messageableBy=me&q=${encodeURIComponent(`j${Z}`)}`)).toContain(outsider.id);
+      expect(await found(`/api/v1/users?inGroup=${wordG.slug}&q=${encodeURIComponent("\u0301")}`)).toEqual([]);
+      expect(await found(`/api/v1/users?inGroup=${wordG.slug}&q=${encodeURIComponent(`\u0301 ${Z}s`)}`)).toEqual([aase.id]);
+    });
+
     it("folds ø/o/oe, æ/ae and å/aa, and accents, on both sides", async () => {
       for (const q of ["orbaek", "oerbaek", "ørbæk", "ØRBÆK", "orb"]) {
         expect([q, await found(`/api/v1/users?messageableBy=me&q=${encodeURIComponent(`${q} ${Z}`)}`)]).toEqual([q, [niels.id]]);

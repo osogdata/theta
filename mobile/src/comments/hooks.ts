@@ -207,9 +207,8 @@ export function useMentionCandidates(source: MentionSource, q: string | null): {
   const remote = !shown ? undefined : shown.term === typed ? shown.items : narrowTo(shown.items, typed);
   // Whom this group's answers have listed: the only contacts shown before its answer.
   const known = new Set(qc.getQueriesData<MentionAnswer>({ queryKey: ["comments", "members", groupId] }).flatMap(([, a]) => (a?.items ?? []).map((u) => u.id)));
-  const local = matchPeople(contacts, typed).filter((u) => known.has(u.id));
   return {
-    data: contactsFirst(local, remote, { restricted: !!current, hasMore: shown?.hasMore, isContact: (u) => contactIds.has(u.id) }),
+    data: contactsFirst(matchPeople(contacts, typed), remote, { current: !!current, hasMore: shown?.hasMore, confirmed: known, isContact: (u) => contactIds.has(u.id) }),
   };
 }
 

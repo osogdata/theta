@@ -1407,6 +1407,8 @@ describe("GET /api/v1/search — people (OSO-1427)", () => {
       ids((await get(`/api/v1/search?q=${encodeURIComponent(q)}${extra}`, me)).json());
 
     expect(await hits(`soeren ${Q}`)).toEqual([`user:${later.id}`]);
+    // One letter as folded is no people search, however it is spelled.
+    for (const q of ["s.", "s'", "\u0301\u0301"]) expect(await hits(q)).toEqual([]);
     expect(await hits(`${Q} sor`)).toEqual([`user:${later.id}`]);
     expect(await hits(`forst ${Q}`)).toEqual([`user:${first.id}`]);
     expect(await hits(`${Q}`, "&types=users,groups")).toEqual([`user:${first.id}`, `group:${group.id}`, `user:${later.id}`]);

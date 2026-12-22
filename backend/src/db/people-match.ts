@@ -27,14 +27,44 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 /** next-app/lib/peopleMatch.ts `MAX_QUERY_WORDS`: further words are ignored, there as here. */
 export const MAX_QUERY_WORDS = 6;
 
-/** A word of only separators folds to nothing (`foldName`'s `DROPPED` and `SEPARATORS`). */
-const NOTHING_TO_FOLD = /^[-‐–—.,()/_&+%"\\'’`]*$/;
+/**
+ * `foldName` from next-app/lib/peopleMatch.ts, line for line: `people_fold()`
+ * (drizzle/0234) in TypeScript, for what the server decides before it asks
+ * Postgres (which typed words count, how long each is). The names themselves
+ * are folded only in SQL. test/people-fold.test.ts holds all three to
+ * test/people-fold-cases.json.
+ */
+const DROPPED = /['’`]/g;
+const SEPARATORS = /[-\u2010\u2013\u2014.,()/_&+%"\\ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
 
-/** The typed words, as `queryWords` there splits them, still unfolded. */
+export function foldName(text: string): string {
+  const folded = text
+    .normalize("NFC")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/a\u030a/g, "\u00e5")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\u00f8/g, "o")
+    .replace(/oe/g, "o")
+    .replace(/\u00e6/g, "ae")
+    .replace(/\u00e5/g, "aa")
+    .replace(/\u03c2/g, "\u03c3")
+    .replace(DROPPED, "")
+    .replace(SEPARATORS, " ")
+    .trim();
+  return folded ? ` ${folded}` : "";
+}
+
+/**
+ * The typed words, as `queryWords` there splits them: on white space, at
+ * most `MAX_QUERY_WORDS`, and none that folds to nothing ("-", a lone
+ * accent), which would be `LIKE '%%'` and match everybody. Still unfolded:
+ * Postgres folds them, as it folds the names.
+ */
 export function peopleQueryWords(term: string): string[] {
   return term
     .split(/\s+/)
-    .filter((w) => w !== "" && !NOTHING_TO_FOLD.test(w))
+    .filter((w) => foldName(w) !== "")
     .slice(0, MAX_QUERY_WORDS);
 }
 
@@ -71,5 +101,6 @@ export function peopleNameTier(nameFold: PgColumn | SQL, term: string): SQL<numb
  * one-letter words, not two letters of a name.
  */
 export function peopleTermLongEnough(term: string, min: number): boolean {
-  return peopleQueryWords(term).some((w) => [...w].length >= min);
+  // Letters as folded, word by word: "j." and "o'" are one letter, "aa" for å is still one word of two.
+  return peopleQueryWords(term).some((w) => foldName(w).trim().split(" ").some((part) => [...part].length >= min));
 }

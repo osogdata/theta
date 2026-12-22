@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ThetaError } from "@theta/api-client";
+import { ThetaError, type Page } from "@theta/api-client";
 import { searchRecipients, type UserSearchResult } from "../api/messages";
 import { errorText } from "../errors";
 import { useDebounced } from "./useDebounced";
@@ -60,10 +60,12 @@ export function useRecipientSearch(
 } {
   const typed = term.trim();
   const trimmed = useDebounced(typed, 200);
-  const book = useContactBook();
+  const book = useContactBook(typed.length > 0 || browse);
+  const qc = useQueryClient();
+  const scope = [inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0] as const;
   const { data, error, isError, isFetching, isPaused } = useQuery({
     // The group and the event go in the key: one invite list is not another's, nor Ny besked's.
-    queryKey: ["v1", "recipients", trimmed, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0],
+    queryKey: ["v1", "recipients", trimmed, ...scope],
     queryFn: () => searchRecipients(trimmed, inGroup, includeSelf, sharedGroupsOnly, notInGroup, invitableToEvent),
     enabled: trimmed.length > 0 || browse,
     staleTime: 60 * 1000,
@@ -87,8 +89,15 @@ export function useRecipientSearch(
    * each (`contactsFirst`).
    *
    * A list with rules of its own (a group's members, a group's invitation,
-   * an event's) drops a contact its answer leaves out, so somebody the send
-   * would refuse is only ever on screen until the server has said so.
+   * an event's) shows only the contacts an answer for THIS list has already
+   * offered (`confirmed`): the browse answer as the picker opens lists every
+   * contact it would take, so after it they show at once as the name is
+   * typed. Never one it has not offered: Enter takes the first row, and an
+   * event's invitation drops somebody it would refuse without a word.
+   *
+   * Any list drops a contact that a certain answer to the term in the field
+   * left out (deactivated, suspended, not reachable): `contactsFirst` says
+   * when an answer is certain.
    *
    * An answer to a shorter term, shown while the debounce runs, keeps only
    * the people the term in the field still matches, in its order: otherwise
@@ -106,15 +115,21 @@ export function useRecipientSearch(
     const still = new Set(matchPeople(data.items, typed).map((u) => u.id));
     return data.items.filter((u) => still.has(u.id));
   }, [data, current, typed]);
-  const results = useMemo(
-    () =>
-      contactsFirst(local, remote, {
-        restricted: restricted && current,
-        hasMore: data?.hasMore,
-        isContact: (u) => u.isContact,
-      }),
-    [local, remote, restricted, current, data?.hasMore],
-  );
+  // Read from the cache at each render: whom this list's answers, of any term, have offered.
+  const confirmed = restricted
+    ? new Set(
+        qc
+          .getQueriesData<Page<UserSearchResult>>({ queryKey: ["v1", "recipients"] })
+          .filter(([key]) => key.length === 3 + scope.length && scope.every((part, i) => key[3 + i] === part))
+          .flatMap(([, page]) => page?.items.map((u) => u.id) ?? []),
+      )
+    : undefined;
+  const results = contactsFirst(local, remote, {
+    current,
+    hasMore: data?.hasMore,
+    confirmed,
+    isContact: (u) => u.isContact,
+  });
   return { results: results.length ? results : EMPTY, truncated: current && !!data?.hasMore, answered, failed };
 }
 

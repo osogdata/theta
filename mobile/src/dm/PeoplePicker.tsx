@@ -68,7 +68,9 @@ const retrySearch = (n: number, e: unknown) => !(e instanceof ApiError && e.stat
  * under them, narrowed to what is typed now: the server and the phone match
  * alike, so those rows still match, and the list does not empty and refill
  * at each letter. A scope with rules of its own (a group's members, a group's
- * or an event's invitation) drops a contact its answer leaves out.
+ * or an event's invitation) shows only contacts its answers have offered
+ * (`offeredIn`), and any list drops a contact a certain answer to what is
+ * typed now leaves out (`contactsFirst`).
  *
  * `typed`: something is typed, so `results` is the list to draw. `answered`:
  * the server has answered what is typed now, and only then may "nobody" be
@@ -93,19 +95,22 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
   });
   // Never another scope's answer: a group's members are not an invitation's.
   const data = answer?.scope === scopeKey ? answer : undefined;
-  const contacts = useContactRows();
+  const qc = useQueryClient();
+  const contacts = useContactRows(typed.length > 0);
   const answered = !!typed && data?.term === typed;
-  const results = useMemo(() => {
-    if (!typed) return [];
-    const restricted = !!(inGroup || sharedGroupsOnly || notInGroup || invitableToEvent);
-    const remote = !data ? undefined : answered ? data.items : narrowTo(data.items, typed);
-    return contactsFirst(matchPeople(contacts, typed), remote, {
-      // Only an answer to what is typed now can say a contact is not in the scope.
-      restricted: restricted && answered,
-      hasMore: data?.hasMore,
-      isContact: (u) => u.isContact,
-    });
-  }, [typed, data, answered, contacts, inGroup, sharedGroupsOnly, notInGroup, invitableToEvent]);
+  const restricted = !!(inGroup || sharedGroupsOnly || notInGroup || invitableToEvent);
+  const remote = !typed || !data ? undefined : answered ? data.items : narrowTo(data.items, typed);
+  // A scope with rules of its own shows only the contacts its answers have offered (read at each render).
+  const confirmed = restricted ? offeredIn(qc, { inGroup: inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup: notInGroup ?? "", invitableToEvent: invitableToEvent ?? 0 }) : undefined;
+  const results = !typed
+    ? []
+    : contactsFirst(matchPeople(contacts, typed), remote, {
+        // Only an answer to what is typed now can say a contact is not offered.
+        current: answered,
+        hasMore: data?.hasMore,
+        confirmed,
+        isContact: (u) => u.isContact,
+      });
   /** Why the search failed, or cannot go out (offline) — never "nobody" (OSO-1172). */
   const failed: SearchFailure | null =
     typed === debounced && !!typed && !answered && ((isError && !isFetching) || isPaused)
@@ -127,9 +132,10 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
  * and by a sent invitation; otherwise kept a minute.
  *
  * At once from the contact book (OSO-2363), A-Å, until that answer comes:
- * then as the answer has them, in the book's order, and in a scope with rules
- * of its own without those it left out (the answer with no term lists every
- * contact in the scope, so one missing from it is not in the scope).
+ * then as the answer has them, in the book's order, without those it left
+ * out (it lists every contact it would offer, so one missing from it is not
+ * offered: deactivated, suspended, outside the scope). A scope with rules of
+ * its own never shows a contact none of its answers offered (`offeredIn`).
  */
 export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false, notInGroup?: string, invitableToEvent?: number): UserSearchResult[] {
   const api = useApi();
@@ -141,14 +147,43 @@ export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false
     retry: retrySearch,
   });
   const book = useContactRows(enabled);
-  return useMemo(
-    () =>
-      contactsFirst(book, data?.filter((u) => u.isContact), {
-        restricted: !!(sharedGroupsOnly || notInGroup || invitableToEvent),
-        isContact: (u) => u.isContact,
-      }),
-    [book, data, sharedGroupsOnly, notInGroup, invitableToEvent],
-  );
+  const qc = useQueryClient();
+  const restricted = !!(sharedGroupsOnly || notInGroup || invitableToEvent);
+  // The answer with no term lists every contact it would offer: complete, so it drops the rest.
+  return contactsFirst(book, data?.filter((u) => u.isContact), {
+    current: data !== undefined,
+    confirmed: restricted
+      ? offeredIn(qc, { inGroup: "", includeSelf: false, sharedGroupsOnly, notInGroup: notInGroup ?? "", invitableToEvent: invitableToEvent ?? 0 })
+      : undefined,
+    isContact: (u) => u.isContact,
+  });
+}
+
+/**
+ * WHOM THIS SCOPE'S ANSWERS HAVE OFFERED, of any term (OSO-2363): the only
+ * contacts a list with rules of its own (a group's members, a group's or an
+ * event's invitation) may show before, or without, its answer to what is
+ * typed. A tap there sends at once, and an event's invitation drops somebody
+ * it would refuse without a word. Both keys of `["dm", "recipients"]`: a
+ * search's (`useRecipientSearch`) and the list with nothing typed
+ * (`useContactSuggestions`, which has no group and never the reader).
+ */
+function offeredIn(
+  qc: ReturnType<typeof useQueryClient>,
+  scope: { inGroup: string; includeSelf: boolean; sharedGroupsOnly: boolean; notInGroup: string; invitableToEvent: number },
+): Set<number> {
+  const parts = [scope.inGroup, scope.includeSelf, scope.sharedGroupsOnly, scope.notInGroup, scope.invitableToEvent];
+  const ids = new Set<number>();
+  for (const [key, data] of qc.getQueriesData<unknown>({ queryKey: ["dm", "recipients"] })) {
+    const rows =
+      key.length === 3 + parts.length && typeof key[2] === "string" && parts.every((p, i) => key[3 + i] === p)
+        ? (data as { items?: UserSummary[] } | undefined)?.items
+        : key.length === 6 && key[2] === null && scope.inGroup === "" && !scope.includeSelf && parts.slice(2).every((p, i) => key[3 + i] === p)
+          ? (data as UserSummary[] | undefined)
+          : undefined;
+    for (const u of rows ?? []) ids.add(u.id);
+  }
+  return ids;
 }
 
 /**

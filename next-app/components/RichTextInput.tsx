@@ -1184,9 +1184,14 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
           // permanent, where the old newline was harmless. Only where they can
           // come — @ mentions need a group (without one there are none, and an
           // open "@niels" must not swallow Enter for good); emoji are waiting
-          // for the catalog.
+          // for the catalog. Answered with nobody ("@lisa kommer", OSO-2363),
+          // or failed, nothing is on its way: Enter sends.
           const mentionPending =
-            (groupId !== undefined || grouplessEventId != null) && mentionStart >= 0 && mentionQuery.length > 0 && mentionRows.length === 0;
+            (groupId !== undefined || grouplessEventId != null) &&
+            mentionStart >= 0 &&
+            mentionQuery.length > 0 &&
+            mentionRows.length === 0 &&
+            !mentionSettled;
           const emojiPending = emojiLoading && (emojiQuery?.length ?? 0) >= 2;
           const queryOpen = mentionPending || emojiPending;
           if (
@@ -1245,6 +1250,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
       [
         mentionActive,
         mentionRows,
+        mentionSettled,
         mentionIndex,
         handleMentionSelect,
         emojiQuery,

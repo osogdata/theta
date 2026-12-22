@@ -124,13 +124,29 @@ export function useSiteSearch(
    * the two share). The server ranks contacts above every other hit too, so
    * nothing moves when it answers. The header's preview keeps its few people.
    */
-  const book = useContactBook();
   const typed = term.trim();
-  const mine = useMemo(
-    () => (people || type === "users") && !inGroup && typed ? matchPeople(book, typed).slice(0, perType ?? PAGE_SIZE) : [],
-    [book, typed, people, type, inGroup, perType],
+  const withPeople = (people || type === "users") && !inGroup;
+  // Read once people are searched for, and kept: not for every page with a header.
+  const book = useContactBook(withPeople && typed.length > 0);
+  const matched = useMemo(
+    () => (withPeople && typed ? matchPeople(book, typed).slice(0, perType ?? PAGE_SIZE) : []),
+    [book, typed, withPeople, perType],
   );
   const served = query.data?.pages.flatMap((page) => page.items);
+  /**
+   * A complete answer to the term in the field, or one with a stranger in
+   * it, names every contact the server would show (it ranks them above
+   * everything): a contact missing from it is not one (deactivated,
+   * suspended), and goes.
+   */
+  const mine = useMemo(() => {
+    if (!served || trimmed !== typed) return matched;
+    const users = served.filter((hit) => hit.resultType === "user");
+    const contacts = new Set(book.map((u) => u.id));
+    if (query.hasNextPage && users.every((hit) => contacts.has(hit.id))) return matched;
+    const found = new Set(users.map((hit) => hit.id));
+    return matched.filter((u) => found.has(u.id));
+  }, [matched, served, trimmed, typed, book, query.hasNextPage]);
   const loaded = useMemo(() => {
     const answer = served ?? [];
     if (mine.length === 0) return answer;

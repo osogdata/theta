@@ -79,9 +79,10 @@ describe("contactsFirst", () => {
     { id: 2, isContact: true, from: "local" },
   ];
   const isContact = (r: Row) => r.isContact;
+  const ids = (rows: Row[]) => rows.map((r) => r.id);
 
-  it("shows the contacts alone before the answer", () => {
-    expect(contactsFirst(local, undefined, { restricted: true, isContact })).toEqual(local);
+  it("shows the contacts alone before the answer, in a list that offers every contact", () => {
+    expect(contactsFirst(local, undefined, { isContact })).toEqual(local);
   });
 
   it("puts the answer below, once each, the server's row in the contact's place", () => {
@@ -89,22 +90,28 @@ describe("contactsFirst", () => {
       { id: 3, isContact: false, from: "remote" },
       { id: 1, isContact: true, from: "remote" },
     ];
-    expect(contactsFirst(local, remote, { restricted: false, isContact }).map((r) => `${r.id}${r.from}`)).toEqual([
+    expect(contactsFirst(local, remote, { current: true, hasMore: true, isContact }).map((r) => `${r.id}${r.from}`)).toEqual([
       "1remote",
-      "2local",
       "3remote",
     ]);
   });
 
-  it("drops a contact a list with its own rules left out", () => {
-    const remote: Row[] = [{ id: 1, isContact: true, from: "remote" }, { id: 3, isContact: false, from: "remote" }];
-    expect(contactsFirst(local, remote, { restricted: true, hasMore: true, isContact }).map((r) => r.id)).toEqual([1, 3]);
-    expect(contactsFirst(local, [remote[0]!], { restricted: true, isContact }).map((r) => r.id)).toEqual([1]);
+  it("drops a contact a certain answer to the term in the field left out, in every list", () => {
+    const remote: Row[] = [{ id: 1, isContact: true, from: "remote" }];
+    expect(ids(contactsFirst(local, remote, { current: true, isContact }))).toEqual([1]);
+    // Cut off among the contacts: cannot tell, keeps them.
+    expect(ids(contactsFirst(local, remote, { current: true, hasMore: true, isContact }))).toEqual([1, 2]);
+    // An earlier term's answer drops nobody.
+    expect(ids(contactsFirst(local, remote, { isContact }))).toEqual([1, 2]);
   });
 
-  it("keeps it when the answer was cut off among the contacts", () => {
+  it("never shows a contact a list with rules of its own has not confirmed, not even before or without an answer", () => {
+    const confirmed = new Set([2]);
+    expect(ids(contactsFirst(local, undefined, { confirmed, isContact }))).toEqual([2]);
+    // A cut-off answer of contacts alone keeps only the confirmed ones, and adds what it offered.
     const remote: Row[] = [{ id: 1, isContact: true, from: "remote" }];
-    expect(contactsFirst(local, remote, { restricted: true, hasMore: true, isContact }).map((r) => r.id)).toEqual([1, 2]);
+    expect(ids(contactsFirst(local, remote, { current: true, hasMore: true, confirmed, isContact }))).toEqual([1, 2]);
+    expect(ids(contactsFirst(local, [], { current: true, confirmed, isContact }))).toEqual([]);
   });
 });
 

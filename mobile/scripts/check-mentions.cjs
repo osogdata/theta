@@ -86,30 +86,44 @@ eq(m.trimMention("@Ann]a B", "@Ann]a ", [{ id: 3, name: "Ann]a B" }]), null);
 
 // The autocomplete.
 // Typing, one change at a time: the text and the caret, as the field reports them.
-const typeOut = (text, shown = () => true) => {
+// A keystroke is two changes, in either order by platform: both are typed out.
+const typeOut = (text, shown = () => true, caretFirst = false) => {
   let open = null;
   let prev = "";
+  const drawn = () => (open ? { query: open.query, any: shown(open.query) } : null);
   for (const ch of text) {
     const next = prev + ch;
-    open = session.mentionStep(open, next, prev.length, null); // the text first
-    open = session.mentionStep(open, next, next.length, open ? { query: open.query, any: shown(open.query) } : null); // then the caret
+    if (caretFirst) {
+      open = session.mentionStep(open, prev, next.length, drawn()); // the caret first, past the old text's end
+      open = session.mentionStep(open, next, next.length, drawn()); // then the text
+    } else {
+      open = session.mentionStep(open, next, prev.length, null); // the text first
+      open = session.mentionStep(open, next, next.length, drawn()); // then the caret
+    }
     prev = next;
   }
   return open && open.query;
 };
-eq(typeOut("Hej @An"), "An");
-eq(typeOut("@"), "");
-eq(typeOut("mail@an"), null);
-eq(typeOut("@chem niels"), "chem niels"); // past a space while somebody matches
-eq(typeOut("@chem niels ø"), "chem niels ø"); // three words
-eq(typeOut("@chem niels ørbæk "), null); // a fourth would start: closed
-eq(typeOut("@xyz q", (q) => !q.startsWith("xyz")), null); // nobody for "xyz": the space closes it
-eq(typeOut("Hej @Anna Holm "), "Anna Holm "); // typed, not picked: still open
+for (const caretFirst of [false, true]) {
+  const typed = (text, shown) => typeOut(text, shown, caretFirst);
+  eq(typed("Hej @An"), "An");
+  eq(typed("@"), "");
+  eq(typed("mail@an"), null);
+  eq(typed("@chem niels"), "chem niels"); // past a space while somebody matches
+  eq(typed("@chem niels ø"), "chem niels ø"); // three words
+  eq(typed("@chem niels ørbæk "), null); // a fourth would start: closed
+  eq(typed("@xyz q", (q) => !q.startsWith("xyz")), null); // nobody for "xyz": the space closes it
+  eq(typed("Hej @Anna Holm "), "Anna Holm "); // typed, not picked: still open
+}
 // The caret moved away: a query with a space is not picked up again.
 const typed = { start: 0, query: "chem ni", text: "@chem ni", caret: 8, typed: false };
 const moved = session.mentionStep(typed, "@chem ni", 3, null);
 eq(moved.query, "ch");
 eq(session.mentionStep(moved, "@chem ni", 8, null), null); // and back: plain text now
+// Caret first, then a second caret move with no text: that was the caret moving away.
+const ahead = session.mentionStep(typed, "@chem ni", 7, null);
+eq(ahead.query, "chem ni");
+eq(session.mentionStep(ahead, "@chem ni", 6, null), null);
 eq(session.mentionStep(null, "Hej @Anna Holm ", 15, null), null); // after a pick
 eq(m.insertMention("Hej @An tak", { start: 4 }, 7, "Anna Holm"), { text: "Hej @Anna Holm  tak", caret: 15 });
 eq(m.keptMentions("Hej @Anna Hol", [ANNA]), []);

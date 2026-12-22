@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
-import { peopleQueryWords } from "../src/db/people-match.ts";
+import { foldName, peopleQueryWords, peopleTermLongEnough } from "../src/db/people-match.ts";
 import { admin, closeFactories } from "./factories.ts";
 
 /**
@@ -27,9 +27,20 @@ describe("people_fold()", () => {
     expect(rows.map((r, i) => [cases[i]![0], r.folded])).toEqual(cases);
   });
 
-  it("splits a term into words as queryWords does, dropping words of separators only", () => {
+  it("folds every shared case in TypeScript as Postgres does", () => {
+    expect(cases.map(([input]) => [input, foldName(input)])).toEqual(cases);
+  });
+
+  it("splits a term into words as queryWords does, dropping words that fold to nothing", () => {
     expect(peopleQueryWords("  chem   niels ")).toEqual(["chem", "niels"]);
     expect(peopleQueryWords("anne-m - %% Hansen")).toEqual(["anne-m", "Hansen"]);
+    // A lone accent folds to nothing: `LIKE '%%'` would match everybody.
+    expect(peopleQueryWords("\u0301 lisa")).toEqual(["lisa"]);
     expect(peopleQueryWords("a b c d e f g h")).toHaveLength(6);
+  });
+
+  it("counts a word's letters as folded for the two-letter rule", () => {
+    for (const term of ["a.", "j.", "o'", "a b", "\u0301\u0301", "-x-"]) expect([term, peopleTermLongEnough(term, 2)]).toEqual([term, false]);
+    for (const term of ["jo", "å", "a bo", "anne-m"]) expect([term, peopleTermLongEnough(term, 2)]).toEqual([term, true]);
   });
 });

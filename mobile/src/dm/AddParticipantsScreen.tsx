@@ -320,7 +320,14 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
             <Loader />
           ) : null
         }
-        ListFooterComponent={typed && hasMore ? <TypeMore /> : null}
+        ListFooterComponent={
+          // Under your contacts too (OSO-2363): the rest of the list is missing, and says why.
+          typed && failed && results.length > 0 ? (
+            <Text style={[styles.empty, { color: t.muted }]}>{typeof failed === "object" ? failed.said : tp.failed(failed)}</Text>
+          ) : typed && hasMore ? (
+            <TypeMore />
+          ) : null
+        }
         renderItem={({ item }) => <PersonRow user={item} onPress={() => pick(item)} />}
       />
     </View>

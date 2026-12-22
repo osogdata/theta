@@ -41,15 +41,23 @@
 -- the two joined by a space are exactly `name` folded (the fold trims and
 -- joins white space), and an empty name is ''.
 --
--- Expand-only: a column nobody reads yet, a function, a trigger.
+-- Expand-only: a column nobody reads yet, a function, a trigger. The ADD
+-- COLUMN and the trigger take `users`' exclusive lock for a moment: wait at
+-- most 5 s for it, rather than queue every sign-in behind a long transaction.
+
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 
 CREATE OR REPLACE FUNCTION people_fold(s text) RETURNS text
 LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
-  SELECT rtrim(' ' || btrim(regexp_replace(regexp_replace(replace(
+  SELECT rtrim(' ' || btrim(regexp_replace(regexp_replace(replace(replace(
            replace(replace(replace(replace(public.search_fold(s), 'ø', 'o'), 'oe', 'o'), 'æ', 'ae'), 'å', 'aa'),
+           'ς', 'σ'),  -- JavaScript lowers a word-final Σ to ς, Postgres to σ: one letter.
            '\', ' '),
          '[''’`]', '', 'g'),
-       '[-‐–—.,()/_&+%"[:space:]]+', ' ', 'g')))
+       -- The white space LISTED, as `foldName` lists it: `[:space:]` leaves out
+       -- the no-break spaces (U+00A0, U+202F) JavaScript's `\s` takes.
+       U&'[-\2010\2013\2014.,()/_&+%" \0009\000A\000B\000C\000D\00A0\1680\2000-\200A\2028\2029\202F\205F\3000\FEFF]+',
+       ' ', 'g')))
 $$;--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "name_fold" text;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION app_users_name_fold() RETURNS trigger

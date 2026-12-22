@@ -113,15 +113,35 @@ describe("useRecipientSearch", () => {
       expect(result.current.results[0]!.sharedGroups).toEqual(shared);
     });
 
-    it("drops a contact a group invitation's answer left out, and keeps it in Ny besked", async () => {
+    it("drops a contact a complete answer left out, in Ny besked too", async () => {
       book.current = [niels, lisa];
       searchRecipientsMock.mockReset().mockResolvedValue({ items: [chemo], hasMore: false });
-      const invite = picker("chem", true);
-      await waitFor(() => expect(invite.result.current.answered).toBe(true));
-      expect(invite.result.current.results.map((u) => u.id)).toEqual([9]);
       const message = picker("chem");
+      expect(message.result.current.results.map((u) => u.id)).toEqual([1]);
       await waitFor(() => expect(message.result.current.answered).toBe(true));
-      expect(message.result.current.results.map((u) => u.id)).toEqual([1, 9]);
+      expect(message.result.current.results.map((u) => u.id)).toEqual([9]);
+      book.current = [];
+    });
+
+    it("shows a group invitation no contact its answers have not offered, not before them, nor when they fail", async () => {
+      book.current = [niels, lisa];
+      searchRecipientsMock.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+      const failing = picker("chem", true);
+      expect(failing.result.current.results).toEqual([]);
+      await waitFor(() => expect(failing.result.current.failed).toBe("offline"), { timeout: 5000 });
+      expect(failing.result.current.results).toEqual([]);
+
+      // Offered once (the list as it opens), a contact shows at the keystroke after.
+      searchRecipientsMock.mockReset().mockResolvedValueOnce({ items: [niels], hasMore: false });
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      );
+      const invite = renderHook(({ t }) => useRecipientSearch(t, undefined, false, true, true), { wrapper, initialProps: { t: "" } });
+      await waitFor(() => expect(invite.result.current.answered).toBe(true));
+      searchRecipientsMock.mockReturnValue(new Promise(() => {}));
+      invite.rerender({ t: "chem" });
+      expect(invite.result.current.results.map((u) => u.id)).toEqual([1]);
       book.current = [];
     });
   });

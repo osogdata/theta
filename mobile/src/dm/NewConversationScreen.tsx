@@ -621,7 +621,14 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
               <Text style={[styles.empty, { color: t.muted }]}>{serverMessage(membersFailed, tp.failed("theta"))}</Text>
             ) : null
           }
-          ListFooterComponent={typed && hasMore ? <TypeMore /> : null}
+          ListFooterComponent={
+            // Under your contacts too (OSO-2363): the rest of the list is missing, and says why.
+            typed && failed && results.length > 0 ? (
+              <Text style={[styles.empty, { color: t.muted }]}>{typeof failed === "object" ? failed.said : tp.failed(failed)}</Text>
+            ) : typed && hasMore ? (
+              <TypeMore />
+            ) : null
+          }
           renderItem={({ item }) =>
             "heading" in item ? (
               <Text accessibilityRole="header" style={[styles.section, { color: t.muted }]}>

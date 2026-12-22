@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { ThetaError } from "@theta/api-client";
 
 const { getMock, book } = vi.hoisted(() => ({ getMock: vi.fn(), book: { current: [] as { id: number; name: string }[] } }));
 vi.mock("../useContacts", () => ({ useContactBook: () => book.current }));
@@ -11,7 +12,7 @@ vi.mock("@/lib/api/theta", () => ({
   dataOf: (r: unknown) => r,
 }));
 
-import { useUserSearch } from "../useUserSearch";
+import { useUserSearch, useUserSearchState } from "../useUserSearch";
 
 const people = (names: string[], hasMore = false) => ({ items: names.map((name, i) => ({ id: i + 1, name })), hasMore });
 
@@ -100,5 +101,17 @@ describe("useUserSearch with contacts", () => {
     await waitFor(() => expect(result.current).toHaveLength(2));
     rerender({ t: "ann", g: 1 });
     expect(result.current).toEqual(["Annika Friis", "Anna Holm"]);
+  });
+});
+
+describe("useUserSearchState", () => {
+  it("is settled when the group's search fails: nothing more is coming, so a space may close the query", async () => {
+    getMock.mockReset().mockRejectedValue(new ThetaError({ code: "rateLimited" as never, message: "I morgen.", status: 429 }));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useUserSearchState("anna", 1), { wrapper });
+    expect(result.current.settled).toBe(false);
+    await waitFor(() => expect(result.current.settled).toBe(true));
+    expect(result.current.users).toEqual([]);
   });
 });

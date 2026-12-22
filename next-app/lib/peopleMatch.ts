@@ -14,8 +14,9 @@
  * separator ("anne-m") folds to " anne m" and matches those words in that
  * order.
  *
- * THE SERVER FOLDS WITH `people_fold()` (backend/drizzle/0234), and the two
- * must give the same answer for every name, or a contact shown at once by
+ * THE SERVER FOLDS WITH `people_fold()` (backend/drizzle/0234; its typed
+ * words with a TypeScript copy of `foldName`, backend/src/db/people-match.ts),
+ * and the two must give the same answer for every name, or a contact shown at once by
  * this file is dropped (or doubled) when the server's answer comes in.
  * `backend/test/people-fold-cases.json` is the shared list: the backend suite
  * runs it through `people_fold()` and `lib/__tests__/peopleMatch.test.ts`
@@ -26,8 +27,13 @@
 
 /** Dropped, joining the letters on either side: "O'Brien" is "obrien". */
 const DROPPED = /['’`]/g;
-/** Word breaks; also every LIKE wildcard and escape, so a folded word is safe in a pattern. */
-const SEPARATORS = /[-‐–—.,()/_&+%"\\\s]+/g;
+/**
+ * Word breaks; also every LIKE wildcard and escape, so a folded word is safe
+ * in a pattern. The white space is LISTED, not `\s`: Postgres' `[:space:]`
+ * leaves out the no-break spaces JavaScript's `\s` takes, and the two sides
+ * must break words at the same places. `people_fold()` lists the same set.
+ */
+const SEPARATORS = /[-\u2010\u2013\u2014.,()/_&+%"\\ \t\n\v\f\r\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
 
 /** `text` in the matcher's form: lower case, folded, one space before each word. Empty text is "". */
 export function foldName(text: string): string {
@@ -42,6 +48,8 @@ export function foldName(text: string): string {
     .replace(/oe/g, "o")
     .replace(/æ/g, "ae")
     .replace(/å/g, "aa")
+    // JavaScript lowers a word-final Σ to ς, Postgres always to σ: one letter.
+    .replace(/\u03c2/g, "\u03c3") // i18n-ignore: a letter folded, never shown
     .replace(DROPPED, "")
     .replace(SEPARATORS, " ")
     .trim();
@@ -69,7 +77,7 @@ export function queryWords(term: string): string[] {
  *   0  the name starts with what was typed, word by word ("lisa jen", Lisa Jensen)
  *   1  its first word starts with the first typed word
  *   2  every typed word starts some word of it
- * The server's tiers (`peopleNameRank`), so a list sorts the same either side.
+ * The server's tiers (`peopleNameTier`, backend/src/db/people-match.ts), so a list sorts the same either side.
  */
 export function matchTier(foldedName: string, words: readonly string[], foldedTerm: string): 0 | 1 | 2 | null {
   if (words.length === 0 || !words.every((w) => foldedName.includes(w))) return null;
@@ -113,37 +121,46 @@ export function matchPeople<T extends Named>(people: readonly T[], term: string)
 /**
  * YOUR CONTACTS FIRST, THEN THE SERVER'S ANSWER BELOW, ONCE EACH (R15).
  *
- * `local` is what this file matched among your contacts, shown before the
- * server has answered; `remote` is the server's answer when it has (undefined
- * before). A person in both is drawn where `local` put them, as the server
- * wrote them (it knows more about them: shared groups, the badge).
+ * `local` is what this file matched among your contacts; `remote` the
+ * server's answer as far as the list has one (undefined before any). A person
+ * in both is drawn where `local` put them, as the server wrote them (it knows
+ * more about them: shared groups, the badge); the rest of `remote` follows.
  *
- * `restricted`: a list with rules of its own (a group's invitation, an
- * event's, @-tagging inside a group) drops a contact the server left out.
- * The server ranks contacts first in every such list, so a contact missing
- * from a COMPLETE answer, or from one that went on past the contacts, was
- * left out by the rule. Only a cut-off answer made of contacts alone cannot
- * tell, and keeps them.
+ * `current`: `remote` answers the term in the field (not an earlier term's
+ * answer, narrowed). Only then may it drop a contact, and only when it is
+ * CERTAIN: complete, or going on past the contacts. The server ranks the
+ * contacts it would offer first in every people list, so a contact missing
+ * from such an answer is not one it would offer (deactivated, suspended,
+ * not in the group, already invited). A cut-off answer of contacts alone
+ * cannot tell.
+ *
+ * `confirmed`: for a list with rules of its own (a group's invitation, an
+ * event's, a group's members, @-tagging), the people an answer for THIS list
+ * has already offered. A contact outside it is never shown, not even before
+ * the server answers, nor when it fails: picking one would invite or tag
+ * somebody the rule refuses. Leave it out for a list that offers every
+ * contact you may write to (Ny besked, Søg).
  */
 export function contactsFirst<T extends { id: number }>(
   local: readonly T[],
   remote: readonly T[] | undefined,
   {
-    restricted,
+    current = false,
     hasMore = false,
+    confirmed,
     isContact,
-  }: { restricted: boolean; hasMore?: boolean; isContact: (person: T) => boolean },
+  }: { current?: boolean; hasMore?: boolean; confirmed?: ReadonlySet<number>; isContact: (person: T) => boolean },
 ): T[] {
-  if (!remote) return [...local];
-  const answered = new Map(remote.map((p) => [p.id, p]));
-  const certain = !hasMore || remote.some((p) => !isContact(p));
+  const answered = new Map((remote ?? []).map((p) => [p.id, p]));
+  const certain = !!remote && current && (!hasMore || remote.some((p) => !isContact(p)));
   const shown = local.flatMap((p) => {
     const theirs = answered.get(p.id);
     if (theirs) return [theirs];
-    return restricted && certain ? [] : [p];
+    if (certain || (confirmed && !confirmed.has(p.id))) return [];
+    return [p];
   });
   const first = new Set(shown.map((p) => p.id));
-  return [...shown, ...remote.filter((p) => !first.has(p.id))];
+  return [...shown, ...(remote ?? []).filter((p) => !first.has(p.id))];
 }
 
 /**

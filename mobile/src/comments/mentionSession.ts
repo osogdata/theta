@@ -10,10 +10,16 @@
  * the open query is carried from one step to the next: `mentionStep` takes
  * the last one and gives the next. A query with a space in it only goes on
  * from one that was open at the same `@` and only by typing: the same text
- * with the caret elsewhere is the caret moving away. A keystroke reaches the
- * field as two changes, the text and then the caret (or the other way round,
- * by platform), so a caret that catches up with text just typed is still
- * typing (`typed`).
+ * with the caret elsewhere is the caret moving away.
+ *
+ * A KEYSTROKE REACHES THE FIELD AS TWO CHANGES, IN EITHER ORDER, by
+ * platform: the text and then the caret, or the caret and then the text.
+ *   - Text first: a caret that then catches up with the text just typed is
+ *     still typing (`typed`).
+ *   - Caret first: the caret moves one place (past the end of the text, when
+ *     typing at its end) while the text is still the old one. That step keeps
+ *     the query as it was (`ahead`) and the text that follows decides. Any
+ *     other caret move is the caret moving away.
  */
 import { mentionClosesOnSpace, mentionQueryAt } from "../../../next-app/lib/peopleMatch";
 
@@ -24,6 +30,8 @@ export type MentionOpen = {
   caret: number;
   /** The text changed and the caret has not followed yet. */
   typed: boolean;
+  /** The caret moved one place and the text has not followed yet. */
+  ahead?: boolean;
 };
 
 /**
@@ -39,6 +47,11 @@ export function mentionStep(
 ): MentionOpen | null {
   // Asked again for the same change (a render repeated): the same answer.
   if (prev && text === prev.text && caret === prev.caret) return prev;
+  // Caret first: the text of the keystroke is on its way. Not twice (a second move is a move),
+  // nor when the text came first (`typed`): then the caret is catching up with it.
+  if (prev && !prev.ahead && !prev.typed && text === prev.text && caret > prev.start && (caret > text.length || Math.abs(caret - prev.caret) === 1)) {
+    return { ...prev, caret, typed: false, ahead: true };
+  }
   const textChanged = prev !== null && text !== prev.text;
   const typing = prev !== null && (textChanged || caret === prev.caret || prev.typed);
   const m = mentionQueryAt(text, caret, typing ? prev.start : null);

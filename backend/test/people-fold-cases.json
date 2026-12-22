@@ -14,5 +14,9 @@
   ["50%_rabat\\x", " 50 rabat x"],
   ["J. (Jens) Hansen", " j jens hansen"],
   ["", ""],
-  ["---", ""]
+  ["---", ""],
+  ["Anne\u00a0Marie\u202fHolm", " anne marie holm"],
+  ["Lisa\u2003Jensen\u3000", " lisa jensen"],
+  ["ΟΔΟΣ Σοφία", " οδοσ σοφια"],
+  ["\u0301", ""]
 ]

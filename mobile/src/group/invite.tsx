@@ -127,7 +127,11 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
         {(sending || (isFetching && !!typed)) && <ActivityIndicator />}
       </View>
       {open && people.map((u) => <PersonRow key={u.id} user={u} onPress={() => void send({ userId: u.id })} />)}
-      {open && hasMore && people.length > 0 && <TypeMore />}
+      {open && hasMore && people.length > 0 && !failed && <TypeMore />}
+      {/* Under the contacts it already offered (OSO-2363): the rest is missing, and says why. */}
+      {open && !!typed && !!failed && people.length > 0 && (
+        <Text style={[styles.none, { color: t.muted }]}>{typeof failed === "object" ? failed.said : tp.failed(failed)}</Text>
+      )}
       {open && email && <ButtonRow icon="mail-outline" label={tm.sendInvitationTo(email)} onPress={() => void send({ email })} />}
       {/* Only for an answer to what is typed now. */}
       {open && !!typed && (answered || !!failed) && people.length === 0 && !email && (

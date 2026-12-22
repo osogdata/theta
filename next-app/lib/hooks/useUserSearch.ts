@@ -109,7 +109,8 @@ export function useUserSearchState(
    * group has listed them (`known`), or the event's people do; otherwise the
    * server's answer brings them, first, as it ranks contacts first.
    */
-  const book = useContactBook();
+  // Read once an @-query is typed, not for every composer on the page.
+  const book = useContactBook(active && term.length > 0);
   const contacts = useMemo(() => new Set(book.map((u) => u.id)), [book]);
   const localResults = useMemo(
     () => (eventPeople && term.length >= 1 ? filterLocally(eventPeople, term, contacts) : EMPTY),
@@ -125,7 +126,7 @@ export function useUserSearchState(
   const key = (t: string) => ["v1", "user-search", ref, t];
   const complete = Array.from({ length: term.length }, (_, i) => qc.getQueryData<Page<UserSummary>>(key(term.slice(0, i + 1))))
     .find((page) => page && !page.hasMore);
-  const { data: remote } = useQuery({
+  const { data: remote, isError: failed } = useQuery({
     queryKey: key(debounced),
     queryFn: () => searchUsers(ref, debounced),
     enabled: active && ref.length > 0 && debounced.length >= 1 && !complete,
@@ -139,13 +140,15 @@ export function useUserSearchState(
   const known = new Set(
     qc.getQueriesData<Page<UserSummary>>({ queryKey: ["v1", "user-search", ref] }).flatMap(([, page]) => page?.items.map((u) => u.id) ?? []),
   );
-  const mine = matchPeople(book.filter((u) => known.has(u.id)), term);
+  const mine = matchPeople(book, term);
   const answer = debounced === term ? remote : undefined;
   const users = contactsFirst<UserSummary>(mine, answer?.items, {
-    restricted: true,
+    current: answer !== undefined,
     hasMore: answer?.hasMore,
+    confirmed: known,
     isContact: (u) => contacts.has(u.id),
   }).slice(0, MAX_SUGGESTIONS);
   // No group, nothing to ask: settled on nobody (`GET /users` needs a scope).
-  return { users, settled: answer !== undefined || ref.length === 0 };
+  // A failed search is settled too: nothing more is coming (a 429 lasts the day).
+  return { users, settled: answer !== undefined || ref.length === 0 || (debounced === term && failed) };
 }

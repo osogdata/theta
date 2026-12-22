@@ -28,7 +28,7 @@ import {
 import type { Block } from "../lib/body-blocks.ts";
 import { cancellable, type DataContext } from "./context.ts";
 import { contactOfViewerSql } from "./users.ts";
-import { peopleNameMatch, peopleNameTier } from "../db/people-match.ts";
+import { peopleNameMatch, peopleNameTier, peopleTermLongEnough } from "../db/people-match.ts";
 import type { Locale } from "../lib/i18n.ts";
 
 /**
@@ -1699,7 +1699,7 @@ export async function searchRanked(
    * PEOPLE (OSO-1427), in the same ranking as everything else (Niels,
    * 2026-11-11: a separate block on top read as odd). Only when asked for,
    * never for an anonymous viewer, never inside `inGroup`, never for a term
-   * under `PEOPLE_SEARCH_MIN_LENGTH`.
+   * without a word of `PEOPLE_SEARCH_MIN_LENGTH` letters, as folded (`peopleTermLongEnough`).
    *
    * WHO CAN BE FOUND: everybody who can be reached (DS13: not deleted,
    * deactivated or staged; not suspended; not a bot), EXCEPT somebody who
@@ -1743,7 +1743,7 @@ export async function searchRanked(
    * row-level-security check, before any name was looked at. The order is the
    * same: a person outside the candidates was never a hit.
    */
-  if (wanted.has("users") && viewer != null && inGroup == null && opts.term.length >= PEOPLE_SEARCH_MIN_LENGTH) {
+  if (wanted.has("users") && viewer != null && inGroup == null && peopleTermLongEnough(opts.term, PEOPLE_SEARCH_MIN_LENGTH)) {
     ctes.push(sql`people_mine AS (
       SELECT m.group_id,
              1.0 / greatest(app_group_member_count(m.group_id), 1) AS weight

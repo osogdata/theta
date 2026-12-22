@@ -204,7 +204,11 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
           ))}
         </Section>
       )}
-      {!full && searched && hasMore && people.length > 0 && <TypeMore />}
+      {!full && searched && hasMore && people.length > 0 && !failed && <TypeMore />}
+      {/* Under the contacts it already offered (OSO-2363): the rest is missing, and says why. */}
+      {!full && searched && !!failed && people.length > 0 && (
+        <Text style={[styles.none, { color: t.muted }]}>{typeof failed === "object" ? failed.said : tp.failed(failed)}</Text>
+      )}
       {!full && searched && people.length === 0 && (
         <Text style={[styles.none, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : ta.noPeopleFound}</Text>
       )}
