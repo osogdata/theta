@@ -575,6 +575,7 @@ describe("RLS coverage", () => {
     "post_reads",
     "posts",
     "reactions",
+    "site_settings",
     "user_emoji_frequencies",
     "user_features",
     "user_profiles",

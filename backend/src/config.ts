@@ -266,7 +266,6 @@ const schema = z.object({
    * everybody brought a crowd. Set it on the ConfigMap; no deploy needed.
    */
   THETA_PEOPLE_YOU_KNOW: booleanish.default(true),
-  THETA_SEARCH_PROVIDER: z.enum(["legacy", "shadow", "corpus"]).default("legacy"),
   /** Lifetime of a `_t` session cookie. Discourse used a year; so do we. */
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(365),
   /**

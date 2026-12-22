@@ -595,6 +595,7 @@ export type SecurityEventKind =
   | "theta_verification_granted"
   | "theta_verification_revoked"
   | "review_account_set"
+  | "search_provider_set"
   | "two_step_reset_mitid"
   | "two_step_reset_by_admin"
   // Verified names' support acts (drizzle/0199-0201), on main before two-step reached them.

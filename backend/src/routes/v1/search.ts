@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { config } from "../../config.ts";
+import * as siteSettings from "../../data/site-settings.ts";
 import { shadowSearch } from "../../modules/discovery/shadow.ts";
 import { discoveryRepo, eventsRepo, usersRepo } from "../../data/index.ts";
 import {
@@ -249,7 +249,7 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
        * while `?types=posts` does not.
        */
       const inGroup = query.inGroup;
-      const provider = config().THETA_SEARCH_PROVIDER;
+      const { searchProvider: provider } = await request.data(siteSettings.read);
       const corpus = provider === "corpus";
       const fingerprint = cursorFingerprint(
         "search",

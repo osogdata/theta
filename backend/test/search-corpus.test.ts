@@ -2,7 +2,6 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import postgres from "postgres";
 import { admin, closeFactories, createGroup, createMembership, createPost, createUser, uniq } from "./factories.ts";
 import { maintain } from "../tools/search/backfill.ts";
-import { config, resetConfig } from "../src/config.ts";
 import { shadowSearch } from "../src/modules/discovery/shadow.ts";
 import type { SearchPage } from "../src/data/discovery.ts";
 
@@ -159,13 +158,11 @@ describe("search projection", () => {
   });
 });
 
-it("validates the provider and defaults to legacy", () => {
-  try {
-    vi.stubEnv("THETA_SEARCH_PROVIDER", undefined); resetConfig();
-    expect(config().THETA_SEARCH_PROVIDER).toBe("legacy");
-    vi.stubEnv("THETA_SEARCH_PROVIDER", "other"); resetConfig();
-    expect(() => config()).toThrow();
-  } finally { vi.unstubAllEnvs(); resetConfig(); }
+it("seeds one legacy provider and denies unprivileged changes", async () => {
+  expect(await app`SELECT search_provider FROM site_settings`).toEqual([{ search_provider: "legacy" }]);
+  await expect(admin`UPDATE site_settings SET search_provider='other'`).rejects.toMatchObject({ code: "23514" });
+  await expect(admin`INSERT INTO site_settings (singleton) VALUES (false)`).rejects.toMatchObject({ code: "23514" });
+  expect(await app`UPDATE site_settings SET search_provider='shadow' RETURNING search_provider`).toHaveLength(0);
 });
 
 it("logs only comparison counts, ordering and safe outcomes", async () => {

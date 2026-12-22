@@ -1,16 +1,17 @@
 import type { FastifyInstance } from "fastify";
 import { PEOPLE_PER_DAY } from "../src/modules/users/people-allowance.ts";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sql, type SQL } from "drizzle-orm";
 import { ANONYMOUS, cancellable, withData } from "../src/data/context.ts";
 import { discoveryRepo } from "../src/data/index.ts";
 import { toPrefixTsQuery } from "../src/modules/discovery/tsquery.ts";
 import { serializeSearchHit } from "../src/modules/discovery/serialize.ts";
 import { buildServer } from "../src/server.ts";
-import { config } from "../src/config.ts";
+import * as shadow from "../src/modules/discovery/shadow.ts";
 import {
   admin,
   closeFactories,
+  restoreSiteSettings,
   createGroup,
   createMembership,
   createPost,
@@ -202,24 +203,40 @@ afterAll(async () => {
 });
 
 describe("search providers", () => {
-  it("keeps legacy cursors in shadow, rejects cross-provider cursors in both directions", async () => {
-    const cfg = config(), original = cfg.THETA_SEARCH_PROVIDER;
+  const setProvider = (provider: string) => admin`UPDATE site_settings SET search_provider=${provider}`;
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await restoreSiteSettings();
+  });
+
+  it("samples only first pages in shadow without changing results", async () => {
+    const compare = vi.spyOn(shadow, "shadowSearch").mockResolvedValue(undefined);
     const url = `/api/v1/search?q=${TERM}&limit=1`;
-    try {
-      cfg.THETA_SEARCH_PROVIDER = "legacy";
-      const legacy = (await get(url, member)).json().page.nextCursor;
-      cfg.THETA_SEARCH_PROVIDER = "shadow";
-      expect((await get(`${url}&cursor=${legacy}`, member)).statusCode).toBe(200);
-      cfg.THETA_SEARCH_PROVIDER = "corpus";
-      expect((await get(`${url}&cursor=${legacy}`, member)).json().error.code).toBe("cursorMismatch");
-      const next = (await get(url, member)).json().page.nextCursor;
-      cfg.THETA_SEARCH_PROVIDER = "legacy";
-      expect((await get(`${url}&cursor=${next}`, member)).json().error.code).toBe("cursorMismatch");
-    } finally { cfg.THETA_SEARCH_PROVIDER = original; }
+    const legacy = (await get(url, member)).json();
+    await setProvider("shadow");
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.05);
+    await get(url, member);
+    expect(compare).not.toHaveBeenCalled();
+    random.mockReturnValue(0.049);
+    expect((await get(url, member)).json().data).toEqual(legacy.data);
+    expect(compare).toHaveBeenCalledTimes(1);
+    await get(`${url}&cursor=${legacy.page.nextCursor}`, member);
+    expect(compare).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps legacy cursors in shadow, rejects cross-provider cursors in both directions", async () => {
+    const url = `/api/v1/search?q=${TERM}&limit=1`;
+    const legacy = (await get(url, member)).json().page.nextCursor;
+    await setProvider("shadow");
+    expect((await get(`${url}&cursor=${legacy}`, member)).statusCode).toBe(200);
+    await setProvider("corpus");
+    expect((await get(`${url}&cursor=${legacy}`, member)).json().error.code).toBe("cursorMismatch");
+    const next = (await get(url, member)).json().page.nextCursor;
+    await setProvider("legacy");
+    expect((await get(`${url}&cursor=${next}`, member)).json().error.code).toBe("cursorMismatch");
   });
 
   it("pages five kinds and highlights original accents without exposing HTML metadata", async () => {
-    const cfg = config(), original = cfg.THETA_SEARCH_PROVIDER;
     const name = "Zébracafé";
     const g = await createGroup({ name });
     await createMembership(member.id, g.id);
@@ -227,26 +244,24 @@ describe("search providers", () => {
     const post = await createPost({ groupId: g.id, authorId: member.id, bodyRaw: name, bodyHtml: `<p title='zqhiddenfield'>${name}</p>` });
     const comment = await createPost({ groupId: g.id, authorId: member.id, parentId: post, bodyRaw: name.normalize("NFD") });
     const event = await seedEvent({ title: name, groupId: g.id, authorId: member.id, isPrivate: false });
-    try {
-      cfg.THETA_SEARCH_PROVIDER = "corpus";
-      const url = "/api/v1/search?q=ZEBRACAFE&types=posts,comments,events,users,groups";
-      const found: string[] = [];
-      let cursor = "";
-      for (let i=0; i<6; i++) {
-        const page = (await get(`${url}&limit=1${cursor}`, member)).json();
-        found.push(...ids(page));
-        if (!page.page.hasMore) break;
-        cursor = `&cursor=${encodeURIComponent(page.page.nextCursor)}`;
-      }
-      expect(found.sort()).toEqual([`group:${g.id}`,`user:${user.id}`,`event:${event}`,`post:${post}`,`comment:${comment}`].sort());
-      const hits = (await get(`${url}&inGroup=${g.id}`, member)).json();
-      expect(ids(hits).sort()).toEqual([`event:${event}`,`post:${post}`,`comment:${comment}`].sort());
-      const snippet = hits.data.find((r: { id: number }) => r.id === post).snippet;
-      expect(snippet.text.slice(snippet.highlights[0].start, snippet.highlights[0].end)).toBe(name);
-      expect(ids((await get('/api/v1/search?q=zqhiddenfield', member)).json())).toEqual([]);
-      expect(ids((await get(`/api/v1/search?q=${encodeURIComponent(name.normalize('NFD'))}&types=posts,comments`, member)).json()).sort())
-        .toEqual([`post:${post}`,`comment:${comment}`].sort());
-    } finally { cfg.THETA_SEARCH_PROVIDER = original; }
+    await setProvider("corpus");
+    const url = "/api/v1/search?q=ZEBRACAFE&types=posts,comments,events,users,groups";
+    const found: string[] = [];
+    let cursor = "";
+    for (let i=0; i<6; i++) {
+      const page = (await get(`${url}&limit=1${cursor}`, member)).json();
+      found.push(...ids(page));
+      if (!page.page.hasMore) break;
+      cursor = `&cursor=${encodeURIComponent(page.page.nextCursor)}`;
+    }
+    expect(found.sort()).toEqual([`group:${g.id}`,`user:${user.id}`,`event:${event}`,`post:${post}`,`comment:${comment}`].sort());
+    const hits = (await get(`${url}&inGroup=${g.id}`, member)).json();
+    expect(ids(hits).sort()).toEqual([`event:${event}`,`post:${post}`,`comment:${comment}`].sort());
+    const snippet = hits.data.find((r: { id: number }) => r.id === post).snippet;
+    expect(snippet.text.slice(snippet.highlights[0].start, snippet.highlights[0].end)).toBe(name);
+    expect(ids((await get('/api/v1/search?q=zqhiddenfield', member)).json())).toEqual([]);
+    expect(ids((await get(`/api/v1/search?q=${encodeURIComponent(name.normalize('NFD'))}&types=posts,comments`, member)).json()).sort())
+      .toEqual([`post:${post}`,`comment:${comment}`].sort());
   });
 });
 
