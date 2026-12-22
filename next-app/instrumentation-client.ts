@@ -4,6 +4,30 @@ import { dropBrowserNoise } from "./lib/sentry-noise";
 import { redactBreadcrumb, redactEvent, redactReplayEvent } from "./lib/sentry-redact";
 import { SENTRY_TUNNEL, sharedOptions } from "./lib/sentry-shared";
 
+// The shell writes this before hydration. Unlike /om, only accept bounded
+// release identifiers here: the DOM is not trusted telemetry.
+function mobileTags(): Record<string, string> | undefined {
+  const raw = document.documentElement?.dataset.nativeApp;
+  if (!raw || raw.length > 256) return;
+  try {
+    const app = JSON.parse(raw);
+    if (typeof app?.version !== "string") return;
+    const match = /^(\d{1,5}(?:\.\d{1,5}){0,2}|\?) \((\d{1,10}|\?)\)$/.exec(app.version);
+    if (!match) return;
+    const [, version, build] = match;
+    const tags: Record<string, string> = {};
+    if (version !== "?") tags["mobile.version"] = version;
+    if (build !== "?") tags["mobile.build"] = build;
+    if (typeof app.update === "string" && /^[a-f0-9]{8}$/i.test(app.update)) {
+      tags["mobile.update"] = app.update;
+    }
+    return tags;
+  } catch {
+    // A malformed attribute must not cost us the error.
+    return;
+  }
+}
+
 /**
  * THE BROWSER HALF — the only place a member's own screen is involved
  *
@@ -37,7 +61,12 @@ import { SENTRY_TUNNEL, sharedOptions } from "./lib/sentry-shared";
  */
 Sentry.init({
   ...sharedOptions,
-  beforeSend: dropBrowserNoise,
+  beforeSend(event) {
+    if (!dropBrowserNoise(event)) return null;
+    const tags = mobileTags();
+    if (tags) event.tags = { ...event.tags, ...tags };
+    return event;
+  },
   // A position travels in a query (`/groups/near?lat=&lng=`): no URL a breadcrumb or the replay records keeps it (OSO-1344).
   beforeBreadcrumb: redactBreadcrumb,
   tunnel: SENTRY_TUNNEL,

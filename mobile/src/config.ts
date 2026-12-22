@@ -52,8 +52,8 @@ export const APP_CLIENT_INFO = [
 /**
  * The build and the EAS Update it runs, for the "App" row of /om's version
  * card: `bridge.ts` puts it on `<html data-native-app>`, where the page reads
- * it. It stays in the WebView; unlike the user agent, it is never sent to the
- * server.
+ * it. WebView errors sent to Sentry can include the validated app version,
+ * build and short update ID as tags, not the timestamp or raw attribute.
  */
 export const APP_VERSION = {
   version: `${Application.nativeApplicationVersion ?? "?"} (${Application.nativeBuildVersion ?? "?"})`,
