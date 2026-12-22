@@ -27,9 +27,8 @@ import { scrollBehavior } from "@/lib/scrollBehavior";
  *    background refetch follows (`staleTime: 0`). Freezing the cached order
  *    would pin a stale sort and immediately raise a phantom pill — but a
  *    revisit is precisely when the reader is SUPPOSED to get the fresh order.
- *    So the hook renders `live` as-is until `fetchedAfterMount` — react-query's
- *    `isFetchedAfterMount`, false while only cached data has rendered — flips
- *    true, then freezes what that first fresh fetch delivered. A BOOLEAN, not
+ *    Render `live` as-is until the first fresh page: either this visit's
+ *    server seed or react-query's `isFetchedAfterMount`. A BOOLEAN, not
  *    `dataUpdatedAt`, deliberately: the stamp bumps on every poll completion
  *    and subscribing FeedClient to it re-renders every card per tick — the
  *    exact per-poll churn the freeze design forbids (plan-risks §2) — while
@@ -125,7 +124,7 @@ function freezeInstantOf(entries: FeedEntry[], now: number): number {
 
 export function useFrozenFeedOrder(
   live: FeedEntry[],
-  fetchedAfterMount: boolean,
+  fresh: boolean,
   order = ""
 ): FrozenFeed {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -159,15 +158,12 @@ export function useFrozenFeedOrder(
     };
   });
 
-  // Freeze on the first fetch that COMPLETED after mount — while
-  // `fetchedAfterMount` is false only cached data from a previous visit has
-  // rendered, and it passes through unfrozen (see the header: pinning the
-  // cached order would raise a phantom pill).
+  // Freeze the seed before the first poll, but never pin a warm cache alone.
   useEffect(() => {
-    if (snapshot === null && fetchedAfterMount) {
+    if (snapshot === null && fresh) {
       setSnapshot(liveRef.current);
     }
-  }, [snapshot, fetchedAfterMount]);
+  }, [snapshot, fresh]);
 
   // Empty-feed escape: a pill hovering over a blank screen helps nobody, so a
   // feed frozen at [] adopts the first posts that arrive instead.

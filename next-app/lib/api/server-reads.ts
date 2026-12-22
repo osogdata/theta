@@ -2,6 +2,7 @@ import { cache } from "react";
 import { unstable_rethrow } from "next/navigation";
 import {
   isThetaError,
+  type FeedEntry,
   type Group,
   type GroupFeedSort,
   type Page,
@@ -9,7 +10,7 @@ import {
   type PostCard,
 } from "@theta/api-client";
 import { thetaServerApi } from "@/lib/api/theta-server";
-import { dataOf, pageOf } from "@/lib/api/theta";
+import { dataOf, pageOf, pollablePageOf } from "@/lib/api/theta";
 
 /**
  * ============================================================================
@@ -68,6 +69,21 @@ import { dataOf, pageOf } from "@/lib/api/theta";
  * That was simply wrong, and it was wrong in three files at once — see
  * `middleware.ts` and the post page, which carry the corrected note.)
  */
+
+/** The first page and its validator belong to this request's viewer. */
+export const loadHomeFeed = cache(async () => {
+  try {
+    const api = await thetaServerApi();
+    const result = pollablePageOf<FeedEntry>(
+      await api.http.GET("/feed", { params: { query: { sort: "newest" } } })
+    );
+    return result.unchanged ? null : result;
+  } catch (error) {
+    unstable_rethrow(error);
+    if (!isThetaError(error) && !(error instanceof Error)) throw error;
+    return null;
+  }
+});
 
 /** One group, by slug or id (D8), or `null` if it does not resolve. */
 export const loadGroup = cache(async (ref: string): Promise<Group | null> => {
