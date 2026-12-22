@@ -663,7 +663,7 @@ export async function messagingFactsFor(
  * and `GET /users/{id}/messaging` answered `no_shared_group`.
  *
  * So the rule is written once, here, and it is `sharedGroupsFor`'s WHERE
- * clause verbatim: an ACTIVE membership on both seats, a group that is not
+ * clause: an ACTIVE membership on both seats, a group that is not
  * soft-deleted, and `groupVisible` — which is redundant given an active
  * membership and applied anyway, so that a future tightening of the visibility
  * predicate reaches this read instead of quietly missing it.
@@ -672,6 +672,21 @@ export async function messagingFactsFor(
  * expands to `EXISTS (SELECT 1 FROM groups g WHERE g.id = <column> …)`; naming
  * the outer join `g` too would let the inner alias SHADOW it, turning the
  * inner predicate into `g.id = g.id` — always true, and silently.
+ *
+ * WRITTEN FOR A SEARCH THAT ASKS IT OF THOUSANDS. The viewer's side (their
+ * live, visible groups) is read once, as an array, and each person costs one
+ * index look at their own memberships in those groups. `OFFSET 0` keeps it
+ * that probe: under an `OR` or a `CASE`, where every caller asks it, Postgres
+ * may otherwise answer an `EXISTS` as a hashed set of everybody in every group
+ * the viewer is in. It sizes that set by the average group, which many small
+ * groups make tiny, so for a viewer in big groups it guessed 14 rows and read
+ * 35,000 memberships, each through the memberships RLS function, about 300 ms,
+ * and the people search built it three times (filter, rank, output). A common
+ * first name took a second against a copy at production's shape (100k
+ * accounts, groups of thousands) and 15 ms on stage, whose groups are small;
+ * with this it is 50 ms there. An `EXISTS` with an `OFFSET` cannot become that
+ * set (nor a semi-join, which no caller's `OR` allows anyway).
+ * `test/shares-group-plan.test.ts` holds it.
  *
  * EXPORTED so `dmsRepo.sharedGroupsFor` can be switched onto it as well and
  * the third copy disappears with it (that file belongs to the DM domain; the
@@ -691,17 +706,18 @@ export function sharesActiveGroupWith(
   return sql`EXISTS (
     SELECT 1
       FROM memberships shared_peer
-      JOIN groups shared_g ON shared_g.id = shared_peer.group_id
      WHERE shared_peer.user_id = ${otherUserIdColumn}
        AND shared_peer.status = 'active'
-       AND shared_g.deleted_at IS NULL
-       AND ${groupVisible(sql`shared_g.id`, viewer)}
-       AND EXISTS (
-             SELECT 1 FROM memberships shared_mine
-              WHERE shared_mine.group_id = shared_peer.group_id
-                AND shared_mine.user_id = ${viewer}
+       AND shared_peer.group_id = ANY (ARRAY(
+             SELECT shared_mine.group_id
+               FROM memberships shared_mine
+               JOIN groups shared_g ON shared_g.id = shared_mine.group_id
+              WHERE shared_mine.user_id = ${viewer}
                 AND shared_mine.status = 'active'
-           )
+                AND shared_g.deleted_at IS NULL
+                AND ${groupVisible(sql`shared_g.id`, viewer)}))
+     -- A probe per person, never the set: see the note above.
+     OFFSET 0
   )`;
 }
 
