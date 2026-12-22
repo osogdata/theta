@@ -1732,7 +1732,12 @@ export async function searchRanked(
    * same: a person outside the candidates was never a hit.
    */
   if (wanted.has("users") && viewer != null && inGroup == null && opts.term.length >= PEOPLE_SEARCH_MIN_LENGTH) {
-    ctes.push(sql`people_mine AS (
+    // MATERIALIZED, so each of the viewer's groups is counted ONCE. Inlined
+    // into `people_peers`, `app_group_member_count` ran for every membership
+    // row it joined, a count of the whole group each time: a viewer in a group
+    // of 30,000 waited 28 s for "mette" (2,500 matches) at production's shape,
+    // and "lisa" hit the 30 s ceiling. Materialized, 460 ms.
+    ctes.push(sql`people_mine AS MATERIALIZED (
       SELECT m.group_id,
              1.0 / greatest(app_group_member_count(m.group_id), 1) AS weight
         FROM memberships m

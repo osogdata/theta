@@ -768,6 +768,40 @@ describe("GET /api/v1/search — short terms and perType", () => {
    * reaches them — so this reads the plan: with a page's worth of prefix
    * matches the contains arm (the one with `NOT ILIKE`) is never executed.
    */
+  /**
+   * EACH OF THE VIEWER'S GROUPS IS COUNTED ONCE. "People you know" weighs a
+   * shared group by 1 / its member count; inlined into the join, the count of
+   * a 30,000-member group ran once per membership row joined, and Søg took
+   * 28 s at production's shape. The plan must keep `people_mine` as its own
+   * materialized step.
+   */
+  it("counts the viewer's groups once for the people-you-know weight, not per person", async () => {
+    const steps = await withData({ id: member.id, isStaff: false }, async (ctx) => {
+      const names: string[] = [];
+      const tx = new Proxy(ctx.tx, {
+        get(target, prop) {
+          if (prop !== "execute") return Reflect.get(target, prop);
+          return async (query: SQL) => {
+            if (!JSON.stringify(query).includes("people_mine")) return target.execute(query);
+            const out = await target.execute<{ "QUERY PLAN": unknown }>(sql`EXPLAIN (FORMAT JSON) ${query}`);
+            const walk = (node: Record<string, unknown>): void => {
+              if (typeof node["Subplan Name"] === "string") names.push(node["Subplan Name"]);
+              for (const child of (node["Plans"] as Record<string, unknown>[] | undefined) ?? []) walk(child);
+            };
+            walk((out[0]!["QUERY PLAN"] as { Plan: Record<string, unknown> }[])[0]!.Plan);
+            return [];
+          };
+        },
+      });
+      await discoveryRepo.searchRanked(
+        { viewer: ctx.viewer, tx },
+        { mode: "legacy", term: TERM, tsQuery: toPrefixTsQuery(TERM), types: ["users"], limit: 20, after: null },
+      );
+      return names;
+    });
+    expect(steps).toContain("CTE people_mine");
+  });
+
   it("looks for names containing a short term only when fewer than a page start with it", async () => {
     await createGroup({ name: `${SHORT}wklubben`, privacyLevel: "public_group", slug: uniq("kortto") });
     const containsLoops = (limit: number) =>
