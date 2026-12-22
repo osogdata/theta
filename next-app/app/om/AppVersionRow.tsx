@@ -10,8 +10,8 @@ import { VersionRow } from "./VersionRow";
  * `<html data-native-app>` before the page runs (mobile `bridge.ts`,
  * `APP_VERSION`): the store build, e.g. "1.0.3 (23)", and the EAS Update it
  * runs. Support asks "which version?", and on a phone the web rows alone did
- * not say which app. It is read here, in the browser, because it is never
- * sent to the server. Nothing outside the app, or in an app from before it.
+ * not say which app. Only the browser has the injected attribute; render
+ * nothing outside the app or in older shells without it.
  */
 type NativeApp = {
   version: string;
