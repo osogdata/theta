@@ -1,4 +1,5 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { searchCursorMismatch } from "../../../next-app/lib/searchTypes";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -114,8 +115,10 @@ export function SearchScreen() {
   const bar = useRef<SearchBarCommands>(null);
   const focusedOnce = useRef(false);
 
+  const client = useQueryClient();
+  const queryKey = ["search", term, filter, scoped ? scopeId : null];
   const q = useInfiniteQuery({
-    queryKey: ["search", term, filter, scoped ? scopeId : null],
+    queryKey,
     initialPageParam: "",
     // `signal`: the request for "a" is dropped once the term is "ab" (the web's useSiteSearch).
     queryFn: async ({ pageParam, signal }) => {
@@ -136,9 +139,15 @@ export function SearchScreen() {
     // A quick back from a hit finds the list as it was.
     staleTime: 60_000,
     // A search that hit its ceiling is not tried again by itself: it would take as long again.
-    retry: (n, e) => !isSignedOut(e) && !timedOut(e) && n < 2,
+    retry: (n, e) => !searchCursorMismatch(e) && !isSignedOut(e) && !timedOut(e) && n < 2,
   });
   // Nothing for a second, then the loader; the results fade in (`ui/Loading`) — a new search's too.
+  const loadMore = async () => {
+    const next = await q.fetchNextPage();
+    if (next.isFetchNextPageError && searchCursorMismatch(next.error)) {
+      await client.resetQueries({ queryKey, exact: true });
+    }
+  };
   const gate = useLoadGate(!q.isLoading);
   const hits = active ? (q.data?.pages.flatMap((p) => p.rows) ?? []) : [];
   const tr = useT(rowMessages);
@@ -267,9 +276,9 @@ export function SearchScreen() {
                   <HitRow key={`${hit.resultType}-${hit.id}`} hit={hit} onPress={() => open(hit)} />
                 ))}
               </Section>
-              <PageFooter loading={q.isFetchingNextPage} failed={q.isFetchNextPageError} onRetry={() => q.fetchNextPage()}>
+              <PageFooter loading={q.isFetchingNextPage} failed={q.isFetchNextPageError} onRetry={loadMore}>
                 {q.hasNextPage ? (
-                  <Pressable onPress={() => q.fetchNextPage()} accessibilityRole="button" style={styles.more}>
+                  <Pressable onPress={loadMore} accessibilityRole="button" style={styles.more}>
                     <Text style={{ color: t.primary, fontSize: 15, fontWeight: "500" }}>{tm.showMore}</Text>
                   </Pressable>
                 ) : null}

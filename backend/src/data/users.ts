@@ -915,7 +915,7 @@ function settingRefuses(userIdColumn: PgColumn | SQL, levels: WhoCanMessage[]): 
     )`;
 }
 
-/** Is this person one of the viewer's contacts? The `contacts` row's order: lower id first (drizzle/0226). */
+/** Is this person one of the viewer's contacts? The `contacts` row's order: lower id first (drizzle/0227). */
 export function contactOfViewerSql(ctx: DataContext, userIdColumn: PgColumn | SQL): SQL<boolean> {
   const viewer = ctx.viewer.id;
   if (viewer == null) return sql<boolean>`false`;

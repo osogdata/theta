@@ -415,7 +415,9 @@ export async function collectDataExportForJob(
           FROM message_reactions r WHERE r.user_id = ${userId} ORDER BY r.created_at`)),
     ],
     "bogmaerker.json": await all(sql`
-      SELECT jsonb_build_object('postId', b.post_id, 'title', p.title, 'createdAt', b.created_at) AS row
+      -- \`postId\` names a comment too since OSO-2354; \`isComment\` says which.
+      SELECT jsonb_build_object('postId', b.post_id, 'isComment', p.parent_id IS NOT NULL,
+                                'title', p.title, 'createdAt', b.created_at) AS row
         FROM bookmarks b LEFT JOIN posts p ON p.id = b.post_id
        WHERE b.user_id = ${userId} ORDER BY b.created_at`),
     "afstemninger.json": await all(sql`

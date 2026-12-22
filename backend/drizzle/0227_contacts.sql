@@ -23,8 +23,8 @@
 -- Additive only: the previous build never reads either table.
 --
 -- Safe to run twice (IF NOT EXISTS, DROP ... IF EXISTS before each constraint
--- and policy): stage ran it as 0225 before main's 0225 took that number, and
--- runs it again under this one.
+-- and policy): stage ran it as 0225 and 0226 before main's migrations took
+-- those numbers, and runs it again under this one.
 
 CREATE TABLE IF NOT EXISTS "contact_requests" (
 	"id" bigint PRIMARY KEY DEFAULT gen_public_id('contact_requests'::regclass) NOT NULL,

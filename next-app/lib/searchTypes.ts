@@ -1,6 +1,11 @@
 /** One arm of `?types=` — the search's chips. Unset is the mixed ranking ("Alle"). */
 export type SearchType = "posts" | "groups" | "events" | "users";
 
+export function searchCursorMismatch(error: unknown): boolean {
+  const e = error as { code?: string; body?: { error?: { code?: string } } } | null;
+  return (e?.code ?? e?.body?.error?.code) === "cursorMismatch";
+}
+
 /**
  * What a chip asks `GET /search` for, shared by the web and the app. Comments
  * whose text matched come with the posts (OSO-1583), on "Alle" and under

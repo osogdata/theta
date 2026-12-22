@@ -173,6 +173,14 @@ describe("SearchPage", () => {
   });
 
   // OSO-499: the chips are `?types=`, and live in the URL beside the term.
+  it.each([undefined, 42])("restores Posts and the term from the URL (scope %s)", (scope) => {
+    visit(`q=nabo&type=posts${scope ? `&gruppe=${scope}` : ""}`);
+    render(<SearchPage />);
+    expect(searched).toHaveBeenLastCalledWith("nabo", "posts", { inGroup: scope, people: false });
+    expect(screen.getByRole("button", { name: "Opslag" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Kommentarer" })).toBeNull();
+  });
+
   it("filters by kind with the chips, and keeps the chip in the URL", () => {
     visit("q=nabo&type=events");
 

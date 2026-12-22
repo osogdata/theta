@@ -93,9 +93,8 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/src ./src
 COPY --from=builder /app/drizzle ./drizzle
-# The one-shots run with `kubectl exec` against a live pod (OSO-1162): the
-# body-blocks backfills, the interop admin and the group chat opt-in trim. Not in the image, they could not
-# run in prod at all: the pod runs as `node` and cannot have them copied in.
+# One-shot tools run as Kubernetes Jobs or via `kubectl exec` (OSO-1162).
+# Ship them in the image: the pod runs as `node` and cannot have them copied in.
 # ONLY THESE, not all of `tools/`: the rest is dev tooling (benchmarks, seed
 # SQL, a script that sets a password on any account) that has no business in a
 # production image. They import only `src/` and runtime dependencies.
@@ -104,11 +103,14 @@ COPY --from=builder /app/drizzle ./drizzle
 # way the package.json scripts do, without `--env-file` (the pod has its env):
 #   node --experimental-strip-types tools/interop-admin.ts <args>
 #   sh -c 'DATABASE_URL="$DATABASE_ADMIN_URL" node --experimental-strip-types tools/body-blocks/event-descriptions.ts --dry-run'
-# and likewise `glued-mentions.ts`. The backfills read DATABASE_URL and want
+# and likewise `glued-mentions.ts`. The body-blocks backfills read DATABASE_URL and want
 # the ADMIN (owner) one, and connect with TLS when DATABASE_CA_FILE is set, as
 # the service does. DATABASE_ADMIN_URL is optional in config.ts: if the pod
 # has none, pass the owner URL from the cluster's secret by hand instead
 # (`DATABASE_URL='<owner url>' node ...`); the app role's RLS hides most rows.
+# Search reads DATABASE_ADMIN_URL directly. Run after migration 0226:
+#   node --experimental-strip-types tools/search/backfill.ts --batch 500
+COPY --from=builder /app/tools/search/backfill.ts ./tools/search/backfill.ts
 COPY --from=builder /app/tools/body-blocks ./tools/body-blocks
 COPY --from=builder /app/tools/interop-admin.ts ./tools/interop-admin.ts
 COPY --from=builder /app/tools/group-chat-opt-in-trim.ts ./tools/group-chat-opt-in-trim.ts

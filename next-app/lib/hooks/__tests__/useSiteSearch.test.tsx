@@ -57,6 +57,23 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("useSiteSearch", () => {
+  it.each([false, true])("discards stale pages and restarts only once (second refusal: %s)", async (again) => {
+    const { result } = renderHook(() => useSiteSearch("møde"), { wrapper });
+    await waitFor(() => expect(result.current.hasMore).toBe(true));
+    server.use(http.get("*/api/v1/search", ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get("cursor");
+      requests.push(cursor);
+      if (cursor || again) return HttpResponse.json({ error: { code: "cursorMismatch", message: "stale" } }, { status: 400 });
+      return HttpResponse.json({ data: [{ resultType: "group", id: 8, title: "Ny", permalink: "/grupper/ny" }],
+        page: { hasMore: false, nextCursor: null }, meta: { requestId: "r" } });
+    }));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(requests).toEqual([null, "c1", null]));
+    await waitFor(() => expect(result.current.isSearching).toBe(false));
+    expect(result.current.results.map((r) => r.id)).toEqual(again ? [] : [8]);
+    expect(requests).toHaveLength(3);
+  });
+
   it("reports that there is more, and can go and get it", async () => {
     const { result } = renderHook(() => useSiteSearch("møde"), { wrapper });
 

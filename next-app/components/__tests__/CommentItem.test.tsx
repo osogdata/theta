@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CommentItem, type ThreadComment } from "../CommentItem";
 import type { CommentCapabilities } from "@theta/api-client";
+import { currentNotice, dismissNotice } from "@/lib/notice";
 
 vi.mock("next/link", () => ({
   __esModule: true,
@@ -57,7 +58,9 @@ vi.mock("@/lib/api/theta", () => ({
  */
 const updatePost = vi.fn(async () => ({}) as never);
 const deletePost = vi.fn(async () => undefined);
+const setBookmarked = vi.fn<(id: number, on: boolean) => Promise<undefined>>(async () => undefined);
 vi.mock("@/lib/api/posts", () => ({
+  setBookmarked: (id: number, on: boolean) => setBookmarked(id, on),
   updatePost: (...args: unknown[]) => updatePost(...(args as [])),
   deletePost: (...args: unknown[]) => deletePost(...(args as [])),
   getPost: vi.fn(),
@@ -76,6 +79,7 @@ const NO_CAPABILITIES: CommentCapabilities = {
   reportIllegal: false,
   addToDocuments: false,
   removalNotifiesAuthor: false,
+  bookmark: false,
 };
 
 function makeComment(overrides: Partial<ThreadComment> = {}): ThreadComment {
@@ -840,5 +844,67 @@ describe("a reply a deep link points at", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("Svaret der peges paa")).toBeVisible();
+  });
+});
+
+describe("Gem kommentar on a comment's ⋮ (OSO-2354)", () => {
+  const openMenu = () => fireEvent.click(screen.getByRole("button", { name: "Handlinger for kommentar fra Asger" }));
+
+  beforeEach(() => {
+    setBookmarked.mockReset();
+    setBookmarked.mockResolvedValue(undefined);
+    act(() => dismissNotice());
+  });
+
+  it("offers Gem kommentar on the server's word, Fjern fra gemte once saved, and neither otherwise", () => {
+    const offered = renderComment(makeComment({ can: { ...NO_CAPABILITIES, bookmark: true } }));
+    openMenu();
+    expect(screen.getByRole("menuitem", { name: "Gem kommentar" })).toBeInTheDocument();
+    offered.unmount();
+
+    // A held comment, or one in an event's discussion: the server says no, and there is no ⋮ at all.
+    const refused = renderComment(makeComment({ can: NO_CAPABILITIES }));
+    expect(screen.queryByRole("button", { name: /Handlinger/ })).toBeNull();
+    refused.unmount();
+
+    // Saved before it was held: it can still be taken off.
+    renderComment(makeComment({ isBookmarked: true, can: NO_CAPABILITIES }));
+    openMenu();
+    expect(screen.getByRole("menuitem", { name: "Fjern fra gemte" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Gem kommentar" })).toBeNull();
+  });
+
+  function renderInThread(comment: ThreadComment) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(["v1", "comments", 1], [comment]);
+    const flag = () => qc.getQueryData<ThreadComment[]>(["v1", "comments", 1])![0]!.isBookmarked;
+    render(
+      <QueryClientProvider client={qc}>
+        <CommentItem comment={comment} postId={1} groupId={1} currentUserId={9} />
+      </QueryClientProvider>,
+    );
+    return flag;
+  }
+
+  it("saves at once in the thread's copy, sends the comment's id, and says Gemt", async () => {
+    let release = () => {};
+    setBookmarked.mockImplementation(() => new Promise<undefined>((done) => (release = () => done(undefined))));
+    const flag = renderInThread(makeComment({ isBookmarked: false, can: { ...NO_CAPABILITIES, bookmark: true } }));
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Gem kommentar" }));
+    // Before the answer: the thread already holds it as saved.
+    await waitFor(() => expect(flag()).toBe(true));
+    expect(setBookmarked).toHaveBeenCalledWith(55, true);
+    act(() => release());
+    await waitFor(() => expect(currentNotice()?.text).toBe("Gemt"));
+  });
+
+  it("puts the flag back and says so when the save fails", async () => {
+    setBookmarked.mockRejectedValue(new Error("500"));
+    const flag = renderInThread(makeComment({ isBookmarked: false, can: { ...NO_CAPABILITIES, bookmark: true } }));
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Gem kommentar" }));
+    await waitFor(() => expect(currentNotice()?.text).toBe("Kommentaren kunne ikke gemmes. Prøv igen."));
+    expect(flag()).toBe(false);
   });
 });

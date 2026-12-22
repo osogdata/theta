@@ -1,6 +1,6 @@
 {
-  "id": "40607c69-6ca4-4ac6-bb99-ca6c3fb2a783",
-  "prevId": "a1601586-53a4-46f0-94f4-99b99467e82f",
+  "id": "a1601586-53a4-46f0-94f4-99b99467e82f",
+  "prevId": "ba060174-cb2a-4143-85d7-4917f13f52d8",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3011,6 +3011,102 @@
         "custom_emojis_shortcode_format": {
           "name": "custom_emojis_shortcode_format",
           "value": "\"custom_emojis\".\"shortcode\" ~ '^[a-z0-9_-]{2,50}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.search_documents": {
+      "name": "search_documents",
+      "schema": "",
+      "columns": {
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_ids": {
+          "name": "group_ids",
+          "type": "bigint[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "words": {
+          "name": "words",
+          "type": "tsvector",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sort_at": {
+          "name": "sort_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "search_scope_words_idx": {
+          "name": "search_scope_words_idx",
+          "columns": [
+            {
+              "expression": "group_ids",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "words",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "search_documents_kind_source_id_pk": {
+          "name": "search_documents_kind_source_id_pk",
+          "columns": [
+            "kind",
+            "source_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "search_scope_kind": {
+          "name": "search_scope_kind",
+          "value": "CASE WHEN \"search_documents\".\"group_ids\" IS NULL THEN \"search_documents\".\"kind\" IN ('user','event')\n    ELSE array_ndims(\"search_documents\".\"group_ids\") = 1 AND cardinality(\"search_documents\".\"group_ids\") > 0\n      AND array_position(\"search_documents\".\"group_ids\", NULL) IS NULL AND CASE \"search_documents\".\"kind\"\n        WHEN 'group' THEN \"search_documents\".\"group_ids\" = ARRAY[\"search_documents\".\"source_id\"]\n        WHEN 'event' THEN true\n        ELSE \"search_documents\".\"kind\" IN ('post','comment') AND cardinality(\"search_documents\".\"group_ids\") = 1 END END"
         }
       },
       "isRLSEnabled": false
@@ -17221,13 +17317,6 @@
           "notNull": true,
           "default": false
         },
-        "who_can_message": {
-          "name": "who_can_message",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'everyone'"
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -17324,10 +17413,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "user_profiles_who_can_message_known": {
-          "name": "user_profiles_who_can_message_known",
-          "value": "\"user_profiles\".\"who_can_message\" IN ('everyone', 'contacts_and_groups', 'contacts')"
-        },
         "user_profiles_base_location_format": {
           "name": "user_profiles_base_location_format",
           "value": "\"user_profiles\".\"base_location\" IS NULL OR \"user_profiles\".\"base_location\" ~ '^(land|region|kommune|postnummer):[a-z0-9]+$'"

@@ -484,11 +484,11 @@ export const userProfiles = pgTable(
     /**
      * "Hvem kan skrive til dig" as two levels (OSO-1341, drizzle/0130): `true`
      * is anything but Alle. Kept in step with `whoCanMessage` by a trigger
-     * (drizzle/0228) for the previous build and installed apps; read nothing
+     * (drizzle/0229) for the previous build and installed apps; read nothing
      * new from it.
      */
     dmSharedGroupsOnly: boolean().notNull().default(false),
-    /** "Hvem kan skrive til dig", three levels (Kontakter R13, drizzle/0228). */
+    /** "Hvem kan skrive til dig", three levels (Kontakter R13, drizzle/0229). */
     whoCanMessage: text().$type<WhoCanMessage>().notNull().default("everyone"),
 
     ...timestamps,

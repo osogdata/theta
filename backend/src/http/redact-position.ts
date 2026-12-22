@@ -1,13 +1,12 @@
 /**
  * Personal data in a query string is never logged (OSO-1342). A user's position
  * travels in `?lat=&lng=` (any path), and an address typed into the pin picker
- * in `?q=` on `/places/search` only (it can be a private home; `q` on other
- * routes is logged as before). Every place a request URL is logged goes
+ * in `?q=` on `/places/search`. Message and site searches are private too. Every place a request URL is logged goes
  * through this: the sensitive parameters are dropped, the path and every other
  * parameter are kept.
  */
 const POSITION_KEYS = ["lat", "lng"];
-const SENSITIVE_BY_PATH: Record<string, string[]> = { "/places/search": ["q"], "/conversations/search": ["q"] };
+const SENSITIVE_BY_PATH: Record<string, string[]> = { "/search": ["q"], "/api/v1/search": ["cursor", "inGroup"] };
 
 /** The path of a relative or absolute url, without query or fragment. */
 function pathOf(url: string): string {

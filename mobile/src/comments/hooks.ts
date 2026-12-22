@@ -240,8 +240,9 @@ export function useThreadWrites(postId: number, me: UserSummary | null) {
         reactions: { counts: [], mine: null },
         replyCount: 0,
         isHidden: false,
+        isBookmarked: false,
         // Nothing to act on until the real row (and its `can`) is here (D11).
-        can: { edit: false, delete: false, hide: false, unhide: false, react: false, reply: false, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false },
+        can: { edit: false, delete: false, hide: false, unhide: false, react: false, reply: false, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false, bookmark: false },
         depth: 0,
         state: "comment",
       };

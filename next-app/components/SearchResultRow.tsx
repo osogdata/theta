@@ -148,7 +148,7 @@ function DateTile({ iso }: { iso: string }) {
  * pause the dot is to the eye. Some engines trim the space after it out of
  * the name; the comma still parts the words.
  */
-function Dot() {
+export function Dot() {
   return (
     <>
       <span aria-hidden>·</span>
