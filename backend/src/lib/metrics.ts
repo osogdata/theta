@@ -45,6 +45,13 @@ export const registry = new Registry();
  */
 const REQUEST_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
 
+export const videoStartup = new Histogram({
+  name: "theta_frontend_video_startup_seconds",
+  help: "Seconds from play to first playing in the web player, capped at 120 seconds.",
+  buckets: [0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 20, 30, 60, 120],
+  registers: [registry],
+});
+
 export const httpRequestDuration = new Histogram({
   name: "theta_http_request_duration_seconds",
   help: "Time from the request reaching Fastify to its response being ready to send (onSend), per route template.",

@@ -28,6 +28,84 @@ afterEach(() => {
   hlsInstances.length = 0;
   hlsSupported = true;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("video startup reports", () => {
+  function setup() {
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", send);
+    const view = render(<VideoPlayer src="/private.mp4?token=secret" filename="clip.mp4" />);
+    const video = view.container.querySelector("video")!;
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    return { ...view, send, video, clock };
+  }
+
+  it("times the first playing, omits private data and counts replay but not resume or stalls", () => {
+    const { send, video, clock } = setup();
+    fireEvent.play(video);
+    clock.mockReturnValue(250);
+    fireEvent.playing(video);
+    fireEvent.playing(video);
+    fireEvent.waiting(video);
+    fireEvent.playing(video);
+    fireEvent.pause(video);
+    fireEvent.play(video);
+    fireEvent.playing(video);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith("/api/v1/frontend-metrics", {
+      method: "POST",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      redirect: "error",
+      headers: { "Content-Type": "application/json", "X-Theta-Client": "theta-web" },
+      body: JSON.stringify({ metric: "video_startup_seconds", seconds: 0.25 }),
+    });
+    fireEvent.ended(video);
+    fireEvent.play(video);
+    clock.mockReturnValue(130000);
+    fireEvent.playing(video);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(send.mock.calls[1][1].body).seconds).toBe(120);
+  });
+
+  it("drops pending starts on pause, source change, error and unmount", () => {
+    const { send, video, rerender, unmount } = setup();
+    fireEvent.play(video);
+    fireEvent.pause(video);
+    fireEvent.playing(video);
+    fireEvent.play(video);
+    rerender(<VideoPlayer src="/other.mp4" filename="other.mp4" />);
+    fireEvent.playing(video);
+    fireEvent.play(video);
+    fireEvent.error(video);
+    fireEvent.playing(video);
+    unmount();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("ignores late playback after unmount", () => {
+    const { send, video, unmount } = setup();
+    fireEvent.play(video);
+    unmount();
+    fireEvent.playing(video);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("starts a fresh timer after cancellation and drops offline failures without retries", async () => {
+    const { send, video, clock } = setup();
+    send.mockRejectedValue(new TypeError("offline"));
+    fireEvent.play(video);
+    fireEvent.pause(video);
+    clock.mockReturnValue(500);
+    fireEvent.play(video);
+    clock.mockReturnValue(600);
+    fireEvent.playing(video);
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(send.mock.calls[0][1].body).seconds).toBe(0.1);
+    expect(video.isConnected).toBe(true);
+  });
 });
 
 /**
