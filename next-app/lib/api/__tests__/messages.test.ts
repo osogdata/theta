@@ -125,4 +125,11 @@ describe("searchRecipients", () => {
     await searchRecipients("Anne", undefined, true);
     expect(seen[0].get("includeSelf")).toBe("true");
   });
+
+  it("keeps to whom an event's Inviter personer would add when given the event (OSO-2342)", async () => {
+    const seen = capture("/api/v1/users");
+    await searchRecipients("", undefined, false, false, undefined, 7);
+    expect(seen[0].get("invitableToEvent")).toBe("7");
+    expect(seen[0].get("messageableBy")).toBe("me");
+  });
 });

@@ -602,7 +602,7 @@ is the long version:
    `--> statement-breakpoint` chunk at a time. One statement per chunk, and make
    it safe to run twice: `DROP INDEX CONCURRENTLY IF EXISTS` before the
    `CREATE INDEX CONCURRENTLY`, because a failed build leaves an INVALID index
-   that `IF NOT EXISTS` would keep. `drizzle/0231` is the worked example.
+   that `IF NOT EXISTS` would keep. `drizzle/0232` is the worked example.
 
 `backend/test/schema-drift.test.ts` enforces 2 as part of the suite, and also
 builds a database from `src/db/schema/*.ts` alone and compares it against the

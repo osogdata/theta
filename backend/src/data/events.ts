@@ -3100,7 +3100,7 @@ function listPlan(
       SELECT app_user_mine_event_ids(${viewer}::bigint, ${windowFrom}, ${windowTo}))`);
   }
   // `?attending=me` (the side menu): the events the viewer answered or
-  // created, drizzle/0230. Without it every upcoming event paid for the
+  // created, drizzle/0231. Without it every upcoming event paid for the
   // visibility test, and a series' dates for each other's (2026-12-22: 1.6 s
   // a call on production).
   const attendingSet = !mineSet && opts.attendingOnly === true && viewer != null;

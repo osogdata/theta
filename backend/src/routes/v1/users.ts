@@ -35,6 +35,7 @@ import {
   serializeUserProfile,
 } from "../../modules/users/serialize.ts";
 import { DeleteAccountBodySchema } from "../../schemas/auth.ts";
+import { requireOrganizer } from "./event-attendance.ts";
 import { buildMe } from "./session.ts";
 import { spendAccountCode, wrongAccountCode } from "./login-codes.ts";
 import { requireAccountProof } from "./sessions.ts";
@@ -137,7 +138,14 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "`notInGroup` leaves out that group's active members (OSO-2343), by " +
       "`inGroup`'s rule: a 404 for a group the viewer may not read. For " +
       "somebody who may invite there it also leaves out whoever an " +
-      "invitation would refuse: invited, asked to join, banned.",
+      "invitation would refuse: invited, asked to join, banned. " +
+      "`invitableToEvent` (OSO-2342) keeps only whom " +
+      "`POST /events/{id}/people-invites` from the viewer would add, typed or " +
+      "not: inside a closed group or a members-only event its fellow members, " +
+      "and never anybody already on the event's list (one taken back is " +
+      "offered again), removed from it, or the viewer. The event's " +
+      "organizers only, as on that route: `403` for anybody else, `404` for " +
+      "an event the viewer may not see. A block changes nothing here either.",
     schema: {
       querystring: z.strictObject({
         q: z.string().optional(),
@@ -173,6 +181,13 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
          * so it tells nobody anything `?inGroup=` does not.
          */
         notInGroup: z.string().min(1).optional(),
+        /**
+         * Only people "Inviter personer" on this event would add (OSO-2342,
+         * Kontakter D10): `POST /events/{id}/people-invites`' own rule, so
+         * the picker stops offering people the send drops. Its organizers
+         * only, refused as that route refuses.
+         */
+        invitableToEvent: z.coerce.number().int().positive().optional(),
         ...paginationFields,
       }),
     },
@@ -203,6 +218,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
          */
         const groupId = await resolveScopeGroup(ctx, query.inGroup);
         const notInGroup = await resolveNotInGroup(ctx, query.notInGroup);
+        const eventId = query.invitableToEvent;
+        if (eventId !== undefined) await requireOrganizer(ctx, eventId);
 
         /**
          * The fingerprint is built from the RESOLVED id, not the raw ref, so a
@@ -221,6 +238,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           // OSO-2339 ranked contacts first and added them to both sets.
           ...(query.messageableBy === "me" ? [query.sharedGroupsOnly ? "shared" : "reachable", "contacts"] : []),
           ...(notInGroup != null ? [`not:${notInGroup.groupId}:${notInGroup.statuses.length}`] : []),
+          ...(eventId !== undefined ? [`ev:${eventId}`] : []),
         );
         const after: CursorPosition | null = query.cursor
           ? decodeCursor(query.cursor, fingerprint)
@@ -230,6 +248,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           q: term === "" ? undefined : term,
           groupId: groupId ?? undefined,
           notInGroup: notInGroup ?? undefined,
+          invitableToEvent: eventId,
           messageableByViewer: query.messageableBy === "me",
           includeSelf: query.includeSelf === true,
           sharedGroupsOnly: query.sharedGroupsOnly === true,

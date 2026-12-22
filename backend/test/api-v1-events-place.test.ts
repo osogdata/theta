@@ -648,7 +648,7 @@ describe("the definer functions (drizzle/0220)", () => {
   });
 });
 
-describe("?attending=me starts from the viewer's own events (drizzle/0230)", () => {
+describe("?attending=me starts from the viewer's own events (drizzle/0231)", () => {
   it("is SECURITY DEFINER with a pinned search_path", async () => {
     const [f] = await admin<{ prosecdef: boolean; proconfig: string[] | null }[]>`
       SELECT prosecdef, proconfig FROM pg_proc WHERE proname = 'app_user_attending_event_ids'`;
