@@ -1,5 +1,5 @@
 {
-  "id": "2395a684-0dd7-416d-ada6-6e75a631fa2e",
+  "id": "ae597917-99b1-4d33-8100-7bb634c16fcd",
   "prevId": "32a8a652-a577-4dc3-a622-a1790b57b029",
   "version": "7",
   "dialect": "postgresql",
@@ -11850,13 +11850,6 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": false
-        },
-        "staff_reports": {
-          "name": "staff_reports",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
         },
         "daily_digest": {
           "name": "daily_digest",

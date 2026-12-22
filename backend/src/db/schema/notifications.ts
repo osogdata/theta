@@ -187,7 +187,7 @@ export const notificationPreferences = pgTable(
      */
     pushThetaNews: boolean(),
     /**
-     * "Giv mig besked om nye anmeldelser" on `/admin/reports` (drizzle/0234):
+     * "Giv mig besked om nye anmeldelser" on `/admin/reports` (drizzle/0235):
      * push and bell for a report to Theta's staff. On, and read for nobody but
      * the staff, the only ones sent one. Never mailed.
      */

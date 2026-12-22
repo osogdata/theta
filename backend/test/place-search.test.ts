@@ -23,6 +23,11 @@ describe("placeTokensMatching", () => {
     expect(placeTokensMatching("borg")).not.toContain("kommune:0851");
   });
 
+  it("finds the groups in Greenland and the Faroes by the country's name", () => {
+    expect(placeTokensMatching("Grønland")).toEqual(["land:gl"]);
+    expect(placeTokensMatching("færøerne")).toEqual(["land:fo"]);
+  });
+
   it("reads digits as a postnummer prefix", () => {
     expect(placeTokensMatching("900")).toEqual(["postnummer:9000"]);
   });

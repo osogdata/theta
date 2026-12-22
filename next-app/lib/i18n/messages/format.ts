@@ -66,6 +66,8 @@ export default defineMessages({
       `${noun} (${size}). Grænsen er ${limitMb} MB.`,
 
     wholeCountry: "Hele Danmark",
+    greenland: "Grønland",
+    faroeIslands: "Færøerne",
     /** The official name: "Aalborg Kommune", but "Københavns Kommune". */
     municipality: (name: string) => (name === "København" ? "Københavns Kommune" : `${name} Kommune`),
     tierCountry: "Hele landet",
@@ -94,6 +96,8 @@ export default defineMessages({
     tooLarge: (noun, size, limitMb) => `${noun} (${size}). The limit is ${limitMb} MB.`,
 
     wholeCountry: "All of Denmark",
+    greenland: "Greenland",
+    faroeIslands: "Faroe Islands",
     municipality: (name) => `${name} Municipality`,
     tierCountry: "Nationwide",
     tierRegion: "Region",
@@ -130,10 +134,14 @@ export default defineMessages({
     tooLarge: (noun, size, limitMb) => `${noun} (${size}). Killissaa ${limitMb} MB.`,
 
     wholeCountry: "Danmark tamakkerlugu",
+    greenland: "Kalaallit Nunaat",
+    faroeIslands: "Savalimmiut",
     municipality: (name) => (name === "København" ? "Københavnip kommunia" : `${name} Kommune`),
     tierCountry: "Nuna tamakkerlugu",
     tierRegion: "Nunap immikkoortua",
     tierMunicipality: "Kommune",
     tierPostcode: "Allakkeriviup normua",
   },
+  // Unreviewed Greenlandic draft (OSO-1753): shown in Danish.
+  klPending: ["faroeIslands"],
 });
