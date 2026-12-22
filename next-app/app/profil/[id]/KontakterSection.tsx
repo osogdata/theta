@@ -8,6 +8,7 @@ import { personNameIn } from "@/app/beskeder/participants";
 import { Notice, useNotice } from "@/components/Notice";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
+import { ProfileHoverCard } from "@/components/ProfileHoverCard";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
@@ -466,18 +467,24 @@ function PersonRow({
         stacked ? "flex-col sm:flex-row sm:items-center" : "items-center",
       )}
     >
-      <Link href={`/profil/${user.id}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline">
-        <Avatar url={user.avatar.small} name={name} alt="" size="md" />
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold text-foreground">{name}</span>
-          {/* Seen, not read: it says the name again, which the link is already called. */}
-          {line && (
-            <span aria-hidden className="block text-xs text-muted-foreground">
-              {line}
+      {/* The profile card opens on the face and name, as in every other list of
+          people: not on the empty width between them and the buttons. */}
+      <div className="flex min-w-0 flex-1">
+        <ProfileHoverCard userId={user.id} className="min-w-0">
+          <Link href={`/profil/${user.id}`} className="flex min-h-11 min-w-0 items-center gap-3 rounded-lg hover:underline">
+            <Avatar url={user.avatar.small} name={name} alt="" size="md" />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold text-foreground">{name}</span>
+              {/* Seen, not read: it says the name again, which the link is already called. */}
+              {line && (
+                <span aria-hidden className="block text-xs text-muted-foreground">
+                  {line}
+                </span>
+              )}
             </span>
-          )}
-        </span>
-      </Link>
+          </Link>
+        </ProfileHoverCard>
+      </div>
       {/* Stacked, the buttons start under the name: the face's 40px and the gap. */}
       <div data-row={rowKey} className={cn("flex shrink-0 items-center gap-2", stacked && "pl-[52px] sm:pl-0")}>
         {children}
