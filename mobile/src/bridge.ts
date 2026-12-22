@@ -295,9 +295,15 @@ export function bootstrapScript(dockSpace: number, hiddenRoutes: RegExp, takeOve
 
   window.__thetaShell = {
     go: function (path, replace) {
+      // Restoration can run before Next's router has hydrated.
+      if (replace) {
+        if (new URL(path, location.href).href === location.href) return;
+        location.replace(path);
+        return;
+      }
       var r = window.next && window.next.router;
-      if (r && r.push) r[replace ? "replace" : "push"](path);
-      else location[replace ? "replace" : "assign"](path);
+      if (r && r.push) r.push(path);
+      else location.assign(path);
     },
   };
 

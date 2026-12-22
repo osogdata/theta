@@ -441,6 +441,25 @@ const page = {
 };
 page.window = page;
 new Function(...Object.keys(page), bootstrapScript(100, DOCK_HIDDEN_ROUTES, takeOver))(...Object.values(page));
+// The shell can restore a page before Next's router is ready.
+{
+  const calls = [];
+  location.replace = (path) => calls.push(["replace", path]);
+  location.assign = (path) => calls.push(["assign", path]);
+  page.next = { router: {
+    replace() { throw new Error("router not hydrated"); },
+    push: (path) => calls.push(["push", path]),
+  } };
+  page.__thetaShell.go("./haven", true);
+  eq(calls, []);
+  page.__thetaShell.go("/om/nyheder/42", true);
+  eq(calls, [["replace", "/om/nyheder/42"]]);
+  page.__thetaShell.go("/feed");
+  delete page.next;
+  page.__thetaShell.go("/login");
+  eq(calls.slice(1), [["push", "/feed"], ["assign", "/login"]]);
+}
+
 const tap = (href, anchor = {}) => {
   let stopped = false;
   const a = { href: new URL(href, location.href).href, target: "", hasAttribute: () => false, ...anchor };
