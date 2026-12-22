@@ -763,12 +763,6 @@ describe("GET /api/v1/search — short terms and perType", () => {
   });
 
   /**
-   * THE CONTAINS SCAN IS SKIPPED, NOT FILTERED. A black box cannot tell —
-   * the contains rows rank below every prefix row either way, and paging on
-   * reaches them — so this reads the plan: with a page's worth of prefix
-   * matches the contains arm (the one with `NOT ILIKE`) is never executed.
-   */
-  /**
    * EACH OF THE VIEWER'S GROUPS IS COUNTED ONCE. "People you know" weighs a
    * shared group by 1 / its member count; inlined into the join, the count of
    * a 30,000-member group ran once per membership row joined, and Søg took
@@ -802,6 +796,12 @@ describe("GET /api/v1/search — short terms and perType", () => {
     expect(steps).toContain("CTE people_mine");
   });
 
+  /**
+   * THE CONTAINS SCAN IS SKIPPED, NOT FILTERED. A black box cannot tell —
+   * the contains rows rank below every prefix row either way, and paging on
+   * reaches them — so this reads the plan: with a page's worth of prefix
+   * matches the contains arm (the one with `NOT ILIKE`) is never executed.
+   */
   it("looks for names containing a short term only when fewer than a page start with it", async () => {
     await createGroup({ name: `${SHORT}wklubben`, privacyLevel: "public_group", slug: uniq("kortto") });
     const containsLoops = (limit: number) =>
