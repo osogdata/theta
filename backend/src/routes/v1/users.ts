@@ -21,11 +21,17 @@ import {
 } from "../../http/cursor.ts";
 import { ok, okPage } from "../../http/envelope.ts";
 import { Problem, type ProblemField } from "../../http/problems.ts";
-import { contentRuleAllows } from "../../modules/groups/access.ts";
+import { canModerate, contentRuleAllows, effectiveRole } from "../../modules/groups/access.ts";
 import { buildAccountDeletedEmail, sendEmail } from "../../modules/mail/index.ts";
 import { parseGroupRef } from "../../modules/groups/ref.ts";
 import { groupSummary } from "../../modules/groups/serialize.ts";
 import { canWriteToScope, scopeAdmits } from "../../modules/uploads/scope.ts";
+import {
+  chargeMemberRows,
+  chargeSearchRows,
+  NON_MEMBER_PAGE,
+  peopleSearchSpent,
+} from "../../modules/users/people-allowance.ts";
 import { messagingVerdict } from "../../modules/users/capabilities.ts";
 import { isHeldBack } from "../../data/identity-verification.ts";
 import {
@@ -88,6 +94,9 @@ import uploadMessages from "../../messages/uploads.ts";
  * (S0-13) — the hash bought obscurity, not access control.
  */
 
+/** The most people one `?q=` answers with: a picker shows a handful, and past that the name needs more letters. */
+const PEOPLE_PAGE = 20;
+
 const UserIdParams = z.object({ id: z.coerce.number().int().positive() });
 const BlockedUserIdParams = z.object({
   userId: z.coerce.number().int().positive(),
@@ -128,7 +137,16 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "may write to strangers). Those you share a group with rank first, " +
       "then a name prefix above a substring. `sharedGroupsOnly=true` keeps " +
       "it to shared groups, as before OSO-1341: a group invitation by name " +
-      "accepts nobody else.",
+      "accepts nobody else. " +
+      "NOT A DIRECTORY: `messageableBy=me` without `inGroup` is one page of " +
+      "at most 20 (`hasMore` says the term matched more, `nextCursor` is null, " +
+      "a `cursor` is `404`), finds strangers from two letters only — two match " +
+      "the start of a name — and counts against 1,000 people a day per account. " +
+      "`inGroup` holds to `GET /groups/{ref}/members`' limits: at most 20 and " +
+      "no next page for somebody not in the group, and its 2,000 people a day, " +
+      "which a member's first page without `q` does not count against. A page " +
+      "with `q` is at most 20. The group's moderators and platform staff are " +
+      "not limited. Past an allowance is `429`.",
     schema: {
       querystring: z.strictObject({
         q: z.string().optional(),
@@ -168,7 +186,6 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
-      const limit = limitOf(query);
       const term = query.q?.trim() ?? "";
 
       const result = await request.data(async (ctx) => {
@@ -184,7 +201,21 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
          * indistinguishability the old comment wanted is preserved; only the
          * status changed.
          */
-        const groupId = await resolveScopeGroup(ctx, query.inGroup);
+        const access = await resolveScopeGroup(ctx, query.inGroup);
+        const groupId = access?.groupId ?? null;
+
+        /**
+         * ONE PAGE OR SEVERAL (2026-12-22). This route paged through a whole
+         * public group for any signed-in account, uncounted, after
+         * `GET /groups/{ref}/members` had stopped doing so. A group's own
+         * members may still page it; a search across Theta and a stranger's
+         * look at a group are one short page.
+         */
+        const unlimited = access ? canModerate(access) || access.viewerIsStaff : false;
+        const onePage = access ? !unlimited && effectiveRole(access) === null : true;
+        if (onePage && query.cursor) throw new Problem("notFound");
+        const cap = access && onePage ? NON_MEMBER_PAGE : onePage ? PEOPLE_PAGE : term !== "" && !unlimited ? PEOPLE_PAGE : Infinity;
+        const limit = Math.min(limitOf(query), cap);
 
         /**
          * The fingerprint is built from the RESOLVED id, not the raw ref, so a
@@ -227,16 +258,28 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
             sharedGroups: mine ? { groups: mine.groups.map(groupSummary), total: mine.total } : null,
           };
         });
-        return { page, rows, fingerprint };
+        return { page, rows, fingerprint, limit, onePage, unlimited, groupId };
       });
+
+      if (result.groupId === null) {
+        const others = result.rows.filter((user) => user.id !== request.viewer.id).length;
+        if (!(await chargeSearchRows(request, others))) throw peopleSearchSpent();
+      } else if (!result.unlimited) {
+        // A member's first page is what every comment box loads for its "@",
+        // the same rows each time: counting it would spend the day on typing.
+        const preload = !result.onePage && term === "" && !query.cursor;
+        if (!preload) await chargeMemberRows(request, result.groupId, result.rows.length);
+      }
 
       return okPage(
         result.rows,
         pageInfo({
-          limit,
+          limit: result.limit,
+          // Said honestly on a single page too: it is how a picker knows to
+          // ask for more of the name, and a mention box not to filter locally.
           hasMore: result.page.hasMore,
           fingerprint: result.fingerprint,
-          last: result.page.last,
+          last: result.onePage ? null : result.page.last,
         }),
       );
     },
@@ -302,7 +345,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
 
       return ok(
         await request.data(async (ctx) => {
-          const groupId = await resolveScopeGroup(ctx, request.query.inGroup);
+          const groupId = (await resolveScopeGroup(ctx, request.query.inGroup))?.groupId ?? null;
           const profile = await usersRepo.findUserProfileById(ctx, subjectId);
           if (!profile) throw new Problem("notFound");
 
@@ -907,13 +950,13 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
 async function resolveScopeGroup(
   ctx: DataContext,
   raw: string | undefined,
-): Promise<number | null> {
+) {
   if (raw === undefined) return null;
   const ref = parseGroupRef(raw);
   if (!ref) throw new Problem("notFound");
   const access = await groupsRepo.loadGroupAccessByRef(ctx, ref);
   if (!access || !contentRuleAllows(access)) throw new Problem("notFound");
-  return access.groupId;
+  return access;
 }
 
 /**

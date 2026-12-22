@@ -11,7 +11,8 @@ import { users } from "./users.ts";
  * real, often MitID-confirmed names, and which groups a person is in can say
  * their politics, health or faith; on 2026-12-11 one account read 90,504
  * memberships of 15 groups through the public API. The count is what
- * `GET /groups/{ref}/members` holds to `PEOPLE_ROWS_PER_DAY`.
+ * `GET /groups/{ref}/members` holds to `PEOPLE_ROWS_PER_DAY`, and
+ * `GET /users?inGroup=` with it (`src/modules/users/people-allowance.ts`).
  *
  * In the database, not in the process: prod runs 12-24 backend pods behind
  * round robin, and a per-process counter would grant the allowance once per
@@ -26,9 +27,12 @@ export const peopleListReads = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     day: date().notNull(),
     rows: integer().notNull().default(0),
+    /** People found by searching (drizzle/0226), an allowance of its own. */
+    searchRows: integer().notNull().default(0),
   },
   (t) => [
     primaryKey({ name: "people_list_reads_pkey", columns: [t.userId, t.day] }),
     check("people_list_reads_rows_check", sql`${t.rows} >= 0`),
+    check("people_list_reads_search_rows_check", sql`${t.searchRows} >= 0`),
   ],
 );

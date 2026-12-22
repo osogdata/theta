@@ -58,7 +58,9 @@ function filterLocally(users: UserSummary[], term: string): UserSummary[] {
 function searchUsers(inGroup: string, q?: string): Promise<Page<UserSummary>> {
   return thetaApi.http
     .GET("/users", {
-      params: { query: { inGroup, ...(q ? { q } : {}), limit: 100 } },
+      // Typed, only what the list shows: the people served count against a
+      // day's allowance (backend people-allowance.ts).
+      params: { query: { inGroup, ...(q ? { q } : {}), limit: q ? MAX_SUGGESTIONS : 100 } },
     })
     .then(pageOf<UserSummary>);
 }

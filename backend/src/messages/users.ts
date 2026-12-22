@@ -29,6 +29,8 @@ export default defineMessages({
 
     searchTypesEmpty: "Angiv mindst én type, eller udelad parameteren.",
     searchUnknownType: (type: string) => `Ukendt type: ${type}.`,
+    peopleSearchesPerDay: (n: number) =>
+      `Du har fået vist ${n} personer i søgninger i dag, som er det højeste antal. Prøv igen i morgen.`,
     searchPerTypeNoCursor: "perType giver én side og kan ikke bladres med cursor.",
     nameChangeUsed:
       "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
@@ -76,6 +78,8 @@ export default defineMessages({
 
     searchTypesEmpty: "Provide at least one type, or leave the parameter out.",
     searchUnknownType: (type) => `Unknown type: ${type}.`,
+    peopleSearchesPerDay: (n) =>
+      `You have been shown ${n} people in searches today, which is the most allowed. Try again tomorrow.`,
     searchPerTypeNoCursor: "perType returns a single page and cannot be paged with a cursor.",
     nameChangeUsed:
       "You have used your free name change. Write to support@theta.dk if you need to change your name again.",
@@ -123,6 +127,8 @@ export default defineMessages({
 
     searchTypesEmpty: "Suussuseq minnerpaamik ataaseq taaguk, imaluunniit uuttuut ilanngunnagu.",
     searchUnknownType: (type) => `Suussuseq ilisimaneqanngitsoq: ${type}.`,
+    peopleSearchesPerDay: (n) =>
+      `Du har fået vist ${n} personer i søgninger i dag, som er det højeste antal. Prøv igen i morgen.`,
     searchPerTypeNoCursor: "perType quppernermik ataatsimik tunniussivoq, cursor atorlugu qupperneqarsinnaanngilaq.",
     nameChangeUsed:
       "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
@@ -145,6 +151,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
+    "peopleSearchesPerDay",
     "nameIsVerified", "verifiedNameNotOn", "verifiedNameBadPick", "verifiedNameOneWord", "verifiedNameExpired", "verifiedNameOtherMitid", "verifiedNameNotMitidVerified", "verifiedNameNoName", "verifiedNameProtected", "verifiedNameNotThetaVerified", "verifiedNameLegalNameInvalid",
     "nameChangeUsed", "soleGroupAdmin", "soleAdminGroupHasSubGroups", "nameUndoGone", "nameUndoNotConfirmedWords"],
 });

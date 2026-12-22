@@ -15,7 +15,7 @@ import {
   type SeededUser,
 } from "./factories.ts";
 import { signIn, updateGroupRow } from "./groups-factories.ts";
-import { NON_MEMBER_PAGE, PEOPLE_ROWS_PER_DAY } from "../src/routes/v1/memberships.ts";
+import { NON_MEMBER_PAGE, PEOPLE_ROWS_PER_DAY } from "../src/modules/users/people-allowance.ts";
 
 /**
  * §2.4 — Membership.

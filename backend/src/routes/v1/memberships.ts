@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { authRepo, groupsRepo, identityVerificationRepo, organisationsRepo, peopleReadsRepo } from "../../data/index.ts";
+import { authRepo, groupsRepo, identityVerificationRepo, organisationsRepo } from "../../data/index.ts";
 import type { MembershipRow } from "../../data/groups.ts";
-import { withData, type DataContext } from "../../data/context.ts";
+import type { DataContext } from "../../data/context.ts";
 import { slugify } from "../../modules/groups/slug.ts";
 import {
   cursorFingerprint,
@@ -25,6 +25,7 @@ import { joinGroup } from "../../modules/groups/join.ts";
 import { leaveGroup } from "../../modules/groups/leave.ts";
 import { groupsLost } from "../../modules/groups/tree.ts";
 import { onMembershipChanged } from "../../modules/interop/verification/membership-changed.ts";
+import { chargeMemberRows, NON_MEMBER_PAGE } from "../../modules/users/people-allowance.ts";
 import { refuseReviewAccount } from "../../modules/users/review-account.ts";
 import {
   canActOnMembership,
@@ -223,9 +224,10 @@ async function requireVerification(ctx: DataContext, groupId: number): Promise<v
  *    joined is an activity record, and the analysis charted it day by day.
  *  - `PEOPLE_ROWS_PER_DAY` people a day across all member lists, counted in
  *    the database (drizzle/0204), refused with 429 past it.
+ *
+ * `GET /users?inGroup=` lists the same people and holds to the same limits;
+ * both numbers live in `src/modules/users/people-allowance.ts`.
  */
-export const NON_MEMBER_PAGE = 20;
-export const PEOPLE_ROWS_PER_DAY = 2000;
 /**
  * The group page's facepile (web and app ask for 8): a first page this small,
  * with no search, is not counted, or browsing 250 groups would spend the day.
@@ -354,19 +356,7 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
 
       const preview = !query.cursor && query.q === undefined && pageLimit <= PREVIEW_ROWS;
       if (!runsGroup && peopleList && !preview && page.people > 0) {
-        // On the primary, in a transaction of its own: see `chargePeopleRows`.
-        const today = await withData(request.viewer, (ctx) =>
-          peopleReadsRepo.chargePeopleRows(ctx, page.people),
-        );
-        if (today > PEOPLE_ROWS_PER_DAY) {
-          request.log.warn(
-            { userId: viewerId, groupId: access.groupId, today },
-            "member list allowance exceeded",
-          );
-          throw new Problem("rateLimited", {
-            message: t(groupMessages).memberListsPerDay(PEOPLE_ROWS_PER_DAY),
-          });
-        }
+        await chargeMemberRows(request, access.groupId, page.people);
       }
 
       return okPage(

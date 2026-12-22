@@ -6,6 +6,7 @@ export default defineMessages({
   da: {
     failed: (why: SearchFailure): string =>
       ({
+        spent: "Du har søgt efter mange personer i dag. Prøv igen i morgen.",
         offline: "Ingen internetforbindelse",
         theta: "Der er en fejl på Theta, beklager. Prøv venligst igen senere.",
         noAccess: "Du har ikke længere adgang til gruppen.",
@@ -15,6 +16,7 @@ export default defineMessages({
   en: {
     failed: (why) =>
       ({
+        spent: "You have searched for a lot of people today. Try again tomorrow.",
         offline: "No internet connection",
         theta: "Something went wrong on Theta, sorry. Please try again later.",
         noAccess: "You no longer have access to the group.",
@@ -24,6 +26,8 @@ export default defineMessages({
   kl: {
     failed: (why) =>
       ({
+        // Greenlandic not yet written: shown in Danish.
+        spent: "Du har søgt efter mange personer i dag. Prøv igen i morgen.",
         offline: "Internettimut attaveqanngilaq",
         theta: "Kukkuneq Thetameersuuvoq, ajuusaarpugullu. Kingusinnerusukkut misileeqqikkina.",
         noAccess: "Eqimattamut isersinnaajunnaarputit.",

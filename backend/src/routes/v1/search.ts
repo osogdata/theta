@@ -17,6 +17,7 @@ import {
   snippetFromHeadline,
   snippetSource,
 } from "../../modules/discovery/serialize.ts";
+import { chargeSearchRows, peopleSearchSpent } from "../../modules/users/people-allowance.ts";
 import { publicTierSet } from "../../modules/media/tier.ts";
 import { toPrefixTsQuery } from "../../modules/discovery/tsquery.ts";
 import { SearchResultSchema } from "../../schemas/search.ts";
@@ -66,6 +67,14 @@ import userMessages from "../../messages/users.ts";
  *     name match first, then Σ 1/member_count over the groups you share;
  *   - never for an anonymous viewer, and never inside `inGroup` (a group's
  *     search is its posts and events).
+ *
+ * AND NOT AS A DIRECTORY (2026-12-22): a member showed that two letters and
+ * the cursor read out everybody. One term now finds at most
+ * `PEOPLE_SEARCH_MAX` people across all its pages, two letters match the start
+ * of a name only, and the people served count against
+ * `PEOPLE_SEARCH_ROWS_PER_DAY`. Past it the people are left out and the rest of
+ * the search still answers; asked for people alone, it is a 429 that says why,
+ * because an empty page would read as "nobody has that name".
  *
  * `GET /users` keeps its scope: the mention picker and the recipient picker
  * still ask it, and its rows are not this route's.
@@ -205,7 +214,10 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
       "and posts with a word starting with it, newest first. `inGroup` narrows the posts and events to " +
       "one group and leaves groups out. `types=…,users` ranks people into " +
       "the same list, for a signed-in viewer outside `inGroup`, and only for " +
-      "a term of two characters or more (OSO-1427). `types=…,comments` adds " +
+      "a term of two characters or more (OSO-1427): at most 20 people per term " +
+      "across all pages, two characters matching the start of a name only, and " +
+      "1,000 people a day per account, after which they are left out (`429` " +
+      "when `types=users` alone). `types=…,comments` adds " +
       "the comments whose text matched, under the posts the viewer can find, " +
       "ranked as posts are (OSO-1583).",
     schema: { querystring: SearchQuery },
@@ -351,8 +363,13 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
       }
       const { page, extras } = result;
 
+      const people = page.rows.filter((row) => row.resultType === "user").length;
+      const mayShowPeople = await chargeSearchRows(request, people);
+      if (!mayShowPeople && types.every((type) => type === "users")) throw peopleSearchSpent();
+      const rows = mayShowPeople ? page.rows : page.rows.filter((row) => row.resultType !== "user");
+
       return okPage(
-        page.rows.map((row) => serializeSearchHit(row, extras)),
+        rows.map((row) => serializeSearchHit(row, extras)),
         pageInfo({
           limit,
           hasMore: page.hasMore,

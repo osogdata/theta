@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { dmRefusedSql, thetaVerifiedAtOf, USERS_ID, verificationMethodOf as verificationMethodOfSql, vouchedOnlySql, type VerificationMethod } from "../db/verified.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
+import { personNameMatches } from "../db/person-name.ts";
 import { ancestorIds } from "../db/tree.ts";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import {
@@ -25,6 +26,7 @@ import { escapeLike } from "../modules/discovery/tsquery.ts";
 import { displayName } from "../modules/users/display-name.ts";
 import type { UserSummary } from "../schemas/user.ts";
 import type { DataContext } from "./context.ts";
+import { PEOPLE_SEARCH_MIN_LENGTH } from "./discovery.ts";
 import { revokeAllSessions } from "./sessions.ts";
 import type { Locale } from "../lib/i18n.ts";
 import type { Appearance } from "../lib/theme.ts";
@@ -855,10 +857,14 @@ export async function searchUsersPage(
   /**
    * STRANGERS ONLY FOR A TYPED NAME (OSO-1576). Without a term the list is the
    * people one shares a group with, as before: the picker is a way to find a
-   * person by name, not a way to browse everybody on Theta.
+   * person by name, not a way to browse everybody on Theta. A name is two
+   * letters or more, as in `GET /search`: one letter lists shared groups only.
    */
   const strangers =
-    opts.messageableByViewer === true && !opts.sharedGroupsOnly && term !== "" && viewer != null;
+    opts.messageableByViewer === true &&
+    !opts.sharedGroupsOnly &&
+    term.length >= PEOPLE_SEARCH_MIN_LENGTH &&
+    viewer != null;
   const sharesGroup = sharesActiveGroupWith(ctx, users.id);
 
   /**
@@ -903,10 +909,9 @@ export async function searchUsersPage(
   ];
 
   if (term !== "") {
-    const contains = `%${escapeLike(term)}%`;
     conditions.push(
       // O-22: `name` is the only thing a searcher can have seen.
-      sql`${users.name} ILIKE ${contains}`,
+      strangers ? personNameMatches(sql`${users.name}`, term) : sql`${users.name} ILIKE ${`%${escapeLike(term)}%`}`,
     );
   }
 

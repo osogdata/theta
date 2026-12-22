@@ -67,9 +67,13 @@ type Filter = (typeof FILTERS)[number];
  * (OSO-790: iOS 26 otherwise hides it behind the dock), and the shared
  * SearchField on Android, as on every other search screen.
  */
-/** The server's "the search took too long and was stopped" (OSO-1117). */
-const timedOut = (e: unknown) =>
-  e instanceof ApiError && (e.body as { error?: { code?: string } } | null)?.error?.code === "searchTimedOut";
+/**
+ * A refusal the server explains and that asking again does not help: the search took too long and was
+ * stopped (OSO-1117), or the day's allowance of people is spent.
+ */
+const explained = (e: unknown) =>
+  e instanceof ApiError &&
+  ["searchTimedOut", "rateLimited"].includes((e.body as { error?: { code?: string } } | null)?.error?.code ?? "");
 
 export function SearchScreen() {
   const t = useTheme();
@@ -136,7 +140,7 @@ export function SearchScreen() {
     // A quick back from a hit finds the list as it was.
     staleTime: 60_000,
     // A search that hit its ceiling is not tried again by itself: it would take as long again.
-    retry: (n, e) => !isSignedOut(e) && !timedOut(e) && n < 2,
+    retry: (n, e) => !isSignedOut(e) && !explained(e) && n < 2,
   });
   // Nothing for a second, then the loader; the results fade in (`ui/Loading`) — a new search's too.
   const gate = useLoadGate(!q.isLoading);
@@ -252,7 +256,7 @@ export function SearchScreen() {
               error={q.error}
               onRetry={() => q.refetch()}
               failed={{ title: tm.failed }}
-              answers={q.error instanceof ApiError && timedOut(q.error) ? { [q.error.status]: { title: serverMessage(q.error, tm.failed), icon: "time-outline" } } : {}}
+              answers={q.error instanceof ApiError && explained(q.error) ? { [q.error.status]: { title: serverMessage(q.error, tm.failed), icon: "time-outline" } } : {}}
             />
           ) : hits.length === 0 ? (
             <Text style={[styles.empty, { color: t.subtle }]}>

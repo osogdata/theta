@@ -51,6 +51,7 @@ describe("useRecipientSearch", () => {
     ["401 is signed out", refusal(401), undefined, "signedOut"],
     ["404 for a group is no longer in it", refusal(404), "gnf", "noAccess"],
     ["403 for a group is no longer in it", refusal(403), "gnf", "noAccess"],
+    ["429 is the day's allowance, spent", new ThetaError({ code: "rateLimited", message: "no", status: 429 }), undefined, "spent"],
     ["anything else is Theta's", refusal(400), undefined, "theta"],
     ["our own code throwing is Theta's too", new TypeError("x is undefined"), undefined, "theta"],
   ])("says why a search failed: %s", async (_, error, inGroup, why) => {

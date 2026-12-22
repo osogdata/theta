@@ -28,16 +28,17 @@ import { BadgeCheckIcon, Ionicons } from "../ui/icons";
 export const MAX_PARTICIPANTS = 100;
 
 /** Why a people search failed, as the person can act on it (OSO-1172) — the web's `SearchFailure`. */
-export type SearchFailure = "offline" | "signedOut" | "noAccess" | "theta";
+export type SearchFailure = "spent" | "offline" | "signedOut" | "noAccess" | "theta";
 
 /**
  * No answer at all is the connection (`apiFetch` says status 0 when the
  * request never got one); 401 signed out; 403/404 for a group, no longer in
- * it; anything else — a 5xx, or our own code throwing — Theta's.
+ * it; 429 the day's allowance of people, spent; anything else — a 5xx, or our own code throwing — Theta's.
  */
 function failureOf(error: unknown, inGroup: string | undefined): SearchFailure {
   if (!(error instanceof ApiError)) return "theta";
   if (error.status === 0) return "offline";
+  if (error.status === 429) return "spent";
   if (error.status === 401) return "signedOut";
   if (inGroup && (error.status === 403 || error.status === 404)) return "noAccess";
   return "theta";

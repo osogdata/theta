@@ -14,6 +14,7 @@ import { SearchResultRow } from "@/components/SearchResultRow";
 import { OverlayScrollArea, PANEL_INSET } from "@/components/ui/OverlayScrollArea";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/search";
+import composeMessages from "@/lib/i18n/messages/dmsCompose";
 import rowMessages from "@/lib/i18n/messages/cSearch";
 import common from "@/lib/i18n/messages/common";
 import { errorText } from "@/lib/errors";
@@ -70,6 +71,7 @@ export default function SearchPage() {
  */
 function SearchPageContent() {
   const t = useT(m);
+  const tCompose = useT(composeMessages);
   const tRow = useT(rowMessages);
   const tc = useT(common);
   useTitle(t.title);
@@ -118,7 +120,9 @@ function SearchPageContent() {
   const inputRef = useRef<HTMLInputElement>(null);
   const settled = query.trim().length >= 1 && !isSearching;
   const timedOut = isThetaError(failure, "searchTimedOut");
-  const failureText = timedOut ? errorText(failure, t.failed) : t.failed;
+  // The day's allowance of people is spent: the server says so, and asking again would not help.
+  const spent = isThetaError(failure, "rateLimited");
+  const failureText = timedOut || spent ? errorText(failure, t.failed) : t.failed;
   // A search that did not answer is not a search that found nothing (OSO-1117).
   const noResults = settled && results.length === 0 && !failure;
   // The server finds people from two characters (`PEOPLE_SEARCH_MIN_LENGTH`),
@@ -212,7 +216,7 @@ function SearchPageContent() {
              time (a dropped connection, a server restarting). */
           <div className="text-center py-8 space-y-3">
             <p className="text-sm text-foreground">{failureText}</p>
-            {!timedOut && (
+            {!timedOut && !spent && (
               <Button variant="secondary" onClick={tryAgain}>
                 {tc.tryAgain}
               </Button>
@@ -246,6 +250,10 @@ function SearchPageContent() {
               >
                 {isLoadingMore ? t.loadingMore : t.showMoreResults}
               </button>
+            )}
+            {/* One term finds twenty people at most (backend `PEOPLE_SEARCH_MAX`). */}
+            {type === "users" && results.length >= 20 && !hasMore && (
+              <p className="px-4 py-3 text-sm text-muted-foreground">{tCompose.typeMore}</p>
             )}
             </OverlayScrollArea>
           </Card>

@@ -46,9 +46,9 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * `theta_locale` (lib/i18n), and oidc-provider's three for "Log ind med
  * Theta" (modules/interop/oidc/provider.ts, its default names and `ttl`).
  */
-const UPDATED = "18. december 2026";
+const UPDATED = "22. december 2026";
 /** The same day, in the English text. */
-const UPDATED_EN = "18 December 2026";
+const UPDATED_EN = "22 December 2026";
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await getLocale()) === "en"
@@ -264,9 +264,10 @@ export default async function PrivatlivspolitikPage() {
               der er logget ind på Theta. Er man ikke medlem af en gruppe, ser
               man kun de første 20 på listen og kan søge efter et navn. Hvornår
               du meldte dig ind, ser kun gruppens administratorer og
-              moderatorer. For at ingen kan hente medlemslister i stort omfang,
+              moderatorer. For at ingen kan hente medlemslister eller navne i stort omfang,
               tæller vi, hvor mange medlemmer hver konto får vist i dag, og
-              sletter tallet igen dagen efter.
+              hvor mange personer den finder ved at søge, og sletter tallene
+              igen dagen efter.
             </li>
             <li>
               <strong>Beskeder:</strong> kun deltagerne i samtalen. Beskeder,

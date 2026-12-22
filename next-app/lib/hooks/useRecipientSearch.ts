@@ -69,17 +69,19 @@ export function useRecipientSearch(
 }
 
 /** Why a people search failed, as the person can act on it (OSO-1172). */
-export type SearchFailure = "offline" | "signedOut" | "noAccess" | "theta";
+export type SearchFailure = "spent" | "offline" | "signedOut" | "noAccess" | "theta";
 
 /**
  * No answer at all is the connection (`fetch` rejects with a TypeError when
  * the request never reached the server; offline, it is never sent); the
  * server's 401 is a signed-out viewer, and its 403/404 for a group
- * (`resolveScopeGroup`) is a group they are no longer in. Anything else — a
- * 5xx, a 429, a request we built wrong, our own code throwing — is Theta's.
+ * (`resolveScopeGroup`) is a group they are no longer in; its 429 is the
+ * day's allowance of people, spent. Anything else — a
+ * 5xx, a request we built wrong, our own code throwing — is Theta's.
  */
 function failureOf(error: unknown, inGroup: string | undefined): SearchFailure {
   if (!(error instanceof ThetaError)) return noAnswer(error) ? "offline" : "theta";
+  if (error.code === "rateLimited") return "spent";
   if (error.status === 401) return "signedOut";
   if (inGroup && (error.status === 403 || error.status === 404)) return "noAccess";
   return "theta";
