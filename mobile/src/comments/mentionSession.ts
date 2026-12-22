@@ -14,8 +14,8 @@
  *
  * A KEYSTROKE REACHES THE FIELD AS TWO CHANGES, IN EITHER ORDER, by
  * platform: the text and then the caret, or the caret and then the text.
- *   - Text first: a caret that then catches up with the text just typed is
- *     still typing (`typed`).
+ *   - Text first: a caret that then catches up with the text just typed, to
+ *     exactly where that text puts it (`expect`), is still typing (`typed`).
  *   - Caret first: the caret moves one place (past the end of the text, when
  *     typing at its end) while the text is still the old one. That step keeps
  *     the query as it was (`ahead`) and the text that follows decides. Any
@@ -30,6 +30,8 @@ export type MentionOpen = {
   caret: number;
   /** The text changed and the caret has not followed yet. */
   typed: boolean;
+  /** Where the caret lands when it follows `typed` text: moved on by what the text grew (or shrank). */
+  expect?: number;
   /** The caret moved one place and the text has not followed yet. */
   ahead?: boolean;
 };
@@ -53,7 +55,7 @@ export function mentionStep(
     return { ...prev, caret, typed: false, ahead: true };
   }
   const textChanged = prev !== null && text !== prev.text;
-  const typing = prev !== null && (textChanged || caret === prev.caret || prev.typed);
+  const typing = prev !== null && (textChanged || caret === prev.caret || (prev.typed && caret === prev.expect));
   const m = mentionQueryAt(text, caret, typing ? prev.start : null);
   if (!m) return null;
   if (prev && m.start === prev.start && /\s$/.test(m.query) && !/\s$/.test(prev.query)) {
@@ -62,6 +64,12 @@ export function mentionStep(
     const matched = shown && shown.query.trim() === before.trim() ? shown.any : true;
     if (mentionClosesOnSpace(m.query, matched)) return null;
   }
-  // After a caret-first step the caret is already in place: nothing is still to catch up.
-  return { start: m.start, query: m.query, text, caret, typed: textChanged && caret === prev?.caret && !prev?.ahead };
+  return {
+    start: m.start,
+    query: m.query,
+    text,
+    caret,
+    typed: textChanged && caret === prev?.caret,
+    expect: prev ? caret + text.length - prev.text.length : caret,
+  };
 }

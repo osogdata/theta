@@ -129,6 +129,24 @@ describe("useRecipientSearch", () => {
       book.current = [];
     });
 
+    it("reads it once per mount and lists nobody from it until the empty field is asked for", async () => {
+      book.current = [niels, lisa];
+      searchRecipientsMock.mockReset().mockResolvedValue({ items: [niels], hasMore: false });
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      );
+      const { result, rerender } = renderHook(() => useRecipientSearch("", undefined, false, true, false, undefined, undefined, true), { wrapper });
+      await waitFor(() => expect(searchRecipientsMock).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(qc.isFetching()).toBe(0));
+      rerender();
+      rerender();
+      expect(searchRecipientsMock).toHaveBeenCalledTimes(1);
+      // Not asked (`browse` false): the list the picker draws stays empty.
+      expect(result.current.results).toEqual([]);
+      book.current = [];
+    });
+
     it("drops a contact a complete answer left out, in Ny besked too", async () => {
       book.current = [niels, lisa];
       searchRecipientsMock.mockReset().mockResolvedValue({ items: [chemo], hasMore: false });

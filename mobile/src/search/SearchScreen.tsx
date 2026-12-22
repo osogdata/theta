@@ -176,9 +176,15 @@ export function SearchScreen() {
    * Alle and Personer, not inside a group, signed in.
    */
   const typedNow = query.trim();
+  // People are searched here: Alle and Personer, not inside a group, signed in (the web's `withPeople`).
+  const withPeople = !scoped && !!me && (filter === "all" || filter === "users");
   // Read once people are typed for, then kept.
-  const book = useContactBook(!scoped && !!me && (filter === "all" || filter === "users") && typedNow.length > 0);
-  const matched = useMemo(() => (typedNow ? matchPeople(book, typedNow).map(contactHit) : NO_HITS), [book, typedNow]);
+  const book = useContactBook(withPeople && typedNow.length > 0);
+  // Gated here too, not only through the book: on Opslag, inside a group, no contact row at all.
+  const matched = useMemo(
+    () => (withPeople && typedNow ? matchPeople(book, typedNow).map(contactHit) : NO_HITS),
+    [withPeople, book, typedNow],
+  );
   /**
    * An answer to what is typed now that searched people (a word of two
    * letters as folded, `peopleSearched`) and listed fewer than its 20 of
