@@ -18,8 +18,8 @@ import groupMessages from "../../messages/groups.ts";
  * count is what does. It is in the database, so it holds across pods. A group's
  * moderators in their group, and platform staff, are not counted.
  *
- * Not yet counted: `GET /users/{id}`, `/events/{id}/rsvps` and
- * `/posts/{id}/reactions`.
+ * Not yet counted: `GET /users/{id}`, `/events/{id}/rsvps`,
+ * `/events/{id}/mention-candidates` and `/posts/{id}/reactions`.
  */
 export const PEOPLE_PAGE = 20;
 export const PEOPLE_PER_DAY = 5000;

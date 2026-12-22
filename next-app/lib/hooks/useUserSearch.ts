@@ -34,7 +34,7 @@ import { useDebounced } from "./useDebounced";
 const MAX_SUGGESTIONS = 8;
 const EMPTY: UserSummary[] = [];
 
-/** Rank an event's people the way a person expects their own typing to rank. */
+/** Rank an event's people, or the last answer while the next is on its way, the way a person expects their own typing to rank. */
 function filterLocally(users: UserSummary[], term: string): UserSummary[] {
   const q = term.toLowerCase();
   const scored: { user: UserSummary; rank: number }[] = [];
@@ -94,16 +94,24 @@ export function useUserSearch(
     [eventPeople, term],
   );
 
-  const debounced = useDebounced(term, 200);
-  const { data: remote } = useQuery({
+  // The first letter at once: its answer is what the next letters narrow.
+  const settled = useDebounced(term, 200);
+  const debounced = term.length === 1 ? term : settled;
+  const { data: remote, isPlaceholderData } = useQuery({
     queryKey: ["v1", "user-search", ref, debounced],
     queryFn: () => searchUsers(ref, debounced),
     enabled: active && ref.length > 0 && debounced.length >= 1,
     staleTime: 60 * 1000,
     retry: retryUnlessRefused,
+    // The last answer in this group stays while the next is on its way, so the
+    // list does not shut between letters and Enter still picks (not a new line).
+    placeholderData: (last, query) => (query?.queryKey[2] === ref ? last : undefined),
   });
 
-  if (eventId != null) return localResults;
-  if (term.length < 1 || debounced !== term) return EMPTY;
-  return remote?.items ?? EMPTY;
+  const results = useMemo(() => {
+    if (!remote || term.length < 1) return EMPTY;
+    return debounced === term && !isPlaceholderData ? remote.items : filterLocally(remote.items, term);
+  }, [remote, term, debounced, isPlaceholderData]);
+
+  return eventId != null ? localResults : results;
 }

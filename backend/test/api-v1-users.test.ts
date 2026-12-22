@@ -466,6 +466,20 @@ describe("GET /api/v1/users", () => {
     expect(ids(res)).toEqual([rankName.id, rankSub.id]);
   });
 
+  it("ranks the start of a LATER name above a match inside one", async () => {
+    const group = await createGroup();
+    const [inside, later, first] = [
+      await createUser({ name: "Bozand Quist" }),
+      await createUser({ name: "Zita Zandersen" }),
+      await createUser({ name: "Zandra Quist" }),
+    ];
+    for (const u of [me, inside, later, first]) await createMembership(u.id, group.id);
+    const res = await get(`/api/v1/users?inGroup=${group.slug}&q=zan&limit=2`, me);
+    expect(ids(res)).toEqual([first.id, later.id]);
+    const strangers = await get(`/api/v1/users?messageableBy=me&q=zan&inGroup=${group.slug}`, me);
+    expect(ids(strangers)).toEqual([first.id, later.id, inside.id]);
+  });
+
   it("pages the ranked order without repeating or skipping a tier", async () => {
     const seen: number[] = [];
     let cursor: string | null = null;

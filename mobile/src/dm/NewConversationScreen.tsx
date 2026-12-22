@@ -11,7 +11,7 @@ import { Composer, type ComposerHandle } from "./Composer";
 import { firstName } from "./format";
 import { conversationsKey, useApi } from "./hooks";
 import { StickyComposer } from "./keyboard";
-import { MAX_PARTICIPANTS, PersonRow, RecipientField, useGroupRecipients, useRecentPeople, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
+import { MAX_PARTICIPANTS, PersonRow, RecipientField, TypeMore, useGroupRecipients, useRecentPeople, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
 import { useTheme } from "../ui/theme";
 import { Button } from "../ui/Button";
 import { ButtonRow } from "../ui/List";
@@ -151,7 +151,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
   const me = auth?.state.status === "signedIn" ? auth.state.me : null;
   const self: UserSummary | null =
     me && !group && !within ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar as UserSummary["avatar"], isBot: false, nameVerified: !!me.verifiedName } : null;
-  const { debounced, results, isFetching, failed } = useRecipientSearch(query, among, !!self);
+  const { debounced, results, hasMore, isFetching, failed } = useRecipientSearch(query, among, !!self);
   const tp = useT(peopleSearch);
   const members = useGroupRecipients(among)?.items;
   const [picked, setPicked] = useState<UserSummary[]>([]);
@@ -597,6 +597,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
               <Loader />
             ) : null
           }
+          ListFooterComponent={debounced && hasMore ? <TypeMore /> : null}
           renderItem={({ item }) => <PersonRow user={item} onPress={() => pick(item)} selfId={self?.id} />}
         />
       )}

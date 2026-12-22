@@ -13,9 +13,11 @@ import { conversationTitle, newConversationWith, otherParticipants, personNameIn
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/dmsMenu";
 import mc from "@/lib/i18n/messages/common";
+import composeMessages from "@/lib/i18n/messages/dmsCompose";
 import invite from "@/lib/i18n/messages/dmInvite";
+import { errorText } from "@/lib/errors";
 import { MAX_PARTICIPANTS, ParticipantPicker } from "./ParticipantPicker";
-import { useGroupRecipients } from "@/lib/hooks/useRecipientSearch";
+import { useGroupRecipientsQuery } from "@/lib/hooks/useRecipientSearch";
 import { useUsersMessaging } from "@/lib/hooks/useUserMessaging";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { ConversationInviteLink } from "./ConversationInviteLink";
@@ -250,7 +252,9 @@ export function AddParticipantsDialog({
                     group={group}
                     excluded={[...conversation.participants.map((p) => p.user.id), ...picked.map((p) => p.id)]}
                     room={MAX_PARTICIPANTS - conversation.participantCount - picked.length}
-                    onPick={(users) => setPicked([...picked, ...users])}
+                    // Somebody may have been picked while the members were read.
+                    onPick={(users) => setPicked((now) => [...now, ...users.filter((u) => !now.some((p) => p.id === u.id))])}
+                    onSay={setAddError}
                   />
                 ))}
             </div>
@@ -330,29 +334,39 @@ function StartGroupWithLink({ other, onStarted }: { other: UserSummary; onStarte
  * the whole room shares who are not in it yet — the room's own group. Since
  * OSO-1576 the route no longer needs one group to hold everyone, so this is a
  * choice of which groups to offer, not the add's rule (each newcomer is
- * decided as a recipient of the adder). Hidden when that is nobody, or more
- * than the cap leaves room for.
+ * decided as a recipient of the adder). The members are read when it is
+ * PRESSED: everybody read counts against the day's allowance (backend
+ * people-allowance.ts), and a room can share many groups. So it is only then
+ * that nobody new, or more than the cap leaves room for, can be said.
  */
 function PickGroup({
   group,
   excluded,
   room,
   onPick,
+  onSay,
 }: {
   group: GroupSummary;
   excluded: number[];
   room: number;
   onPick: (users: UserSummary[]) => void;
+  onSay: (text: string | null) => void;
 }) {
   const t = useT(m);
-  const everyone = useGroupRecipients(group.slug);
-  const addable =
-    everyone && !everyone.hasMore
-      ? everyone.items.filter((u) => !u.isBot && !excluded.includes(u.id))
-      : [];
-  if (addable.length === 0 || addable.length > room) return null;
+  const tCompose = useT(composeMessages);
+  const members = useGroupRecipientsQuery(group.slug, false);
+  async function pickAll() {
+    onSay(null);
+    // An answer from before is shown again, not asked for (and counted) again.
+    const { data, error } = members.data ? members : await members.refetch();
+    if (!data) return onSay(errorText(error, t.addFailed));
+    const addable = data.items.filter((u) => !u.isBot && !excluded.includes(u.id));
+    if (data.hasMore || addable.length > room) return onSay(tCompose.tooMany);
+    if (addable.length === 0) return onSay(t.nobodyNewIn(group.name));
+    onPick(addable);
+  }
   return (
-    <Button variant="ghost" size="sm" onClick={() => onPick(addable)}>
+    <Button variant="ghost" size="sm" disabled={members.isFetching} onClick={() => void pickAll()}>
       {t.selectAllFrom(group.name)}
     </Button>
   );

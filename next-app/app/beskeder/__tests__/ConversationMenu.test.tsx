@@ -612,6 +612,7 @@ describe("ConversationMenu — adding a group's members", () => {
     openAdd([group(10, "haven", "Haven", [bo, carla]), group(11, "cykler", "Cykler", [bo])]);
 
     fireEvent.click(await screen.findByRole("button", { name: "Vælg alle fra Haven" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tilføj" })).toBeEnabled());
     // Cykler lacks Carla, so the route would refuse its members.
     expect(screen.queryByText("Vælg alle fra Cykler")).toBeNull();
     expect(searchRecipientsMock).not.toHaveBeenCalledWith("", "cykler");
@@ -630,6 +631,7 @@ describe("ConversationMenu — adding a group's members", () => {
     });
     openAdd([group(10, "haven", "Haven", [bo, carla])]);
     fireEvent.click(await screen.findByRole("button", { name: "Vælg alle fra Haven" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tilføj" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Tilføj" }));
 
     expect(
@@ -654,6 +656,7 @@ describe("ConversationMenu — adding a group's members", () => {
     });
     openAdd([group(10, "haven", "Haven", [bo, carla])]);
     fireEvent.click(await screen.findByRole("button", { name: "Vælg alle fra Haven" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tilføj" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Tilføj" }));
     expect(
       screen.getByText("Erik Eriksen får samtalen som en anmodning, fordi I ikke har skrevet sammen før."),
@@ -670,6 +673,7 @@ describe("ConversationMenu — adding a group's members", () => {
     });
     openAdd([group(10, "haven", "Haven", [bo, carla])]);
     fireEvent.click(await screen.findByRole("button", { name: "Vælg alle fra Haven" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tilføj" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Tilføj" }));
     fireEvent.click(screen.getByRole("button", { name: "Opret ny gruppechat i stedet" }));
 
@@ -691,6 +695,7 @@ describe("ConversationMenu — adding a group's members", () => {
     openAdd([group(10, "haven", "Haven", [bo, carla])]);
 
     fireEvent.click(await screen.findByRole("button", { name: "Vælg alle fra Haven" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tilføj" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Tilføj" }));
     fireEvent.click(screen.getByRole("button", { name: "Tilføj alligevel" }));
 
@@ -710,6 +715,7 @@ describe("ConversationMenu — adding a group's members", () => {
     expect(screen.queryByRole("button", { name: "Annullér" })).toBeNull();
 
     fireEvent.click(await screen.findByRole("button", { name: "Vælg alle fra Haven" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tilføj" })).toBeEnabled());
     expect(screen.getByRole("button", { name: "Tilføj" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Luk" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -721,16 +727,30 @@ describe("ConversationMenu — adding a group's members", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("is not offered when the group has nobody new, or more people than one page", async () => {
+  /** Everybody read counts against the day's allowance, so opening the dialog reads nobody. */
+  it("reads a group's members when it is pressed, and says when none of them can be added", async () => {
     searchRecipientsMock.mockImplementation(async (_term: string, slug: string) =>
       slug === "haven"
         ? { items: [bo, carla], hasMore: false, nextCursor: null }
-        : { items: [bo, carla, user(4, "Dina Dahl")], hasMore: true, nextCursor: "x" },
+        : { items: [bo, carla, user(4, "Dina Dahl")], hasMore: true, nextCursor: null },
     );
     openAdd([group(10, "haven", "Haven", [bo, carla]), group(12, "by", "Byen", [bo, carla])]);
+    const haven = await screen.findByRole("button", { name: "Vælg alle fra Haven" });
+    expect(searchRecipientsMock).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(searchRecipientsMock).toHaveBeenCalledTimes(2));
-    expect(screen.queryByText(/Vælg alle fra/)).toBeNull();
+    fireEvent.click(haven);
+    expect(await screen.findByText("Der er ingen nye at tilføje fra Haven")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Vælg alle fra Byen" }));
+    expect(await screen.findByText("Du kan højst have 100 deltagere i en samtale")).toBeInTheDocument();
+    expect(searchRecipientsMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Tilføj" })).toBeDisabled();
+  });
+
+  it("says the server's refusal when the members cannot be read", async () => {
+    searchRecipientsMock.mockRejectedValue(new ThetaError({ code: "rateLimited", message: "Prøv igen i morgen.", status: 429 }));
+    openAdd([group(10, "haven", "Haven", [bo, carla])]);
+    fireEvent.click(await screen.findByRole("button", { name: "Vælg alle fra Haven" }));
+    expect(await screen.findByText("Prøv igen i morgen.")).toBeInTheDocument();
   });
 });
 

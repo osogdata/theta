@@ -55,13 +55,17 @@ function failureOf(error: unknown, inGroup: string | undefined): SearchFailure {
 export function useRecipientSearch(query: string, inGroup?: string, includeSelf = false, sharedGroupsOnly = false) {
   const api = useApi();
   const debounced = useDebounced(query.trim(), 220);
-  const { data: results, error, isFetching, isError, isPaused } = useQuery({
+  const { data, error, isFetching, isError, isPaused } = useQuery({
     queryKey: ["dm", "recipients", debounced, inGroup ?? "", includeSelf, sharedGroupsOnly],
-    queryFn: async () => (await api.searchRecipients(debounced, inGroup, includeSelf, sharedGroupsOnly)).data,
+    queryFn: async () => {
+      const r = await api.searchRecipients(debounced, inGroup, includeSelf, sharedGroupsOnly);
+      return { items: r.data, hasMore: !!r.page?.hasMore };
+    },
     enabled: debounced.length > 0,
     // As the web's search: a refusal says the same again, and the person is waiting.
     retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2,
   });
+  const results = data?.items;
   /** Why the search failed, or cannot go out (offline) — never "nobody" (OSO-1172). */
   const failed: SearchFailure | null =
     query.trim() === debounced && !results && ((isError && !isFetching) || isPaused)
@@ -69,7 +73,8 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
         ? "offline"
         : failureOf(error, inGroup)
       : null;
-  return { debounced, results, isFetching, failed };
+  // `hasMore`: the server stops at 20 people, so the list says to type more (`TypeMore`).
+  return { debounced, results, hasMore: !!data?.hasMore, isFetching, failed };
 }
 
 /**
@@ -96,6 +101,11 @@ export function useRequestedOf(users: readonly UserSummary[]): UserSummary[] {
  * Leaves out the reader and every deleted, deactivated or staged account.
  */
 export function useGroupRecipients(slug: string | undefined) {
+  return useGroupRecipientsQuery(slug).data;
+}
+
+/** The same with its state; `enabled` false reads them only on `refetch`. */
+export function useGroupRecipientsQuery(slug: string | undefined, enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: ["dm", "recipients", "", slug],
@@ -103,8 +113,14 @@ export function useGroupRecipients(slug: string | undefined) {
       const r = await api.searchRecipients("", slug);
       return { items: r.data, hasMore: !!r.page?.hasMore };
     },
-    enabled: !!slug,
-  }).data;
+    enabled: enabled && !!slug,
+  });
+}
+
+/** Under a full list of matches: the person may be further down than the server shows. */
+export function TypeMore() {
+  const t = useTheme();
+  return <Text style={{ textAlign: "center", padding: 16, fontSize: 14, lineHeight: 20, color: t.muted }}>{useT(rowMessages).peopleTypeMore}</Text>;
 }
 
 /**

@@ -6,7 +6,7 @@ import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, View } from "react
 
 import { serverMessage } from "../comments/hooks";
 import { useApi } from "../dm/hooks";
-import { PersonRow, useRecipientSearch } from "../dm/PeoplePicker";
+import { PersonRow, TypeMore, useRecipientSearch } from "../dm/PeoplePicker";
 import { ApiError } from "../dm/transport";
 import { useTheme } from "../ui/theme";
 import { useConfirm } from "../ui/confirm";
@@ -61,7 +61,7 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
   const tp = useT(peopleSearch);
   const [query, setQuery] = useState("");
   // Invited by name only from a shared group: the route refuses anybody else (OSO-1576).
-  const { debounced, results, isFetching, failed } = useRecipientSearch(query, undefined, false, true);
+  const { debounced, results, hasMore, isFetching, failed } = useRecipientSearch(query, undefined, false, true);
   const email = typedEmail(query);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<{ ok: boolean; text: string } | null>(null);
@@ -120,6 +120,7 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
         {(sending || (isFetching && !!debounced)) && <ActivityIndicator />}
       </View>
       {open && people.map((u) => <PersonRow key={u.id} user={u} onPress={() => void send({ userId: u.id })} />)}
+      {open && hasMore && people.length > 0 && <TypeMore />}
       {open && email && <ButtonRow icon="mail-outline" label={tm.sendInvitationTo(email)} onPress={() => void send({ email })} />}
       {/* Not for a field just emptied: the last term's search is still settling then. */}
       {open && !!query.trim() && debounced && !isFetching && people.length === 0 && !email && (

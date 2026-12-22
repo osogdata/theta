@@ -25,6 +25,7 @@ import { SearchField } from "../ui/SearchField";
 import { GroupTile } from "../groups/GroupTile";
 import { monthBadge } from "../events/format";
 import { useLocale, useT } from "../i18n";
+import common from "../i18n/messages/common";
 import m from "../i18n/messages/search";
 // The people's words (OSO-1427) are the web's search row's, shared.
 import rowMessages from "../../../next-app/lib/i18n/messages/cSearch";
@@ -69,8 +70,8 @@ type Filter = (typeof FILTERS)[number];
  * SearchField on Android, as on every other search screen.
  */
 /**
- * A refusal the server explains and that asking again does not help: the search took too long and was
- * stopped (OSO-1117), or the day's allowance of people is spent.
+ * A refusal the server explains and that asking again AT ONCE does not help: the search took too long and was
+ * stopped (OSO-1117), or a 429, too many requests or the day's allowance of people.
  */
 const explained = (e: unknown) =>
   e instanceof ApiError &&
@@ -79,6 +80,7 @@ const explained = (e: unknown) =>
 export function SearchScreen() {
   const t = useTheme();
   const tm = useT(m);
+  const tc = useT(common);
   const api = useApi();
   const { openPath, dockSpace, me } = useShell();
   const navigation = useNavigation<{
@@ -265,7 +267,14 @@ export function SearchScreen() {
               error={q.error}
               onRetry={() => q.refetch()}
               failed={{ title: tm.failed }}
-              answers={q.error instanceof ApiError && explained(q.error) ? { [q.error.status]: { title: serverMessage(q.error, tm.failed), icon: "time-outline" } } : {}}
+              answers={q.error instanceof ApiError && explained(q.error) ? {
+                [q.error.status]: {
+                  title: serverMessage(q.error, tm.failed),
+                  icon: "time-outline",
+                  // Too many requests is over in a minute (and has the day's allowance's status).
+                  action: q.error.status === 429 ? { label: tc.tryAgain, onPress: () => void q.refetch() } : undefined,
+                },
+              } : {}}
             />
           ) : hits.length === 0 ? (
             <Text style={[styles.empty, { color: t.subtle }]}>

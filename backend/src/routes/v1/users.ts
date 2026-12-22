@@ -127,7 +127,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "only when `q` is non-empty, so the list cannot be browsed — anybody " +
       "else you may write to (they take messages from strangers, and you " +
       "may write to strangers). Those you share a group with rank first, " +
-      "then a name prefix above a substring. `sharedGroupsOnly=true` keeps " +
+      "then the start of a name, of a later name, and a substring. `sharedGroupsOnly=true` keeps " +
       "it to shared groups, as before OSO-1341: a group invitation by name " +
       "accepts nobody else. " +
       "NOT A DIRECTORY: one page and no next one (`hasMore` says there was " +

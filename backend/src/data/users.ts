@@ -882,20 +882,23 @@ export async function searchUsersPage(
          * NAME ONLY — ruling O-22. The middle arm used to rank a `username`
          * prefix match second. Searching a handle nobody is shown cannot help
          * a person find anybody, and ranking by it put an opaque-number match
-         * above a substring match on a real name.
+         * above a substring match on a real name. The middle arm now is the
+         * start of a LATER name: a picker shows 8 or 20, and "an" is Zita
+         * Andersen before it is Hans.
          */
       : sql<number>`CASE
             WHEN ${users.name} ILIKE ${`${escapeLike(term)}%`} THEN 0
-            ELSE 1
+            WHEN ${users.name} ILIKE ${`% ${escapeLike(term)}%`} THEN 1
+            ELSE 2
           END`;
   /**
    * WITH STRANGERS IN THE LIST, THE PEOPLE ONE SHARES A GROUP WITH COME FIRST
    * (OSO-1576) — and the viewer with them — then the name tier inside each:
-   * 0/1 shared, 2/3 not. One integer, so the keyset's first component (and
+   * 0-2 shared, 3-5 not. One integer, so the keyset's first component (and
    * `packKey`'s) is unchanged in shape.
    */
   const rankExpr: SQL<number> = strangers
-    ? sql<number>`((CASE WHEN ${users.id} = ${viewer} OR ${sharesGroup} THEN 0 ELSE 2 END) + ${nameRankExpr})`
+    ? sql<number>`((CASE WHEN ${users.id} = ${viewer} OR ${sharesGroup} THEN 0 ELSE 3 END) + ${nameRankExpr})`
     : nameRankExpr;
 
   const conditions: SQL[] = [

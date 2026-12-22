@@ -8,7 +8,7 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } 
 import { ConversationInviteLink } from "./ConversationInviteLink";
 import { firstName, otherUsers, startGroupWith } from "./format";
 import { conversationsKey, useApi, useConversation, usePatchConversation } from "./hooks";
-import { MAX_PARTICIPANTS, PersonRow, RecipientField, useGroupRecipients, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
+import { MAX_PARTICIPANTS, PersonRow, RecipientField, TypeMore, useGroupRecipientsQuery, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
 import { useTheme } from "../ui/theme";
 import type { Conversation, GroupSummary, UserSummary } from "./types";
 import { Text, TextInput } from "../ui/Text";
@@ -144,7 +144,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
   const confirm = useConfirm();
   const input = useRef<TextInput>(null);
   const [query, setQuery] = useState("");
-  const { debounced, results, isFetching, failed } = useRecipientSearch(query);
+  const { debounced, results, hasMore, isFetching, failed } = useRecipientSearch(query);
   const tp = useT(peopleSearch);
   const [picked, setPicked] = useState<UserSummary[]>([]);
   /** Asked as they are picked, so the question below has its answer (OSO-1576). */
@@ -271,7 +271,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
                 {c.sharedGroups
                   .filter((g) => g.members.length === others.length)
                   .map(({ group }) => (
-                    <PickGroup key={group.id} group={group} excluded={excluded} room={room} onPick={(users) => setPicked((p) => [...p, ...users])} />
+                    <PickGroup key={group.id} group={group} excluded={excluded} room={room} onPick={(users) => setPicked((p) => [...p, ...users.filter((u) => !p.some((x) => x.id === u.id))])} onSay={setError} />
                   ))}
               </View>
             )}
@@ -284,6 +284,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
             <Loader />
           ) : null
         }
+        ListFooterComponent={debounced && hasMore ? <TypeMore /> : null}
         renderItem={({ item }) => <PersonRow user={item} onPress={() => pick(item)} />}
       />
     </View>
@@ -292,22 +293,31 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
 
 /**
  * "Vælg alle fra <gruppe>": its members not in the room or picked yet, bots
- * left out. Hidden when that is nobody, the group passed one page, or it
- * would break the cap — the web's PickGroup, same rule.
+ * left out. Read when PRESSED, as everybody read counts against the day's
+ * allowance; nobody new, or more than the cap leaves room for, is said then —
+ * the web's PickGroup, same rule.
  */
-function PickGroup({ group, excluded, room, onPick }: { group: GroupSummary; excluded: Set<number>; room: number; onPick: (users: UserSummary[]) => void }) {
+function PickGroup({ group, excluded, room, onPick, onSay }: { group: GroupSummary; excluded: Set<number>; room: number; onPick: (users: UserSummary[]) => void; onSay: (text: string | null) => void }) {
   const t = useTheme();
   const tm = useT(m);
-  const everyone = useGroupRecipients(group.slug);
-  const addable = everyone && !everyone.hasMore ? everyone.items.filter((u) => !u.isBot && !excluded.has(u.id)) : [];
-  if (addable.length === 0 || addable.length > room) return null;
+  const members = useGroupRecipientsQuery(group.slug, false);
+  const pickAll = async () => {
+    onSay(null);
+    Haptics.selectionAsync().catch(() => {});
+    // An answer from before is shown again, not asked for (and counted) again.
+    const { data, error } = members.data ? members : await members.refetch();
+    if (!data) return onSay(serverMessage(error, tm.addFailed));
+    const addable = data.items.filter((u) => !u.isBot && !excluded.has(u.id));
+    if (data.hasMore || addable.length > room) return onSay(tm.tooMany);
+    if (addable.length === 0) return onSay(tm.nobodyNewIn(group.name));
+    onPick(addable);
+  };
   return (
     <Pressable
-      onPress={() => {
-        Haptics.selectionAsync().catch(() => {});
-        onPick(addable);
-      }}
+      onPress={() => void pickAll()}
+      disabled={members.isFetching}
       accessibilityRole="button"
+      accessibilityState={{ disabled: members.isFetching, busy: members.isFetching }}
       style={[styles.pickGroup, { backgroundColor: t.primaryMuted }]}
     >
       <Text style={{ color: t.primary, fontWeight: "600" }}>{tm.selectAllFrom(group.name)}</Text>

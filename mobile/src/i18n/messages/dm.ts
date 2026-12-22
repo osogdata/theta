@@ -288,6 +288,7 @@ export default defineMessages({
     adding: "Tilføjer…",
     addFailed: "Deltagerne kunne ikke tilføjes. Prøv igen.",
     selectAllFrom: (group: string) => `Vælg alle fra ${group}`,
+    nobodyNewIn: (group: string) => `Der er ingen nye at tilføje fra ${group}`,
     /** OSO-1563: asked after "Tilføj", naming who is about to be added. */
     addSeesHistory: (names: string[]) => `${joinList(names, "og")} kan se alle tidligere beskeder i samtalen.`,
     addAnyway: "Tilføj alligevel",
@@ -560,6 +561,7 @@ export default defineMessages({
     adding: "Adding…",
     addFailed: "Couldn't add the participants. Please try again.",
     selectAllFrom: (group) => `Select everyone from ${group}`,
+    nobodyNewIn: (group) => `There is nobody new to add from ${group}`,
     addSeesHistory: (names) => `${joinList(names, "and")} can see every earlier message in the conversation.`,
     addAnyway: "Add anyway",
     newGroupChatInstead: "Start a new group chat instead",
@@ -833,6 +835,8 @@ export default defineMessages({
     adding: "Ilanngunneqarpoq…",
     addFailed: "Peqataasut ilanngunneqarsinnaanngillat. Misileeqqigit.",
     selectAllFrom: (group) => `${klCase(group, "-mi", "-imi")} ilaasortat tamaasa toqqakkit`,
+    // Unreviewed draft (klPending).
+    nobodyNewIn: (group) => `Der er ingen nye at tilføje fra ${group}`,
     addSeesHistory: (names) =>
       `${klCase(joinList(names, "aamma"), "-mi", "-imi")} siusinnerusukkut oqariartuutaasimasut tamarmik takuneqarsinnaapput.`,
     addAnyway: "Taamaattoq ilanngussigit",
@@ -883,6 +887,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
+    "nobodyNewIn",
     "startGroup", "startGroupIntro", "startGroupNext", "groupChatFor", "inviteShareTitle",
     "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "leaveGroupChat",
     "chatNotifications", "postCardPush", "postCardPushNotInEffect",
