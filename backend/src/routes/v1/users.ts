@@ -149,9 +149,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "an event the viewer may not see. A block changes nothing here either. " +
       "NOT A DIRECTORY: one page and no next one (`hasMore` says there was " +
       "more, `nextCursor` is null, a `cursor` is `404`), of at most 20 people; " +
-      "100 for a member listing their group without `q`, and the viewer's own contacts whole when neither is given. Strangers are found " +
-      "from two letters, which match the start of a name. The people served, " +
-      "own contacts aside, count against the 5,000 a day an account is shown, `429` past it. A " +
+      "100 for a member listing their group without `q`, and all of the viewer's contacts (uncounted) when neither is given. Strangers are found " +
+      "from two letters, which match the start of a name. The people served count " +
+      "against the 5,000 a day an account is shown, `429` past it. A " +
       "group's moderators and platform staff page `inGroup` as before, uncounted.",
     schema: {
       querystring: z.strictObject({
@@ -289,11 +289,12 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
             sharedGroups: mine ? { groups: mine.groups.map(groupSummary), total: mine.total } : null,
           };
         });
-        return { page, rows, fingerprint, limit, runsGroup };
+        return { page, rows, fingerprint, limit, runsGroup, opening };
       });
 
-      // Not the viewer's own contacts: `GET /me/contacts` lists them whole, and each said yes to it.
-      if (!result.runsGroup) await chargePeople(request, result.rows.filter((u) => !u.isContact).length);
+      // Not the list a picker opens on: the same few people every time, with no next page, so
+      // nobody is collected from it, and past the allowance the viewer's contacts are still there.
+      if (!result.runsGroup && !result.opening) await chargePeople(request, result.rows.length);
 
       return okPage(
         result.rows,

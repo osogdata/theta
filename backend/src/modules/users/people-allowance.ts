@@ -15,8 +15,10 @@ import groupMessages from "../../messages/groups.ts";
  *     apart would mean storing who was shown to whom.
  *
  * Rule 1 alone stops nobody (three letters at a time reaches every name); the
- * count is what does. `GET /users` does not count the viewer's own contacts. It is in the database, so it holds across pods. A group's
- * moderators in their group, and platform staff, are not counted.
+ * count is what does. It is in the database, so it holds across pods. A group's
+ * moderators in their group, and platform staff, are not counted. Nor is the
+ * list a picker opens on (`GET /users` with no `q` and no group): the viewer's
+ * contacts, and others only up to one page.
  *
  * Not yet counted: `GET /users/{id}`, `/events/{id}/rsvps`,
  * `/events/{id}/mention-candidates` and `/posts/{id}/reactions`.

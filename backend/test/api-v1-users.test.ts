@@ -837,7 +837,7 @@ describe("GET /api/v1/users", () => {
       expect(await shown(insider.id)).toBe(27 + PEOPLE_PAGE);
     });
 
-    it("opens a picker on every contact, uncounted, and other people only up to a page", async () => {
+    it("opens a picker on every contact and others only up to a page, uncounted, past the allowance too", async () => {
       const viewer = await createUser({ name: "Kontakt Haver" });
       cookies[viewer.id] = await signIn(viewer.id);
       await createMembership(viewer.id, big.id);
@@ -853,11 +853,12 @@ describe("GET /api/v1/users", () => {
       expect(ids(few)).toHaveLength(PEOPLE_PAGE);
       expect(ids(few)[0]).toBe(friends[0]);
       expect(few.json().page).toMatchObject({ hasMore: true, nextCursor: null });
-      expect(await shown(viewer.id)).toBe(PEOPLE_PAGE - 1);
 
       for (const id of friends.slice(1)) await befriend(id);
       expect(ids(await get(opening, viewer))).toEqual(friends);
-      expect(await shown(viewer.id)).toBe(PEOPLE_PAGE - 1);
+      expect(await shown(viewer.id)).toBe(0);
+      await spend(viewer.id);
+      expect(ids(await get(opening, viewer))).toEqual(friends);
     });
 
     it("answers 429 past it, but not to the group's moderator or to staff", async () => {
