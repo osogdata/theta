@@ -1632,6 +1632,20 @@
       "when": 1797863400000,
       "tag": "0232_memberships_group_admins_idx.no-tx",
       "breakpoints": true
+    },
+    {
+      "idx": 233,
+      "version": "7",
+      "when": 1797864000000,
+      "tag": "0233_people_fold",
+      "breakpoints": true
+    },
+    {
+      "idx": 234,
+      "version": "7",
+      "when": 1797864600000,
+      "tag": "0234_users_name_fold_idx.no-tx",
+      "breakpoints": true
     }
   ]
 }

@@ -76,6 +76,7 @@ const HAND_WRITTEN_ONLY = {
     "posts_feed_group_pinned_created_idx",
     "posts_search_danish_idx",
     "search_title_trgm_idx",
+    "users_name_fold_trgm_idx",
     "users_name_trgm_idx",
   ],
 };

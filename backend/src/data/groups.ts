@@ -47,6 +47,7 @@ import { escapeLike } from "../modules/discovery/tsquery.ts";
 import type { GroupRef } from "../modules/groups/ref.ts";
 import { txSql, type DataContext } from "./context.ts";
 import { descendantIds, groupDepth } from "../db/tree.ts";
+import { peopleNameMatch } from "../db/people-match.ts";
 import { rootPostIdSql } from "./thread.ts";
 import { liveFollowSql } from "../db/follow-rule.ts";
 import { roundPoint, type Point } from "../modules/places/areas.ts";
@@ -2864,9 +2865,8 @@ export async function listMembersPage(
     conditions.push(eq(memberships.status, query.status));
   }
   if (query.search && query.search.trim() !== "") {
-    conditions.push(
-      sql`COALESCE(${users.name}, '') ILIKE ${"%" + query.search.trim() + "%"}`,
-    );
+    // Word by word, Danish letters folded, as every people search (OSO-2363).
+    conditions.push(peopleNameMatch(users.nameFold, query.search.trim()));
   }
   if (query.role) conditions.push(eq(memberships.role, query.role));
 

@@ -28,6 +28,7 @@ import {
 import type { Block } from "../lib/body-blocks.ts";
 import { cancellable, type DataContext } from "./context.ts";
 import { contactOfViewerSql } from "./users.ts";
+import { peopleNameMatch, peopleNameTier } from "../db/people-match.ts";
 import type { Locale } from "../lib/i18n.ts";
 
 /**
@@ -1706,10 +1707,13 @@ export async function searchRanked(
    * (`messagingVerdict`), as the one searched for and as the one searching. A
    * block, either way round, hides the person outright. Never the viewer.
    *
-   * THE RANK IS THE NAME TIERS', PLUS THE SHARED GROUPS. The name gives the
-   * base on the groups' and events' scale: 1.0 when it starts with the term,
-   * 0.6 when it merely contains it, and 0.7 when a later word starts with it
-   * (a person's surname is as good a handle as their first name). On top
+   * THE RANK IS THE NAME TIERS', PLUS THE SHARED GROUPS, PLUS YOUR CONTACTS.
+   * The name gives the base on the groups' and events' scale, word by word
+   * since OSO-2363 (`peopleNameTier`, each typed word the start of a word of
+   * the name, Danish letters folded): 1.1 for the whole name, 1.0 when it
+   * starts with what was typed, 0.8 when its first word starts with the first
+   * typed word, 0.7 for any other word (a person's surname is as good a
+   * handle as their first name). On top
    * comes 0.1 × w / (1 + w), where w = Σ 1/member_count over the groups the
    * two share (`sharesActiveGroupWith`'s rule: an active membership on both
    * seats in a group that is not deleted and the viewer may see). That is
@@ -1719,9 +1723,17 @@ export async function searchRanked(
    * them next to the groups whose names match as well. Twelve places, so
    * two weights a page boundary falls between stay two keys.
    *
+   * YOUR CONTACTS FIRST AMONG THE PEOPLE (Kontakter R15): one whole point on
+   * top, which puts every contact above every other hit, as the web and the
+   * app draw them (they show your matching contacts at once, before this
+   * answers, at the top of the list). Your own relation, so it tells nobody
+   * anything.
+   *
    * NAME FIRST, WEIGHT AFTER (OSO-1480). The candidates are the reachable
-   * people whose name contains the term, read once (MATERIALIZED) through the
-   * trigram index on `users.name` (drizzle/0143); the shared-group weight is
+   * people whose name matches the term, read once (MATERIALIZED) through the
+   * trigram index on the folded name (drizzle/0233-0234), in the corpus mode too:
+   * `search_documents.title` folds no ø, and the document is joined only to
+   * say the person is findable. The shared-group weight is
    * then summed for THOSE people only, from their own memberships, rather than
    * over every active member of every group the viewer is in, each paying a
    * row-level-security check, before any name was looked at. The order is the
@@ -1739,15 +1751,11 @@ export async function searchRanked(
          -- Off: no shared groups, every weight 0, names alone (THETA_PEOPLE_YOU_KNOW).
          AND ${config().THETA_PEOPLE_YOU_KNOW ? sql`true` : sql`false`}
          AND ${groupVisible(sql`shared_g.id`, viewer)})`);
-    const personName = corpus ? sql`sd.title` : sql`u.name`;
     ctes.push(sql`people_candidates AS MATERIALIZED (
-      SELECT u.id, ${personName} AS match_name
+      SELECT u.id
         FROM users u
         ${document("user", sql`u.id`)}
-       WHERE ${full
-         ? sql`${personName} ILIKE ${contains}`
-         // Two letters are the start of a name: "bo" is Bo and Anne Bohr, not Ebbe Thorborg.
-         : sql`(${personName} ILIKE ${prefix} OR ${personName} ILIKE ${pattern(`% ${escaped}%`)})`}
+       WHERE ${peopleNameMatch(sql`u.name_fold`, opts.term)}
          AND u.id <> ${viewer}
          AND u.deleted_at IS NULL AND u.active AND NOT u.staged AND NOT u.is_bot AND NOT u.is_organisation
          AND (u.suspended_till IS NULL OR u.suspended_till < now()))`);
@@ -1759,11 +1767,14 @@ export async function searchRanked(
          AND p.user_id IN (SELECT pc.id FROM people_candidates pc)
        GROUP BY p.user_id)`);
     const weight = sql`coalesce(pp.weight, 0)`;
-    const rank = sql`round((CASE ${corpus ? sql`WHEN pc.match_name=search_fold(${opts.term}) THEN 1.1` : sql``}
-                                 WHEN pc.match_name ILIKE ${prefix} THEN 1.0
-                                 WHEN pc.match_name ILIKE ${pattern(`% ${escaped}%`)} THEN 0.7
-                                 ELSE 0.6 END
-                            + 0.1 * ${weight} / (1 + ${weight}))::numeric, 12)`;
+    const tier = peopleNameTier(sql`u.name_fold`, opts.term);
+    const isContact = contactOfViewerSql(ctx, sql`u.id`);
+    const rank = sql`round((CASE WHEN u.name_fold = (SELECT people_fold(${opts.term})) THEN 1.1
+                                 WHEN ${tier} = 0 THEN 1.0
+                                 WHEN ${tier} = 1 THEN 0.8
+                                 ELSE 0.7 END
+                            + 0.1 * ${weight} / (1 + ${weight})
+                            + CASE WHEN ${isContact} THEN 1.0 ELSE 0 END)::numeric, 12)`;
     // The best `PEOPLE_SEARCH_MAX` first, THEN the cursor: the cap is on the
     // term, so no number of pages reaches past it.
     arms.push(arm(sql`
@@ -1795,7 +1806,7 @@ export async function searchRanked(
         LEFT JOIN user_profiles up ON up.user_id = u.id
        WHERE (
                pp.user_id IS NOT NULL
-               OR ((coalesce(up.who_can_message, 'everyone') = 'everyone' OR ${contactOfViewerSql(ctx, sql`u.id`)})
+               OR ((coalesce(up.who_can_message, 'everyone') = 'everyone' OR ${isContact})
                    AND NOT u.review_account
                    AND NOT EXISTS (SELECT 1 FROM users me WHERE me.id = ${viewer} AND me.review_account))
              )

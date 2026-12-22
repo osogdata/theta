@@ -1368,12 +1368,13 @@ describe("GET /api/v1/search — people (OSO-1427)", () => {
       expect(seen).toContain(`group:${wordG.id}`);
     });
 
-    it("matches two letters at the start of a name only, three anywhere", async () => {
+    it("matches the start of a word only, however many letters (OSO-2363)", async () => {
       const names = async (q: string) => (await people(q, seeker)).map((h) => h.title);
       expect(await names("qx")).toEqual(["Qxanna Wyborg"]);
       expect(await names("wy")).toContain("Qxanna Wyborg");
       expect(await names("xa")).not.toContain("Qxanna Wyborg");
-      expect(await names("xann")).toEqual(["Qxanna Wyborg"]);
+      expect(await names("xann")).not.toContain("Qxanna Wyborg");
+      expect(await names("wyborg qxa")).toEqual(["Qxanna Wyborg"]);
     });
 
     it("past the day's allowance leaves people out of a mixed search, and refuses one for people alone", async () => {
@@ -1388,6 +1389,31 @@ describe("GET /api/v1/search — people (OSO-1427)", () => {
       expect(mixed.statusCode).toBe(200);
       expect(ids(mixed.json())).toEqual([`group:${wordG.id}`]);
     });
+  });
+
+  /**
+   * OSO-2363 (Kontakter R15): word by word with Danish letters folded, as
+   * `GET /users` matches, and your contacts above every other hit, as the web
+   * and the app draw them before this answers.
+   */
+  it("matches word by word, folded, and puts your contacts above everything else", async () => {
+    const Q = uniq("kvist").replace(/[^a-z0-9]/gi, "");
+    const me = await createUser({ name: `${Q} Mig` });
+    const first = await createUser({ name: `${Q} Først` });
+    const later = await createUser({ name: `Søren ${Q}` });
+    const group = await createGroup({ name: `${Q} gruppe`, privacyLevel: "public_group", slug: uniq("kv") });
+    cookies[me.id] = await signIn(me.id);
+    const hits = async (q: string, extra = "&types=users") =>
+      ids((await get(`/api/v1/search?q=${encodeURIComponent(q)}${extra}`, me)).json());
+
+    expect(await hits(`soeren ${Q}`)).toEqual([`user:${later.id}`]);
+    expect(await hits(`${Q} sor`)).toEqual([`user:${later.id}`]);
+    expect(await hits(`forst ${Q}`)).toEqual([`user:${first.id}`]);
+    expect(await hits(`${Q}`, "&types=users,groups")).toEqual([`user:${first.id}`, `group:${group.id}`, `user:${later.id}`]);
+
+    const [a, b] = me.id < later.id ? [me.id, later.id] : [later.id, me.id];
+    await admin`INSERT INTO contacts (user_a_id, user_b_id) VALUES (${a}, ${b})`;
+    expect(await hits(`${Q}`, "&types=users,groups")).toEqual([`user:${later.id}`, `user:${first.id}`, `group:${group.id}`]);
   });
 
   it("finds nobody for an anonymous viewer or inside a group, alone or mixed", async () => {

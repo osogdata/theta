@@ -181,10 +181,10 @@ beforeAll(async () => {
 
   /**
    * The relevance tiers, in a group of their own. `?q=kat` must order them
-   * name-prefix then substring-anywhere — TWO tiers, not the legacy three:
-   * the middle one ranked a `username` prefix and went with the column (O-22),
-   * and `useUserSearch.ts` re-implements the same tiers client-side, so the
-   * two must not disagree.
+   * the name's start, then a later word's start (OSO-2363: no match inside a
+   * word any more). The handle tier went with the column (O-22), and
+   * next-app/lib/peopleMatch.ts re-implements the same tiers client-side, so
+   * the two must not disagree.
    *
    * `rankUser` matches NEITHER tier and is the control: they were the account
    * whose HANDLE started with the term, which is now no match at all.
@@ -458,16 +458,15 @@ describe("GET /api/v1/users", () => {
     expect(ids(next)[0]).not.toBe(ids(first)[0]);
   });
 
-  it("ranks a name PREFIX above a name substring, and nothing else (O-22)", async () => {
-    // Two tiers now, not three: the middle tier ranked a handle prefix and
-    // went with the column (O-22). `rankUser` is named "Ove Olsen" and matches
-    // neither tier, so they are simply absent.
+  it("ranks the start of the name above the start of a later word, and nothing else (O-22)", async () => {
+    // The handle tier went with the column (O-22). `rankUser` is named "Ove
+    // Olsen" and matches neither tier, so they are simply absent.
     const res = await get(`/api/v1/users?inGroup=${rankG.slug}&q=kat`, me);
     expect(res.statusCode).toBe(200);
     expect(ids(res)).toEqual([rankName.id, rankSub.id]);
   });
 
-  it("ranks the start of a LATER name above a match inside one", async () => {
+  it("ranks the start of a LATER name, and finds nothing inside one (OSO-2363)", async () => {
     const group = await createGroup();
     const [inside, later, first] = [
       await createUser({ name: "Bozand Quist" }),
@@ -478,7 +477,87 @@ describe("GET /api/v1/users", () => {
     const res = await get(`/api/v1/users?inGroup=${group.slug}&q=zan&limit=2`, me);
     expect(ids(res)).toEqual([first.id, later.id]);
     const strangers = await get(`/api/v1/users?messageableBy=me&q=zan&inGroup=${group.slug}`, me);
-    expect(ids(strangers)).toEqual([first.id, later.id, inside.id]);
+    // "Bozand": "zan" is inside the word, not the start of one.
+    expect(ids(strangers)).toEqual([first.id, later.id]);
+  });
+
+  /**
+   * OSO-2363 (Kontakter R15): each typed word the start of any word of the
+   * name, in any order, ø/o/oe, æ/ae and å/aa as one letter, no typo
+   * tolerance. The same matcher as the web's and the app's
+   * (next-app/lib/peopleMatch.ts), which show your contacts by it before
+   * this answers. `Z` is a word nobody else in the suite carries.
+   */
+  describe("word by word, with Danish letters folded (OSO-2363)", () => {
+    const Z = uniq("qvist").replace(/[^a-z0-9]/gi, "");
+    let viewer: SeededUser;
+    let niels: SeededUser;
+    let aase: SeededUser;
+    let lisa: SeededUser;
+    let wordG: SeededGroup;
+    const found = async (url: string) => ids(await get(url, viewer));
+
+    beforeAll(async () => {
+      viewer = await createUser({ name: `Anders ${Z}` });
+      niels = await createUser({ name: `Niels Ørbæk-${Z}` });
+      aase = await createUser({ name: `Åse ${Z}sen` });
+      lisa = await createUser({ name: `Lisa ${Z}` });
+      cookies[viewer.id] = await signIn(viewer.id);
+      wordG = await createGroup({ privacyLevel: "private_group", name: uniq("ord") });
+      for (const u of [viewer, niels, aase, lisa]) await createMembership(u.id, wordG.id);
+    });
+
+    it("matches the start of any word, in any order, and never inside one", async () => {
+      const scopes = [`/api/v1/users?inGroup=${wordG.slug}`, "/api/v1/users?messageableBy=me"];
+      for (const scope of scopes) {
+        expect(await found(`${scope}&q=${Z}%20niels`)).toEqual([niels.id]);
+        expect(await found(`${scope}&q=ni%20${Z}`)).toEqual([niels.id]);
+        expect(await found(`${scope}&q=${Z}s`)).toEqual([aase.id]);
+        expect(await found(`${scope}&q=isa%20${Z}`)).toEqual([]);
+        // No typo tolerance.
+        expect(await found(`${scope}&q=nils%20${Z}`)).toEqual([]);
+      }
+    });
+
+    it("folds ø/o/oe, æ/ae and å/aa, and accents, on both sides", async () => {
+      for (const q of ["orbaek", "oerbaek", "ørbæk", "ØRBÆK", "orb"]) {
+        expect([q, await found(`/api/v1/users?messageableBy=me&q=${encodeURIComponent(`${q} ${Z}`)}`)]).toEqual([q, [niels.id]]);
+      }
+      // The last is "åse" decomposed: an a and a combining ring.
+      for (const q of ["aase", "åse", "a\u030ase"]) {
+        expect(await found(`/api/v1/users?inGroup=${wordG.slug}&q=${encodeURIComponent(`${q} ${Z}`)}`)).toEqual([aase.id]);
+      }
+      // "ase" is not "åse": å is aa, not a.
+      expect(await found(`/api/v1/users?inGroup=${wordG.slug}&q=ase%20${Z}`)).toEqual([]);
+    });
+
+    it("ranks your contacts first among a group's members once a name is typed", async () => {
+      // Niels sorts last by name (the group's listing has the viewer too): first only as a contact.
+      expect((await found(`/api/v1/users?inGroup=${wordG.slug}&q=${Z}`)).at(-1)).toBe(niels.id);
+      const [a, b] = viewer.id < niels.id ? [viewer.id, niels.id] : [niels.id, viewer.id];
+      await admin`INSERT INTO contacts (user_a_id, user_b_id) VALUES (${a}, ${b})`;
+      try {
+        const rows = await found(`/api/v1/users?inGroup=${wordG.slug}&q=${Z}`);
+        expect(rows[0]).toBe(niels.id);
+        expect(new Set(rows)).toEqual(new Set([viewer.id, lisa.id, niels.id, aase.id]));
+      } finally {
+        await admin`DELETE FROM contacts WHERE user_a_id = ${a} AND user_b_id = ${b}`;
+      }
+    });
+
+    it("keeps the folded name in step with the name", async () => {
+      await admin`UPDATE users SET last_name = ${`Østergård ${Z}`} WHERE id = ${aase.id}`;
+      try {
+        expect(await found(`/api/v1/users?inGroup=${wordG.slug}&q=ostergaard%20${Z}`)).toEqual([aase.id]);
+        expect(await found(`/api/v1/users?inGroup=${wordG.slug}&q=${Z}s`)).toEqual([]);
+        // Nothing but the trigger writes it.
+        await admin`UPDATE users SET name_fold = ' nobody' WHERE id = ${aase.id}`;
+        const [row] = await admin<{ name_fold: string }[]>`SELECT name_fold FROM users WHERE id = ${aase.id}`;
+        expect(row!.name_fold).toBe(` aase ostergaard ${Z.toLowerCase()}`);
+      } finally {
+        await admin`UPDATE users SET last_name = ${`${Z}sen`} WHERE id = ${aase.id}`;
+      }
+    });
   });
 
   it("pages the ranked order without repeating or skipping a tier", async () => {

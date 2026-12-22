@@ -27,6 +27,7 @@ import { displayName } from "../modules/users/display-name.ts";
 import type { UserSummary } from "../schemas/user.ts";
 import type { DataContext } from "./context.ts";
 import { PEOPLE_SEARCH_MIN_LENGTH } from "./discovery.ts";
+import { peopleNameMatch, peopleNameTier, peopleTermLongEnough } from "../db/people-match.ts";
 import { revokeAllSessions } from "./sessions.ts";
 import { severOnBlock } from "./contacts.ts";
 import type { Locale } from "../lib/i18n.ts";
@@ -1041,7 +1042,7 @@ export async function searchUsersPage(
   const strangers =
     opts.messageableByViewer === true &&
     !opts.sharedGroupsOnly &&
-    term.length >= PEOPLE_SEARCH_MIN_LENGTH &&
+    peopleTermLongEnough(term, PEOPLE_SEARCH_MIN_LENGTH) &&
     viewer != null;
   const sharesGroup = sharesActiveGroupWith(ctx, users.id);
 
@@ -1078,25 +1079,24 @@ export async function searchUsersPage(
       // sort key. The cast makes it an expression, which is what it has to be.
       ? sql<number>`0::int`
       /**
-         * NAME ONLY — ruling O-22. The middle arm used to rank a `username`
-         * prefix match second. Searching a handle nobody is shown cannot help
-         * a person find anybody, and ranking by it put an opaque-number match
-         * above a substring match on a real name. The middle arm now is the
-         * start of a LATER name: a picker shows 8 or 20, and "an" is Zita
-         * Andersen before it is Hans.
+         * NAME ONLY — ruling O-22: a handle nobody is shown cannot help a
+         * person find anybody. Word by word since OSO-2363 (`peopleNameTier`):
+         * the name starting with what was typed, then its first word, then any
+         * of its words. A picker shows 8 or 20, and "an" is Anna and Zita
+         * Andersen before it is anybody else.
          */
-      : sql<number>`CASE
-            WHEN ${users.name} ILIKE ${`${escapeLike(term)}%`} THEN 0
-            WHEN ${users.name} ILIKE ${`% ${escapeLike(term)}%`} THEN 1
-            ELSE 2
-          END`;
+      : peopleNameTier(users.nameFold, term);
   /**
    * CONTACTS FIRST, in every people picker (OSO-2339, D9): 0-2 contacts, then
    * 3-5 shared groups (and the viewer), then 6-8 the rest. Without strangers
    * everybody who is not a contact shares a group, so the probe is skipped.
    */
   const rankExpr: SQL<number> = !opts.messageableByViewer
-    ? nameRankExpr
+    // A group's members by name (@-tagging, OSO-2363): your contacts among them first, as in
+    // every list of people. Not the unsorted listing, which `lower(name)` alone can walk.
+    ? term === ""
+      ? nameRankExpr
+      : sql<number>`((CASE WHEN ${isContact} THEN 0 ELSE 3 END) + ${nameRankExpr})`
     : strangers
       ? sql<number>`((CASE WHEN ${isContact} THEN 0 WHEN ${users.id} = ${viewer} OR ${sharesGroup} THEN 3 ELSE 6 END) + ${nameRankExpr})`
       : sql<number>`((CASE WHEN ${isContact} THEN 0 ELSE 3 END) + ${nameRankExpr})`;
@@ -1111,13 +1111,10 @@ export async function searchUsersPage(
   ];
 
   if (term !== "") {
-    conditions.push(
-      // O-22: `name` is the only thing a searcher can have seen.
-      // Two letters among strangers are the start of a name, as in `GET /search`.
-      strangers && term.length === PEOPLE_SEARCH_MIN_LENGTH
-        ? sql`(${users.name} ILIKE ${`${escapeLike(term)}%`} OR ${users.name} ILIKE ${`% ${escapeLike(term)}%`})`
-        : sql`${users.name} ILIKE ${`%${escapeLike(term)}%`}`,
-    );
+    // O-22: `name` is the only thing a searcher can have seen. Every word is
+    // the start of a word of it (OSO-2363), so two letters among strangers
+    // are the start of a name, as in `GET /search`, with no rule of their own.
+    conditions.push(peopleNameMatch(users.nameFold, term));
   }
 
   if (opts.groupId !== undefined) {
