@@ -177,3 +177,6 @@ POST /sessions added the new `organisations` enum value to the `data/user/enable
 POST /sessions/passkey added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `201` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
 POST /signup-requests/redeem-code added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
 PUT /admin/users/{id}/features/{feature} added the new `organisations` enum value to the `data/features/items/feature` response property for the response status `200`
+# A report to Theta's staff: `staff_report`, the same way.
+GET /notifications added the new `staff_report` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `staff_report` enum value to the `data/notificationType` response property for the response status `200`

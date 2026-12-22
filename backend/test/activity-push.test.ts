@@ -353,6 +353,8 @@ describe("covers", () => {
       contactAccepted: null,
       // OSO-2342: an invitation to an event, with its cover.
       eventInvitation: "event",
+      // To Theta's staff: only the kind of report, no group, no cover.
+      staffReport: null,
     });
   });
 

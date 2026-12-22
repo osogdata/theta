@@ -210,8 +210,27 @@ export async function liftSuspension(ctx: DataContext, userId: number): Promise<
 }
 
 /**
- * Where a report to Theta's staff is announced (OSO-1341): every live site
- * admin (`users.admin`, the `requireSiteAdmin` rule), in their own language.
+ * Who hears of a report to Theta's staff (`notifyStaffReport`): whoever may
+ * work the queue, site admins and site moderators, and can sign in to do it.
+ */
+export async function siteStaffIds(ctx: DataContext): Promise<number[]> {
+  const rows = await ctx.tx
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        or(eq(users.admin, true), eq(users.moderator, true)),
+        eq(users.active, true),
+        isNull(users.deletedAt),
+        sql`(${users.suspendedTill} IS NULL OR ${users.suspendedTill} <= now())`,
+      ),
+    );
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Every live site admin (`users.admin`, the `requireSiteAdmin` rule), for a
+ * mail in their own language.
  */
 export async function siteAdminContacts(
   ctx: DataContext,

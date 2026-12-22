@@ -44041,7 +44041,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld en afsender til administratorerne i én fælles gruppe, eller til Theta.
-         * @description WITHOUT A `groupId` THE REPORT GOES TO THETA'S STAFF (OSO-1341), which is accepted only when you share no group with the person (`ReportTargets.toStaff`; with one it is 422) and emails every site admin, without the message text. WITH A `category` IT IS REPORTED AS ILLEGAL CONTENT (OSO-1594): Theta's staff whatever groups you share, never a group's admins, no `groupId` (422), a `reason` required for `other` (422), and the operator's next morning mail lists the category without the text. ONE REPORT PER ROUTE per `(conversation, reporter, reported)`: one without a category and one with, each with its own snapshot taken when it is filed; a second on the same route is `409 conflict`. MERGES THE STANDALONE BLOCK VERB: `{block: true}` also blocks the person. Requires an `Idempotency-Key` (D13). RATE LIMITED at 10 a day (quirk D6) — the conversation is part of the dedupe key and opening one is free, so the cap is what stops a report flood. Five guards are preserved: the chosen group is RE-VALIDATED as shared (403 — without it a reporter routes a third party's private message text into an arbitrary group's admin area); a duplicate `(conversation, reporter, reported)` on the same route is refused; an evidence-free report from a conversation the reporter opened themselves is refused; an already-open case is recorded but not fanned out twice (quirk D8); and `messagesSnapshot` is FROZEN here — the reported user's own messages only, at most ten, each truncated to 1000 characters, with no message id ever written (quirk D7/Q11).
+         * @description WITHOUT A `groupId` THE REPORT GOES TO THETA'S STAFF (OSO-1341), which is accepted only when you share no group with the person (`ReportTargets.toStaff`; with one it is 422) and notifies the staff that messages were reported, without names or text. WITH A `category` IT IS REPORTED AS ILLEGAL CONTENT (OSO-1594): Theta's staff whatever groups you share, never a group's admins, no `groupId` (422), a `reason` required for `other` (422), and the operator's next morning mail lists the category without the text. ONE REPORT PER ROUTE per `(conversation, reporter, reported)`: one without a category and one with, each with its own snapshot taken when it is filed; a second on the same route is `409 conflict`. MERGES THE STANDALONE BLOCK VERB: `{block: true}` also blocks the person. Requires an `Idempotency-Key` (D13). RATE LIMITED at 10 a day (quirk D6) — the conversation is part of the dedupe key and opening one is free, so the cap is what stops a report flood. Five guards are preserved: the chosen group is RE-VALIDATED as shared (403 — without it a reporter routes a third party's private message text into an arbitrary group's admin area); a duplicate `(conversation, reporter, reported)` on the same route is refused; an evidence-free report from a conversation the reporter opened themselves is refused; an already-open case is recorded but not fanned out twice (quirk D8); and `messagesSnapshot` is FROZEN here — the reported user's own messages only, at most ten, each truncated to 1000 characters, with no message id ever written (quirk D7/Q11).
          */
         post: {
             parameters: {
@@ -45761,7 +45761,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld en gruppe til Thetas team.
-         * @description OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again. Capped at 10 a day (`429 rateLimited`).
+         * @description OSO-1527. Goes to Theta's staff (`GET /admin/group-reports`), who get a notification without the group's name, never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again. Capped at 10 a day (`429 rateLimited`).
          */
         post: {
             parameters: {
@@ -46343,7 +46343,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld et opslag eller en kommentar til Theta som ulovligt indhold.
-         * @description OSO-1594. Goes to Theta's site admins (`GET /admin/content-reports`), never to the group's admins or moderators, who are told nothing, and the operator's next morning mail lists the category without the content. Anybody signed in who can READ the post or comment may file one, a member or not, a moderator too; an unreadable one is the 404 of a missing one, and your own is 403. `category: other` needs a `text` (422). One per person per post or comment: a second is `409 conflict`. It is separate from `POST /posts/{id}/flags`, so the same person may file both. Capped at 20 a day. Requires an `Idempotency-Key`, as a rule report: a retried request gets the stored receipt, not the 409.
+         * @description OSO-1594. Goes to Theta's staff (`GET /admin/content-reports`), who get a notification saying only post or comment, never to the group's admins or moderators, who are told nothing, and the operator's next morning mail lists the category without the content. Anybody signed in who can READ the post or comment may file one, a member or not, a moderator too; an unreadable one is the 404 of a missing one, and your own is 403. `category: other` needs a `text` (422). One per person per post or comment: a second is `409 conflict`. It is separate from `POST /posts/{id}/flags`, so the same person may file both. Capped at 20 a day. Requires an `Idempotency-Key`, as a rule report: a retried request gets the stored receipt, not the 409.
          */
         post: {
             parameters: {
@@ -61721,6 +61721,7 @@ export interface components {
             emailPosts?: boolean;
             emailInvites?: boolean;
             emailNews?: boolean;
+            staffReports?: boolean;
             dailyDigest?: boolean;
             digestHour?: number;
             quietHoursStart?: number | null;
@@ -63862,7 +63863,7 @@ export interface components {
             documentCount: number;
         };
         /** @enum {string} */
-        NotificationType: "unknown" | "reaction" | "membership_approved" | "membership_request" | "group_mention" | "reply" | "invite_accepted" | "event_created" | "event_reminder" | "event_updated" | "event_cancelled" | "event_rsvp" | "event_full" | "content_flagged" | "post_rejected" | "co_comment" | "direct_message" | "dm_report" | "post_created" | "group_comment" | "invite_received" | "media_failed" | "pending_approval" | "event_mention" | "invitee_joined" | "membership_suspended" | "membership_suspension_ended" | "app_notification" | "event_editor_added" | "event_attendance_requested" | "event_attendance_approved" | "event_attendance_declined" | "joined_via_sub_group" | "group_report_resolved" | "event_post" | "content_removed_by_theta" | "group_content_removed_by_theta" | "content_report_resolved" | "theta_message" | "group_chat_opt_in" | "theta_news" | "contact_request" | "contact_accepted" | "event_invitation";
+        NotificationType: "unknown" | "reaction" | "membership_approved" | "membership_request" | "group_mention" | "reply" | "invite_accepted" | "event_created" | "event_reminder" | "event_updated" | "event_cancelled" | "event_rsvp" | "event_full" | "content_flagged" | "post_rejected" | "co_comment" | "direct_message" | "dm_report" | "post_created" | "group_comment" | "invite_received" | "media_failed" | "pending_approval" | "event_mention" | "invitee_joined" | "membership_suspended" | "membership_suspension_ended" | "app_notification" | "event_editor_added" | "event_attendance_requested" | "event_attendance_approved" | "event_attendance_declined" | "joined_via_sub_group" | "group_report_resolved" | "event_post" | "content_removed_by_theta" | "group_content_removed_by_theta" | "content_report_resolved" | "theta_message" | "group_chat_opt_in" | "theta_news" | "contact_request" | "contact_accepted" | "event_invitation" | "staff_report";
         NotificationTemplate: {
             key: string;
             params: {
@@ -64005,6 +64006,7 @@ export interface components {
             emailPosts: boolean;
             emailInvites: boolean;
             emailNews: boolean;
+            staffReports: boolean;
             dailyDigest: boolean;
             digestHour: number;
             quietHoursStart: number | null;

@@ -152,6 +152,7 @@ export interface PreferencesRow {
    * asked) reads as no here; the three states are `/me/theta-news`'s.
    */
   pushThetaNews: boolean;
+  staffReports: boolean;
   inAppActivity: boolean;
   inAppReactions: boolean;
   inAppMentions: boolean;
@@ -395,6 +396,7 @@ const preferenceColumns = {
   quietHoursStart: notificationPreferences.quietHoursStart,
   quietHoursEnd: notificationPreferences.quietHoursEnd,
   timezone: notificationPreferences.timezone,
+  staffReports: notificationPreferences.staffReports,
 };
 
 // The bell
@@ -1791,6 +1793,7 @@ export type PreferencesPatch = Partial<{
    * that exists — a caller who wants the default sends the default.
    */
   timezone: string;
+  staffReports: boolean;
 }>;
 
 /**

@@ -672,6 +672,7 @@ export const PREFS: NotificationPreferences = {
   pushActivity: true, pushReactions: true, pushMentions: true, pushGroups: true, pushEvents: true, pushModeration: true, pushMessages: true, pushPosts: true, pushInvites: true,
   inAppActivity: true, inAppReactions: true, inAppMentions: true, inAppGroups: true, inAppEvents: true, inAppModeration: true, inAppPosts: true, inAppInvites: true,
   emailActivity: true, emailReactions: false, emailMentions: true, emailGroups: true, emailEvents: true, emailModeration: true, emailMessages: true, emailPosts: false, emailInvites: false, emailNews: false,
+  staffReports: true,
   dailyDigest: true,
   digestHour: 7,
   quietHoursStart: null,

@@ -272,6 +272,11 @@ export default defineMessages({
         ].filter(Boolean),
         "og",
       )}`,
+    /** A report in Theta's own queue, to its staff: what kind, and nothing else. */
+    staffReport: (subject: string) =>
+      `Ny anmeldelse til Theta: ${{ post: "et opslag", comment: "en kommentar", messages: "beskeder", group: "en gruppe" }[subject] ?? "se køen"}`,
+    /** The hour's summary push. */
+    staffReports: (count: number) => `${count} nye anmeldelser til Theta`,
     fallback: "Ny notifikation",
     /** OSO-1640: "Vis mig mindre som dette" was sent a choice this notification does not offer. */
     muteOptionUnavailable: "Den indstilling kan ikke ændres fra denne notifikation",
@@ -431,6 +436,9 @@ export default defineMessages({
         ].filter(Boolean),
         "and",
       )}`,
+    staffReport: (subject) =>
+      `New report to Theta: ${{ post: "a post", comment: "a comment", messages: "messages", group: "a group" }[subject] ?? "see the queue"}`,
+    staffReports: (count) => `${count} new reports to Theta`,
     fallback: "New notification",
     muteOptionUnavailable: "That setting cannot be changed from this notification",
   },
@@ -660,6 +668,10 @@ export default defineMessages({
         ].filter(Boolean),
         "aamma",
       )}`,
+    // Not yet written: Danish (klPending).
+    staffReport: (subject) =>
+      `Ny anmeldelse til Theta: ${{ post: "et opslag", comment: "en kommentar", messages: "beskeder", group: "en gruppe" }[subject] ?? "se køen"}`,
+    staffReports: (count) => `${count} nye anmeldelser til Theta`,
     fallback: "Nalunaarut nutaaq",
     // English until translated: no guessed Greenlandic.
     muteOptionUnavailable: "Inissiiffik taanna nalunaarummit uannga allanngortinneqarsinnaanngilaq",
@@ -669,5 +681,6 @@ export default defineMessages({
     "groupChatOptIn", "replyFromTheta",
     "contactRequest", "contactRequestGrouped", "contactAccepted",
     "eventInvitation",
+    "staffReport", "staffReports",
   ],
 });

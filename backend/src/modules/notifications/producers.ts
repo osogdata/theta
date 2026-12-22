@@ -1,7 +1,7 @@
 import { DmKeysUnavailableError } from "../../crypto/dm/errors.ts";
 import { ensureConversationKey } from "../../crypto/dm/keys.ts";
 import type { DataContext } from "../../data/context.ts";
-import { eventOrganizersRepo, eventsRepo, notificationsRepo, producersRepo } from "../../data/index.ts";
+import { eventOrganizersRepo, eventsRepo, notificationsRepo, producersRepo, usersRepo } from "../../data/index.ts";
 import type { ActorRef } from "../../data/producers.ts";
 import { ANONYMOUS_DISPLAY_NAME } from "../../lib/anonymous.ts";
 import { htmlMentionsEveryone } from "../../lib/markdown.ts";
@@ -2033,6 +2033,30 @@ export async function notifyEventInvitation(
       data: { display_name: display(actor), ...eventPayload(event) },
     },
   );
+}
+
+/** What was reported to Theta's staff. */
+export type StaffReportSubject = "post" | "comment" | "messages" | "group";
+
+/**
+ * A REPORT LANDED IN THETA'S QUEUE: every site admin and site moderator is
+ * told, in the bell and by push, unless they switched it off on
+ * `/admin/reports`. The reporter and the reported person are left out, as the
+ * queue never lists a report about its reader. Only the KIND is written: a
+ * push shows on a lock screen, and the case is read in the queue.
+ */
+export async function notifyStaffReport(
+  ctx: DataContext,
+  input: { subject: StaffReportSubject; reporterId: number; reportedUserId?: number | null },
+): Promise<void> {
+  const recipients = (await usersRepo.siteStaffIds(ctx)).filter(
+    (id) => id !== input.reporterId && id !== input.reportedUserId,
+  );
+  await notifyMany(ctx, recipients, {
+    actorId: null,
+    notificationType: NOTIFICATION_TYPES.staffReport,
+    data: { subject: input.subject },
+  });
 }
 
 /**

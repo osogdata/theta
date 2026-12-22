@@ -1076,6 +1076,7 @@ function preferencePatch(
     "emailInvites",
     "emailNews",
     "dailyDigest",
+    "staffReports",
   ] as const;
   for (const key of booleans) {
     if (body[key] !== undefined) patch[key] = body[key];

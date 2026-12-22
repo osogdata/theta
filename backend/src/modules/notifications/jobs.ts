@@ -598,14 +598,19 @@ export async function runPushSummarySendJob(
  * The other held people, once each: how many, and the names of those who have
  * one. A member who signs up for an
  * event, changes their mind and signs up again is one person, and not the
- * newest row's actor a second time.
+ * newest row's actor a second time. A row that names nobody (a report to
+ * Theta's staff) is its own piece of news, so it counts by itself.
  */
 function distinctOtherActors(
   newest: NotificationRow,
   others: NotificationRow[],
 ): { count: number; names: string[] } {
   const who = (row: NotificationRow) =>
-    row.actorId != null ? `id:${row.actorId}` : `name:${String(row.data["display_name"])}`;
+    row.actorId != null
+      ? `id:${row.actorId}`
+      : row.data["display_name"] == null
+        ? `row:${row.id}`
+        : `name:${String(row.data["display_name"])}`;
   const seen = new Set([who(newest)]);
   const names: string[] = [];
   for (const row of others) {
