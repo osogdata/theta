@@ -622,11 +622,10 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       break;
     }
 
-    // A summary push (`push-hold.ts`) counts the reports; one alone says what was reported.
     case "staffReport": {
       const subject = str(d["subject"]) ?? "";
       set("subject", subject);
-      text = input.otherActorCount > 0 ? m.staffReports(input.otherActorCount + 1) : m.staffReport(subject);
+      text = m.staffReport(subject);
       break;
     }
 
