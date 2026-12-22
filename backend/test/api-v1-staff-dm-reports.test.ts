@@ -465,13 +465,15 @@ describe("messagingVerdict with the switch on", () => {
     viewerId: 1,
     sharesGroup: false,
     subjectWritable: true,
-    subjectDmSharedGroupsOnly: false,
+    subjectWhoCanMessage: "everyone",
+    isContact: false,
     viewerIsReviewAccount: false,
     subjectIsReviewAccount: false,
     isBlockedByViewer: false,
     viewerStrangersRevoked: true,
     eitherIsOrganisation: false,
     vouchedApart: false,
+    eitherVouchedOnly: false,
     ...over,
   });
 

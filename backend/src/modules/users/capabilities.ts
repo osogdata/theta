@@ -1,5 +1,6 @@
 import type { UserProfileCapabilitiesSchema } from "../../schemas/user.ts";
 import type { z } from "zod";
+import type { WhoCanMessage } from "../../lib/who-can-message.ts";
 
 /**
  * WHAT MAY I DO TO THIS PERSON — spec D11 / §1.9 mechanism 3
@@ -47,11 +48,13 @@ export interface UserRelationship {
    */
   sharesGroup: boolean;
   /**
-   * The SUBJECT chose "Hvem kan skrive til dig: Kun folk jeg deler en gruppe
-   * med" (OSO-1341). Not a secret the way a block is: it is the subject's own
+   * The SUBJECT's "Hvem kan skrive til dig" (OSO-1341; three levels since
+   * Kontakter R13). Not a secret the way a block is: it is the subject's own
    * published choice, so the refusal may name it.
    */
-  subjectDmSharedGroupsOnly: boolean;
+  subjectWhoCanMessage: WhoCanMessage;
+  /** Are the two contacts (Kontakter, OSO-2339)? Read in the same query as the rest (`messagingFactsFor`). */
+  isContact: boolean;
   /**
    * The subject is an account somebody can write to: not deleted, deactivated
    * or staged, and NOT A BOT (`usersRepo.findMessagingFacts`). Only the
@@ -73,6 +76,8 @@ export interface UserRelationship {
   eitherIsOrganisation: boolean;
   /** Vouched for by an organisation and in no group it runs together (drizzle/0217). */
   vouchedApart: boolean;
+  /** Either side's only verification is an organisation's vouch (drizzle/0217). */
+  eitherVouchedOnly: boolean;
 }
 
 export type MessagingRefusal = "no_shared_group" | "recipient_setting";
@@ -84,15 +89,21 @@ export interface MessagingVerdict {
 }
 
 /**
- * May the viewer start or continue a direct (1:1) conversation with the subject?
+ * May the viewer start a direct (1:1) conversation with the subject?
  *
  * ANYBODY, SINCE OSO-1341, unless the subject said otherwise. A 1:1 used to
  * need a shared active group; now a stranger's 1:1 lands behind the
  * message-request gate like any first message (a pending seat, a push with the
- * sender's name, decline and block silent), and the subject's escape hatch is their setting
- * "Kun folk jeg deler en gruppe med" — refused as `recipient_setting`, which
- * the profile states ("<Navn> modtager kun beskeder fra folk, de deler en
- * gruppe med"). A GROUP conversation is decided here too, since OSO-1576:
+ * sender's name, decline and block silent), and the subject's escape hatch is
+ * their setting "Hvem kan skrive til dig", refused as `recipient_setting`,
+ * which the profile states. Three levels since Kontakter R13:
+ *
+ *   everyone             anybody, as above.
+ *   contacts_and_groups  contacts and people they share a group with.
+ *   contacts             contacts only: a shared group is not enough.
+ *
+ * It decides who may START one: a conversation that exists stays open at
+ * every level (no message in one asks this). A GROUP conversation is decided here too, since OSO-1576:
  * `POST /conversations` and `POST /participants` ask this of every person in
  * it (OSO-361's "everyone shares one group" is gone).
  *
@@ -135,8 +146,12 @@ export function messagingVerdict(rel: UserRelationship): MessagingVerdict {
   // inside the groups it runs (drizzle/0217, OSO-2344): a shared group outside
   // them, or none, is not enough.
   if (rel.vouchedApart) return { canMessage: false, reason: "no_shared_group" };
-  // A shared group: always, as before OSO-1341.
-  if (rel.sharesGroup) return { canMessage: true, reason: null };
+  // A shared group: always, as before OSO-1341, unless the subject takes
+  // messages from contacts only (Kontakter R13).
+  if (rel.sharesGroup) {
+    if (rel.subjectWhoCanMessage === "contacts" && !rel.isContact) return { canMessage: false, reason: "recipient_setting" };
+    return { canMessage: true, reason: null };
+  }
   // No shared group from here on. Staff revoked this sender's stranger DMs
   // ("Må ikke skrive til fremmede"): the rule before OSO-1341 holds for them.
   if (
@@ -147,8 +162,21 @@ export function messagingVerdict(rel: UserRelationship): MessagingVerdict {
   ) {
     return { canMessage: false, reason: "no_shared_group" };
   }
-  if (rel.subjectDmSharedGroupsOnly) return { canMessage: false, reason: "recipient_setting" };
+  // Either restricted level lets a contact through without a shared group.
+  if (rel.subjectWhoCanMessage !== "everyone" && !rel.isContact) return { canMessage: false, reason: "recipient_setting" };
   return { canMessage: true, reason: null };
+}
+
+/**
+ * KONTAKTER (OSO-2339): may these two be contacts at all? Not yourself, not a
+ * bot or an account nobody can write to, and never an organisation's account
+ * or one verified only by an organisation's vouch, on either side: the one
+ * takes part in no direct conversation, the other may write only inside the
+ * vouching organisation's groups, so could neither send nor accept a request.
+ * All of it public on the profile, so it reveals nothing.
+ */
+export function mayBeContacts(rel: UserRelationship): boolean {
+  return rel.viewerId !== rel.subjectId && rel.subjectWritable && !rel.eitherIsOrganisation && !rel.eitherVouchedOnly;
 }
 
 /** `PATCH /me` is the only profile write, and it is addressed at `/me`. */
@@ -179,5 +207,7 @@ export function userCapabilities(rel: UserRelationship): UserProfileCapabilities
     block: permitted && !rel.isBlockedByViewer,
     // "there is a block to remove".
     unblock: permitted && rel.isBlockedByViewer,
+    // "Tilføj som kontakt" to draw: not past the viewer's own block, which ends contact (D7).
+    contact: mayBeContacts(rel) && !rel.isBlockedByViewer,
   };
 }

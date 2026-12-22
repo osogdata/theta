@@ -48,6 +48,9 @@ export default defineMessages({
     nameUndoGone: "Linket er brugt eller udløbet.",
     nameUndoNotConfirmedWords:
       "Dit gamle navn kan ikke sættes tilbage, mens Bekræftet navn er slået til, for det er ikke en del af dit bekræftede navn. Du kan vælge andre dele af dit navn under Indstillinger › Verificering.",
+    /** Kontakter (OSO-2339): the sender's own 200 outstanding requests (D6). */
+    tooManyContactRequests: "Du har mange ubesvarede anmodninger. Træk nogle tilbage, før du sender flere.",
+    cannotContactSelf: "Du kan ikke tilføje dig selv som kontakt.",
   },
   en: {
     inGroupOrMessageable: "Provide either inGroup or messageableBy.",
@@ -95,6 +98,8 @@ export default defineMessages({
     nameUndoGone: "The link has been used or has expired.",
     nameUndoNotConfirmedWords:
       "Your old name can't be put back while Confirmed name is on, because it is not part of your confirmed name. You can pick other parts of your name under Settings › Verification.",
+    tooManyContactRequests: "You have many unanswered requests. Withdraw some before you send more.",
+    cannotContactSelf: "You can't add yourself as a contact.",
   },
   kl: {
     inGroupOrMessageable: "inGroup imaluunniit messageableBy taaguk.",
@@ -142,9 +147,13 @@ export default defineMessages({
     nameUndoGone: "Linket er brugt eller udløbet.",
     nameUndoNotConfirmedWords:
       "Dit gamle navn kan ikke sættes tilbage, mens Bekræftet navn er slået til, for det er ikke en del af dit bekræftede navn. Du kan vælge andre dele af dit navn under Indstillinger › Verificering.",
+    // Unreviewed draft (OSO-2339), shown in Danish until a speaker has read it.
+    tooManyContactRequests: "Qinnutigisatit akineqanngitsut amerlavallaarput. Allanik nassitsinnginnerit ilaat utertikkit.",
+    cannotContactSelf: "Imminut attaveqarfittut ilanngussinnaanngilatit.",
   },
   // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
     "nameIsVerified", "verifiedNameNotOn", "verifiedNameBadPick", "verifiedNameOneWord", "verifiedNameExpired", "verifiedNameOtherMitid", "verifiedNameNotMitidVerified", "verifiedNameNoName", "verifiedNameProtected", "verifiedNameNotThetaVerified", "verifiedNameLegalNameInvalid",
-    "nameChangeUsed", "soleGroupAdmin", "soleAdminGroupHasSubGroups", "nameUndoGone", "nameUndoNotConfirmedWords"],
+    "nameChangeUsed", "soleGroupAdmin", "soleAdminGroupHasSubGroups", "nameUndoGone", "nameUndoNotConfirmedWords",
+    "tooManyContactRequests", "cannotContactSelf"],
 });

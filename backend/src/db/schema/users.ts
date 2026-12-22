@@ -26,6 +26,7 @@ import { groups } from "./groups.ts";
 import { uploads } from "./uploads.ts";
 import type { Locale } from "../../lib/i18n.ts";
 import type { TextSize, Theme } from "../../lib/theme.ts";
+import type { WhoCanMessage } from "../../lib/who-can-message.ts";
 
 /** One link on a profile as stored (OSO-1290): an http(s) address and an optional title. */
 export type ProfileLinkRow = { url: string; label: string | null };
@@ -480,8 +481,15 @@ export const userProfiles = pgTable(
     /** The profile's links (OSO-1290), in the person's order. Why jsonb and not a table: drizzle/0128. */
     links: jsonb().$type<ProfileLinkRow[]>().notNull().default(sql`'[]'::jsonb`),
 
-    /** "Hvem kan skrive til dig": only people I share a group with (OSO-1341, drizzle/0130). */
+    /**
+     * "Hvem kan skrive til dig" as two levels (OSO-1341, drizzle/0130): `true`
+     * is anything but Alle. Kept in step with `whoCanMessage` by a trigger
+     * (drizzle/0229) for the previous build and installed apps; read nothing
+     * new from it.
+     */
     dmSharedGroupsOnly: boolean().notNull().default(false),
+    /** "Hvem kan skrive til dig", three levels (Kontakter R13, drizzle/0229). */
+    whoCanMessage: text().$type<WhoCanMessage>().notNull().default("everyone"),
 
     ...timestamps,
   },
@@ -496,6 +504,7 @@ export const userProfiles = pgTable(
     uniqueIndex("user_profiles_mitid_cpr_hash_key")
       .on(t.mitidCprHash)
       .where(sql`${t.mitidCprHash} IS NOT NULL`),
+    check("user_profiles_who_can_message_known", sql`${t.whoCanMessage} IN ('everyone', 'contacts_and_groups', 'contacts')`),
     check(
       "user_profiles_base_location_format",
       sql`${t.baseLocation} IS NULL OR ${t.baseLocation} ~ '^(land|region|kommune|postnummer):[a-z0-9]+$'`,

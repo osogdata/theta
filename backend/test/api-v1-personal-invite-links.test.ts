@@ -324,6 +324,8 @@ describe("4–6. signing up through a link", () => {
     const row = bell.find((n: { notificationType: string }) => n.notificationType === "invitee_joined");
     expect(row.text).toBe("Ny Tilflytter kom på Theta via dit link");
     expect(row.href).toBe(`/profil/${created!.id}`);
+    // Kontakter: a link makes no contact; only an accepted request does (spec R1).
+    expect(await admin`SELECT 1 FROM contacts WHERE ${mette.id} IN (user_a_id, user_b_id)`).toHaveLength(0);
 
     // Activated, so the link and the admin page count them now.
     const mine = dataOf(await req("GET", "/me/invite-links", "mette")).find((l: { id: number }) => l.id === id);

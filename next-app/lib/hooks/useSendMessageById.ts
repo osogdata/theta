@@ -55,7 +55,7 @@ export function useSendMessageById(userId: number, canMessage: boolean, name: st
       if (!info.canMessage && info.leftConversationId == null) {
         // A 1:1 needs no shared group since OSO-1341; this refusal is then the
         // person's own setting, turned on after the page said yes (OSO-1393).
-        setDmError(info.reason === "recipient_setting" ? ts.onlySharedGroups(name) : t.dmSharedGroupOnly);
+        setDmError(info.reason === "recipient_setting" ? ts.refusedBySetting(name, info.recipientSetting) : t.dmSharedGroupOnly);
         return;
       }
       /**

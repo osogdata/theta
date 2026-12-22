@@ -59,6 +59,8 @@ import { ClockTime } from "@/experiments/channels/ClockTime";
 import { RevealIn } from "./ui/RevealIn";
 import { gridItem } from "@/components/ui/Gif";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
+import { useSetBookmarked } from "@/lib/hooks/useBookmarks";
+import bookmarks from "@/lib/i18n/messages/bookmarks";
 
 /** Replies have no positional default — none show unless unread — but an
  *  unread reply brings its own lead-in: the 3 replies right before it. */
@@ -135,6 +137,7 @@ export function CommentItem({
   const tc = useT(common);
   const td = useT(documentMessages);
   const tApps = useT(connectedApps);
+  const tb = useT(bookmarks);
   const queryClient = useQueryClient();
   const [showReply, setShowReply] = useState(false);
   const { intercept } = useVerificationGate();
@@ -225,7 +228,11 @@ export function CommentItem({
   const filable = documents ? filableFiles(comment.attachments, filed) : [];
   // Anmeld by either route (OSO-1594). `=== true`: a server from before the field (a rolling deploy).
   const canReport = canFlag || comment.can.reportIllegal === true;
-  const hasMenu = canEdit || canDelete || canHide || canUnhide || canReport || filable.length > 0;
+  // Gem kommentar (OSO-2354), as on a post: saving is the server's word, and a
+  // saved comment can always be taken off again. `=== true`: an older server.
+  const canSave = comment.isBookmarked || comment.can.bookmark === true;
+  const bookmark = useSetBookmarked(comment.id, { rootId: postId });
+  const hasMenu = canEdit || canDelete || canHide || canUnhide || canReport || canSave || filable.length > 0;
   /**
    * A comment the viewer just wrote (still optimistic, negative id) has no
    * `can` yet — D11, nothing is offered on a row no route can answer for —
@@ -772,6 +779,11 @@ export function CommentItem({
                 )}
                 {canHide && <ActionMenuItem onSelect={handleHide}>{tc.hide}</ActionMenuItem>}
                 {canUnhide && <ActionMenuItem onSelect={handleUnhide}>{t.showAgain}</ActionMenuItem>}
+                {canSave && (
+                  <ActionMenuItem onSelect={() => bookmark.mutate(!comment.isBookmarked)}>
+                    {comment.isBookmarked ? tb.unsave : tb.saveComment}
+                  </ActionMenuItem>
+                )}
                 {/* In the menu, as on a post: Anmeld is a dialog, or on a phone its own page. */}
                 {canReport &&
                   (report.done ? (

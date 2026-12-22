@@ -49,6 +49,7 @@ const me: Me = {
   email: "bruger@example.com",
   hasPassword: true,
   dmSharedGroupsOnly: false,
+  whoCanMessage: "everyone",
   locale: null,
   theme: null,
   textSize: null,

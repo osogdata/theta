@@ -95,6 +95,17 @@ eq(routes.nativeRouteFor(every[0].href), "/grupper/faelleshaven/opslag/3000");
 // OSO-1643: a groupless event's new post opens the post itself, natively, and never a group.
 eq(routes.nativeRouteFor(every.find((x) => x.notificationType === "event_post").href), "/opslag/3035");
 eq(routes.nativeRouteFor("/begivenheder/510/opslag/3035#kommentar-5001"), "/opslag/3035?kommentar=5001");
+// OSO-2341: a contact request opens the asker's profile (which answers it too; 19394619a), an acceptance the accepter's profile, both native.
+const requests = every.filter((x) => x.notificationType === "contact_request");
+const single = requests.find((x) => x.uniqueActorCount === 1);
+eq(routes.nativeRouteFor(single.href), "/profil/6");
+assert(typeof single.template.params.contactRequestId === "number", "a single request's row carries its id (Accepter / Afvis)");
+// R17: several rolled into one row open Kontakter, the sheet (app/kontakter.tsx, spec R10), with no id to answer.
+const rolledUp = requests.find((x) => x.uniqueActorCount > 1);
+eq(routes.nativeRouteFor(rolledUp.href), "/kontakter");
+eq(routes.hrefFor(rolledUp.href), "/kontakter");
+eq(rolledUp.template.params.contactRequestId, undefined);
+eq(routes.nativeRouteFor(every.find((x) => x.notificationType === "contact_accepted").href), "/profil/3");
 
 // --- the fixture server: ifChanged, and per-id results on a mark ---
 eq(fx.handleNotificationRequest({ method: "GET", path: "/notifications", query: { ifChanged: page1.meta.state } }).body.meta.unchanged, true);

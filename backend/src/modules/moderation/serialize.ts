@@ -238,6 +238,9 @@ export async function assembleModeratedContent(
           authorNameVerified: row.authorNameVerified,
           isAnonymous: row.isAnonymous,
           byAnonymousPostAuthor: row.byAnonymousPostAuthor,
+          // OSO-2354: off the flagged row, which selects the one save rule.
+          viewerBookmarked: row.viewerBookmarked,
+          viewerMayBookmark: row.viewerMayBookmark,
           bodyHtml: row.bodyHtml,
           bodyBlocks: row.bodyBlocks,
           dismissedLinkPreviewUrl: row.dismissedLinkPreviewUrl,

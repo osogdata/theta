@@ -3100,7 +3100,7 @@ function listPlan(
       SELECT app_user_mine_event_ids(${viewer}::bigint, ${windowFrom}, ${windowTo}))`);
   }
   // `?attending=me` (the side menu): the events the viewer answered or
-  // created, drizzle/0226. Without it every upcoming event paid for the
+  // created, drizzle/0230. Without it every upcoming event paid for the
   // visibility test, and a series' dates for each other's (2026-12-22: 1.6 s
   // a call on production).
   const attendingSet = !mineSet && opts.attendingOnly === true && viewer != null;
@@ -3402,8 +3402,9 @@ function eventPostSelection(ctx: DataContext) {
         ? sql<boolean>`false`
         : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
               WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
-    // Always false here (an event's discussion), but from the one predicate.
-    viewerMayBookmark: bookmarkableSql(ctx),
+    // Always false here (an event's discussion), but from the one predicate;
+    // its root half alone, which is false here all the same and cheaper to plan.
+    viewerMayBookmark: bookmarkableSql(ctx, { rows: "roots" }),
     viewerMutedNotifications:
       viewerId == null
         ? sql<boolean>`false`

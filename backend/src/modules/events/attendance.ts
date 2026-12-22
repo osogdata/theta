@@ -1,6 +1,6 @@
 import { afterCommit } from "../../db/after-commit.ts";
 import type { DataContext } from "../../data/context.ts";
-import { eventAttendanceRepo, eventsRepo, groupsRepo, withData } from "../../data/index.ts";
+import { eventAttendanceRepo, eventsRepo, groupsRepo, LockScope, lockActor, withData } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
 import { t } from "../../lib/i18n.ts";
 import eventMessages from "../../messages/events.ts";
@@ -9,6 +9,7 @@ import { joinGroup } from "../groups/join.ts";
 import {
   notifyEventAttendanceDecided,
   notifyEventAttendanceRequested,
+  notifyEventInvitation,
   withdrawEventAttendanceRequested,
   withdrawEventRsvp,
 } from "../notifications/producers.ts";
@@ -26,6 +27,45 @@ import {
  */
 
 type Approved = { userId: number; joinGroupId: number | null };
+
+/**
+ * OSO-2342: invites by name per organizer per rolling day. To STRANGERS (no
+ * shared group, not a contact) as many as new conversations a day
+ * (`modules/dms/limits.ts`): both reach a person who has only said they take
+ * messages from anybody. And ALL named invites, 200: joining a big public
+ * group makes its members fellow members, not strangers, and without a total
+ * that is a way round the first cap. Fellow members stay out of the first
+ * one, or a group's own admins could not invite their members.
+ */
+export const STRANGER_INVITES_PER_DAY = 30;
+export const NAMED_INVITES_PER_DAY = 200;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Past a cap: a send that could never fit is a 422 (send fewer); one that
+ * fits once older invites have aged out of the day is a 429 for that long.
+ */
+function refuseOverCap(input: {
+  used: number;
+  inSend: number;
+  cap: number;
+  oldest: Date | null;
+  now: number;
+  message: string;
+}): void {
+  if (input.used <= input.cap) return;
+  if (input.inSend > input.cap) {
+    throw new Problem("validationFailed", {
+      fields: [{ path: "userIds", code: "validationFailed", message: input.message }],
+    });
+  }
+  throw new Problem("rateLimited", {
+    message: input.message,
+    retryAfter: input.oldest
+      ? Math.max(1, Math.ceil((input.oldest.getTime() + DAY_MS - input.now) / 1000))
+      : DAY_MS / 1000,
+  });
+}
 
 /** Seats left on the locked event; Infinity when it is unlimited. */
 function seatsLeft(state: eventsRepo.CapacityState): number {
@@ -136,6 +176,57 @@ export async function replaceInviteList(
   const approved = pending.slice(0, Math.min(pending.length, seatsLeft(locked)));
   await approve(ctx, input.eventId, input.editorId, approved);
   return { added: added.length, removed, autoApproved: approved.length };
+}
+
+/**
+ * INVITE BY NAME (OSO-2342, Kontakter D10), on any event; the caller has
+ * checked the viewer organizes it. The people NEW on the list are handled as
+ * a newly listed address is (`replaceInviteList`): a pending request is
+ * approved, oldest first, while seats last. Of the rest, those who have not
+ * answered yes and were not declined are told, once — a re-invite adds no row
+ * and so tells nobody.
+ */
+export async function inviteByName(
+  ctx: DataContext,
+  input: { eventId: number; organizerId: number; userIds: number[] },
+): Promise<{ added: number; autoApproved: number }> {
+  // The organizer first, so two sends at once cannot both count under the cap.
+  await lockActor(ctx, LockScope.strangerInvites, input.organizerId);
+  const locked = await eventsRepo.lockEventForRsvp(ctx, input.eventId, input.organizerId);
+  if (!locked) throw new Problem("notFound");
+  const inserted = await eventAttendanceRepo.addNamedInvitees(ctx, input.eventId, input.userIds);
+  const added = inserted.map((r) => r.userId);
+  // Counted after the write, which the refusal rolls back: the whole send or none of it.
+  const now = Date.now();
+  const used = await eventAttendanceRepo.namedInvitesSince(ctx, input.organizerId, new Date(now - DAY_MS));
+  const m = t(eventMessages);
+  refuseOverCap({
+    used: used.strangers,
+    inSend: inserted.filter((r) => r.stranger).length,
+    cap: STRANGER_INVITES_PER_DAY,
+    oldest: used.oldestStranger,
+    now,
+    message: m.strangerInvitesPerDay(STRANGER_INVITES_PER_DAY),
+  });
+  refuseOverCap({
+    used: used.total,
+    inSend: inserted.length,
+    cap: NAMED_INVITES_PER_DAY,
+    oldest: used.oldest,
+    now,
+    message: m.namedInvitesPerDay(NAMED_INVITES_PER_DAY),
+  });
+  const rows = await eventAttendanceRepo.attendanceRowsFor(ctx, input.eventId, added);
+  const pending = rows.filter((r) => r.status === "requested");
+  const approved = pending.slice(0, Math.min(pending.length, seatsLeft(locked)));
+  await approve(ctx, input.eventId, input.organizerId, approved);
+  const answered = new Set(rows.filter((r) => r.status !== "not_going").map((r) => r.userId));
+  await notifyEventInvitation(ctx, {
+    eventId: input.eventId,
+    actorId: input.organizerId,
+    userIds: added.filter((id) => !answered.has(id)),
+  });
+  return { added: added.length, autoApproved: approved.length };
 }
 
 /**

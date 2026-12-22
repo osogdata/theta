@@ -24,10 +24,17 @@ describe("signUpHref", () => {
     expect(signUpHref("/invitationer/samtale")).toBe("/login/opret-konto");
   });
 
-  it("is the ordinary sign-up anywhere else, Messenger's invitation included", () => {
-    for (const path of ["/udforsk", "", "/invitationer/messenger/k1.abc", "/invitationer/link"]) {
-      expect(signUpHref(path)).toBe("/login/opret-konto");
+  it("is the ordinary sign-up with nowhere to go back to, Messenger's invitation included", () => {
+    for (const path of ["", "/", "/feed", "/login", "/invitationer/messenger/k1.abc", "/invitationer/link", "//evil.example", "https://evil.example/x"]) {
+      expect(signUpHref(path), path).toBe("/login/opret-konto");
     }
+  });
+
+  it("carries the page back from anywhere else, as Log ind does (R4)", () => {
+    expect(signUpHref("/profil/5")).toBe("/login/opret-konto?redirect=%2Fprofil%2F5");
+    expect(signUpHref("/udforsk?q=have")).toBe("/login/opret-konto?redirect=%2Fudforsk%3Fq%3Dhave");
+    // Not a page that merely starts like the feed.
+    expect(signUpHref("/feedback")).toBe("/login/opret-konto?redirect=%2Ffeedback");
   });
 
   it("is the open sign-up with a member's personal link along (2026-12-04)", () => {

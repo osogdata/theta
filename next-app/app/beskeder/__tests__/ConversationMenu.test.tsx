@@ -686,7 +686,7 @@ describe("ConversationMenu — adding a group's members", () => {
       hasMore: false,
       nextCursor: null,
     });
-    const refusal = "Dina Dahl modtager kun beskeder fra folk i fælles grupper";
+    const refusal = "Dina Dahl modtager kun beskeder fra sine kontakter og folk i fælles grupper";
     addParticipantsMock.mockRejectedValueOnce(new ThetaError({ code: "forbidden", message: refusal, status: 403 }));
     openAdd([group(10, "haven", "Haven", [bo, carla])]);
 
@@ -729,7 +729,8 @@ describe("ConversationMenu — adding a group's members", () => {
     );
     openAdd([group(10, "haven", "Haven", [bo, carla]), group(12, "by", "Byen", [bo, carla])]);
 
-    await waitFor(() => expect(searchRecipientsMock).toHaveBeenCalledTimes(2));
+    // The two groups' members; the picker's own empty-field list (OSO-2340) is a third, unscoped call.
+    await waitFor(() => expect(searchRecipientsMock.mock.calls.filter(([, slug]) => slug)).toHaveLength(2));
     expect(screen.queryByText(/Vælg alle fra/)).toBeNull();
   });
 });

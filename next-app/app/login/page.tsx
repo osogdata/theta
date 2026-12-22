@@ -15,6 +15,7 @@ import { GroupNamesBackdrop } from "./GroupNamesBackdrop";
 import { Pitch } from "./Pitch";
 import { safeRedirect } from "./redirect";
 import { afterSignIn } from "@/lib/twoStep";
+import { signUpHref } from "@/lib/loginHref";
 
 export default function LoginPage() {
   return (
@@ -45,7 +46,10 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // Sent here by an app signing the reader in with Theta: say so, or it looks like any login.
-  const app = useConnectingApp(searchParams.get("redirect"));
+  const redirect = searchParams.get("redirect");
+  const app = useConnectingApp(redirect);
+  // "Opret konto" goes back to where the sign-in would (R4): `?redirect=` along, same-site only.
+  const signUp = signUpHref(redirect ? safeRedirect(redirect) : "");
   const [step, setStep] = useState<LoginStep>("start");
   /** A phone's "Log ind" pressed: the form instead of the pitch. */
   const [formOpen, setFormOpen] = useState(false);
@@ -144,7 +148,7 @@ function LoginForm() {
             <button type="button" onClick={openForm} className={cn(buttonClass, "h-[clamp(44px,calc(44px_+_(100svh_-_700px)_*_0.0333),48px)] text-base")}>
               {t.signIn}
             </button>
-            <Link href="/login/opret-konto" onClick={slideIntoNextStep} className={cn(secondaryButtonClass, "h-[clamp(44px,calc(44px_+_(100svh_-_700px)_*_0.0333),48px)] bg-background text-base")}>
+            <Link href={signUp} onClick={slideIntoNextStep} className={cn(secondaryButtonClass, "h-[clamp(44px,calc(44px_+_(100svh_-_700px)_*_0.0333),48px)] bg-background text-base")}>
               {t.newHere}
             </Link>
           </div>
@@ -175,10 +179,11 @@ function LoginForm() {
             headingClassName={cn(AUTH_HEADING, "lg:text-xl lg:font-semibold")}
             // A phone's form (Figma "Login screen tweaks", "Login -mobile") has "Opret konto" lower down, without the edge.
             newHereClassName="mt-12 border-transparent lg:mt-4 lg:border-primary"
+            newHereHref={signUp}
             notice={app && <ConnectingAppNotice app={app} />}
             onStepChange={setStep}
             onSignedIn={(fullLoad) => {
-              const to = afterSignIn(safeRedirect(searchParams.get("redirect")));
+              const to = afterSignIn(safeRedirect(redirect));
               // Replace either way: Back must not return to the form, signed in.
               if (fullLoad) window.location.replace(to);
               else router.replace(to);

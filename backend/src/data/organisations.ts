@@ -340,7 +340,7 @@ export async function runByForGroups(
       and(
         inArray(memberships.groupId, [...groupIds]),
         // Literals, not bound parameters: memberships_group_admins_idx
-        // (drizzle/0227) is partial on these, and a prepared statement's
+        // (drizzle/0231) is partial on these, and a prepared statement's
         // generic plan cannot prove `status = $1` implies its predicate.
         sql`${memberships.status} = 'active' AND ${memberships.role} = 'admin'`,
         eq(users.isOrganisation, true),

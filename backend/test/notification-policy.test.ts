@@ -6,7 +6,7 @@ import {
   buildDigestEmail,
   buildNotificationEmail,
 } from "../src/modules/notifications/email.ts";
-import { formatActorNames } from "../src/modules/notifications/render.ts";
+import { formatActorNames, notificationHref, renderNotification } from "../src/modules/notifications/render.ts";
 import { verifyEmailPreferencesToken } from "../src/modules/notifications/email-token.ts";
 import {
   buildPushPayload,
@@ -94,6 +94,9 @@ describe("the type registry", () => {
       thetaMessage: 1038,
       groupChatOptIn: 1039,
       thetaNews: 1040,
+      contactRequest: 1041,
+      contactAccepted: 1042,
+      eventInvitation: 1043,
     });
   });
 
@@ -1418,5 +1421,46 @@ describe("pacePushes (Nyheder fra Theta, 2026-12-12)", () => {
       [120, 401],
     ]);
     expect(paced.flatMap((p) => p.slice)).toEqual(list);
+  });
+});
+
+describe("Kontakter links (OSO-2339)", () => {
+  const href = (type: number, otherActorCount: number, data: Record<string, unknown> = { user_id: 42 }) =>
+    notificationHref({ notificationId: 1, notificationType: type, rootPostId: null, postId: null, data, group: null, otherActorCount });
+
+  it("opens the person for one request or acceptance, and Kontakter when rolled up or without an id", () => {
+    for (const type of [NOTIFICATION_TYPES.contactRequest, NOTIFICATION_TYPES.contactAccepted]) {
+      expect(href(type, 0)).toBe("/profil/42");
+      expect(href(type, 2)).toBe("/kontakter");
+      expect(href(type, 0, {})).toBe("/kontakter");
+    }
+    // An invite link's newcomers still roll up to the link's own page.
+    expect(href(NOTIFICATION_TYPES.inviteeJoined, 2)).toBe("/inviter");
+  });
+
+  // R17: several waiting requests are one row, answered on Kontakter, so it carries no request id to answer.
+  it("rolls waiting requests into one row with no request id; one alone keeps its id", () => {
+    const render = (otherActorCount: number, otherActorNames: string[]) =>
+      renderNotification({
+        notificationId: 1,
+        notificationType: NOTIFICATION_TYPES.contactRequest,
+        rootPostId: null,
+        postId: null,
+        data: { display_name: "Anna Afsender", user_id: 42, contact_request_id: 7 },
+        group: null,
+        actorName: "Anna Afsender",
+        otherActorCount,
+        otherActorNames,
+      });
+    const many = render(4, ["Bo Holm", "Cy Lund"]);
+    expect(many.text).toBe("Anna, Bo, Cy og 2 andre vil gerne være din kontakt");
+    expect(many.key).toBe("contact_request_grouped");
+    expect(many.href).toBe("/kontakter");
+    expect(many.params).not.toHaveProperty("contactRequestId");
+    expect(render(1, ["Bo Holm"]).text).toBe("Anna og Bo vil gerne være din kontakt");
+    const one = render(0, []);
+    expect(one).toMatchObject({ text: "Anna Afsender vil gerne være din kontakt", key: "contact_request", href: "/profil/42" });
+    expect(one.params.contactRequestId).toBe(7);
+    expect(withLocale("en", () => render(1, ["Bo Holm"]).text)).toBe("Anna and Bo would like to be your contacts");
   });
 });

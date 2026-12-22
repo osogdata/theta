@@ -1,7 +1,7 @@
 import type { Ionicons } from "../ui/icons";
 import type { CardComment } from "../post/types";
 
-export type MenuKey = "edit" | "addToDocuments" | "copy" | "flag" | "delete";
+export type MenuKey = "bookmark" | "unbookmark" | "edit" | "addToDocuments" | "copy" | "flag" | "delete";
 export type MenuItem = { key: MenuKey; icon: keyof typeof Ionicons.glyphMap; destructive?: boolean };
 
 /**
@@ -14,12 +14,13 @@ export function rowCan(c: Pick<CardComment, "can" | "state" | "publishedAt">, ha
 }
 
 /**
- * The ⋮ menu: your own comment's Redigér, somebody else's Anmeld, Kopiér for
- * all, each as `can` allows; Slet last (a moderator may Slet too).
+ * The ⋮ menu: Gem kommentar first (OSO-2354, as a post's Gem opslag), your own
+ * comment's Redigér, somebody else's Anmeld, Kopiér for all, each as `can`
+ * allows; Slet last (a moderator may Slet too).
  * `filable`: a file on it the group's documents do not hold yet (OSO-1255).
  */
 export function commentMenu(
-  c: Pick<CardComment, "can">,
+  c: Pick<CardComment, "can"> & { isBookmarked?: boolean },
   filable: boolean,
   /**
    * Anmeld by either route (OSO-1594): the group's own, or Theta's for anybody who reads it.
@@ -29,6 +30,10 @@ export function commentMenu(
   canReport: boolean = c.can.flag || c.can.reportIllegal === true,
 ): MenuItem[] {
   return [
+    // A saved comment can always be taken off (the server's DELETE is 204 whatever it is now); a save where
+    // the server says it takes one. `=== true`: a server from before OSO-2354 sends neither.
+    ...(c.isBookmarked === true ? [{ key: "unbookmark", icon: "bookmark" } as const] : []),
+    ...(c.isBookmarked === false && c.can.bookmark === true ? [{ key: "bookmark", icon: "bookmark-outline" } as const] : []),
     ...(c.can.edit ? [{ key: "edit", icon: "create-outline" } as const] : []),
     ...(filable ? [{ key: "addToDocuments", icon: "folder-outline" } as const] : []),
     { key: "copy", icon: "copy-outline" },

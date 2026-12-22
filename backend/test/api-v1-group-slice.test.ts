@@ -471,6 +471,8 @@ describe("GET /api/v1/groups/{ref}/posts", () => {
       "editedAt",
       "id",
       "isAnonymous",
+      // OSO-2354: the viewer saved it ("Gem kommentar"), private to them.
+      "isBookmarked",
       // OSO-582: held, and on the page anyway — for its author and for a
       // moderator of the group. `false` here and for everybody else, who
       // never receive the row at all.
@@ -501,6 +503,8 @@ describe("GET /api/v1/groups/{ref}/posts", () => {
       addToDocuments: false,
       // Their own: deleting it tells nobody (OSO-672).
       removalNotifiesAuthor: false,
+      // A member may save a comment in their group's feed (OSO-2354).
+      bookmark: true,
     });
   });
 

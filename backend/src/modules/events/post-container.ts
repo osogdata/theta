@@ -88,6 +88,7 @@ export interface CommentAffordances {
   reportIllegal: boolean;
   addToDocuments: boolean;
   removalNotifiesAuthor: boolean;
+  bookmark: boolean;
 }
 
 /**
@@ -170,7 +171,8 @@ const REACHABLE_ON_AN_EVENT_POST: Readonly<PostAffordances> = Object.freeze({
   shareInChat: addressableAsPost("event"),
   /**
    * `PUT /posts/{id}/bookmark` refuses a non-group container (404,
-   * `contentRepo.bookmarkableSql`): "Gemte opslag" lists feed cards only.
+   * `contentRepo.bookmarkableSql`), a comment in an event's discussion too
+   * (OSO-2354): "Gemte" lists what sits in a group's own feed only.
    */
   bookmark: addressableAsPost("event"),
   /**
@@ -340,5 +342,6 @@ export function eventPostCommentCan(
     reportIllegal: can.reportIllegal && REACHABLE_ON_AN_EVENT_POST.reportIllegal,
     addToDocuments: can.addToDocuments && REACHABLE_ON_AN_EVENT_POST.addToDocuments,
     removalNotifiesAuthor: can.removalNotifiesAuthor && REACHABLE_ON_AN_EVENT_POST.removalNotifiesAuthor,
+    bookmark: can.bookmark && REACHABLE_ON_AN_EVENT_POST.bookmark,
   };
 }
