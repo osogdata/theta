@@ -357,8 +357,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "resolves for a signed-in viewer, so a stored mention anchor still " +
       "renders for the members who can see it. Every refusal is the same 404 " +
       "a missing id gets (D7). " +
-      "There is no side effect: the profile row is NOT created by this read " +
-      "(§1.6).",
+      "Another person's profile counts as one person on the day's allowance " +
+      "that member lists and searches share; past it the answer is `429`. " +
+      "The profile row is NOT created by this read (§1.6).",
     schema: {
       params: UserIdParams,
       querystring: z.strictObject({ ...inGroupField }),
@@ -367,53 +368,57 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     handler: async (request) => {
       const subjectId = request.params.id;
 
-      return ok(
-        await request.data(async (ctx) => {
-          const groupId = (await resolveScopeGroup(ctx, request.query.inGroup))?.groupId ?? null;
-          const profile = await usersRepo.findUserProfileById(ctx, subjectId);
-          if (!profile) throw new Problem("notFound");
+      const document = await request.data(async (ctx) => {
+        const groupId = (await resolveScopeGroup(ctx, request.query.inGroup))?.groupId ?? null;
+        const profile = await usersRepo.findUserProfileById(ctx, subjectId);
+        if (!profile) throw new Problem("notFound");
 
-          /**
-           * WHO RESOLVES, AND TO WHOM
-           *
-           * `findUserProfileById` filters `deleted_at` and REPORTS the rest,
-           * because this is a route rule and not an identity rule — see the
-           * note on `UserProfileRow`.
-           *
-           * A STAGED row is an invite placeholder: created from somebody
-           * else's e-mail address, by somebody else, and never signed in. It
-           * has no profile and there is no person who agreed to have one, so
-           * it is a 404 for everybody, including staff. (`findUserSummaryById`
-           * still resolves it, which is what an invite flow and a mention
-           * anchor actually need — a NAME, not a profile page.)
-           *
-           * A DEACTIVATED account resolves for a signed-in viewer. It is a
-           * real person who stopped; a member following a mention anchor in a
-           * group must still see who wrote it. For the ANONYMOUS caller it is
-           * a 404, as it always was — the site's dormant accounts are not a
-           * directory.
-           *
-           * A staged row is `notFound`, the same 404 a missing id gets, so the
-           * route cannot be used to tell the two apart (D7).
-           */
-          if (profile.staged) throw new Problem("notFound");
+        /**
+         * WHO RESOLVES, AND TO WHOM
+         *
+         * `findUserProfileById` filters `deleted_at` and REPORTS the rest,
+         * because this is a route rule and not an identity rule — see the
+         * note on `UserProfileRow`.
+         *
+         * A STAGED row is an invite placeholder: created from somebody
+         * else's e-mail address, by somebody else, and never signed in. It
+         * has no profile and there is no person who agreed to have one, so
+         * it is a 404 for everybody, including staff. (`findUserSummaryById`
+         * still resolves it, which is what an invite flow and a mention
+         * anchor actually need — a NAME, not a profile page.)
+         *
+         * A DEACTIVATED account resolves for a signed-in viewer. It is a
+         * real person who stopped; a member following a mention anchor in a
+         * group must still see who wrote it. For the ANONYMOUS caller it is
+         * a 404, as it always was — the site's dormant accounts are not a
+         * directory.
+         *
+         * A staged row is `notFound`, the same 404 a missing id gets, so the
+         * route cannot be used to tell the two apart (D7).
+         */
+        if (profile.staged) throw new Problem("notFound");
 
-          /**
-           * THE ANONYMOUS CALLER GETS EXISTENCE AND NOTHING ELSE — OSO-695.
-           * 401 here, after the id has resolved to an active account, is what
-           * lets `/profil/{id}` keep 404-ing ids that name nobody (see the
-           * visibility note above). Nothing below this line runs for an
-           * anonymous caller: no counts, no groups, no document.
-           */
-          if (ctx.viewer.id == null) {
-            if (!profile.active) throw new Problem("notFound");
-            throw new Problem("unauthenticated");
-          }
+        /**
+         * THE ANONYMOUS CALLER GETS EXISTENCE AND NOTHING ELSE — OSO-695.
+         * 401 here, after the id has resolved to an active account, is what
+         * lets `/profil/{id}` keep 404-ing ids that name nobody (see the
+         * visibility note above). Nothing below this line runs for an
+         * anonymous caller: no counts, no groups, no document.
+         */
+        if (ctx.viewer.id == null) {
+          if (!profile.active) throw new Problem("notFound");
+          throw new Problem("unauthenticated");
+        }
 
-          const rel = await loadRelationship(ctx, subjectId);
-          return serializeUserProfile(ctx, profile, rel, { groupId });
-        }),
-      );
+        const rel = await loadRelationship(ctx, subjectId);
+        return serializeUserProfile(ctx, profile, rel, { groupId });
+      });
+
+      // One person shown, on the day's allowance: old sequential ids still
+      // resolve (`legacy_ids`), so accounts from before them can be walked 1..N.
+      // Your own profile, which the feed reads too, is not somebody shown.
+      if (subjectId !== request.viewer.id) await chargePeople(request, 1);
+      return ok(document);
     },
   });
 

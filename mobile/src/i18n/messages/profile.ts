@@ -52,8 +52,6 @@ export default defineMessages({
     loading: "Indlæser profil",
     notFound: "Profilen findes ikke",
     notFoundHint: "Linket er måske forældet. Profiladresser er ændret fra brugernavn til id.",
-    rateLimited: "Prøv igen om et øjeblik",
-    rateLimitedHint: "Der er hentet for meget fra din konto på kort tid. Vent lidt, så virker siden igen.",
     loadFailed: "Profilen kunne ikke indlæses",
     loadFailedHint: "Tjek din internetforbindelse og prøv igen.",
 
@@ -122,8 +120,6 @@ export default defineMessages({
     loading: "Loading profile",
     notFound: "This profile doesn't exist",
     notFoundHint: "The link may be out of date. Profile addresses have changed from usernames to ids.",
-    rateLimited: "Try again in a moment",
-    rateLimitedHint: "Your account has loaded too much in a short time. Wait a little and the page will work again.",
     loadFailed: "The profile couldn't be loaded",
     loadFailedHint: "Check your internet connection and try again.",
 
@@ -193,8 +189,6 @@ export default defineMessages({
     loading: "Profili aaneqarpoq",
     notFound: "Profili piunngilaq.",
     notFoundHint: "Profilip najugaqarfia atuisup aqqanit id-mut allanngortinneqarpoq.",
-    rateLimited: "Utaqqilaarlutit misileeqqigit",
-    rateLimitedHint: "Piffissami sivikitsumi kontonnit amerlavallaartunik aallertoqarpoq. Utaqqilaari, taava qupperneq atorsinnaaleqqissaaq.",
     loadFailed: "Profili aaneqarsinnaanngilaq",
     loadFailedHint: "Internettimut attaviit misissoruk misileeqqillutillu.",
 
