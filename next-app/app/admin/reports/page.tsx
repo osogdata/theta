@@ -41,6 +41,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/admin";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
 import { useModeratorMode } from "@/lib/hooks/useModeratorMode";
+import { useNotificationPreferences, useUpdateNotificationPreferences } from "@/lib/hooks/useNotificationPreferences";
 import staffGroupMessages from "@/lib/i18n/messages/staffGroup";
 
 /**
@@ -83,6 +84,7 @@ export default function AdminReportsPage() {
   return (
     <div className="max-w-3xl space-y-4">
       <PageHeader title={t.navReports} as="h2" className={PHONE_HIDDEN_TITLE} />
+      <ReportNotificationsSwitch />
       <ModeratorModeSwitch />
       <section aria-labelledby="reports-content" className="space-y-4">
         <h3 id="reports-content" className="text-lg font-semibold text-foreground">{ti.contentHeading}</h3>
@@ -255,6 +257,35 @@ function StrangersSwitch({ report }: { report: AdminDmReport }) {
   // A deleted account has nobody to switch off.
   if (!report.reportedUser) return null;
   return <StrangersSwitchFor report={report} userId={report.reportedUser.id} />;
+}
+
+/**
+ * "Giv mig besked om nye anmeldelser": a bell row and a push when a report
+ * lands in this queue. The person's own, on every device, and apart from
+ * "Moderering" in Indstillinger, which is about the groups they run.
+ */
+function ReportNotificationsSwitch() {
+  const t = useT(staffGroupMessages);
+  const { data: prefs } = useNotificationPreferences();
+  const update = useUpdateNotificationPreferences();
+  return (
+    <Card className="flex items-start gap-3 p-3">
+      <Switch
+        checked={prefs?.staffReports ?? true}
+        onChange={(staffReports) => update.mutate({ staffReports })}
+        unknown={!prefs}
+        disabled={update.isPending}
+        aria-labelledby="report-notifications"
+        aria-describedby="report-notifications-hint"
+        className="mt-0.5"
+      />
+      <div className="min-w-0">
+        <p id="report-notifications" className="text-sm font-medium text-foreground">{t.notifySwitch}</p>
+        <p id="report-notifications-hint" className="text-xs text-muted-foreground">{t.notifyHint}</p>
+        {update.isError && <p role="alert" className="text-xs text-destructive">{t.notifyFailed}</p>}
+      </div>
+    </Card>
+  );
 }
 
 /**

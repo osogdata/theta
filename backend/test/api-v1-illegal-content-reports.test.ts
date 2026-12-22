@@ -152,6 +152,16 @@ describe("a post or a comment reported as illegal", () => {
     ]);
   });
 
+  it("tells the staff what kind was reported, never the content or a name", async () => {
+    await admin`DELETE FROM notifications WHERE notification_type = 1044`;
+    expect((await reportIllegal(member, await newPost())).statusCode).toBe(201);
+    for (const who of [staff, siteModerator]) {
+      const rows = await admin<{ data: unknown; actor_id: unknown; post_id: unknown; group_id: unknown }[]>`
+        SELECT data, actor_id, post_id, group_id FROM notifications WHERE user_id = ${who.id} AND notification_type = 1044`;
+      expect([...rows]).toEqual([{ data: { subject: "post" }, actor_id: null, post_id: null, group_id: null }]);
+    }
+  });
+
   it("never reaches the group's admins or moderators: no flag, no queue row, no count, no notification, no mail", async () => {
     const postId = await newPost();
     const before = await notificationsFor(groupAdmin, groupModerator, author);

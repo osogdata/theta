@@ -35,6 +35,7 @@ import {
 } from "../../schemas/content-reports.ts";
 import { serializeAttachment } from "../../modules/content/serialize.ts";
 import type { ReportedContentItem } from "../../data/content-reports.ts";
+import { notifyStaffReport } from "../../modules/notifications/producers.ts";
 import {
   dismissReport,
   removeReportedContent,
@@ -86,7 +87,8 @@ export async function contentReportRoutes(app: FastifyInstance): Promise<void> {
     status: 201,
     summary: "Anmeld et opslag eller en kommentar til Theta som ulovligt indhold.",
     description:
-      "OSO-1594. Goes to Theta's site admins (`GET /admin/content-reports`), " +
+      "OSO-1594. Goes to Theta's staff (`GET /admin/content-reports`), who get " +
+      "a notification saying only post or comment, " +
       "never to the group's admins or moderators, who are told nothing, and " +
       "the operator's next morning mail lists the category without the " +
       "content. Anybody signed " +
@@ -156,6 +158,11 @@ export async function contentReportRoutes(app: FastifyInstance): Promise<void> {
           });
           // The index refused it: a second request racing the first.
           if (!row) throw duplicate();
+          await notifyStaffReport(ctx, {
+            subject: row.kind,
+            reporterId: user.id,
+            reportedUserId: post.authorId,
+          });
 
           return { id: row.id, status: row.status, createdAt: row.createdAt.toISOString() };
         }),

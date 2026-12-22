@@ -97,6 +97,7 @@ describe("the type registry", () => {
       contactRequest: 1041,
       contactAccepted: 1042,
       eventInvitation: 1043,
+      staffReport: 1044,
     });
   });
 
@@ -161,6 +162,22 @@ describe("the type registry", () => {
   it("lists groupChatOptIn in the bell, on the groups switch", () => {
     expect(BELL_TYPES).toContain("groupChatOptIn");
     expect(PREFERENCE_GROUP.groupChatOptIn).toBe("groups");
+  });
+
+  it("puts a report to Theta's staff on its own switch: bell and push, never mailed", () => {
+    expect(BELL_TYPES).toContain("staffReport");
+    const decide = (staffReports: boolean) => ({
+      notificationType: NOTIFICATION_TYPES.staffReport,
+      // The group moderation switch off: it does not govern this one.
+      preferences: { ...DEFAULT_PREFERENCES, staffReports, pushModeration: false, inAppModeration: false, emailModeration: true },
+      override: null,
+    });
+    expect(DEFAULT_PREFERENCES.staffReports).toBe(true);
+    expect(shouldSendPush(decide(true))).toBe(true);
+    expect(shouldShowInApp(decide(true))).toBe(true);
+    expect(shouldSendEmail(decide(true))).toBe(false);
+    expect(shouldSendPush(decide(false))).toBe(false);
+    expect(shouldShowInApp(decide(false))).toBe(false);
   });
 
   // OSO-2326: "Nyheder fra Theta", its own opt-in switch for push and bell, never mailed.

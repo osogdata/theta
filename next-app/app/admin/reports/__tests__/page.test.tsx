@@ -132,7 +132,17 @@ function contentItem() {
   };
 }
 
+let notify = true;
+const notifyWrites: unknown[] = [];
+
 const server = setupServer(
+  http.get("/api/v1/me/notification-preferences", () => HttpResponse.json({ data: { staffReports: notify }, meta })),
+  http.patch("/api/v1/me/notification-preferences", async ({ request }) => {
+    const body = (await request.json()) as { staffReports: boolean };
+    notifyWrites.push(body);
+    notify = body.staffReports;
+    return HttpResponse.json({ data: { staffReports: notify }, meta });
+  }),
   http.get("/api/v1/admin/dm-reports", ({ request }) => {
     const wanted = new URL(request.url).searchParams.get("status") ?? "pending";
     const items = wanted === "all" || wanted === status ? [report()] : [];
@@ -196,6 +206,8 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   can.administerSite = true;
+  notify = true;
+  notifyWrites.length = 0;
   revoked = false;
   reportedGone = false;
   category = null;
@@ -251,6 +263,26 @@ describe("AdminReportsPage", () => {
     expect(await screen.findByText("Køb mine ting")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Markér anmeldelsen af Sofie Spam som behandlet" })).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Må ikke skrive til fremmede" })).toBeNull();
+  });
+
+  it("lets a site moderator turn notifications about new reports off", async () => {
+    can.administerSite = false;
+    renderPage();
+    const toggle = () => screen.getByRole("switch", { name: "Giv mig besked om nye anmeldelser" });
+    await waitFor(() => expect(toggle()).toHaveAttribute("aria-checked", "true"));
+    fireEvent.click(toggle());
+    await waitFor(() => expect(notifyWrites).toEqual([{ staffReports: false }]));
+    await waitFor(() => expect(toggle()).toHaveAttribute("aria-checked", "false"));
+  });
+
+  it("says so when the choice is not saved, and keeps the old one", async () => {
+    server.use(http.patch("/api/v1/me/notification-preferences", () => HttpResponse.json({ error: { code: "internalError" }, meta }, { status: 500 })));
+    renderPage();
+    const toggle = () => screen.getByRole("switch", { name: "Giv mig besked om nye anmeldelser" });
+    await waitFor(() => expect(toggle()).toHaveAttribute("aria-checked", "true"));
+    fireEvent.click(toggle());
+    expect(await screen.findByText("Valget blev ikke gemt. Prøv igen.")).toBeInTheDocument();
+    expect(toggle()).toHaveAttribute("aria-checked", "true");
   });
 
   it("names a deleted account 'Slettet bruger' and offers no switch for it (OSO-1614)", async () => {

@@ -209,13 +209,6 @@ export default defineMessages({
     nameChangedCta: "Fortryd ændringen",
     nameChangedFine: "Linket virker i 30 dage, eller indtil du skifter navn igen.",
 
-    staffDmReportSubject: "Ny anmeldelse af en besked til Theta",
-    staffDmReportHeading: "En anmeldelse venter",
-    staffDmReportBody:
-      "Et medlem har anmeldt en besked fra en person, de ikke deler en gruppe med. Den slags anmeldelser kommer til Theta i stedet for til en gruppes administratorer.",
-    staffDmReportCta: "Åbn anmeldelserne",
-    staffDmReportFine: "Du får denne e-mail, fordi du er administrator på Theta.",
-
     verificationAnnouncementSubject: (date: string) =>
       `Fra ${date} skal du være verificeret for at deltage på Theta`,
     verificationAnnouncementHeading: "Verificering bliver et krav",
@@ -487,13 +480,6 @@ export default defineMessages({
     nameChangedNotYouOff: "Wasn't it you? Then you can undo the change.",
     nameChangedCta: "Undo the change",
     nameChangedFine: "The link works for 30 days, or until you change your name again.",
-
-    staffDmReportSubject: "New message report to Theta",
-    staffDmReportHeading: "A report is waiting",
-    staffDmReportBody:
-      "A member has reported a message from someone they share no group with. Such reports come to Theta instead of to a group's admins.",
-    staffDmReportCta: "Open the reports",
-    staffDmReportFine: "You're getting this email because you're an administrator on Theta.",
 
     verificationAnnouncementSubject: (date) =>
       `From ${date} you need to be verified to take part on Theta`,
@@ -796,12 +782,6 @@ export default defineMessages({
     nameChangedNotYouOff: "Var det ikke dig? Så kan du fortryde ændringen.",
     nameChangedCta: "Fortryd ændringen",
     nameChangedFine: "Linket virker i 30 dage, eller indtil du skifter navn igen.",
-
-    staffDmReportSubject: "Theta-mut oqariartuummik nalunaarutiginninneq nutaaq",
-    staffDmReportHeading: "Nalunaarutiginninneq utaqqivoq",
-    staffDmReportBody: "Ilaasortamit nalunaarutigineqarpoq oqariartuut, inummit eqimattami peqatiginngisamit nassiunneqarsimasoq. Nalunaarutiginninnerit taamaattut Thetamukartarput, eqimattap aqutsisui nukaratik.",
-    staffDmReportCta: "Nalunaarutiginninnerit ammakkit",
-    staffDmReportFine: "E-mail una pivat Theta-mi aqutsisuugavit.",
 
     // A first draft (2026-11-30) for the translator; Danish to readers until reviewed (klPending).
     verificationAnnouncementSubject: (date) =>

@@ -65,6 +65,7 @@ export interface PreferenceValues {
    * the bell row that pairs with it (D11): no yes, no bell row either.
    */
   pushThetaNews: boolean;
+  staffReports: boolean;
   /** "I appen": the bell and its badge (OSO-1298). Messages have none. */
   inAppActivity: boolean;
   inAppReactions: boolean;
@@ -147,6 +148,8 @@ export const DEFAULT_PREFERENCES: PreferenceValues = Object.freeze({
   pushInvites: true,
   /** On unless turned off (v2): `notification_preferences.push_theta_news` null counts as yes. */
   pushThetaNews: true,
+  /** Only Theta's staff are ever sent one, and they turn it off on `/admin/reports`. */
+  staffReports: true,
   /** The bell's switches restate push's defaults (drizzle/0144): on, posts off. */
   inAppActivity: true,
   inAppReactions: true,
@@ -274,6 +277,7 @@ const PUSH_KEY: Record<PreferenceGroup, keyof PreferenceValues> = {
   posts: "pushPosts",
   invites: "pushInvites",
   thetaNews: "pushThetaNews",
+  staffReports: "staffReports",
 };
 
 /**
@@ -293,10 +297,12 @@ const IN_APP_KEY: Record<PreferenceGroup, keyof PreferenceValues> = {
   invites: "inAppInvites",
   // OSO-2326 (D11): the bell row goes with the push, on the one answer.
   thetaNews: "pushThetaNews",
+  // One answer for both, as thetaNews.
+  staffReports: "staffReports",
 };
 
-// OSO-2326 (D11): "Nyheder fra Theta" is never mailed, so it has no e-mail key.
-const EMAIL_KEY: Record<Exclude<PreferenceGroup, "thetaNews">, keyof PreferenceValues> = {
+// OSO-2326 (D11): "Nyheder fra Theta" is never mailed, so it has no e-mail key. Nor has a report to the staff.
+const EMAIL_KEY: Record<Exclude<PreferenceGroup, "thetaNews" | "staffReports">, keyof PreferenceValues> = {
   activity: "emailActivity",
   reactions: "emailReactions",
   mentions: "emailMentions",
@@ -379,7 +385,7 @@ export function shouldSendEmail(input: DeliveryInput): boolean {
   const group = preferenceGroupFor(input.notificationType);
   if (!group) return false;
   // OSO-2326 (D11): never mailed, whatever anybody ticked.
-  if (group === "thetaNews") return false;
+  if (group === "thetaNews" || group === "staffReports") return false;
 
   if (input.override) {
     if (input.override.muted) return false;
