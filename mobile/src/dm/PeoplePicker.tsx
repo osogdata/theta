@@ -1,10 +1,11 @@
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Avatar } from "../ui/Avatar";
 import { useApi, useConversations } from "./hooks";
 import { ApiError } from "./transport";
+import { serverMessage } from "../comments/hooks";
 import { useTheme } from "../ui/theme";
 import type { UserSearchResult, UserSummary } from "./types";
 import { useDebounced } from "../group/ui";
@@ -29,7 +30,7 @@ import { BadgeCheckIcon, Ionicons } from "../ui/icons";
 export const MAX_PARTICIPANTS = 100;
 
 /** Why a people search failed, as the person can act on it (OSO-1172) — the web's `SearchFailure`. */
-export type SearchFailure = "offline" | "signedOut" | "noAccess" | "theta";
+export type SearchFailure = "offline" | "signedOut" | "noAccess" | "theta" | { said: string };
 
 /**
  * No answer at all is the connection (`apiFetch` says status 0 when the
@@ -39,10 +40,16 @@ export type SearchFailure = "offline" | "signedOut" | "noAccess" | "theta";
 function failureOf(error: unknown, inGroup: string | undefined): SearchFailure {
   if (!(error instanceof ApiError)) return "theta";
   if (error.status === 0) return "offline";
+  // Its own sentence: the day's allowance of people, or too many requests.
+  const said = error.status === 429 && serverMessage(error, "");
+  if (said) return { said };
   if (error.status === 401) return "signedOut";
   if (inGroup && (error.status === 403 || error.status === 404)) return "noAccess";
   return "theta";
 }
+
+/** As the web's search: a refusal says the same again, and the person is waiting. */
+const retrySearch = (n: number, e: unknown) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2;
 
 /**
  * `query` as typed; the search runs on it debounced. `inGroup` (a slug) narrows it to that group's members.
@@ -54,13 +61,16 @@ function failureOf(error: unknown, inGroup: string | undefined): SearchFailure {
 export function useRecipientSearch(query: string, inGroup?: string, includeSelf = false, sharedGroupsOnly = false, notInGroup?: string, invitableToEvent?: number) {
   const api = useApi();
   const debounced = useDebounced(query.trim(), 220);
-  const { data: results, error, isFetching, isError, isPaused } = useQuery({
+  const { data, error, isFetching, isError, isPaused } = useQuery({
     queryKey: ["dm", "recipients", debounced, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0],
-    queryFn: async () => (await api.searchRecipients(debounced, inGroup, includeSelf, sharedGroupsOnly, notInGroup, invitableToEvent)).data,
+    queryFn: async () => {
+      const r = await api.searchRecipients(debounced, inGroup, includeSelf, sharedGroupsOnly, notInGroup, invitableToEvent);
+      return { items: r.data, hasMore: !!r.page?.hasMore };
+    },
     enabled: debounced.length > 0,
-    // As the web's search: a refusal says the same again, and the person is waiting.
-    retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2,
+    retry: retrySearch,
   });
+  const results = data?.items;
   /** Why the search failed, or cannot go out (offline) — never "nobody" (OSO-1172). */
   const failed: SearchFailure | null =
     query.trim() === debounced && !results && ((isError && !isFetching) || isPaused)
@@ -68,7 +78,8 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
         ? "offline"
         : failureOf(error, inGroup ?? notInGroup)
       : null;
-  return { debounced, results, isFetching, failed };
+  // `hasMore`: the server stops at 20 people, so the list says to type more (`TypeMore`).
+  return { debounced, results, hasMore: !!data?.hasMore, isFetching, failed };
 }
 
 /**
@@ -76,15 +87,18 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
  * the search with no term (`GET /users?messageableBy=me` lists them first,
  * `isContact` on each), the rest of that answer (shared-group people) left
  * out. `sharedGroupsOnly` and `notInGroup`: a group invitation's scope, `invitableToEvent` an
- * event's, as `useRecipientSearch`. Read under the search's own key, so a contact write that
- * invalidates `["dm", "recipients"]` reads it again.
+ * event's, as `useRecipientSearch`.
+ * Read again by a contact write, which invalidates `["dm", "recipients"]`,
+ * and by a sent invitation; otherwise kept a minute.
  */
 export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false, notInGroup?: string, invitableToEvent?: number): UserSearchResult[] {
   const api = useApi();
   const { data } = useQuery({
-    queryKey: ["dm", "recipients", "", "", false, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0],
+    queryKey: ["dm", "recipients", null, sharedGroupsOnly, notInGroup ?? "", invitableToEvent ?? 0],
     queryFn: async () => (await api.searchRecipients("", undefined, false, sharedGroupsOnly, notInGroup, invitableToEvent)).data,
     enabled,
+    staleTime: 60_000,
+    retry: retrySearch,
   });
   return useMemo(() => (data ?? []).filter((u) => u.isContact), [data]);
 }
@@ -111,17 +125,32 @@ export function useRequestedOf(users: readonly UserSummary[]): UserSummary[] {
  * Every member of a group the reader may write to, in one page of ≤ 100
  * (`hasMore` past that) — what "Vælg alle" picks from (OSO-890, OSO-917).
  * Leaves out the reader and every deleted, deactivated or staged account.
+ * Kept ten minutes: they count against the day's allowance of people.
  */
-export function useGroupRecipients(slug: string | undefined) {
+export function useGroupRecipientsQuery(slug: string | undefined) {
   const api = useApi();
-  return useQuery({
-    queryKey: ["dm", "recipients", "", slug],
-    queryFn: async () => {
-      const r = await api.searchRecipients("", slug);
-      return { items: r.data, hasMore: !!r.page?.hasMore };
-    },
-    enabled: !!slug,
-  }).data;
+  return useQuery({ ...groupRecipients(api, slug), enabled: !!slug, staleTime: 10 * 60_000, retry: retrySearch });
+}
+
+/** The same, read when it is asked for (a press), and at most a minute old. Rejects as the query does. */
+export function useReadGroupRecipients() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return (slug: string) => qc.fetchQuery({ ...groupRecipients(api, slug), staleTime: 60_000 });
+}
+
+const groupRecipients = (api: ReturnType<typeof useApi>, slug: string | undefined) => ({
+  queryKey: ["dm", "recipients", "", slug],
+  queryFn: async () => {
+    const r = await api.searchRecipients("", slug);
+    return { items: r.data, hasMore: !!r.page?.hasMore };
+  },
+});
+
+/** Under a full list of matches: the person may be further down than the server shows. */
+export function TypeMore() {
+  const t = useTheme();
+  return <Text style={{ textAlign: "center", padding: 16, fontSize: 14, lineHeight: 20, color: t.muted }}>{useT(rowMessages).peopleTypeMore}</Text>;
 }
 
 /**

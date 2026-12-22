@@ -199,8 +199,8 @@ export function createApi(transport: Transport) {
       call<UserSearchResult[]>({
         method: "GET",
         path: "/users",
-        // 30 without a group: with no `q` the pickers' contact suggestions are the first 30 contacts by name (OSO-2341).
-        query: { q, inGroup, messageableBy: "me", includeSelf: includeSelf ? "true" : undefined, sharedGroupsOnly: sharedGroupsOnly ? "true" : undefined, notInGroup, invitableToEvent, limit: inGroup ? 100 : 30 },
+        // With no `q` and no group, the pickers' contact suggestions (OSO-2341): all of them, up to the server's 100.
+        query: { q, inGroup, messageableBy: "me", includeSelf: includeSelf ? "true" : undefined, sharedGroupsOnly: sharedGroupsOnly ? "true" : undefined, notInGroup, invitableToEvent, limit: inGroup || !q ? 100 : 30 },
       }),
 
     /** A profile: a preselected recipient's name and avatar; the feed's prompts (FeedPrompts.tsx). */

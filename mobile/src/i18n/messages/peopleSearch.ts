@@ -4,7 +4,7 @@ import { defineMessages } from "../core";
 /** Why a people search failed (OSO-1172) — Ny samtale, Tilføj deltagere, admin Invitationer. */
 export default defineMessages({
   da: {
-    failed: (why: SearchFailure): string =>
+    failed: (why: Exclude<SearchFailure, object>): string =>
       ({
         offline: "Ingen internetforbindelse",
         theta: "Der er en fejl på Theta, beklager. Prøv venligst igen senere.",

@@ -6,7 +6,7 @@ import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, View } from "
 import admin from "../../../next-app/lib/i18n/messages/eventAttendanceAdmin";
 import { serverMessage } from "../comments/hooks";
 import { useApi } from "../dm/hooks";
-import { PersonRow, RecipientField, useContactSuggestions, useRecipientSearch } from "../dm/PeoplePicker";
+import { PersonRow, RecipientField, TypeMore, useContactSuggestions, useRecipientSearch } from "../dm/PeoplePicker";
 import { ApiError } from "../dm/transport";
 import type { UserSummary } from "../dm/types";
 import { useRefresh } from "../group/ui";
@@ -102,7 +102,7 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
   }, [list.data]);
 
   // Only whom an invite would add (D10): inside a closed group its fellow members, nobody already invited.
-  const { debounced, results, isFetching, failed } = useRecipientSearch(query, undefined, false, false, undefined, id);
+  const { debounced, results, hasMore, isFetching, failed } = useRecipientSearch(query, undefined, false, false, undefined, id);
   // Nothing typed: your contacts (D9), each marked "Kontakt", as invitable.
   const contacts = useContactSuggestions(true, false, undefined, id);
   // The server leaves the invited out too; this keeps them out of an answer cached before the invite.
@@ -203,8 +203,9 @@ export function EventInvitePeopleScreen({ id }: { id: number }) {
           ))}
         </Section>
       )}
+      {!full && searched && hasMore && people.length > 0 && <TypeMore />}
       {!full && searched && people.length === 0 && (
-        <Text style={[styles.none, { color: t.muted }]}>{failed ? tp.failed(failed) : ta.noPeopleFound}</Text>
+        <Text style={[styles.none, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : ta.noPeopleFound}</Text>
       )}
 
       <Section

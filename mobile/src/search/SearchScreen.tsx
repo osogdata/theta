@@ -25,6 +25,7 @@ import { SearchField } from "../ui/SearchField";
 import { GroupTile } from "../groups/GroupTile";
 import { monthBadge } from "../events/format";
 import { useLocale, useT } from "../i18n";
+import common from "../i18n/messages/common";
 import m from "../i18n/messages/search";
 // The people's words (OSO-1427) are the web's search row's, shared.
 import rowMessages from "../../../next-app/lib/i18n/messages/cSearch";
@@ -68,13 +69,18 @@ type Filter = (typeof FILTERS)[number];
  * (OSO-790: iOS 26 otherwise hides it behind the dock), and the shared
  * SearchField on Android, as on every other search screen.
  */
-/** The server's "the search took too long and was stopped" (OSO-1117). */
-const timedOut = (e: unknown) =>
-  e instanceof ApiError && (e.body as { error?: { code?: string } } | null)?.error?.code === "searchTimedOut";
+/**
+ * A refusal the server explains and that asking again AT ONCE does not help: the search took too long and was
+ * stopped (OSO-1117), or a 429, too many requests or the day's allowance of people.
+ */
+const explained = (e: unknown) =>
+  e instanceof ApiError &&
+  ["searchTimedOut", "rateLimited"].includes((e.body as { error?: { code?: string } } | null)?.error?.code ?? "");
 
 export function SearchScreen() {
   const t = useTheme();
   const tm = useT(m);
+  const tc = useT(common);
   const api = useApi();
   const { openPath, dockSpace, me } = useShell();
   const navigation = useNavigation<{
@@ -139,7 +145,7 @@ export function SearchScreen() {
     // A quick back from a hit finds the list as it was.
     staleTime: 60_000,
     // A search that hit its ceiling is not tried again by itself: it would take as long again.
-    retry: (n, e) => !searchCursorMismatch(e) && !isSignedOut(e) && !timedOut(e) && n < 2,
+    retry: (n, e) => !searchCursorMismatch(e) && !isSignedOut(e) && !explained(e) && n < 2,
   });
   // Nothing for a second, then the loader; the results fade in (`ui/Loading`) — a new search's too.
   const loadMore = async () => {
@@ -261,7 +267,14 @@ export function SearchScreen() {
               error={q.error}
               onRetry={() => q.refetch()}
               failed={{ title: tm.failed }}
-              answers={q.error instanceof ApiError && timedOut(q.error) ? { [q.error.status]: { title: serverMessage(q.error, tm.failed), icon: "time-outline" } } : {}}
+              answers={q.error instanceof ApiError && explained(q.error) ? {
+                [q.error.status]: {
+                  title: serverMessage(q.error, tm.failed),
+                  icon: "time-outline",
+                  // Too many requests is over in a minute (and has the day's allowance's status).
+                  action: q.error.status === 429 ? { label: tc.tryAgain, onPress: () => void q.refetch() } : undefined,
+                },
+              } : {}}
             />
           ) : hits.length === 0 ? (
             <Text style={[styles.empty, { color: t.subtle }]}>
@@ -276,6 +289,9 @@ export function SearchScreen() {
                   <HitRow key={`${hit.resultType}-${hit.id}`} hit={hit} onPress={() => open(hit)} />
                 ))}
               </Section>
+              {filter === "users" && hits.length >= 20 && !q.hasNextPage && (
+                <Text style={[styles.empty, { color: t.subtle }]}>{tr.peopleTypeMore}</Text>
+              )}
               <PageFooter loading={q.isFetchingNextPage} failed={q.isFetchNextPageError} onRetry={loadMore}>
                 {q.hasNextPage ? (
                   <Pressable onPress={loadMore} accessibilityRole="button" style={styles.more}>

@@ -1174,6 +1174,14 @@ export const NO_SORT_AT = "-infinity";
  */
 export const PEOPLE_SEARCH_MIN_LENGTH = 2;
 
+/**
+ * ONE TERM FINDS AT MOST THIS MANY PEOPLE, ACROSS ALL ITS PAGES (2026-12-22).
+ * The cursor used to go on through everybody whose name contained the term, so
+ * two letters at a time read out every findable name on Theta. A search for a
+ * person is for one person: past twenty, the answer is more of the name.
+ */
+export const PEOPLE_SEARCH_MAX = 20;
+
 /** The default `?types=`: people come only when a client asks for them (OSO-1427). */
 export const SEARCH_TYPES = ["posts", "groups", "events"] as const;
 /**
@@ -1736,7 +1744,10 @@ export async function searchRanked(
       SELECT u.id, ${personName} AS match_name
         FROM users u
         ${document("user", sql`u.id`)}
-       WHERE ${personName} ILIKE ${contains}
+       WHERE ${full
+         ? sql`${personName} ILIKE ${contains}`
+         // Two letters are the start of a name: "bo" is Bo and Anne Bohr, not Ebbe Thorborg.
+         : sql`(${personName} ILIKE ${prefix} OR ${personName} ILIKE ${pattern(`% ${escaped}%`)})`}
          AND u.id <> ${viewer}
          AND u.deleted_at IS NULL AND u.active AND NOT u.staged AND NOT u.is_bot AND NOT u.is_organisation
          AND (u.suspended_till IS NULL OR u.suspended_till < now()))`);
@@ -1753,7 +1764,10 @@ export async function searchRanked(
                                  WHEN pc.match_name ILIKE ${pattern(`% ${escaped}%`)} THEN 0.7
                                  ELSE 0.6 END
                             + 0.1 * ${weight} / (1 + ${weight}))::numeric, 12)`;
+    // The best `PEOPLE_SEARCH_MAX` first, THEN the cursor: the cap is on the
+    // term, so no number of pages reaches past it.
     arms.push(arm(sql`
+      SELECT * FROM (
       SELECT 'user'::text AS result_type,
              u.id::bigint AS id,
              ${rank} AS search_rank,
@@ -1790,7 +1804,9 @@ export async function searchRanked(
                 WHERE (b.user_id = ${viewer} AND b.blocked_user_id = u.id)
                    OR (b.user_id = u.id AND b.blocked_user_id = ${viewer})
              )
-         AND ${keyset("user", rank, null, sql`u.id`)}`));
+       ORDER BY search_rank DESC, id DESC
+       LIMIT ${PEOPLE_SEARCH_MAX}) people_found
+       WHERE ${keyset("user", sql`people_found.search_rank`, null, sql`people_found.id`)}`));
   }
 
   if (arms.length === 0) return { rows: [], hasMore: false, last: null };

@@ -6,7 +6,7 @@ import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, View } from "react
 
 import { serverMessage } from "../comments/hooks";
 import { useApi } from "../dm/hooks";
-import { PersonRow, useContactSuggestions, useRecipientSearch } from "../dm/PeoplePicker";
+import { PersonRow, TypeMore, useContactSuggestions, useRecipientSearch } from "../dm/PeoplePicker";
 import { ApiError } from "../dm/transport";
 import { useTheme } from "../ui/theme";
 import { useConfirm } from "../ui/confirm";
@@ -59,9 +59,10 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
   const tc = useT(common);
   const ts = useT(subgroups);
   const tp = useT(peopleSearch);
+  const qc = useQueryClient();
   const [query, setQuery] = useState("");
   // Invited by name only from a shared group: the route refuses anybody else (OSO-1576). Nobody already in it (OSO-2343).
-  const { debounced, results, isFetching, failed } = useRecipientSearch(query, undefined, false, true, slug);
+  const { debounced, results, hasMore, isFetching, failed } = useRecipientSearch(query, undefined, false, true, slug);
   const email = typedEmail(query);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<{ ok: boolean; text: string } | null>(null);
@@ -83,6 +84,8 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
     // The last answer stays until the next one replaces it, so the drawer does not shrink and grow again.
     try {
       const invite = (await api.invite(slug, to)).data;
+      // Whoever was invited is not suggested again (`notInGroup`).
+      void qc.invalidateQueries({ queryKey: ["dm", "recipients"] });
       const who = invite.user ? invite.user.name?.trim() || tc.unknown : (invite.email ?? "");
       // OSO-1495 (D9): the parents accepting also joins, said with the confirmation.
       const parents = (invite.alsoJoins ?? []).map((g) => g.name);
@@ -124,10 +127,11 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
         {(sending || (isFetching && !!debounced)) && <ActivityIndicator />}
       </View>
       {open && people.map((u) => <PersonRow key={u.id} user={u} onPress={() => void send({ userId: u.id })} />)}
+      {open && hasMore && people.length > 0 && <TypeMore />}
       {open && email && <ButtonRow icon="mail-outline" label={tm.sendInvitationTo(email)} onPress={() => void send({ email })} />}
       {/* Not for a field just emptied: the last term's search is still settling then. */}
       {open && !!query.trim() && debounced && !isFetching && people.length === 0 && !email && (
-        <Text style={[styles.none, { color: t.muted }]}>{failed ? tp.failed(failed) : tm.noPeopleFound}</Text>
+        <Text style={[styles.none, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : tm.noPeopleFound}</Text>
       )}
     </Section>
   );

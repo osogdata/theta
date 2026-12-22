@@ -51,12 +51,13 @@ describe("useRecipientSearch", () => {
     ["401 is signed out", refusal(401), undefined, "signedOut"],
     ["404 for a group is no longer in it", refusal(404), "gnf", "noAccess"],
     ["403 for a group is no longer in it", refusal(403), "gnf", "noAccess"],
+    ["429 is the server's own sentence", new ThetaError({ code: "rateLimited", message: "Prøv igen i morgen.", status: 429 }), undefined, { said: "Prøv igen i morgen." }],
     ["anything else is Theta's", refusal(400), undefined, "theta"],
     ["our own code throwing is Theta's too", new TypeError("x is undefined"), undefined, "theta"],
   ])("says why a search failed: %s", async (_, error, inGroup, why) => {
     searchRecipientsMock.mockRejectedValue(error);
     const { result } = run("m", inGroup);
-    await waitFor(() => expect(result.current.failed).toBe(why), { timeout: 5000 });
+    await waitFor(() => expect(result.current.failed).toEqual(why), { timeout: 5000 });
     expect(result.current.answered).toBe(false);
   });
 

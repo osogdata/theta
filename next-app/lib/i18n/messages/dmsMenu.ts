@@ -56,6 +56,7 @@ export default defineMessages({
     nameField: "Samtalens navn",
     adding: "Tilføjer…",
     selectAllFrom: (group: string) => `Vælg alle fra ${group}`,
+    nobodyNewIn: (group: string) => `Der er ingen nye at tilføje fra ${group}`,
     /** OSO-1563: asked after "Tilføj", naming who is about to be added. */
     addSeesHistory: (names: string[]) => `${joinList(names, "og")} kan se alle tidligere beskeder i samtalen.`,
     addAnyway: "Tilføj alligevel",
@@ -117,6 +118,7 @@ export default defineMessages({
     nameField: "Conversation name",
     adding: "Adding…",
     selectAllFrom: (group) => `Select everyone from ${group}`,
+    nobodyNewIn: (group) => `There is nobody new to add from ${group}`,
     addSeesHistory: (names) => `${joinList(names, "and")} can see every earlier message in the conversation.`,
     addAnyway: "Add anyway",
     newGroupChatInstead: "Start a new group chat instead",
@@ -180,6 +182,8 @@ export default defineMessages({
     nameField: "Oqaloqatigiinnerup aqqa",
     adding: "Ilanngunneqarpoq…",
     selectAllFrom: (group) => `${group}: ilaasortat tamaasa toqqakkit`,
+    // Unreviewed draft (klPending).
+    nobodyNewIn: (group) => `Der er ingen nye at tilføje fra ${group}`,
     addSeesHistory: (names) =>
       `${klCase(joinList(names, "aamma"), "-mi", "-imi")} siornatigut oqariartuutit oqaloqatigiinnermiittut tamarmik takuneqarsinnaapput.`,
     addAnyway: "Taamaattoq ilannguguk",
@@ -201,5 +205,5 @@ export default defineMessages({
     leaving: "Qimanneqarpoq…",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["blockBody", "leaveGroupChat", "chatNotifications", "chatMutedUntil", "postCardPush", "postCardPushNotInEffect", "startGroup", "startGroupIntro"],
+  klPending: ["nobodyNewIn", "blockBody", "leaveGroupChat", "chatNotifications", "chatMutedUntil", "postCardPush", "postCardPushNotInEffect", "startGroup", "startGroupIntro"],
 });

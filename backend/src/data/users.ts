@@ -26,6 +26,7 @@ import { escapeLike } from "../modules/discovery/tsquery.ts";
 import { displayName } from "../modules/users/display-name.ts";
 import type { UserSummary } from "../schemas/user.ts";
 import type { DataContext } from "./context.ts";
+import { PEOPLE_SEARCH_MIN_LENGTH } from "./discovery.ts";
 import { revokeAllSessions } from "./sessions.ts";
 import { severOnBlock } from "./contacts.ts";
 import type { Locale } from "../lib/i18n.ts";
@@ -1034,10 +1035,14 @@ export async function searchUsersPage(
   /**
    * STRANGERS ONLY FOR A TYPED NAME (OSO-1576). Without a term the list is the
    * people one shares a group with, as before: the picker is a way to find a
-   * person by name, not a way to browse everybody on Theta.
+   * person by name, not a way to browse everybody on Theta. A name is two
+   * letters or more, as in `GET /search`: one letter lists shared groups only.
    */
   const strangers =
-    opts.messageableByViewer === true && !opts.sharedGroupsOnly && term !== "" && viewer != null;
+    opts.messageableByViewer === true &&
+    !opts.sharedGroupsOnly &&
+    term.length >= PEOPLE_SEARCH_MIN_LENGTH &&
+    viewer != null;
   const sharesGroup = sharesActiveGroupWith(ctx, users.id);
 
   /**
@@ -1076,28 +1081,25 @@ export async function searchUsersPage(
          * NAME ONLY — ruling O-22. The middle arm used to rank a `username`
          * prefix match second. Searching a handle nobody is shown cannot help
          * a person find anybody, and ranking by it put an opaque-number match
-         * above a substring match on a real name.
+         * above a substring match on a real name. The middle arm now is the
+         * start of a LATER name: a picker shows 8 or 20, and "an" is Zita
+         * Andersen before it is Hans.
          */
       : sql<number>`CASE
             WHEN ${users.name} ILIKE ${`${escapeLike(term)}%`} THEN 0
-            ELSE 1
+            WHEN ${users.name} ILIKE ${`% ${escapeLike(term)}%`} THEN 1
+            ELSE 2
           END`;
   /**
-   * WITH STRANGERS IN THE LIST, THE PEOPLE ONE SHARES A GROUP WITH COME FIRST
-   * (OSO-1576) — and the viewer with them — then the name tier inside each:
-   * 0/1 shared, 2/3 not. One integer, so the keyset's first component (and
-   * `packKey`'s) is unchanged in shape.
-   */
-  /**
-   * CONTACTS FIRST, in every people picker (OSO-2339, D9): 0/1 contacts, then
-   * 2/3 shared groups (and the viewer), then 4/5 the rest. Without strangers
+   * CONTACTS FIRST, in every people picker (OSO-2339, D9): 0-2 contacts, then
+   * 3-5 shared groups (and the viewer), then 6-8 the rest. Without strangers
    * everybody who is not a contact shares a group, so the probe is skipped.
    */
   const rankExpr: SQL<number> = !opts.messageableByViewer
     ? nameRankExpr
     : strangers
-      ? sql<number>`((CASE WHEN ${isContact} THEN 0 WHEN ${users.id} = ${viewer} OR ${sharesGroup} THEN 2 ELSE 4 END) + ${nameRankExpr})`
-      : sql<number>`((CASE WHEN ${isContact} THEN 0 ELSE 2 END) + ${nameRankExpr})`;
+      ? sql<number>`((CASE WHEN ${isContact} THEN 0 WHEN ${users.id} = ${viewer} OR ${sharesGroup} THEN 3 ELSE 6 END) + ${nameRankExpr})`
+      : sql<number>`((CASE WHEN ${isContact} THEN 0 ELSE 3 END) + ${nameRankExpr})`;
 
   const conditions: SQL[] = [
     isNull(users.deletedAt)!,
@@ -1109,10 +1111,12 @@ export async function searchUsersPage(
   ];
 
   if (term !== "") {
-    const contains = `%${escapeLike(term)}%`;
     conditions.push(
       // O-22: `name` is the only thing a searcher can have seen.
-      sql`${users.name} ILIKE ${contains}`,
+      // Two letters among strangers are the start of a name, as in `GET /search`.
+      strangers && term.length === PEOPLE_SEARCH_MIN_LENGTH
+        ? sql`(${users.name} ILIKE ${`${escapeLike(term)}%`} OR ${users.name} ILIKE ${`% ${escapeLike(term)}%`})`
+        : sql`${users.name} ILIKE ${`%${escapeLike(term)}%`}`,
     );
   }
 

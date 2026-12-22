@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Page, UserSummary } from "@theta/api-client";
 import { thetaApi, dataOf, pageOf } from "@/lib/api/theta";
 import { retryUnlessRefused } from "./queryRetry";
@@ -19,10 +19,7 @@ import { useDebounced } from "./useDebounced";
  *    person (ten real accounts have a numeric username equal to a different
  *    user's id).
  * 2. The bespoke `complete` flag on `/theta/users/mention_candidates`, and its
- *    undocumented 300-row cutoff. `page.hasMore === false` IS the "this is the
- *    whole list, filter it locally" signal (§2.2 #121) — the same field every
- *    other collection carries, so there is nothing group-specific to keep in
- *    step.
+ *    undocumented 300-row cutoff.
  * 3. The hand-rolled `setTimeout` + `AbortController` + "is this answer still
  *    for the term I am showing?" key. `useDebounced` and react-query's own
  *    keying do both, and the stale-answer race the old comment described is
@@ -35,9 +32,11 @@ import { useDebounced } from "./useDebounced";
  */
 
 const MAX_SUGGESTIONS = 8;
+/** More than are shown, so that a letter or two gives the whole answer in most groups (`complete` below). */
+const ASK = 20;
 const EMPTY: UserSummary[] = [];
 
-/** Rank a preloaded member list the way a person expects their own typing to rank. */
+/** Rank people already here (an event's, or a complete answer) the way a person expects their own typing to rank. */
 function filterLocally(users: UserSummary[], term: string): UserSummary[] {
   const q = term.toLowerCase();
   const scored: { user: UserSummary; rank: number }[] = [];
@@ -55,22 +54,19 @@ function filterLocally(users: UserSummary[], term: string): UserSummary[] {
   return scored.slice(0, MAX_SUGGESTIONS).map((s) => s.user);
 }
 
-function searchUsers(inGroup: string, q?: string): Promise<Page<UserSummary>> {
+function searchUsers(inGroup: string, q: string): Promise<Page<UserSummary>> {
   return thetaApi.http
-    .GET("/users", {
-      params: { query: { inGroup, ...(q ? { q } : {}), limit: 100 } },
-    })
+    .GET("/users", { params: { query: { inGroup, q, limit: ASK } } })
     .then(pageOf<UserSummary>);
 }
 
 /**
  * @param active whether the composer this belongs to has been touched at all.
- *   The member list is fetched EAGERLY once it is true — before the author
- *   types `@`, so the dropdown has no round trip in it — which is why the flag
- *   has to come from outside: on a feed page every card mounts a composer, and
- *   fetching for all of them on mount cost one request per group on a page
- *   nobody had clicked into. `RichTextInput`'s `engaged` is the caller-side
- *   half of this and carries the measurement.
+ *   An event's people are fetched once it is true, before the author types
+ *   `@`; on a feed page every card mounts a composer, and fetching for all of
+ *   them on mount cost one request each on a page nobody had clicked into.
+ *   A group's members are asked for as the name is typed: every person served
+ *   counts against the day's allowance (backend people-allowance.ts).
  * @param eventId a GROUPLESS event (OSO-1643): its discussion names its
  *   organizers and the people going or interested
  *   (`GET /events/{id}/mention-candidates`, the whole list in one read) in
@@ -95,31 +91,30 @@ export function useUserSearch(
     retry: retryUnlessRefused,
   });
 
-  // The group's whole member list, when it fits on one page. `hasMore` is the
-  // contract's own answer to "may I filter this locally".
-  const { data: candidates } = useQuery({
-    queryKey: ["v1", "mention-candidates", ref],
-    queryFn: () => searchUsers(ref),
-    enabled: active && ref.length > 0,
-    staleTime: 5 * 60 * 1000,
-  });
-  const preloaded = eventPeople ?? (candidates && !candidates.hasMore ? candidates.items : null);
-
   const localResults = useMemo(
-    () => (preloaded && term.length >= 1 ? filterLocally(preloaded, term) : EMPTY),
-    [preloaded, term],
+    () => (eventPeople && term.length >= 1 ? filterLocally(eventPeople, term) : EMPTY),
+    [eventPeople, term],
   );
 
   const debounced = useDebounced(term, 200);
+  // Everybody a shorter term matches is known ("an" gave all of them), so
+  // "ann" is among them: narrowed here at once, and not asked for or counted
+  // again. An answer with more behind it is NOT narrowed: Enter would pick, and
+  // notify, whoever of its people happened to match.
+  const qc = useQueryClient();
+  const key = (t: string) => ["v1", "user-search", ref, t];
+  const complete = Array.from({ length: term.length }, (_, i) => qc.getQueryData<Page<UserSummary>>(key(term.slice(0, i + 1))))
+    .find((page) => page && !page.hasMore);
   const { data: remote } = useQuery({
-    queryKey: ["v1", "user-search", ref, debounced],
+    queryKey: key(debounced),
     queryFn: () => searchUsers(ref, debounced),
-    // A big group only: a preloaded one never reaches the network again.
-    enabled: active && ref.length > 0 && !preloaded && debounced.length >= 1,
+    enabled: active && ref.length > 0 && debounced.length >= 1 && !complete,
     staleTime: 60 * 1000,
+    retry: retryUnlessRefused,
   });
 
-  if (preloaded) return localResults;
-  if (term.length < 1 || debounced !== term) return EMPTY;
-  return remote?.items.slice(0, MAX_SUGGESTIONS) ?? EMPTY;
+  if (eventId != null) return localResults;
+  if (term.length < 1) return EMPTY;
+  if (complete) return filterLocally(complete.items, term);
+  return debounced === term ? (remote?.items.slice(0, MAX_SUGGESTIONS) ?? EMPTY) : EMPTY;
 }

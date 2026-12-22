@@ -13,9 +13,12 @@ import { conversationTitle, newConversationWith, otherParticipants, personNameIn
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/dmsMenu";
 import mc from "@/lib/i18n/messages/common";
+import composeMessages from "@/lib/i18n/messages/dmsCompose";
 import invite from "@/lib/i18n/messages/dmInvite";
+import { errorText } from "@/lib/errors";
 import { MAX_PARTICIPANTS, ParticipantPicker } from "./ParticipantPicker";
-import { useGroupRecipients } from "@/lib/hooks/useRecipientSearch";
+import { useV1Group } from "@/lib/hooks/useGroupPage";
+import { useReadGroupRecipients } from "@/lib/hooks/useRecipientSearch";
 import { useUsersMessaging } from "@/lib/hooks/useUserMessaging";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { ConversationInviteLink } from "./ConversationInviteLink";
@@ -98,6 +101,7 @@ export function AddParticipantsDialog({
   const t = useT(m);
   const tc = useT(mc);
   const ti = useT(invite);
+  const tCompose = useT(composeMessages);
   const locale = useLocale();
   const personName = personNameIn(locale);
   const router = useRouter();
@@ -133,6 +137,38 @@ export function AddParticipantsDialog({
   const linkOnly = linkAtOnce && canLink;
   const showPicker = canPick && !linkOnly;
   const wayOut = closeLabel ?? (linkOnly ? ti.goToConversation : undefined);
+
+  /**
+   * "Vælg alle fra <gruppe>" (OSO-910): the members of a group the whole room
+   * shares who are not in it yet. Since OSO-1576 the route no longer needs one
+   * group to hold everyone, so this is a choice of which groups to offer, not
+   * the add's rule (each newcomer is decided as a recipient of the adder).
+   * Read when PRESSED: everybody read counts against the day's allowance
+   * (backend people-allowance.ts), and a room can share many groups. So it is
+   * only then that nobody new, or too many, can be said. One at a time, and
+   * "Tilføj" waits: its question names everybody it adds.
+   */
+  const readGroup = useReadGroupRecipients();
+  const [reading, setReading] = useState(false);
+  async function pickGroup(group: GroupSummary) {
+    setAddError(null);
+    setReading(true);
+    try {
+      const { items, hasMore } = await readGroup(group.slug);
+      const room = MAX_PARTICIPANTS - conversation.participantCount;
+      const here = new Set(conversation.participants.map((p) => p.user.id));
+      const members = items.filter((u) => !u.isBot && !here.has(u.id));
+      /** On top of the people picked NOW: the search is open while the group is read. */
+      const withMembers = (now: UserSummary[]) => [...now, ...members.filter((u) => !now.some((p) => p.id === u.id))];
+      if (hasMore || withMembers(picked).length > room) setAddError(tCompose.tooMany);
+      else if (withMembers(picked).length === picked.length) setAddError(t.nobodyNewIn(group.name));
+      else setPicked((now) => (withMembers(now).length > room ? now : withMembers(now)));
+    } catch (e) {
+      setAddError(errorText(e, t.addFailed));
+    } finally {
+      setReading(false);
+    }
+  }
 
   /**
    * A refused add is said IN the dialog, in the server's words ("Alle i en
@@ -246,13 +282,7 @@ export function AddParticipantsDialog({
               {conversation.sharedGroups
                 .filter((g) => g.members.length === others.length)
                 .map(({ group }) => (
-                  <PickGroup
-                    key={group.id}
-                    group={group}
-                    excluded={[...conversation.participants.map((p) => p.user.id), ...picked.map((p) => p.id)]}
-                    room={MAX_PARTICIPANTS - conversation.participantCount - picked.length}
-                    onPick={(users) => setPicked([...picked, ...users])}
-                  />
+                  <PickGroup key={group.id} group={group} disabled={reading} onPress={() => void pickGroup(group)} />
                 ))}
             </div>
           </section>
@@ -274,7 +304,7 @@ export function AddParticipantsDialog({
                 setAddError(null);
                 setConfirmingAdd(true);
               }}
-              disabled={picked.length === 0}
+              disabled={picked.length === 0 || reading}
               className={`px-4 py-2 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-xl hover:bg-primary-solid-hover transition-colors disabled:opacity-50`}
             >
               {startGroup ? t.startGroup : tc.add}
@@ -283,6 +313,18 @@ export function AddParticipantsDialog({
         </DialogFooter>
       )}
     </Dialog>
+  );
+}
+
+/** "Vælg alle fra <gruppe>", only for a group one conversation can hold. Its size names nobody, so nobody is counted. */
+function PickGroup({ group, disabled, onPress }: { group: GroupSummary; disabled: boolean; onPress: () => void }) {
+  const t = useT(m);
+  const { data } = useV1Group(group.slug);
+  if (!data || data.memberCount > MAX_PARTICIPANTS) return null;
+  return (
+    <Button variant="ghost" size="sm" disabled={disabled} onClick={onPress}>
+      {t.selectAllFrom(group.name)}
+    </Button>
   );
 }
 
@@ -323,38 +365,5 @@ function StartGroupWithLink({ other, onStarted }: { other: UserSummary; onStarte
         {start.isPending ? t.newGroupCreating : t.shareLink}
       </Button>
     </>
-  );
-}
-
-/**
- * "Vælg alle fra <gruppe>" in the add dialog (OSO-910): the members of a group
- * the whole room shares who are not in it yet — the room's own group. Since
- * OSO-1576 the route no longer needs one group to hold everyone, so this is a
- * choice of which groups to offer, not the add's rule (each newcomer is
- * decided as a recipient of the adder). Hidden when that is nobody, or more
- * than the cap leaves room for.
- */
-function PickGroup({
-  group,
-  excluded,
-  room,
-  onPick,
-}: {
-  group: GroupSummary;
-  excluded: number[];
-  room: number;
-  onPick: (users: UserSummary[]) => void;
-}) {
-  const t = useT(m);
-  const everyone = useGroupRecipients(group.slug);
-  const addable =
-    everyone && !everyone.hasMore
-      ? everyone.items.filter((u) => !u.isBot && !excluded.includes(u.id))
-      : [];
-  if (addable.length === 0 || addable.length > room) return null;
-  return (
-    <Button variant="ghost" size="sm" onClick={() => onPick(addable)}>
-      {t.selectAllFrom(group.name)}
-    </Button>
   );
 }

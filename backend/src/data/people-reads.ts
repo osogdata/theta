@@ -6,7 +6,7 @@ import type { DataContext } from "./context.ts";
 const TODAY = sql`(now() AT TIME ZONE 'Europe/Copenhagen')::date`;
 
 /**
- * Adds `rows` to the viewer's count of people read off member lists today and
+ * Adds `rows` to the viewer's count of people shown to them today and
  * returns the new total (drizzle/0204). Deletes the viewer's rows from earlier
  * days on the way, so only today's is ever kept.
  *
@@ -28,4 +28,13 @@ export async function chargePeopleRows(ctx: DataContext, rows: number): Promise<
     })
     .returning({ rows: peopleListReads.rows });
   return row?.rows ?? rows;
+}
+
+/** Counts from earlier days, of accounts that have listed nobody since (OSO-697). */
+export async function deleteOldPeopleReadsForJob(ctx: DataContext, limit: number): Promise<number> {
+  const rows = await ctx.tx.execute(sql`
+    DELETE FROM people_list_reads WHERE (user_id, day) IN (
+      SELECT user_id, day FROM people_list_reads WHERE day < ${TODAY} LIMIT ${limit})
+    RETURNING user_id`);
+  return rows.length;
 }

@@ -8,7 +8,8 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } 
 import { ConversationInviteLink } from "./ConversationInviteLink";
 import { firstName, otherUsers, startGroupWith } from "./format";
 import { conversationsKey, useApi, useConversation, usePatchConversation } from "./hooks";
-import { MAX_PARTICIPANTS, PersonRow, RecipientField, useContactSuggestions, useGroupRecipients, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
+import { MAX_PARTICIPANTS, PersonRow, RecipientField, TypeMore, useContactSuggestions, useReadGroupRecipients, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
+import { useGroup } from "../group/hooks";
 import { useTheme } from "../ui/theme";
 import type { Conversation, GroupSummary, UserSummary } from "./types";
 import { Text, TextInput } from "../ui/Text";
@@ -146,7 +147,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
   const confirm = useConfirm();
   const input = useRef<TextInput>(null);
   const [query, setQuery] = useState("");
-  const { debounced, results, isFetching, failed } = useRecipientSearch(query);
+  const { debounced, results, hasMore, isFetching, failed } = useRecipientSearch(query);
   const tp = useT(peopleSearch);
   const [picked, setPicked] = useState<UserSummary[]>([]);
   /** Asked as they are picked, so the question below has its answer (OSO-1576). */
@@ -174,6 +175,33 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
     setPicked((p) => [...p, u]);
     setQuery("");
     input.current?.focus();
+  };
+  /**
+   * "Vælg alle fra <gruppe>": its members not in the room or picked yet, bots
+   * left out — the web's `pickGroup`, same rule. Read when PRESSED, as
+   * everybody read counts against the day's allowance; nobody new, or too
+   * many, is said then. One at a time, and "Tilføj" waits.
+   */
+  const readGroup = useReadGroupRecipients();
+  const [reading, setReading] = useState(false);
+  const pickGroup = async (group: GroupSummary) => {
+    Haptics.selectionAsync().catch(() => {});
+    setError(null);
+    setReading(true);
+    try {
+      const { items, hasMore: tooBig } = await readGroup(group.slug);
+      const most = MAX_PARTICIPANTS - c.participantCount;
+      const here = new Set(c.participants.map((p) => p.user.id));
+      const members = items.filter((u) => !u.isBot && !here.has(u.id));
+      /** On top of the people picked NOW: the search is open while the group is read. */
+      const withMembers = (now: UserSummary[]) => [...now, ...members.filter((u) => !now.some((p) => p.id === u.id))];
+      if (tooBig || withMembers(picked).length > most) setError(tm.tooMany);
+      else if (withMembers(picked).length === picked.length) setError(tm.nobodyNewIn(group.name));
+      else setPicked((now) => (withMembers(now).length > most ? now : withMembers(now)));
+    } catch (e) {
+      setError(serverMessage(e, tm.addFailed));
+    }
+    setReading(false);
   };
   const unpick = (u: UserSummary) => {
     setError(null);
@@ -229,12 +257,12 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
             <Pressable
               // A 1:1 asks nothing: the new group has no history to show anybody.
               onPress={startGroup ? () => picked.length && toNewConversation() : confirmAdd}
-              disabled={!picked.length}
+              disabled={!picked.length || reading}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityState={{ disabled: !picked.length }}
+              accessibilityState={{ disabled: !picked.length || reading }}
             >
-              <Text style={{ color: picked.length ? t.primary : t.subtle, fontSize: 17, fontWeight: "600" }}>
+              <Text style={{ color: picked.length && !reading ? t.primary : t.subtle, fontSize: 17, fontWeight: "600" }}>
                 {startGroup ? tm.startGroupNext : tc.add}
               </Text>
             </Pressable>
@@ -247,7 +275,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
     // it as a request (by id: the array is new each render); nothing else it
     // closes over changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigation, adding, picked, c, requestedKey, startGroup, t, tm, tc]);
+  }, [navigation, adding, reading, picked, c, requestedKey, startGroup, t, tm, tc]);
 
   // The link is on top until somebody is searched for or picked: then the page is the search's,
   // and its answers are not under the keyboard.
@@ -276,7 +304,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
                   {c.sharedGroups
                     .filter((g) => g.members.length === others.length)
                     .map(({ group }) => (
-                      <PickGroup key={group.id} group={group} excluded={excluded} room={room} onPick={(users) => setPicked((p) => [...p, ...users])} />
+                      <PickGroup key={group.id} group={group} busy={reading} onPress={() => void pickGroup(group)} />
                     ))}
                 </View>
                 {list.length > 0 && <Text accessibilityRole="header" style={[styles.section, { color: t.muted }]}>{tk.title}</Text>}
@@ -286,35 +314,30 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
         }
         ListEmptyComponent={
           debounced && !isFetching ? (
-            <Text style={[styles.empty, { color: t.muted }]}>{failed ? tp.failed(failed) : tm.noRecipients(debounced)}</Text>
+            <Text style={[styles.empty, { color: t.muted }]}>{failed ? (typeof failed === "object" ? failed.said : tp.failed(failed)) : tm.noRecipients(debounced)}</Text>
           ) : isFetching ? (
             <Loader />
           ) : null
         }
+        ListFooterComponent={debounced && hasMore ? <TypeMore /> : null}
         renderItem={({ item }) => <PersonRow user={item} onPress={() => pick(item)} />}
       />
     </View>
   );
 }
 
-/**
- * "Vælg alle fra <gruppe>": its members not in the room or picked yet, bots
- * left out. Hidden when that is nobody, the group passed one page, or it
- * would break the cap — the web's PickGroup, same rule.
- */
-function PickGroup({ group, excluded, room, onPick }: { group: GroupSummary; excluded: Set<number>; room: number; onPick: (users: UserSummary[]) => void }) {
+/** "Vælg alle fra <gruppe>", only for a group one conversation can hold. Its size names nobody, so nobody is counted. */
+function PickGroup({ group, busy, onPress }: { group: GroupSummary; busy: boolean; onPress: () => void }) {
   const t = useTheme();
   const tm = useT(m);
-  const everyone = useGroupRecipients(group.slug);
-  const addable = everyone && !everyone.hasMore ? everyone.items.filter((u) => !u.isBot && !excluded.has(u.id)) : [];
-  if (addable.length === 0 || addable.length > room) return null;
+  const { data } = useGroup(group.slug);
+  if (!data || data.memberCount > MAX_PARTICIPANTS) return null;
   return (
     <Pressable
-      onPress={() => {
-        Haptics.selectionAsync().catch(() => {});
-        onPick(addable);
-      }}
+      onPress={onPress}
+      disabled={busy}
       accessibilityRole="button"
+      accessibilityState={{ disabled: busy, busy }}
       style={[styles.pickGroup, { backgroundColor: t.primaryMuted }]}
     >
       <Text style={{ color: t.primary, fontWeight: "600" }}>{tm.selectAllFrom(group.name)}</Text>

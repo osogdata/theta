@@ -1,5 +1,6 @@
 "use client";
 
+import { errorText } from "@/lib/errors";
 import { useState, type Ref } from "react";
 import Link from "next/link";
 import { isThetaError, type Group } from "@theta/api-client";
@@ -244,14 +245,14 @@ export function MemberGrid({
       )}
 
       {/* The server gives somebody outside the group the first rows only
-          (`NON_MEMBER_PAGE`, backend memberships.ts): say so, or a short list
+          (`PEOPLE_PAGE`, backend people-allowance.ts): say so, or a short list
           reads as the whole group. */}
       {!q && !isMember && !query.isPending && !query.hasNextPage && members.length < memberCount && (
         <p className="text-sm text-subtle-foreground text-center mt-4">{t.onlyMembersSeeAll}</p>
       )}
       {isThetaError(query.error, "rateLimited") && (
         <p role="status" className="text-sm text-subtle-foreground text-center mt-4">
-          {t.memberListsToday}
+          {errorText(query.error, t.memberListsToday)}
         </p>
       )}
 

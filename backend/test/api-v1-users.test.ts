@@ -1,7 +1,8 @@
+import { PEOPLE_PAGE, PEOPLE_PER_DAY } from "../src/modules/users/people-allowance.ts";
 import { readFile } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { installClientHeaderGuard } from "../src/http/client-header.ts";
 import { installRouteGuard } from "../src/http/define-route.ts";
 import { withData } from "../src/data/context.ts";
@@ -194,6 +195,8 @@ beforeAll(async () => {
   for (const user of [rankName, rankUser, rankSub]) {
     await createMembership(user.id, rankG.id);
   }
+  // Only those who run a group page it.
+  await createMembership(me.id, rankG.id, { role: "moderator" });
 
   // `peer` writes one root + one comment in PUBLIC and one root in PRIVATE, so
   // the profile counts differ per viewer (A7).
@@ -445,10 +448,10 @@ describe("GET /api/v1/users", () => {
   it("honours a cursor minted against the OTHER form of the same ref", async () => {
     // The fingerprint is built from the RESOLVED group id, so a cursor from
     // `?inGroup=<slug>` is not a different filter set from `?inGroup=<id>`.
-    const first = await get(`/api/v1/users?inGroup=${publicG.slug}&limit=1`, me);
+    const first = await get(`/api/v1/users?inGroup=${rankG.slug}&limit=1`, me);
     const cursor = first.json<{ page: { nextCursor: string } }>().page.nextCursor;
     const next = await get(
-      `/api/v1/users?inGroup=${publicG.id}&limit=1&cursor=${encodeURIComponent(cursor)}`,
+      `/api/v1/users?inGroup=${rankG.id}&limit=1&cursor=${encodeURIComponent(cursor)}`,
       me,
     );
     expect(next.statusCode).toBe(200);
@@ -462,6 +465,20 @@ describe("GET /api/v1/users", () => {
     const res = await get(`/api/v1/users?inGroup=${rankG.slug}&q=kat`, me);
     expect(res.statusCode).toBe(200);
     expect(ids(res)).toEqual([rankName.id, rankSub.id]);
+  });
+
+  it("ranks the start of a LATER name above a match inside one", async () => {
+    const group = await createGroup();
+    const [inside, later, first] = [
+      await createUser({ name: "Bozand Quist" }),
+      await createUser({ name: "Zita Zandersen" }),
+      await createUser({ name: "Zandra Quist" }),
+    ];
+    for (const u of [me, inside, later, first]) await createMembership(u.id, group.id);
+    const res = await get(`/api/v1/users?inGroup=${group.slug}&q=zan&limit=2`, me);
+    expect(ids(res)).toEqual([first.id, later.id]);
+    const strangers = await get(`/api/v1/users?messageableBy=me&q=zan&inGroup=${group.slug}`, me);
+    expect(ids(strangers)).toEqual([first.id, later.id, inside.id]);
   });
 
   it("pages the ranked order without repeating or skipping a tier", async () => {
@@ -566,24 +583,22 @@ describe("GET /api/v1/users", () => {
       expect(onlyShared).toEqual([shared.id, sharedSubstring.id]);
     });
 
-    it("pages across the shared/stranger boundary without a repeat or a gap", async () => {
-      const seen: number[] = [];
-      let url = "/api/v1/users?messageableBy=me&q=zork&limit=1";
-      for (let i = 0; i < 5; i += 1) {
-        const res: Awaited<ReturnType<typeof get>> = await get(url, viewer);
-        expect(res.statusCode).toBe(200);
-        seen.push(...ids(res));
-        const next = res.json<{ page: { nextCursor: string | null; hasMore: boolean } }>().page;
-        if (!next.hasMore) break;
-        url = `/api/v1/users?messageableBy=me&q=zork&limit=1&cursor=${encodeURIComponent(next.nextCursor!)}`;
-      }
-      expect(seen).toEqual([shared.id, sharedSubstring.id, open.id, revoked.id]);
+    it("is one page: says there is more, gives no cursor, and refuses one", async () => {
+      const first = await get("/api/v1/users?messageableBy=me&q=zork&limit=1", viewer);
+      expect(ids(first)).toEqual([shared.id]);
+      expect(first.json().page).toMatchObject({ hasMore: true, nextCursor: null });
+      const paged = await get("/api/v1/users?messageableBy=me&q=zork&limit=1&cursor=x.y", viewer);
+      expect(paged.statusCode).toBe(404);
+    });
 
-      // A cursor from the shared-groups-only list does not page this one.
-      const first = await get("/api/v1/users?messageableBy=me&sharedGroupsOnly=true&q=zork&limit=1", viewer);
-      const cursor = first.json<{ page: { nextCursor: string } }>().page.nextCursor;
-      const res = await get(`/api/v1/users?messageableBy=me&q=zork&limit=1&cursor=${encodeURIComponent(cursor)}`, viewer);
-      expect(res.json().error.code).toBe("cursorMismatch");
+    it("finds a stranger from two letters, at the start of a name, and never from one", async () => {
+      const one = ids(await get("/api/v1/users?messageableBy=me&q=z", viewer));
+      expect(one).toContain(shared.id);
+      expect(one).not.toContain(open.id);
+      expect(ids(await get("/api/v1/users?messageableBy=me&q=zo", viewer))).toContain(open.id);
+      // "Zork Beta": "or" is inside the name, "be" starts a later word of it.
+      expect(ids(await get("/api/v1/users?messageableBy=me&q=or", viewer))).not.toContain(open.id);
+      expect(ids(await get("/api/v1/users?messageableBy=me&q=be", viewer))).toContain(open.id);
     });
   });
 
@@ -606,20 +621,6 @@ describe("GET /api/v1/users", () => {
     const withSelf = await get("/api/v1/users?messageableBy=me&includeSelf=true&q=holm", viewer);
     expect(withSelf.statusCode).toBe(200);
     expect(ids(withSelf)).toEqual([prefix.id, before.id, viewer.id, after.id]);
-
-    // Paged, the viewer keeps their place: the cursor carries the flag.
-    const first = await get("/api/v1/users?messageableBy=me&includeSelf=true&q=holm&limit=2", viewer);
-    const cursor = first.json<{ page: { nextCursor: string } }>().page.nextCursor;
-    const rest = await get(
-      `/api/v1/users?messageableBy=me&includeSelf=true&q=holm&limit=2&cursor=${encodeURIComponent(cursor)}`,
-      viewer,
-    );
-    expect(ids(rest)).toEqual([viewer.id, after.id]);
-    const unflagged = await get(
-      `/api/v1/users?messageableBy=me&q=holm&limit=2&cursor=${encodeURIComponent(cursor)}`,
-      viewer,
-    );
-    expect(unflagged.json().error.code).toBe("cursorMismatch");
 
     for (const url of [
       "/api/v1/users?messageableBy=me&q=holm",
@@ -777,6 +778,104 @@ describe("GET /api/v1/users", () => {
    * 404 a nonexistent ref gets — the answer must not distinguish "no such
    * group", "not for you" and "malformed".
    */
+  /**
+   * NOT A DIRECTORY (2026-12-22). `?inGroup=` read out whole public groups for
+   * any account, uncounted, beside a member list that had stopped doing so.
+   */
+  describe("the limits on listing people", () => {
+    let big: SeededGroup;
+    let insider: SeededUser;
+    let outsider: SeededUser;
+    let moderator: SeededUser;
+    const STEM = "Kvistgaard";
+
+    const shown = async (userId: number) => {
+      const [row] = await admin<{ rows: number }[]>`SELECT rows FROM people_list_reads WHERE user_id = ${userId}`;
+      return row?.rows ?? 0;
+    };
+    const spend = (userId: number) => admin`
+      INSERT INTO people_list_reads (user_id, day, rows)
+      VALUES (${userId}, (now() AT TIME ZONE 'Europe/Copenhagen')::date, ${PEOPLE_PER_DAY})
+      ON CONFLICT (user_id, day) DO UPDATE SET rows = EXCLUDED.rows`;
+
+    beforeAll(async () => {
+      big = await createGroup({ privacyLevel: "public_group", slug: uniq("stor") });
+      insider = await createUser({ name: "Inde Person" });
+      outsider = await createUser({ name: "Ude Person" });
+      moderator = await createUser({ name: "Mod Person" });
+      await createMembership(insider.id, big.id);
+      await createMembership(moderator.id, big.id, { role: "moderator" });
+      for (let i = 0; i < 25; i += 1) {
+        const u = await createUser({ name: `${STEM} ${String(i).padStart(2, "0")}` });
+        await createMembership(u.id, big.id);
+      }
+      for (const u of [insider, outsider, moderator]) cookies[u.id] = await signIn(u.id);
+    });
+    beforeEach(async () => {
+      await admin`DELETE FROM people_list_reads WHERE user_id IN (${insider.id}, ${outsider.id}, ${moderator.id}, ${siteAdmin.id})`;
+    });
+
+    it("gives one page and refuses a cursor: 20 outside the group, 20 for a search, all of a member's own group", async () => {
+      const list = `/api/v1/users?inGroup=${big.slug}&limit=100`;
+      const outside = await get(list, outsider);
+      expect(ids(outside)).toHaveLength(PEOPLE_PAGE);
+      expect(outside.json().page).toMatchObject({ hasMore: true, nextCursor: null });
+      expect(ids(await get(list, insider))).toHaveLength(27);
+      expect(ids(await get(`${list}&q=${STEM}`, insider))).toHaveLength(PEOPLE_PAGE);
+
+      const page = await get(`/api/v1/users?inGroup=${big.slug}&limit=1`, moderator);
+      const cursor = encodeURIComponent(page.json().page.nextCursor);
+      const next = `/api/v1/users?inGroup=${big.slug}&limit=1&cursor=${cursor}`;
+      expect((await get(next, insider)).statusCode).toBe(404);
+      expect((await get(next, moderator)).statusCode).toBe(200);
+    });
+
+    it("counts every person shown, in a group or across Theta, on one allowance", async () => {
+      await get(`/api/v1/users?inGroup=${big.slug}&limit=100`, insider);
+      expect(await shown(insider.id)).toBe(27);
+      await get(`/api/v1/users?messageableBy=me&q=${STEM}&limit=100`, insider);
+      expect(await shown(insider.id)).toBe(27 + PEOPLE_PAGE);
+    });
+
+    it("opens a picker on every contact and others only up to a page, uncounted, past the allowance too", async () => {
+      const viewer = await createUser({ name: "Kontakt Haver" });
+      cookies[viewer.id] = await signIn(viewer.id);
+      await createMembership(viewer.id, big.id);
+      const friends: number[] = [];
+      for (let i = 0; i < 22; i += 1) friends.push((await createUser({ name: `Ven ${String(i).padStart(2, "0")}` })).id);
+      const befriend = (id: number) => admin`
+        INSERT INTO contacts (user_a_id, user_b_id)
+        VALUES (${Math.min(viewer.id, id)}, ${Math.max(viewer.id, id)})`;
+      await befriend(friends[0]!);
+
+      const opening = "/api/v1/users?messageableBy=me&limit=100";
+      const few = await get(opening, viewer);
+      expect(ids(few)).toHaveLength(PEOPLE_PAGE);
+      expect(ids(few)[0]).toBe(friends[0]);
+      expect(few.json().page).toMatchObject({ hasMore: true, nextCursor: null });
+
+      for (const id of friends.slice(1)) await befriend(id);
+      expect(ids(await get(opening, viewer))).toEqual(friends);
+      expect(await shown(viewer.id)).toBe(0);
+      await spend(viewer.id);
+      expect(ids(await get(opening, viewer))).toEqual(friends);
+    });
+
+    it("answers 429 past it, but not to the group's moderator or to staff", async () => {
+      for (const u of [insider, moderator]) await spend(u.id);
+      const inGroup = `/api/v1/users?inGroup=${big.slug}&q=${STEM}&limit=100`;
+      const everywhere = `/api/v1/users?messageableBy=me&q=${STEM}`;
+      for (const url of [inGroup, everywhere]) {
+        const refused = await get(url, insider);
+        expect(refused.statusCode).toBe(429);
+        expect(refused.json().error.code).toBe("rateLimited");
+      }
+      expect(ids(await get(inGroup, moderator))).toHaveLength(25);
+      expect((await get(everywhere, siteAdmin)).statusCode).toBe(200);
+      expect(await shown(siteAdmin.id)).toBe(0);
+    });
+  });
+
   describe("the ?inGroup= content rule", () => {
     const cases: [string, () => SeededUser | undefined, () => string, number][] = [
       ["member of a public group", () => me, () => publicG.slug, 200],

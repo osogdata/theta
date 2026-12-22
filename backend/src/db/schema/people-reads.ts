@@ -4,19 +4,19 @@ import { fk } from "./_shared.ts";
 import { users } from "./users.ts";
 
 /**
- * HOW MANY PEOPLE AN ACCOUNT HAS READ OFF MEMBER LISTS TODAY (drizzle/0204).
+ * HOW MANY PEOPLE AN ACCOUNT HAS BEEN SHOWN TODAY (drizzle/0204).
  *
- * One row per account per Copenhagen day: the member-list rows served to it
- * from groups it does not moderate. A member list is a list of people with
+ * One row per account per Copenhagen day: the rows of member lists (of groups
+ * it does not moderate) and people searches served to it. A member list is a list of people with
  * real, often MitID-confirmed names, and which groups a person is in can say
  * their politics, health or faith; on 2026-12-11 one account read 90,504
  * memberships of 15 groups through the public API. The count is what
- * `GET /groups/{ref}/members` holds to `PEOPLE_ROWS_PER_DAY`.
+ * `src/modules/users/people-allowance.ts` holds to `PEOPLE_PER_DAY`.
  *
  * In the database, not in the process: prod runs 12-24 backend pods behind
  * round robin, and a per-process counter would grant the allowance once per
  * pod. Only today's row is kept: `chargePeopleRows` deletes the account's
- * older ones as it writes.
+ * older ones as it writes, and `runPurgeExpiredDataJob` the rest each night.
  */
 export const peopleListReads = pgTable(
   "people_list_reads",

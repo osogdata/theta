@@ -19,6 +19,7 @@ import {
   snippetFromHeadline,
   snippetSource,
 } from "../../modules/discovery/serialize.ts";
+import { mayShowPeople, peopleSpent } from "../../modules/users/people-allowance.ts";
 import { publicTierSet } from "../../modules/media/tier.ts";
 import { foldedSnippet, toPrefixTsQuery } from "../../modules/discovery/tsquery.ts";
 import { SearchResultSchema } from "../../schemas/search.ts";
@@ -69,6 +70,13 @@ import userMessages from "../../messages/users.ts";
  *     name match first, then Σ 1/member_count over the groups you share;
  *   - never for an anonymous viewer, and never inside `inGroup` (a group's
  *     search is its posts and events).
+ *
+ * AND NOT AS A DIRECTORY (2026-12-22): a member showed that two letters and
+ * the cursor read out everybody. One term finds at most `PEOPLE_SEARCH_MAX`
+ * people across all its pages, and they count against the day's allowance
+ * (`src/modules/users/people-allowance.ts`). Past it a mixed search is run
+ * without people; one for people alone is a 429 that says why, because an
+ * empty page would read as "nobody has that name".
  *
  * `GET /users` keeps its scope: the mention picker and the recipient picker
  * still ask it, and its rows are not this route's.
@@ -208,7 +216,10 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
       "and posts with a word starting with it, newest first. `inGroup` narrows the posts and events to " +
       "one group and leaves groups out. `types=…,users` ranks people into " +
       "the same list, for a signed-in viewer outside `inGroup`, and only for " +
-      "a term of two characters or more (OSO-1427). `types=…,comments` adds " +
+      "a term of two characters or more (OSO-1427): at most 20 people per term " +
+      "across all pages, two characters matching the start of a name only, " +
+      "counted in the 5,000 people a day an account is shown, after which they are left out (`429` " +
+      "when `types=users` alone). `types=…,comments` adds " +
       "the comments whose text matched, under the posts the viewer can find, " +
       "ranked as posts are (OSO-1583).",
     schema: { querystring: SearchQuery },
@@ -293,12 +304,12 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
        * it is logged as a hang-up rather than as a 5xx, and answered into a
        * closed connection.
        */
-      const options = { term, tsQuery, types, limit, after,
+      const options = { term, tsQuery, limit, after,
         ...(perType != null && { perType }), ...(inGroup != null && { inGroup }) };
       const start = performance.now();
-      const result = await request.data(async (ctx) => {
+      const search = (types: discoveryRepo.SearchType[]) => request.data(async (ctx) => {
         const page = await discoveryRepo
-          .searchRanked(ctx, { ...options, mode: corpus ? "corpus" : "legacy", signal: abandoned.signal })
+          .searchRanked(ctx, { ...options, types, mode: corpus ? "corpus" : "legacy", signal: abandoned.signal })
           .catch((error: unknown) => {
             // Cut off by the 30-second ceiling, or cancelled above. Either way
             // the answer is unknown, not empty — and a caller who left reads
@@ -347,17 +358,27 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
         if (!abandoned.signal.aborted) throw error;
         return null;
       });
+
+      let result = await search(types);
+      const people = result?.page.rows.filter((row) => row.resultType === "user").length ?? 0;
+      if (!(await mayShowPeople(request, people))) {
+        const others = types.filter((type) => type !== "users");
+        if (others.length === 0) throw peopleSpent();
+        // Again without them, rather than taking them off this page: they rank
+        // first, so what matched besides them may all be on the next one.
+        result = await search(others);
+      }
       if (result == null) {
         request.log.info("search abandoned by the caller");
         return reply.code(499).send();
       }
-      const { page, extras } = result;
+      const { page, elapsed, extras } = result;
       if (provider === "shadow" && !cursor && Math.random() < 0.05) {
         void shadowSearch(
           () => request.data((ctx) => discoveryRepo.searchRanked(ctx, {
-            ...options, tsQuery: toPrefixTsQuery(term.normalize("NFC")), mode: "shadow",
+            ...options, types, tsQuery: toPrefixTsQuery(term.normalize("NFC")), mode: "shadow",
           })), page,
-          (fields) => request.log.info({ ...fields, legacyMs: result.elapsed, types,
+          (fields) => request.log.info({ ...fields, legacyMs: elapsed, types,
             scope: inGroup == null ? "global" : "group" }, "search comparison"),
           (error) => error instanceof discoveryRepo.SearchCancelledError,
         );

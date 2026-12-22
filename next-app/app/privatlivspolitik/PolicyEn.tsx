@@ -212,8 +212,9 @@ export function PolicyEn({ updated }: { updated: string }) {
               logged in to Theta. Someone who is not a member of a group sees
               only the first 20 on its list and can search for a name. When
               you joined is seen only by the group&apos;s admins and
-              moderators. So that nobody can collect member lists in bulk, we
-              count how many members each account is shown today, and delete
+              moderators. So that nobody can collect member lists or names in
+              bulk, we count how many people each account is shown today in
+              member lists and searches, and delete
               the count again the next day.
             </li>
             <li>

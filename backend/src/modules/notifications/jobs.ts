@@ -27,6 +27,7 @@ import {
   moderationRepo,
   notificationsRepo,
   sessionsRepo,
+  peopleReadsRepo,
   twoStepRepo,
   uploadsRepo,
   verificationsRepo,
@@ -2365,6 +2366,8 @@ export async function runPurgeExpiredDataJob(
     suspensionBans: await drain((ctx) =>
       bannedIdentitiesRepo.deleteEndedSuspensionBansForJob(ctx, now, batchSize),
     ),
+    // drizzle/0204: how many people an account was shown on an earlier day.
+    peopleReads: await drain((ctx) => peopleReadsRepo.deleteOldPeopleReadsForJob(ctx, batchSize)),
     // OSO-2224: WebAuthn challenges nobody answered within their 5 minutes.
     twoStepChallenges: await drain((ctx) =>
       twoStepRepo.deleteExpiredChallengesForJob(ctx, now, batchSize),

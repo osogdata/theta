@@ -11,7 +11,7 @@ import { useConversationsWith, useUserMessaging, useUsersMessaging } from "@/lib
 import { useRejoinConversation } from "@/lib/hooks/useConversation";
 import { usePostParticipants } from "@/lib/hooks/usePostParticipants";
 import { renameConversation, type Conversation, type UserSummary } from "@/lib/api/messages";
-import { useGroupRecipients } from "@/lib/hooks/useRecipientSearch";
+import { useGroupRecipientsQuery } from "@/lib/hooks/useRecipientSearch";
 import { useV1Group } from "@/lib/hooks/useGroupPage";
 import { shareMessage } from "@/lib/shareMessage";
 import { moveDraft } from "@/lib/hooks/useDraft";
@@ -181,7 +181,10 @@ export function NewConversation({ search }: { search: string }) {
   const gruppe = params.get("gruppe");
   const { data: groupDoc } = useV1Group(gruppe ?? "");
   const group = groupDoc?.viewerMembership?.status === "active" ? groupDoc : undefined;
-  const everyone = useGroupRecipients(group?.slug, group != null && group.memberCount <= MAX_PARTICIPANTS);
+  const { data: everyone, error: everyoneFailed } = useGroupRecipientsQuery(
+    group?.slug,
+    group != null && group.memberCount <= MAX_PARTICIPANTS,
+  );
   const pickedIds = new Set(recipients.map((r) => r.id));
   const addable =
     recipients.length < MAX_OTHERS ? (everyone?.items ?? []).filter((u) => !u.isBot && !pickedIds.has(u.id)) : [];
@@ -395,6 +398,11 @@ export function NewConversation({ search }: { search: string }) {
         ) : fromPost.data ? (
           <p className="text-xs text-subtle-foreground">
             {t.postParticipants(fromPost.data.total - fromPost.data.users.length)}
+          </p>
+        ) : group && !everyone && everyoneFailed ? (
+          // Why there is no "Vælg alle": the day's allowance of people, say.
+          <p role="alert" className="text-xs text-destructive">
+            {errorText(everyoneFailed, tc.somethingWentWrong)}
           </p>
         ) : group ? (
           <p className="text-xs text-subtle-foreground">{t.groupMembers(group.name)}</p>

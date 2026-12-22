@@ -118,7 +118,9 @@ function SearchPageContent() {
   const inputRef = useRef<HTMLInputElement>(null);
   const settled = query.trim().length >= 1 && !isSearching;
   const timedOut = isThetaError(failure, "searchTimedOut");
-  const failureText = timedOut ? errorText(failure, t.failed) : t.failed;
+  // A 429 in the server's words: it says when to try again.
+  const refused = isThetaError(failure, "rateLimited");
+  const failureText = timedOut || refused ? errorText(failure, t.failed) : t.failed;
   // A search that did not answer is not a search that found nothing (OSO-1117).
   const noResults = settled && results.length === 0 && !failure;
   // The server finds people from two characters (`PEOPLE_SEARCH_MIN_LENGTH`),
@@ -246,6 +248,9 @@ function SearchPageContent() {
               >
                 {isLoadingMore ? t.loadingMore : t.showMoreResults}
               </button>
+            )}
+            {type === "users" && results.length >= 20 && !hasMore && (
+              <p className="px-4 py-3 text-sm text-muted-foreground">{tRow.peopleTypeMore}</p>
             )}
             </OverlayScrollArea>
           </Card>

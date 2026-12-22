@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PEOPLE_PER_DAY } from "../src/modules/users/people-allowance.ts";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql, type SQL } from "drizzle-orm";
 import { ANONYMOUS, cancellable, withData } from "../src/data/context.ts";
 import { discoveryRepo } from "../src/data/index.ts";
@@ -1327,6 +1328,66 @@ describe("GET /api/v1/search — people (OSO-1427)", () => {
     // every name that starts with "pe", people-only and on Alle alike.
     expect((await userRows(P.slice(0, 2), "&types=users")).slice(0, 2)).toEqual([`user:${anna.id}`, `user:${bent.id}`]);
     expect((await userRows(P.slice(0, 2), all)).slice(0, 2)).toEqual([`user:${anna.id}`, `user:${bent.id}`]);
+  });
+
+  /** NOT A DIRECTORY (2026-12-22): two letters and the cursor read out everybody. */
+  describe("the limits on finding people", () => {
+    const S = uniq("tyttebaer").replace(/-/g, "");
+    let seeker: SeededUser;
+    let wordG: SeededGroup;
+    const searchRows = async () => {
+      const [row] = await admin<{ n: number }[]>`SELECT rows AS n FROM people_list_reads WHERE user_id = ${seeker.id}`;
+      return row?.n ?? 0;
+    };
+
+    beforeAll(async () => {
+      seeker = await createUser({ name: "Soeger" });
+      cookies[seeker.id] = await signIn(seeker.id);
+      for (let i = 0; i < 25; i += 1) await createUser({ name: `${S} ${i}` });
+      await createUser({ name: "Qxanna Wyborg" });
+      wordG = await createGroup({ name: `${S} gruppe`, privacyLevel: "public_group", slug: uniq("ty") });
+    });
+    beforeEach(async () => {
+      await admin`DELETE FROM people_list_reads WHERE user_id = ${seeker.id}`;
+    });
+
+    it("finds at most 20 people for one term, however it is paged, and counts them", async () => {
+      expect(await people(S, seeker, "&limit=100")).toHaveLength(20);
+      expect(await searchRows()).toBe(20);
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const body: { data: { resultType: string; id: number }[]; page: { nextCursor: string | null } } = (
+          await get(`/api/v1/search?q=${S}&types=users,groups&limit=8${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, seeker)
+        ).json();
+        seen.push(...ids(body));
+        cursor = body.page.nextCursor;
+      } while (cursor);
+      expect(new Set(seen).size).toBe(seen.length);
+      expect(seen.filter((id) => id.startsWith("user:"))).toHaveLength(20);
+      expect(seen).toContain(`group:${wordG.id}`);
+    });
+
+    it("matches two letters at the start of a name only, three anywhere", async () => {
+      const names = async (q: string) => (await people(q, seeker)).map((h) => h.title);
+      expect(await names("qx")).toEqual(["Qxanna Wyborg"]);
+      expect(await names("wy")).toContain("Qxanna Wyborg");
+      expect(await names("xa")).not.toContain("Qxanna Wyborg");
+      expect(await names("xann")).toEqual(["Qxanna Wyborg"]);
+    });
+
+    it("past the day's allowance leaves people out of a mixed search, and refuses one for people alone", async () => {
+      await admin`
+        INSERT INTO people_list_reads (user_id, day, rows)
+        VALUES (${seeker.id}, (now() AT TIME ZONE 'Europe/Copenhagen')::date, ${PEOPLE_PER_DAY})`;
+      const alone = await get(`/api/v1/search?q=${S}&types=users`, seeker);
+      expect(alone.statusCode).toBe(429);
+      expect(alone.json().error.code).toBe("rateLimited");
+      // A page the people alone would fill: the group is on it, not behind it.
+      const mixed = await get(`/api/v1/search?q=${S}&types=users,groups&limit=5`, seeker);
+      expect(mixed.statusCode).toBe(200);
+      expect(ids(mixed.json())).toEqual([`group:${wordG.id}`]);
+    });
   });
 
   it("finds nobody for an anonymous viewer or inside a group, alone or mixed", async () => {
