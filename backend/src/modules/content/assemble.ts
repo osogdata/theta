@@ -329,19 +329,27 @@ export async function assembleCards(
   );
 }
 
-/** One page of a thread, with the four side-table reads batched for the page. */
+/**
+ * One page of a thread, with the four side-table reads batched for the page.
+ *
+ * A thread is one group. `GET /me/saved` (OSO-2354) hands it comments from
+ * many, so the viewer and the group may also be given per comment, as
+ * `assembleCards` takes its viewer.
+ */
 export async function assembleThread(
   ctx: DataContext,
   rows: Awaited<ReturnType<typeof contentRepo.threadPage>>["rows"],
-  viewer: PostViewer,
-  groupId: number,
+  viewer: PostViewer | ((groupId: number) => PostViewer),
+  group: number | ((commentId: number) => number),
 ) {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
+  const groupOf = typeof group === "number" ? () => group : group;
+  const viewerFor = typeof viewer === "function" ? viewer : () => viewer;
 
   const authorPairs = rows
     .filter((r) => !r.isAnonymous && r.authorId != null)
-    .map((r) => ({ userId: r.authorId as number, groupId }));
+    .map((r) => ({ userId: r.authorId as number, groupId: groupOf(r.id) }));
   const [attachments, reactionCounts, ownReactions, affiliations, flaggedByViewer, badges, appExtras] =
     await Promise.all([
       contentRepo.attachmentsFor(ctx, ids),
@@ -373,8 +381,9 @@ export async function assembleThread(
     filedUploadsOf(ctx, attachments),
   ]);
 
-  return rows.map((row) =>
-    serializeComment(
+  return rows.map((row) => {
+    const groupId = groupOf(row.id);
+    return serializeComment(
       {
         row,
         attachments: attachments.get(row.id) ?? [],
@@ -390,8 +399,8 @@ export async function assembleThread(
         badge: row.authorId == null ? null : (badges.get(badgeKey(row.authorId, groupId)) ?? null),
         viaApp: appFieldsFor(appExtras.get(row.id), null).viaApp,
       },
-      viewer,
+      viewerFor(groupId),
       groupId,
-    ),
-  );
+    );
+  });
 }

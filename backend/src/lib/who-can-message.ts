@@ -1,6 +1,6 @@
 /**
  * "Hvem kan skrive til dig" (OSO-1341; three levels since Kontakter R13,
- * drizzle/0228), most open first: Alle; Kontakter og folk, jeg deler en
+ * drizzle/0229), most open first: Alle; Kontakter og folk, jeg deler en
  * gruppe med; Kun kontakter. It decides only who may START a conversation
  * (`messagingVerdict`), never one that already exists.
  */

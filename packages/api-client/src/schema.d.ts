@@ -26335,8 +26335,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Gem opslaget.
-         * @description Saves a post to the caller's "Gemte opslag" (`GET /me/bookmarks`) and sets `isBookmarked` on it. Private: nobody is notified and nothing counts it. Exactly where the card says `can.bookmark`: a root post the caller can see in a group. 404 otherwise: a comment's id, an event's card (not saveable yet), a post inside an event's discussion, a held post (its author and moderators included), and a post its author made public (`isPublic`) in a group the caller is not in. 204, idempotent.
+         * Gem opslaget eller kommentaren.
+         * @description Saves a post or a comment to the caller's "Gemte" (`GET /me/saved`; `GET /me/bookmarks` lists the posts) and sets `isBookmarked` on it. Private: nobody is notified and nothing counts it. Exactly where `can.bookmark` says so: a root post the caller can see in a group, or (OSO-2354) a comment under one, at any depth. 404 otherwise: an event's card (not saveable yet), a post or comment inside an event's discussion, a held or deleted post or comment (its author and moderators included), a comment under a held post, and a post its author made public (`isPublic`) in a group the caller is not in. 204, idempotent.
          */
         put: {
             parameters: {
@@ -26461,7 +26461,7 @@ export interface paths {
         };
         post?: never;
         /**
-         * Fjern opslaget fra dine gemte.
+         * Fjern opslaget eller kommentaren fra dine gemte.
          * @description Takes the caller's own save away. Always 204, whatever the id names and whether or not it was saved: it touches only the caller's row, so a save on a post since held, or out of sight, can still be undone.
          */
         delete: {
@@ -29038,6 +29038,152 @@ export interface paths {
                     content: {
                         "application/json": {
                             data: components["schemas"]["FeedEntry"][];
+                            page: components["schemas"]["Page"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dine gemte opslag og kommentarer.
+         * @description OSO-2354. Everything the caller saved (`PUT /posts/{id}/bookmark`), posts and comments in one list, newest saved first; `savedAt` is when. A `post` row carries the same `PostCard` `GET /me/bookmarks` does; a `comment` row carries the comment with its post's id and the start of its body (never its title), its group, and a permalink to `#kommentar-{id}`. Cursor-paged (§1.3), not pollable. Only what the caller can still see: a saved post or comment they lost access to is left out, and comes back if they regain it; so is a deleted or held comment, and an event's card. `q` keeps the rows whose own text, or whose author's name, contains it (case-insensitive; never an anonymous author's name); blank is no filter, and a cursor is bound to its `q`. `GET /me/bookmarks` stays posts only, for the clients that read it.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                    limit?: number;
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SavedItem"][];
                             page: components["schemas"]["Page"];
                             meta: components["schemas"]["ResponseMeta"];
                         };
@@ -62966,6 +63112,7 @@ export interface components {
             reportIllegal: boolean;
             addToDocuments: boolean;
             removalNotifiesAuthor: boolean;
+            bookmark: boolean;
         };
         PostComment: {
             id: EntityId<"post">;
@@ -62990,6 +63137,7 @@ export interface components {
             reactions: components["schemas"]["ReactionSummary"];
             replyCount: number;
             isHidden: boolean;
+            isBookmarked: boolean;
             can: components["schemas"]["CommentCapabilities"];
             /** @enum {string} */
             state?: "comment" | "removed";
@@ -63130,6 +63278,7 @@ export interface components {
             reactions: components["schemas"]["ReactionSummary"];
             replyCount: number;
             isHidden: boolean;
+            isBookmarked: boolean;
             can: components["schemas"]["CommentCapabilities"];
             /** @enum {string} */
             state: "comment" | "removed";
@@ -64021,6 +64170,53 @@ export interface components {
             sortedAt: string;
             post: components["schemas"]["PostCard"];
         };
+        SavedComment: {
+            id: EntityId<"post">;
+            parentId: EntityId<"post"> | null;
+            author: components["schemas"]["UserSummary"] | null;
+            authorAffiliation: components["schemas"]["GroupSummary"] | null;
+            authorBadge?: components["schemas"]["VerificationBadge"] | null;
+            viaApp?: components["schemas"]["ViaApp"] | null;
+            isAnonymous: boolean;
+            anonymousAuthorRef: string | null;
+            byAnonymousPostAuthor?: boolean;
+            bodyHtml: string;
+            /** @constant */
+            bodyFormat: 1;
+            bodyBlocks: components["schemas"]["BodyBlock"][] | null;
+            dismissedLinkPreviewUrl: string | null;
+            attachments: components["schemas"]["Attachment"][];
+            /** Format: date-time */
+            createdAt: string;
+            publishedAt: string | null;
+            editedAt: string | null;
+            reactions: components["schemas"]["ReactionSummary"];
+            replyCount: number;
+            isHidden: boolean;
+            isBookmarked: boolean;
+            can: components["schemas"]["CommentCapabilities"];
+            post: {
+                id: EntityId<"post">;
+                excerpt: string | null;
+            };
+            group: components["schemas"]["GroupSummary"];
+            permalink: string;
+        };
+        SavedPostItem: {
+            /** @constant */
+            kind: "post";
+            /** Format: date-time */
+            savedAt: string;
+            post: components["schemas"]["PostCard"];
+        };
+        SavedCommentItem: {
+            /** @constant */
+            kind: "comment";
+            /** Format: date-time */
+            savedAt: string;
+            comment: components["schemas"]["SavedComment"];
+        };
+        SavedItem: components["schemas"]["SavedPostItem"] | components["schemas"]["SavedCommentItem"];
         GroupAttachment: {
             id: EntityId<"attachment">;
             uploadId: EntityId<"upload">;
@@ -64450,6 +64646,7 @@ export interface components {
                 reactions: components["schemas"]["ReactionSummary"];
                 replyCount: number;
                 isHidden: boolean;
+                isBookmarked: boolean;
                 can: components["schemas"]["CommentCapabilities"];
                 rootPostId: EntityId<"post">;
                 group: components["schemas"]["GroupSummary"];

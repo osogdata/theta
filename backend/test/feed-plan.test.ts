@@ -5,6 +5,7 @@ import {
   groupFeedQuery,
   homeFeedFingerprintQuery,
   homeFeedRankedPageQuery,
+  threadCommentsQuery,
 } from "../src/data/content.ts";
 import { withData, type DataContext, type Viewer } from "../src/data/context.ts";
 import { pageParams } from "../src/http/pagination.ts";
@@ -75,6 +76,8 @@ interface PlanFacts {
    * from the whole plan rather than from the `posts` nodes above.
    */
   indexes: string[];
+  /** Times a `WITH RECURSIVE` walk (`rootPostIdSql`) ran, across the plan. */
+  recursiveLoops: number;
 }
 
 /**
@@ -113,8 +116,10 @@ async function explain(
   let postRowsRead = 0;
   const postScans: string[] = [];
   const indexes: string[] = [];
+  let recursiveLoops = 0;
   walk(root, (n) => {
     if (typeof n["Index Name"] === "string") indexes.push(n["Index Name"]);
+    if (n["Node Type"] === "Recursive Union") recursiveLoops += n["Actual Loops"] ?? 0;
     if (n["Relation Name"] !== "posts") return;
     postScans.push(n["Node Type"]);
     // A node inside a LATERAL or a nested loop reports PER-LOOP rows, so the
@@ -122,7 +127,7 @@ async function explain(
     // that runs a scan a thousand times looks cheap.
     postRowsRead += (n["Actual Rows"] ?? 0) * (n["Actual Loops"] ?? 1);
   });
-  return { postRowsRead, postScans, indexes };
+  return { postRowsRead, postScans, indexes, recursiveLoops };
 }
 
 /**
@@ -436,5 +441,44 @@ describe("the group feed page reads a page, not the group (OSO-808)", () => {
     expect(plan.postScans.filter((t) => t.includes("Seq Scan")), `sort=${sort}`).toEqual([]);
     expect(plan.indexes, `sort=${sort}`).toContain(index);
     expect(plan.postRowsRead, `sort=${sort}`).toBeLessThan(LIMIT * 3);
+  });
+});
+
+/**
+ * OSO-2354: `can.bookmark` on a thread's comments checks the thread's ROOT.
+ * Every row of a thread page shares it, so `threadPage` hands it over and the
+ * check is one InitPlan for the page: one walk to the root and one probe of
+ * it, not one per comment. Asked per row (as `findThreadComment` still does,
+ * for one row), the same page walked once per comment.
+ */
+describe("a thread page checks its root once", () => {
+  const COMMENTS = 30;
+  let rootId = 0;
+  let ids: number[] = [];
+
+  beforeAll(async () => {
+    const groupId = viewerGroupIds[0]!;
+    const [root] = await admin<{ id: number }[]>`
+      INSERT INTO posts (container_type, container_id, group_id, author_id, body_raw, body_html, published_at)
+      VALUES ('group', ${groupId}, ${groupId}, ${otherAuthorId}, 'rod', '<p>rod</p>', now())
+      RETURNING id`;
+    rootId = Number(root!.id);
+    ids = (
+      await admin<{ id: number }[]>`
+        INSERT INTO posts (container_type, container_id, group_id, parent_id, author_id, body_raw, body_html, published_at)
+        SELECT 'group', ${groupId}, ${groupId}, ${rootId}, ${otherAuthorId}, 'svar', '<p>svar</p>', now()
+          FROM generate_series(1, ${COMMENTS})
+        RETURNING id`
+    ).map((r) => Number(r.id));
+    await admin`ANALYZE posts`;
+  });
+
+  it("walks to the root once per page, not once per comment", async () => {
+    const perPage = await explain((ctx) => threadCommentsQuery(ctx, ids, { rootId }).getSQL());
+    expect(perPage.recursiveLoops).toBe(1);
+    expect(perPage.postRowsRead).toBeLessThanOrEqual(COMMENTS + 2);
+
+    const perRow = await explain((ctx) => threadCommentsQuery(ctx, ids).getSQL());
+    expect(perRow.recursiveLoops).toBe(COMMENTS);
   });
 });

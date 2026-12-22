@@ -49,3 +49,27 @@ export function escapeLike(term: string): string {
  */
 export const HEADLINE_START = "\u0002";
 export const HEADLINE_STOP = "\u0003";
+
+// A folded word can be shorter than its source. Use match.index and the
+// original word for every UTF-16 range; never slice by a normalized offset.
+export function foldedSnippet(text: string, term: string) {
+  const fold = (s: string) => s.normalize("NFC").toLowerCase().normalize("NFD")
+    .replaceAll("a\u030a", "å").replace(/[\u0300-\u036f]/gu, "");
+  const tokens = fold(term).match(/[\p{L}\p{N}]+/gu) ?? [];
+  const highlights: { start: number; end: number }[] = [];
+  let start = 0, end = 0;
+  for (const word of text.matchAll(/[\p{L}\p{N}\p{M}]+/gu)) {
+    if (end && word.index >= end) break;
+    if (!tokens.some((t) => fold(word[0]).startsWith(t))) continue;
+    if (!end) {
+      start = text.indexOf(" ", Math.max(0, word.index - 80)) + 1;
+      if (word.index <= 80 || start > word.index) start = 0;
+      end = text.indexOf(" ", word.index + 160);
+      if (end < 0) end = text.length;
+    }
+    const offset = word.index - start + (start ? 2 : 0);
+    highlights.push({ start: offset, end: offset + word[0].length });
+  }
+  if (!highlights.length) return null;
+  return { text: (start ? "… " : "") + text.slice(start, end) + (end < text.length ? " …" : ""), highlights };
+}

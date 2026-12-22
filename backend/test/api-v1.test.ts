@@ -539,6 +539,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/password",
       "/me/push-subscriptions",
       "/me/push-subscriptions/{id}",
+      "/me/saved",
       "/me/theta-news",
       "/me/two-step",
       "/me/two-step/activate",

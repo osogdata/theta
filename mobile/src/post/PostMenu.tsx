@@ -47,7 +47,7 @@ export function menuItems(post: CardPost, canReport: boolean, selfId: number | n
     ...(selfId !== null && post.notificationsMuted !== undefined
       ? [post.notificationsMuted ? ({ key: "unmute", icon: "notifications-outline" } as const) : ({ key: "mute", icon: "notifications-off-outline" } as const)]
       : []),
-    // Gemte opslag, private to the reader. A saved post can always be taken off (the server's
+    // Gemte, private to the reader. A saved post can always be taken off (the server's
     // DELETE is 204 whatever the post is now); a save where the server says it takes one (`can.bookmark`).
     ...(selfId !== null && post.isBookmarked === true ? [{ key: "unbookmark", icon: "bookmark" } as const] : []),
     ...(selfId !== null && post.isBookmarked === false && can.bookmark ? [{ key: "bookmark", icon: "bookmark-outline" } as const] : []),

@@ -118,7 +118,7 @@ export function nativeRouteFor(webPath: string): string | null {
   if (/^\/om\/(faq|greatest-feedback)\/?$/.test(path)) return "/om/faq";
   // The newcomer's welcome screen (OSO-974).
   if (/^\/velkommen\/?$/.test(path)) return "/velkommen";
-  // Gemte opslag: the posts you saved, from your own profile.
+  // Gemte: the posts and comments you saved, from your own profile.
   if (/^\/gemte\/?$/.test(path)) return "/gemte";
   // Kontakter (OSO-2341, spec R10): a sheet over the tabs (app/kontakter.tsx), `targetFor`'s "modal".
   if (/^\/kontakter\/?$/.test(path)) return "/kontakter";
@@ -244,7 +244,7 @@ export function webTabFor(path: string): StackTab {
   if (path.startsWith("/notifikationer")) return "notifikationer";
   if (path.startsWith("/begivenheder")) return "begivenheder";
   if (path.startsWith("/grupper")) return "grupper";
-  // The site administration and Gemte opslag open from your own profile (OSO-961).
+  // The site administration and Gemte open from your own profile (OSO-961).
   if (path.startsWith("/profil") || path.startsWith("/indstillinger") || path.startsWith("/admin") || path.startsWith("/gemte")) return "profil";
   return "feed";
 }

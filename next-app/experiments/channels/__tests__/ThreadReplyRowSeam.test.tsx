@@ -28,6 +28,7 @@ const CAN: CommentCapabilities = {
   reportIllegal: false,
   addToDocuments: false,
   removalNotifiesAuthor: false,
+  bookmark: false,
 };
 
 const comment = {

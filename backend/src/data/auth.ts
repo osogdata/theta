@@ -1175,7 +1175,7 @@ export interface ProfilePatch {
   /**
    * "Hvem kan skrive til dig" (Kontakter R13). `restrict` is an installed
    * app's `dmSharedGroupsOnly: true`: the middle level from Alle, and either
-   * restricted level left as it is. drizzle/0228's trigger keeps the old
+   * restricted level left as it is. drizzle/0229's trigger keeps the old
    * boolean in step.
    */
   whoCanMessage?: WhoCanMessage | "restrict";

@@ -251,6 +251,7 @@ function optimisticComment(
     publishedAt: optimisticPublishedAt(vars.trayAttachments ?? []),
     editedAt: null,
     isHidden: false,
+    isBookmarked: false,
     reactions: { counts: [], mine: null },
     replyCount: 0,
     can: {
@@ -264,6 +265,7 @@ function optimisticComment(
       reportIllegal: false,
       addToDocuments: false,
       removalNotifiesAuthor: false,
+      bookmark: false,
     },
   };
 }
