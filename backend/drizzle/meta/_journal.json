@@ -1632,6 +1632,13 @@
       "when": 1797863400000,
       "tag": "0232_memberships_group_admins_idx.no-tx",
       "breakpoints": true
+    },
+    {
+      "idx": 233,
+      "version": "7",
+      "when": 1797944522497,
+      "tag": "0233_search_text_hits",
+      "breakpoints": true
     }
   ]
 }
