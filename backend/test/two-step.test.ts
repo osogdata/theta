@@ -874,6 +874,10 @@ describe("the staff gate (D5)", () => {
     expect(me.staffLocked).toBe("enrol");
     expect(me.can.administerSite).toBe(false);
     expect((await call("GET", "/admin/stats", { cookie: staff.cookie })).statusCode).toBe(403);
+    expect((await call("GET", "/admin/settings", { cookie: staff.cookie })).statusCode).toBe(403);
+    expect((await call("PUT", "/admin/settings", {
+      cookie: staff.cookie, payload: { searchProvider: "shadow" },
+    })).statusCode).toBe(403);
     // They may still set it up.
     await enrol(staff);
     const after = (await call("GET", "/me", { cookie: staff.cookie })).json().data;

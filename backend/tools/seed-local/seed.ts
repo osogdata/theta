@@ -26,6 +26,7 @@
 import type { FastifyInstance, InjectOptions } from "fastify";
 import { randomBytes } from "node:crypto";
 import type { Sql } from "postgres";
+import { seedSiteSettings } from "./site-settings.ts";
 import { hashPassword } from "../../src/auth/password.ts";
 import {
   CONVERSATIONS,
@@ -90,6 +91,7 @@ async function emptyAllTables(admin: Sql): Promise<void> {
   if (rows.length > 0) {
     // nosemgrep: theta-postgres-unsafe-dynamic -- dev seed: table names from pg_class through quote_ident()
     await admin.unsafe(`TRUNCATE ${rows.map((r) => r.name).join(", ")} RESTART IDENTITY CASCADE`);
+    await seedSiteSettings(admin);
   }
 }
 

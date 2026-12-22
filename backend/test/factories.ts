@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
+import { seedSiteSettings } from "../tools/seed-local/site-settings.ts";
 
 /**
  * Seed helpers. They use the ADMIN connection (table owner, BYPASSRLS) on
@@ -233,7 +234,10 @@ export async function truncateAll(): Promise<void> {
   if (rows.length === 0) return;
   const tables = rows.map((r) => r.name).join(", ");
   await admin.unsafe(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`);
+  await restoreSiteSettings();
 }
+
+export const restoreSiteSettings = () => seedSiteSettings(admin);
 
 /**
  * OSO-1643: the event host group drizzle/0178 creates, which `truncateAll`

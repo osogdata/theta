@@ -39,6 +39,7 @@ import {
   requireIdempotencyKey,
 } from "../../http/idempotency.ts";
 import { Problem, type ProblemField } from "../../http/problems.ts";
+import * as siteSettings from "../../data/site-settings.ts";
 import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { recordStaffAction, requireFreshTwoStep } from "../../modules/two-step/service.ts";
 import { withLocale, t } from "../../lib/i18n.ts";
@@ -461,6 +462,42 @@ function issueSource(
 
 
 export async function adminRoutes(app: FastifyInstance): Promise<void> {
+  const settings = z.strictObject({ searchProvider: z.enum(siteSettings.SEARCH_PROVIDERS) })
+    .meta({ id: "SiteSettings" });
+  defineRoute(app, {
+    method: "GET",
+    url: "/admin/settings",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Hent webstedets indstillinger.",
+    description: "Site admins only. Returns the active search provider.",
+    response: { data: settings },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      return ok(await request.data(siteSettings.read));
+    },
+  });
+
+  defineRoute(app, {
+    method: "PUT",
+    url: "/admin/settings",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Skift webstedets søgetjeneste.",
+    description: "Site admins only. Applies to subsequent searches without a restart.",
+    schema: { body: settings },
+    response: { data: settings },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      const actor = request.requireUser();
+      return ok(await request.data(async (ctx) => {
+        const saved = await siteSettings.setSearchProvider(ctx, request.body.searchProvider);
+        await recordStaffAction(ctx, request, actor.id, "search_provider_set", saved);
+        return saved;
+      }));
+    },
+  });
+
   /* the submission */
 
   defineRoute(app, {

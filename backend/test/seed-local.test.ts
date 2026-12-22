@@ -75,7 +75,9 @@ describe("pnpm db:seed", () => {
 
   it("will not fill it twice, but resets it on request", async () => {
     await expect(seedLocal(app, admin, urls)).rejects.toThrow(/db:seed:reset/);
+    await admin`UPDATE site_settings SET search_provider='shadow'`;
     await seedLocal(app, admin, urls, { reset: true });
+    expect(await admin`SELECT search_provider FROM site_settings`).toEqual([{ search_provider: "legacy" }]);
     const [count] = await admin<{ n: number }[]>`SELECT count(*)::int AS n FROM users`;
     expect(count!.n).toBe(Object.keys(USERS).length);
   });

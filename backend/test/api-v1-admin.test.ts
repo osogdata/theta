@@ -35,6 +35,7 @@ import { userFeaturesRepo } from "../src/data/index.ts";
 import {
   admin,
   closeFactories,
+  restoreSiteSettings,
   createGroup,
   createMembership,
   createPost,
@@ -101,7 +102,7 @@ const get = (url: string, user?: SeededUser) =>
   });
 
 const send = (
-  method: "POST" | "PATCH",
+  method: "POST" | "PATCH" | "PUT",
   url: string,
   user: SeededUser | null,
   payload?: Record<string, unknown>,
@@ -671,6 +672,31 @@ describe("POST /api/v1/feedback: the operator's morning mail", () => {
   it("is scheduled for weekday mornings at 08:30", () => {
     expect(SCHEDULES).toContainEqual({ queue: QUEUES.operatorDigest, cron: "30 8 * * 1-5" });
     expect(HANDLERS[QUEUES.operatorDigest]).toBeTypeOf("function");
+  });
+});
+
+describe("site settings", () => {
+  const url = "/api/v1/admin/settings";
+  afterEach(restoreSiteSettings);
+
+  it("requires a site admin for reads and writes", async () => {
+    for (const user of [undefined, reporter, siteModerator]) {
+      const status = user ? 403 : 401;
+      expect((await get(url, user)).statusCode).toBe(status);
+      expect((await send("PUT", url, user ?? null, { searchProvider: "shadow" })).statusCode).toBe(status);
+    }
+  });
+
+  it("validates, saves and audits the provider", async () => {
+    for (const body of [{ searchProvider: "other" }, { searchProvider: "shadow", extra: true }]) {
+      expect((await send("PUT", url, siteAdmin, body)).statusCode).toBe(422);
+    }
+    expect((await get(url, siteAdmin)).json().data).toEqual({ searchProvider: "legacy" });
+    const body = { searchProvider: "corpus" };
+    expect((await send("PUT", url, siteAdmin, body)).json().data).toEqual(body);
+    expect((await get(url, siteAdmin)).json().data).toEqual(body);
+    expect(await admin`SELECT detail FROM security_events WHERE actor_id=${siteAdmin.id} AND kind='search_provider_set'`)
+      .toEqual([{ detail: { ...body, userId: siteAdmin.id } }]);
   });
 });
 

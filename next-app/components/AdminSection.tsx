@@ -16,7 +16,7 @@ import { useStaffDmReportCount, useStaffGroupReportCount } from "@/lib/hooks/use
 
 /**
  * THE SITE'S OWN ADMINISTRATION — a section with its own pages, framed like
- * the settings (`SectionMenu`): Dashboard, Feedback log, Reports, Users, Verification, Calls and Experiments. "Feedback log",
+ * the settings (`SectionMenu`): Dashboard, Feedback log, Reports, Users, Verification, Calls, Experiments and Site settings. "Feedback log",
  * not "Feedback": the side menu's Feedback is where anybody writes one.
  * Reports (OSO-1341) carries the number of DM reports, and of reported groups
  * (OSO-1527), waiting for Theta's staff.
@@ -110,6 +110,11 @@ function useAdminItems(): SectionItem[] {
       ),
     },
     {
+      href: "/admin/indstillinger",
+      label: t.siteSettings,
+      icon: <path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zM13 10h4v4h-4zM7 16h4v4H7z" />,
+    },
+    {
       href: "/admin/experiments",
       label: t.navExperiments,
       // A flask.
@@ -191,6 +196,16 @@ export function FeedbackLogLoading() {
   );
 }
 
+export function SiteSettingsLoading() {
+  const t = useT(m);
+  return (
+    <div>
+      <PageHeader title={t.siteSettings} as="h2" className={PHONE_HIDDEN_TITLE} />
+      <Loader />
+    </div>
+  );
+}
+
 /** The experiments page before it arrives: its heading, and the loader. */
 export function AdminExperimentsLoading() {
   const t = useT(m);
@@ -250,6 +265,7 @@ export function AdminCallsLoading() {
 export function AdminSectionPageLoading({ path }: { path: string }) {
   if (/^\/admin\/feedback/.test(path)) return <FeedbackLogLoading />;
   if (/^\/admin\/reports/.test(path)) return <AdminReportsLoading />;
+  if (/^\/admin\/indstillinger/.test(path)) return <SiteSettingsLoading />;
   if (/^\/admin\/experiments/.test(path)) return <AdminExperimentsLoading />;
   if (/^\/admin\/verificering/.test(path)) return <AdminVerificationLoading />;
   if (/^\/admin\/brugere/.test(path)) return <AdminUsersLoading />;
