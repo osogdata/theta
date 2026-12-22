@@ -72,6 +72,7 @@ export async function runMigrations(
   while (i < pending.length) {
     const m = pending[i]!;
     if (noTx(m)) {
+      // nosemgrep: theta-postgres-unsafe-dynamic -- the text is a migration file from drizzle/, as drizzle's own runner sends it
       for (const stmt of m.sql) await sql.unsafe(stmt);
       await record(sql, m);
       i++;
@@ -82,6 +83,7 @@ export async function runMigrations(
     const batch = pending.slice(i, j);
     await sql.begin(async (tx) => {
       for (const b of batch) {
+        // nosemgrep: theta-postgres-unsafe-dynamic -- the text is a migration file from drizzle/, as drizzle's own runner sends it
         for (const stmt of b.sql) await tx.unsafe(stmt);
         await record(tx, b);
       }
