@@ -5,7 +5,7 @@ import { admin, closeFactories } from "./factories.ts";
 
 /**
  * ONE FOLD, TWO PLACES (OSO-2363). The server matches names with
- * `people_fold()` (drizzle/0233); the web and the app match your contacts on
+ * `people_fold()` (drizzle/0234); the web and the app match your contacts on
  * the device with `foldName` (next-app/lib/peopleMatch.ts) before the server
  * has answered, and drop or keep each by the answer. If the two disagree on a
  * name, a contact flickers out of the list or shows twice.

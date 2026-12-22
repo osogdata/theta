@@ -1355,6 +1355,7 @@ export async function searchRanked(
   // `prefixQuery`'s Danish half is empty for a stop word, and Postgres says so
   // in a NOTICE on every such keystroke; the `simple` half answers it.
   await ctx.tx.execute(sql`SET LOCAL client_min_messages = warning`);
+  if (corpus) await ctx.tx.execute(sql`SET LOCAL jit = off`);
 
   const ctes: SQL[] = [];
   const arms: SQL[] = [];
@@ -1462,10 +1463,11 @@ export async function searchRanked(
              ))::numeric, 6)`;
     const query = corpus ? sql`(to_tsquery('danish',search_fold(${opts.tsQuery})) || to_tsquery('simple',search_fold(${opts.tsQuery})))`
       : prefixQuery(opts.tsQuery);
-    const rank = !full ? SHORT_POST_RANK : !corpus ? tsRank : sql`round((CASE
-      WHEN sd.title = search_fold(${opts.term}) THEN 1.1 WHEN sd.title LIKE ${prefix} THEN 1.0
-      WHEN sd.title LIKE ${contains} THEN 0.6 ELSE 0.3 + 0.2 * ts_rank(sd.words,${query},32) END)::numeric,6)`;
-    const match = corpus ? sql`sd.words @@ ${query}` : sql`to_tsvector('danish', p.body_raw) @@ ${query}`;
+    // Only ranked corpus queries use the protected index probe. Keep the
+    // short-prefix walk and all live source checks below, including RLS.
+    const protectedHits = corpus && full;
+    const rank = !full ? SHORT_POST_RANK : corpus ? sql`sd.score` : tsRank;
+    const match = protectedHits ? sql`TRUE` : corpus ? sql`sd.words @@ ${query}` : sql`to_tsvector('danish', p.body_raw) @@ ${query}`;
     /** The rows this viewer may find, from the cursor on — every arm's base. */
     const findable = sql`p.deleted_at IS NULL
          AND p.hidden_at IS NULL
@@ -1525,7 +1527,9 @@ export async function searchRanked(
              ${comments ? sql`rp.body_html` : sql`NULL::text`} AS root_body_html
         FROM posts p
         ${thread}
-        ${document(comments ? "comment" : "post", sql`p.id`)}
+        ${protectedHits
+          ? sql`JOIN public.search_text_hits(${query}, ${opts.term}, ${inGroup ?? null}::bigint, ${comments}) sd ON sd.source_id = p.id`
+          : document(comments ? "comment" : "post", sql`p.id`)}
         JOIN groups pg ON pg.id = ${comments ? sql`rp.group_id` : sql`p.group_id`}
         LEFT JOIN users au ON au.id = p.author_id
        WHERE ${gate}
@@ -1731,7 +1735,7 @@ export async function searchRanked(
    *
    * NAME FIRST, WEIGHT AFTER (OSO-1480). The candidates are the reachable
    * people whose name matches the term, read once (MATERIALIZED) through the
-   * trigram index on the folded name (drizzle/0233-0234), in the corpus mode too:
+   * trigram index on the folded name (drizzle/0234-0235), in the corpus mode too:
    * `search_documents.title` folds no ø, and the document is joined only to
    * say the person is findable. The shared-group weight is
    * then summed for THOSE people only, from their own memberships, rather than

@@ -1,8 +1,8 @@
 -- ===========================================================================
--- THE FOLDED NAMES, FILLED IN AND INDEXED — OSO-2363, after 0233
+-- THE FOLDED NAMES, FILLED IN AND INDEXED — OSO-2363, after 0234
 -- ===========================================================================
 --
--- 0233 added `users.name_fold`, kept by a trigger from then on. This fills in
+-- 0234 added `users.name_fold`, kept by a trigger from then on. This fills in
 -- everybody else, an eighth of the table at a time, each slice its own
 -- statement: one UPDATE of every row would hold every user's row lock for
 -- the whole run, and every sign-in (`touchLastSeen`) would wait on it. Each

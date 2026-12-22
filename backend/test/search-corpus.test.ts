@@ -4,7 +4,10 @@ import { admin, closeFactories, createGroup, createMembership, createPost, creat
 import { maintain } from "../tools/search/backfill.ts";
 import { config, resetConfig } from "../src/config.ts";
 import { shadowSearch } from "../src/modules/discovery/shadow.ts";
-import type { SearchPage } from "../src/data/discovery.ts";
+import { searchRanked, type SearchPage } from "../src/data/discovery.ts";
+import { ANONYMOUS } from "../src/data/context.ts";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { sql } from "drizzle-orm";
 
 const app = postgres(process.env.DATABASE_URL!, { max: 1 });
 afterAll(async () => { await app.end(); await closeFactories(); });
@@ -156,6 +159,81 @@ describe("search projection", () => {
       });
     } finally { unlock(); await Promise.all([first,second]); }
     expect(await audit()).toBe(0);
+  });
+});
+
+describe("ranked corpus transactions", () => {
+  it.each(["legacy", "corpus", "shadow"] as const)("scopes jit to %s on one connection", async (mode) => {
+    // The production pools already start with jit off. Exercise an on session
+    // so a missing SET LOCAL or a leaked SET would both be observable.
+    const db = drizzle(app);
+    await app`SET jit = on`;
+    try {
+      for (const rollback of [false, true]) {
+        const run = db.transaction(async (tx) => {
+          await searchRanked({ tx, viewer: ANONYMOUS }, {
+            mode, term: "test", tsQuery: "test:*", types: ["groups"], limit: 1, after: null,
+          });
+          expect((await tx.execute(sql`SHOW jit`))[0]?.jit).toBe(mode === "legacy" ? "on" : "off");
+          if (rollback) throw new Error("rollback search");
+        });
+        if (rollback) await expect(run).rejects.toThrow("rollback search");
+        else await run;
+        expect((await app`SHOW jit`)[0]?.jit).toBe("on");
+      }
+    } finally { await app`RESET jit`; }
+  });
+
+  it("authorizes direct calls against live membership and the complete thread", async () => {
+    const member = await createUser();
+    const staff = await createUser({ admin: true });
+    const a = await createGroup({ privacyLevel: "private_group" });
+    const b = await createGroup({ privacyLevel: "private_group" });
+    await createMembership(member.id, a.id);
+    const input = { groupId: a.id, authorId: staff.id, bodyRaw: "zqthread" };
+    const root = await createPost(input);
+    const middle = await createPost({ ...input, parentId: root, bodyRaw: "middle" });
+    const reply = await createPost({ ...input, parentId: middle });
+    const hits = (viewer: number | null, scope: number | null = null, masked = false) => app.begin(async (tx) => {
+      await tx`SELECT set_config('app.user_id', ${String(viewer ?? "")}, true),
+                      set_config('app.viewer_staff', ${masked ? "off" : ""}, true)`;
+      return (await tx`SELECT h.* FROM (VALUES (false),(true)) k(c)
+        CROSS JOIN LATERAL search_text_hits('zqthread:*','zqthread',${scope},k.c) h`).map(r => Number(r.source_id)).sort();
+    });
+    expect(await hits(null)).toEqual([]);
+    expect(await hits(staff.id)).toEqual([]);
+    expect(await hits(staff.id, null, true)).toEqual([]);
+    expect(await hits(member.id, b.id)).toEqual([]);
+    expect(await hits(member.id, a.id)).toEqual([root, reply].sort());
+    await admin`UPDATE posts SET hidden_at=now() WHERE id=${middle}`;
+    expect(await hits(member.id)).toEqual([root]);
+    await admin`UPDATE posts SET hidden_at=NULL, deleted_at=now() WHERE id=${middle}`;
+    expect(await hits(member.id)).toEqual([root, reply].sort());
+    await admin`UPDATE posts SET published_at=NULL WHERE id=${root}`;
+    expect(await hits(member.id)).toEqual([]);
+    await admin`UPDATE posts SET published_at=now() WHERE id=${root}`;
+    await admin`UPDATE users SET suspended_till=now()+interval '1 hour' WHERE id=${member.id}`;
+    expect(await hits(member.id)).toEqual([]);
+    await admin`UPDATE users SET suspended_till=NULL WHERE id=${member.id}`;
+    await admin`UPDATE posts SET group_id=${b.id},container_id=${b.id} WHERE id IN (${root},${middle},${reply})`;
+    expect(await hits(member.id)).toEqual([]);
+    await expect(admin`UPDATE search_documents SET group_ids=ARRAY[${b.id},${a.id}]::bigint[]
+      WHERE source_id IN (${root},${reply})`).rejects.toMatchObject({ code: "23514" });
+    // Simulate corruption without leaving either bad data or a weakened CHECK.
+    await expect(admin.begin(async (tx) => {
+      await tx`ALTER TABLE search_documents DROP CONSTRAINT search_scope_kind`;
+      await tx`UPDATE search_documents SET group_ids=ARRAY[${b.id},${a.id}]::bigint[] WHERE source_id IN (${root},${reply})`;
+      await tx`SET LOCAL ROLE theta_app`;
+      await tx`SELECT set_config('app.user_id', ${String(member.id)}, true)`;
+      expect(await tx`SELECT h.* FROM (VALUES (false),(true)) k(c), (VALUES (NULL::bigint),(${a.id})) s(id)
+        CROSS JOIN LATERAL search_text_hits('zqthread:*','zqthread',s.id,k.c) h`).toHaveLength(0);
+      throw new Error("restore constraint");
+    })).rejects.toThrow("restore constraint");
+    const [acl] = await app`SELECT r.rolbypassrls OR r.rolsuper AS bypass, p.prosecdef,
+      has_function_privilege('public', p.oid, 'execute') AS exposed
+      FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner
+      WHERE p.oid='public.search_text_hits(tsquery,text,bigint,boolean)'::regprocedure`;
+    expect(acl).toEqual({ bypass: true, prosecdef: true, exposed: false });
   });
 });
 

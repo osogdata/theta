@@ -14,7 +14,7 @@
  * separator ("anne-m") folds to " anne m" and matches those words in that
  * order.
  *
- * THE SERVER FOLDS WITH `people_fold()` (backend/drizzle/0233), and the two
+ * THE SERVER FOLDS WITH `people_fold()` (backend/drizzle/0234), and the two
  * must give the same answer for every name, or a contact shown at once by
  * this file is dropped (or doubled) when the server's answer comes in.
  * `backend/test/people-fold-cases.json` is the shared list: the backend suite

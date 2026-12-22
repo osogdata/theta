@@ -34,7 +34,7 @@
 -- A TRIGGER, NOT A GENERATED COLUMN: a generated column cannot be computed
 -- from `name` (itself generated), and adding a STORED one rewrites `users`
 -- under an exclusive lock. So the column is added empty (no rewrite), the
--- trigger keeps it from now on, and 0234 fills the rest in slices and builds
+-- trigger keeps it from now on, and 0235 fills the rest in slices and builds
 -- the index concurrently. Until then a person not yet filled in is simply not
 -- found, for the length of a deploy. The trigger reads `first_name` and
 -- `last_name` because a BEFORE trigger runs before `name` is generated; folded,
