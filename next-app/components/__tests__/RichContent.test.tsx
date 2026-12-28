@@ -831,12 +831,14 @@ describe("RichContent", () => {
       expect(el.className).toContain("max-h-[480px]");
       expect(el.className).not.toContain("object-cover");
       expect(gallery().className).toContain("grid-cols-1");
+      expect(gallery().firstElementChild).not.toHaveClass("bg-muted");
     });
 
     /** OSO-1675: a screenshot of text shows where it starts, not its middle. */
     it("crops several pictures from the top", () => {
       render(<RichContent html="" images={img(2)} density="post" />);
 
+      for (const cell of Array.from(gallery().children)) expect(cell).toHaveClass("bg-muted");
       for (const el of gallery().querySelectorAll("img")) expect(el).toHaveClass("object-cover", "object-top");
     });
 
