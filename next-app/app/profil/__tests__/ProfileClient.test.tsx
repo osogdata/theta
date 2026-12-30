@@ -928,7 +928,7 @@ describe("ProfileClient", () => {
     );
     renderProfile(181);
 
-    expect(await screen.findByText("Prøv igen om et øjeblik")).toBeDefined();
+    expect(await screen.findByText("For mange forespørgsler")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Prøv igen" })).toBeNull();
     expect(screen.queryByText(/internetforbindelse/)).toBeNull();
   });

@@ -266,7 +266,7 @@ export default async function PrivatlivspolitikPage() {
               du meldte dig ind, ser kun gruppens administratorer og
               moderatorer. For at ingen kan hente medlemslister eller navne i
               stort omfang, tæller vi, hvor mange personer hver konto får vist
-              i medlemslister og søgninger i dag, og
+              i medlemslister, søgninger og profiler i dag, og
               sletter tallet igen dagen efter.
             </li>
             <li>

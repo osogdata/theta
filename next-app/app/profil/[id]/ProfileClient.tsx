@@ -47,6 +47,7 @@ import { GroupInitial } from "@/components/GroupInitial";
 import roleMessages from "@/lib/i18n/messages/cProfile";
 import { linkDrafts, linkProblem, linksBody, linksDiffer, type ProfileLinkDraft } from "@/lib/profileLinks";
 import { NOTICE_MS } from "@/lib/notice";
+import { errorText } from "@/lib/errors";
 import { CoverButton } from "@/components/CoverButton";
 import { ContactButton } from "@/components/ContactButton";
 import { KontakterSection } from "./KontakterSection";
@@ -481,11 +482,9 @@ export default function ProfileClient({
       <div className="max-w-3xl mx-auto p-4">
         <div className="bg-surface rounded-2xl border border-border p-8 text-center shadow-sm">
           <h1 className="text-lg font-semibold text-foreground">
-            {t.rateLimited}
+            {/* The server's own sentence: a minute's wait, or tomorrow (the day's allowance). */}
+            {errorText(error, t.loadFailed)}
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {t.rateLimitedHint}
-          </p>
         </div>
       </div>
     );

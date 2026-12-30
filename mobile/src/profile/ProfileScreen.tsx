@@ -286,7 +286,7 @@ export function ProfileScreen({ id }: { id: number }) {
         onRetry={() => query.refetch()}
         failed={{ title: tm.loadFailed, text: tm.loadFailedHint }}
         // A 404 is an answer (D7) and a 429 only gets worse with retries: neither offers one.
-        answers={{ 404: { title: tm.notFound, text: tm.notFoundHint }, 429: { title: tm.rateLimited, text: tm.rateLimitedHint, icon: "time-outline" } }}
+        answers={{ 404: { title: tm.notFound, text: tm.notFoundHint }, 429: { title: serverMessage(error, tm.loadFailed), icon: "time-outline" } }}
         background={t.bg}
       />
     );

@@ -7,7 +7,7 @@ import { users } from "./users.ts";
  * HOW MANY PEOPLE AN ACCOUNT HAS BEEN SHOWN TODAY (drizzle/0204).
  *
  * One row per account per Copenhagen day: the rows of member lists (of groups
- * it does not moderate) and people searches served to it. A member list is a list of people with
+ * it does not moderate), people searches and other people's profiles served to it. A member list is a list of people with
  * real, often MitID-confirmed names, and which groups a person is in can say
  * their politics, health or faith; on 2026-12-11 one account read 90,504
  * memberships of 15 groups through the public API. The count is what

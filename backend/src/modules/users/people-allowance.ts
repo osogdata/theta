@@ -10,8 +10,8 @@ import groupMessages from "../../messages/groups.ts";
  *
  *  1. One search shows at most `PEOPLE_PAGE` people. Past that, the answer is
  *     more of the name.
- *  2. One account is shown at most `PEOPLE_PER_DAY` people a day, member lists
- *     and searches together. Every row counts, a repeat too: telling people
+ *  2. One account is shown at most `PEOPLE_PER_DAY` people a day: member lists,
+ *     searches and other people's profiles together. Every row counts, a repeat too: telling people
  *     apart would mean storing who was shown to whom.
  *
  * Rule 1 alone stops nobody (three letters at a time reaches every name); the
@@ -20,8 +20,8 @@ import groupMessages from "../../messages/groups.ts";
  * list a picker opens on (`GET /users` with no `q` and no group): the viewer's
  * contacts, and others only up to one page.
  *
- * Not yet counted: `GET /users/{id}`, `/events/{id}/rsvps`,
- * `/events/{id}/mention-candidates` and `/posts/{id}/reactions`.
+ * Not yet counted: `/events/{id}/rsvps`, `/events/{id}/mention-candidates` and
+ * `/posts/{id}/reactions`.
  */
 export const PEOPLE_PAGE = 20;
 export const PEOPLE_PER_DAY = 5000;
