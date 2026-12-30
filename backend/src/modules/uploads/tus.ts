@@ -425,9 +425,14 @@ export async function completeTusUpload(row: UploadRow, handle: string): Promise
     // Another request completed it first (two final PATCHes, or a HEAD and a
     // PATCH): the multipart upload or the partial file is gone and the object
     // is in place. That is done, not a failure.
-    if (!(await uploadStore().exists(tusKey(row)))) throw err;
+    if (!(await completedOnWriter(row))) throw err;
   }
   await markBytesIn(row);
+}
+
+function completedOnWriter(row: UploadRow) {
+  const store = uploadStore();
+  return store instanceof S3Store ? store.existsDirect(tusKey(row)) : store.exists(tusKey(row));
 }
 
 /** Clear the marker and queue the job; only the call that cleared it enqueues. */
@@ -449,7 +454,7 @@ export async function tusOffset(row: UploadRow, handle: string, length: number):
   try {
     return await tusSink().offset(tusKey(row), handle);
   } catch (err) {
-    if (!(await uploadStore().exists(tusKey(row)))) throw err;
+    if (!(await completedOnWriter(row))) throw err;
     await markBytesIn(row);
     return length;
   }

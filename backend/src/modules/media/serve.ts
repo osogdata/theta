@@ -314,10 +314,10 @@ const KNOWN_VARIANT_TTL_MS = 10 * 60_000;
 const KNOWN_VARIANT_MAX = 50_000;
 const knownVariants = new Map<string, number>();
 
-async function variantExists(key: string): Promise<boolean> {
+async function variantExists(key: string, signal?: AbortSignal): Promise<boolean> {
   const until = knownVariants.get(key);
   if (until != null && until > Date.now()) return true;
-  const exists = await uploadStore().exists(key);
+  const exists = await uploadStore().exists(key, signal);
   if (exists) rememberVariant(key);
   else knownVariants.delete(key);
   return exists;
@@ -361,14 +361,15 @@ async function ensureVariant(
   key: string,
   size: RenderedSize,
   log?: Pick<FastifyRequest["log"], "warn">,
+  signal?: AbortSignal,
 ): Promise<VariantOutcome> {
   const store = uploadStore();
   if (unrenderable.has(row.sha1)) return "unrenderable";
-  if (await variantExists(key)) return "ready";
+  if (await variantExists(key, signal)) return "ready";
 
   const originalStoreKey = keyForUrl(row.url);
   if (!originalStoreKey) return "missing";
-  const original = await store.get(originalStoreKey);
+  const original = await store.get(originalStoreKey, null, signal);
   if (!original) return "missing";
 
   const bytes = await bufferOf(original.body);
@@ -446,13 +447,13 @@ export async function deliverMedia(
    * (sha1, size) over a closed set of sizes.
    */
   if (isRendered(target.size)) {
-    const outcome = await ensureVariant(row, target.key, target.size, request.log);
+    const outcome = await ensureVariant(row, target.key, target.size, request.log, request.signal);
     if (outcome !== "ready") throw notFound();
   }
   const { key } = target;
   // `ensureVariant` is NOT extended to posters: a missing still 404s, and
   // `<video poster>` with a 404 degrades to today's behaviour (§3.6).
-  if (target.size === "poster" && !(await variantExists(key))) {
+  if (target.size === "poster" && !(await variantExists(key, request.signal))) {
     throw notFound();
   }
 
@@ -490,7 +491,7 @@ export async function deliverMedia(
   let object;
   try {
     // Range is GET-only (RFC 9110 §14.2); Fastify answers HEAD with this handler.
-    object = await store.get(key, request.method === "GET" ? rangeOf(request) : null);
+    object = await store.get(key, request.method === "GET" ? rangeOf(request) : null, request.signal);
   } catch (err) {
     if (!(err instanceof RangeNotSatisfiable)) throw err;
     hardenedHeaders(reply);

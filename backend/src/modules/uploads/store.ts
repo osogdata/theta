@@ -119,8 +119,8 @@ export interface UploadStore {
    * `pathFor`, and the divergence turned `502 mediaUnreadable` into an
    * unhandled `500` on two staff routes (review batch 6, finding 4).
    */
-  get(key: string, range?: ByteRange | null): Promise<StoredObject | null>;
-  exists(key: string): Promise<boolean>;
+  get(key: string, range?: ByteRange | null, signal?: AbortSignal): Promise<StoredObject | null>;
+  exists(key: string, signal?: AbortSignal): Promise<boolean>;
   delete(key: string): Promise<void>;
   /**
    * An absolute URL the BROWSER can fetch directly, or `null` when the bytes
@@ -523,6 +523,39 @@ export interface S3StoreOptions {
   publicBase: string | null;
 }
 
+type Client = import("@aws-sdk/client-s3").S3Client;
+
+function httpStatus(error: unknown): number | undefined {
+  return (error as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata?.httpStatusCode;
+}
+
+// Only a successful fallback can replace the primary result. In particular,
+// an empty second bucket must never turn a primary 403 into a missing object.
+class OrderedReader {
+  private readonly providers: S3Store[];
+
+  constructor(providers: S3Store[]) {
+    this.providers = providers;
+  }
+
+  async read<T>(run: (client: Client, bucket: string) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    let primaryError: unknown;
+    for (const [index, provider] of this.providers.entries()) {
+      signal?.throwIfAborted();
+      try {
+        return await run(await provider.s3(), provider.bucket);
+      } catch (error) {
+        signal?.throwIfAborted();
+        const status = httpStatus(error);
+        if (index === 0) primaryError = error;
+        else console.warn("S3 fallback failed", { provider: index + 1, status });
+        if (status === undefined || status < 400 || status > 599) break;
+      }
+    }
+    throw primaryError;
+  }
+}
+
 export class S3Store implements UploadStore {
   readonly kind = "s3" as const;
   readonly bucket: string;
@@ -541,8 +574,15 @@ export class S3Store implements UploadStore {
    */
   private readonly options: S3StoreOptions;
 
-  constructor(options: S3StoreOptions) {
+  private readonly reader: OrderedReader | undefined;
+  private readonly singleAttempt: boolean;
+
+  constructor(options: S3StoreOptions, fallbacks: S3StoreOptions[] = [], singleAttempt = false) {
     this.options = options;
+    this.singleAttempt = singleAttempt;
+    if (fallbacks.length) {
+      this.reader = new OrderedReader([this, ...fallbacks.map((o) => new S3Store(o, [], true))]);
+    }
     this.bucket = options.bucket;
     this.publicBase = options.publicBase;
   }
@@ -551,6 +591,7 @@ export class S3Store implements UploadStore {
     this.client ??= import("@aws-sdk/client-s3").then(
       ({ S3Client }) =>
         new S3Client({
+          ...(this.singleAttempt ? { maxAttempts: 1 } : {}),
           region: this.options.region,
           endpoint: this.options.endpoint,
           forcePathStyle: this.options.forcePathStyle,
@@ -640,20 +681,30 @@ export class S3Store implements UploadStore {
       });
   }
 
-  async get(key: string, range?: ByteRange | null): Promise<StoredObject | null> {
+  get(key: string, range?: ByteRange | null, signal?: AbortSignal) {
+    return this.fetchObject(key, range, this.reader, signal);
+  }
+
+  getDirect(key: string) {
+    return this.fetchObject(key);
+  }
+
+  private async fetchObject(key: string, range?: ByteRange | null, reader?: OrderedReader, signal?: AbortSignal): Promise<StoredObject | null> {
     if (!isSafeKey(key)) return null;
     const [{ GetObjectCommand, HeadObjectCommand }, client] = await Promise.all([
       import("@aws-sdk/client-s3"),
       this.s3(),
     ]);
+    const options = signal ? { abortSignal: signal } : {};
+    const run = (origin: Client, bucket: string) => origin.send(
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}),
+      }), options,
+    );
     try {
-      const out = await client.send(
-        new GetObjectCommand({
-          Bucket: this.bucket,
-          Key: key,
-          ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}),
-        }),
-      );
+      const out = await (reader ? reader.read(run, signal) : run(client, this.bucket));
       const size = Number(out.ContentLength ?? 0);
       return {
         // With a Range request ContentLength is the RANGE's length; ContentRange
@@ -669,7 +720,7 @@ export class S3Store implements UploadStore {
       if (range && isInvalidRange(err)) {
         // S3 knows the size but the SDK does not hand it over; ask.
         const head = await client
-          .send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }))
+          .send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }), options)
           .catch((headErr: unknown) => {
             if (isNotFound(headErr)) return null;
             throw headErr;
@@ -694,7 +745,7 @@ export class S3Store implements UploadStore {
      * the size), then delete the source. Written before deleted, so a failure
      * part-way leaves the source where it was.
      */
-    const source = await this.get(from);
+    const source = await this.getDirect(from);
     if (!source) throw new Error(`upload to move is not there: ${from}`);
     await this.putStream(to, source.body, source.contentType);
     await this.delete(from);
@@ -726,14 +777,25 @@ export class S3Store implements UploadStore {
     return found;
   }
 
-  async exists(key: string): Promise<boolean> {
+  exists(key: string, signal?: AbortSignal) {
+    return this.checkObject(key, this.reader, signal);
+  }
+
+  existsDirect(key: string) {
+    return this.checkObject(key);
+  }
+
+  private async checkObject(key: string, reader?: OrderedReader, signal?: AbortSignal): Promise<boolean> {
     if (!isSafeKey(key)) return false;
     const [{ HeadObjectCommand }, client] = await Promise.all([
       import("@aws-sdk/client-s3"),
       this.s3(),
     ]);
+    const run = (origin: Client, bucket: string) => origin.send(
+      new HeadObjectCommand({ Bucket: bucket, Key: key }), signal ? { abortSignal: signal } : {},
+    );
     try {
-      await client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+      await (reader ? reader.read(run, signal) : run(client, this.bucket));
       return true;
     } catch (err) {
       if (isNotFound(err)) return false;
@@ -846,17 +908,18 @@ let cached: UploadStore | null = null;
 export function uploadStore(): UploadStore {
   if (cached) return cached;
   const cfg = config();
+  const options = (provider: (typeof cfg.s3Fallbacks)[number]): S3StoreOptions => ({
+    bucket: provider.UPLOADS_S3_BUCKET,
+    endpoint: provider.UPLOADS_S3_ENDPOINT,
+    region: provider.UPLOADS_S3_REGION,
+    accessKeyId: provider.UPLOADS_S3_ACCESS_KEY_ID,
+    secretAccessKey: provider.UPLOADS_S3_SECRET_ACCESS_KEY,
+    forcePathStyle: provider.UPLOADS_S3_FORCE_PATH_STYLE,
+    publicBase: cfg.uploadsPublicBase,
+  });
   cached =
     cfg.UPLOADS_DRIVER === "s3"
-      ? new S3Store({
-          bucket: cfg.UPLOADS_S3_BUCKET,
-          endpoint: cfg.UPLOADS_S3_ENDPOINT,
-          region: cfg.UPLOADS_S3_REGION,
-          accessKeyId: cfg.UPLOADS_S3_ACCESS_KEY_ID,
-          secretAccessKey: cfg.UPLOADS_S3_SECRET_ACCESS_KEY,
-          forcePathStyle: cfg.UPLOADS_S3_FORCE_PATH_STYLE,
-          publicBase: cfg.uploadsPublicBase,
-        })
+      ? new S3Store(options(cfg), cfg.s3Fallbacks.map(options))
       : new LocalStore(cfg.UPLOADS_LOCAL_ROOT, cfg.uploadsPublicBase);
   return cached;
 }
