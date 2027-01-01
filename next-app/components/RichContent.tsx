@@ -551,9 +551,14 @@ export function RichContent({
             const isSingle = count === 1;
             const spanClass = count === 3 && i === 0 ? "row-span-2" : "";
             const showOverlay = count > 4 && i === 3;
-            const cellClass = `relative bg-muted overflow-hidden ${spanClass}${
-              onImageClick ? " cursor-pointer" : ""
-            }${isSingle ? " flex items-center justify-center" : " min-h-0"}`;
+            const singlePhoto = isSingle && density === "post" && typeof item === "string";
+            const cellClass = cn(
+              "relative overflow-hidden",
+              !singlePhoto && "bg-muted",
+              spanClass,
+              onImageClick && "cursor-pointer",
+              isSingle ? "flex items-center justify-center" : "min-h-0",
+            );
 
             // Cropped from the top, not the middle (OSO-1675): a screenshot of
             // text then shows where it starts, and a portrait keeps its head.
