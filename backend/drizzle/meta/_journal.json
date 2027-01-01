@@ -1667,6 +1667,13 @@
       "when": 1797949200000,
       "tag": "0237_users_name_fold_idx.no-tx",
       "breakpoints": true
+    },
+    {
+      "idx": 238,
+      "version": "7",
+      "when": 1798813332000,
+      "tag": "0238_notification_scrub_indexes.no-tx",
+      "breakpoints": true
     }
   ]
 }

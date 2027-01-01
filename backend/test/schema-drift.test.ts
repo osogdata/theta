@@ -71,6 +71,8 @@ const HAND_WRITTEN_ONLY = {
     "memberships_group_joined_idx",
     "memberships_group_role_joined_idx",
     "memberships_group_roster_idx",
+    "notifications_excerpt_post_idx",
+    "notifications_title_root_idx",
     "posts_feed_group_created_idx",
     "posts_feed_group_pinned_bumped_idx",
     "posts_feed_group_pinned_created_idx",
